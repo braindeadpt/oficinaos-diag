@@ -326,9 +326,10 @@ internal static class Program
                     var sv = w.FindName("Scroller") as ScrollViewer;
                     sv?.ScrollToEnd();
                     if (w.FindName("SendBtn") is Button enviar) Clicar(enviar);
-                    // a rolagem para o erro é adiada para depois do layout
-                    // (Dispatcher) — sem bombear a fila, a medição lia o
-                    // offset anterior à rolagem
+                    // a rolagem para o erro corre adiada em ContextIdle —
+                    // a mesma prioridade a que a frame do Respirar fecha,
+                    // por isso bombeia-se duas vezes antes de medir
+                    Respirar();
                     Respirar();
                     w.UpdateLayout();
                     var erro = w.FindName("ErrorText") as TextBlock;

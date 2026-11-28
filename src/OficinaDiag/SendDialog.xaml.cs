@@ -161,9 +161,12 @@ public partial class SendDialog : Window
         // no campo (é lá que se corrige), mas a rolagem volta ao topo, onde
         // a mensagem está. ScrollToHome não depende do layout da mensagem
         // (que acabou de ficar visível e ainda não tem posição medida —
-        // foi por isso que o BringIntoView não deslocava nada, provado
-        // pela captura envio-erro no CI).
-        Scroller.ScrollToHome();
+        // foi por isso que o BringIntoView não deslocava nada). E tem de
+        // ser adiado para DEPOIS da rolagem do foco: o focus-scroll corre
+        // na fila do dispatcher e ganhava ao ScrollToHome síncrono — a
+        // captura envio-erro mediu offset 22, a rolagem exata do foco.
+        Dispatcher.BeginInvoke(new System.Action(() => Scroller.ScrollToHome()),
+            System.Windows.Threading.DispatcherPriority.ContextIdle);
     }
 
     private void Send_Click(object sender, RoutedEventArgs e)
