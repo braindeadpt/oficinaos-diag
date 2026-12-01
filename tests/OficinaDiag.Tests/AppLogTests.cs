@@ -51,7 +51,7 @@ public sealed class AppLogTests : IDisposable
         Assert.Equal(antes, File.ReadAllBytes(_file + ".1"));
 
         var depois = File.ReadAllBytes(_file);
-        var texto = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(depois);
+        var texto = LogFile.DecodeText(new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(depois));
         Assert.True(depois.Length < 200_000, $"ficheiro com {depois.Length} bytes depois da rotação");
         Assert.DoesNotContain("recente €", texto);
         Assert.Contains("rotação depois", texto);
@@ -65,8 +65,8 @@ public sealed class AppLogTests : IDisposable
 
         AppLog.Write("linha nova");
 
-        Assert.DoesNotContain("rotação velha", File.ReadAllText(_file + ".1"));
-        Assert.Contains("linha nova", File.ReadAllText(_file));
+        Assert.DoesNotContain("rotação velha", LogFile.DecodeText(File.ReadAllText(_file + ".1")));
+        Assert.Contains("linha nova", LogFile.DecodeText(File.ReadAllText(_file)));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class AppLogTests : IDisposable
     {
         File.WriteAllText(_file, "linha antiga\n");
         AppLog.Write("linha nova");
-        var texto = File.ReadAllText(_file);
+        var texto = LogFile.DecodeText(File.ReadAllText(_file));
         Assert.Contains("linha antiga", texto);
         Assert.Contains("linha nova", texto);
     }
@@ -83,7 +83,7 @@ public sealed class AppLogTests : IDisposable
     public void Exception_VaiParaOMesmoFicheiro()
     {
         AppLog.Exception("teste", new InvalidOperationException("rebentou"));
-        var texto = File.ReadAllText(_file);
+        var texto = LogFile.DecodeText(File.ReadAllText(_file));
         Assert.Contains("! teste: InvalidOperationException: rebentou", texto);
     }
 }

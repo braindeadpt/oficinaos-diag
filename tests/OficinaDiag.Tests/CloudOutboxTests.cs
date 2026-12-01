@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using OficinaDiag.Cloud;
 using OficinaDiag.Devices;
+using OficinaDiag.Security;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -157,6 +158,8 @@ public class CloudOutboxTests : IDisposable
         await cloud.SendToShopAsync("LOJA1", report, "Ana", "912345678", "ana@exemplo.pt", null, null, fila);
 
         var corpo = await File.ReadAllTextAsync(Directory.GetFiles(_dir, "*.json").Single());
+        corpo = LocalProtectedText.Unprotect(corpo);
+        Assert.NotNull(corpo);
         using var doc = JsonDocument.Parse(corpo);
         var envio = doc.RootElement;
         Assert.Equal("LOJA1", envio.GetProperty("ShopCode").GetString());

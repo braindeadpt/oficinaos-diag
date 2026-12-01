@@ -8,6 +8,7 @@ namespace OficinaDiag.Tests;
 public class UpdateCheckerTests
 {
     private const string Tag = "v0.2.0";
+    private const string Hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     [Theory]
     [InlineData("https://github.com/braindeadpt/oficinaos-diag/releases/download/v0.2.0/oficinaos-diag-win-x64.zip")]
@@ -162,7 +163,7 @@ public class UpdateCheckerTests
     {
         var script = UpdateChecker.BuildUpdateScript(
             "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag-v0.3.0.zip",
-            @"C:\Temp\diag-update.log", 4242);
+            @"C:\Temp\diag-update.log", 4242, Hash);
 
         // O Sleep fixo deixava o exe bloqueado e o adb segurava os .exe.
         // A espera é pelo HANDLE do processo (WaitForExit, sem timeout): o
@@ -182,7 +183,7 @@ public class UpdateCheckerTests
     public void UpdateScriptExtractsToStagingBeforeTouchingTheAppDirectory()
     {
         var script = UpdateChecker.BuildUpdateScript(
-            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1);
+            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1, Hash);
 
         // Ordem obrigatória: extrair para staging e validar ANTES de copiar
         // para appDir — um tar falhado deixava a instalação híbrida.
@@ -200,6 +201,15 @@ public class UpdateCheckerTests
         Assert.Contains("oficinaos-stage-v0.3.0-", script);
         Assert.Contains($"Test-Path (Join-Path $stage '{PackagePaths.AppExeName}')", script);
         Assert.Contains("$LASTEXITCODE -ne 0", script);
+
+        // TOCTOU: o hash assinado é embutido no script e re-verificado no
+        // staged imediatamente antes do tar — mexer no zip entre download e
+        // execução aborta antes de qualquer extração.
+        var recheck = script.IndexOf("Get-FileHash $zip -Algorithm SHA256", StringComparison.Ordinal);
+        Assert.True(recheck >= 0 && recheck < extract,
+            "o staged tem de re-verificar o SHA256 antes de extrair");
+        Assert.Contains("$actualHash -ne $expectedHash", script);
+        Assert.Contains(Hash, script);
     }
 
     [Fact]
@@ -209,7 +219,7 @@ public class UpdateCheckerTests
         // em bin\Release e pastas profundas falhavam sempre. Robocopy é a
         // ferramenta que lida com long paths; os exit codes <8 são sucesso.
         var script = UpdateChecker.BuildUpdateScript(
-            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1);
+            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1, Hash);
 
         Assert.DoesNotContain("Copy-Item", script);
         Assert.Contains(@"System32\robocopy.exe", script);
@@ -228,7 +238,7 @@ public class UpdateCheckerTests
         // antigo) nunca era limpo — cada update futuro falhava igual. O
         // script limpa-os antes do backup e exclui-os de todas as cópias.
         var script = UpdateChecker.BuildUpdateScript(
-            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1);
+            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1, Hash);
 
         Assert.Contains("-like '*.bak-*'", script);
         Assert.Contains("/XD '*.bak-*'", script);
@@ -247,7 +257,7 @@ public class UpdateCheckerTests
         // preferências e o emparelhamento Perdiam-se para sempre. O /XF tem
         // de estar nas TRÊS cópias: backup, aplicação e rollback.
         var script = UpdateChecker.BuildUpdateScript(
-            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1);
+            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1, Hash);
 
         var exclusoes = script.Split(
             "/XF 'oficinaos-diag.config.json'", StringSplitOptions.None).Length - 1;
@@ -262,7 +272,7 @@ public class UpdateCheckerTests
         // passa a vir depois da extração+ZipSlip, e o start-server repõe-no
         // antes de cada relançamento que o tenha morto.
         var script = UpdateChecker.BuildUpdateScript(
-            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1);
+            "v0.3.0", @"C:\Apps\Diag", @"C:\Temp\diag.zip", @"C:\Temp\upd.log", 1, Hash);
 
         var extract = script.IndexOf("-xf $zip -C $stage", StringComparison.Ordinal);
         var kill = script.IndexOf("kill-server", StringComparison.Ordinal);
@@ -276,7 +286,7 @@ public class UpdateCheckerTests
     {
         // Uma pasta com apóstrofo não pode fechar o literal nem injetar comandos.
         var script = UpdateChecker.BuildUpdateScript(
-            "v0.3.0", @"C:\O'Brien\Diag", @"C:\Temp\z.zip", @"C:\Temp\l.log", 7);
+            "v0.3.0", @"C:\O'Brien\Diag", @"C:\Temp\z.zip", @"C:\Temp\l.log", 7, Hash);
 
         Assert.Contains(@"C:\O''Brien\Diag", script);
         Assert.DoesNotContain(@"C:\O'Brien\Diag", script);

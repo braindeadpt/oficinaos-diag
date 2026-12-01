@@ -229,7 +229,7 @@ public sealed class UpdateChecker
             // must not break (or inject into) the staged script.
             var ps1Path = Path.Combine(Path.GetTempPath(), $"oficinaos-diag-update-{safeTag}.ps1");
             var logPath = Path.Combine(Path.GetTempPath(), "oficinaos-diag-update.log");
-            var script = BuildUpdateScript(info.Tag, appDir, zipPath, logPath, Environment.ProcessId);
+            var script = BuildUpdateScript(info.Tag, appDir, zipPath, logPath, Environment.ProcessId, expected);
             WriteUpdateScript(ps1Path, script);
 
             return ArrancarAtualizador(ps1Path)
@@ -244,7 +244,9 @@ public sealed class UpdateChecker
     {
         using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
-            FileName = "powershell.exe",
+            FileName = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "WindowsPowerShell", "v1.0", "powershell.exe"),
             Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{ps1Path}\"",
             CreateNoWindow = true,
             UseShellExecute = false,
@@ -320,7 +322,8 @@ public sealed class UpdateChecker
     /// antivírus) pendurava o updater durante dias.
     /// </summary>
     internal static string BuildUpdateScript(
-        string tag, string appDir, string zipPath, string logPath, int processId)
+        string tag, string appDir, string zipPath, string logPath, int processId,
+        string expectedHash)
     {
         var stage = Path.Combine(Path.GetTempPath(), $"oficinaos-stage-{tag}-{Guid.NewGuid():N}");
         var exePath = Path.Combine(appDir, PackagePaths.AppExeName);
@@ -378,7 +381,29 @@ public sealed class UpdateChecker
             //    existe, a app já saiu e não há nada a esperar).
             $"$alvo = Get-Process -Id {processId} -ErrorAction SilentlyContinue",
             $"if ($alvo -and $alvo.ProcessName -eq [IO.Path]::GetFileNameWithoutExtension($exe)) {{ try {{ $alvo.WaitForExit() }} catch {{ }} }}",
-            // 2) Extrair para staging limpo: appDir só é tocado depois de o
+            // 2) Re-verificar o zip imediatamente antes de o usar. O hash foi
+            //    validado no download, mas o ficheiro vive em %TEMP% com nome
+            //    previsível até este script correr — sem esta segunda leitura
+            //    havia uma janela TOCTOU para trocar o conteúdo já verificado.
+            "$expectedHash = '" + PsLiteral(expectedHash) + "'",
+            "if (-not (Test-Path $zip)) {",
+            "  'zip desapareceu antes da extração — atualização recusada' | Out-File $log -Append",
+            "  Avisar-Falha 'o pacote desapareceu antes da extração'",
+            "  Limpar-Pasta $stage",
+            "  Remove-Item $vazio -Force -ErrorAction SilentlyContinue",
+            "  Start-Process $exe",
+            "  exit 1",
+            "}",
+            "$actualHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()",
+            "if ($actualHash -ne $expectedHash) {",
+            "  'checksum mudou depois do download — atualização recusada' | Out-File $log -Append",
+            "  Avisar-Falha 'o pacote foi alterado depois da verificação'",
+            "  Limpar-Pasta $stage",
+            "  Remove-Item $vazio -Force -ErrorAction SilentlyContinue",
+            "  Start-Process $exe",
+            "  exit 1",
+            "}",
+            // 3) Extrair para staging limpo: appDir só é tocado depois de o
             //    zip provar que traz o exe da app (PackagePaths.AppExeName).
             //    `tar` nu resolve para o GNU tar do Git (usr\bin à frente de
             //    System32 em máquinas de dev), que lê "C:" como host remoto —
@@ -393,7 +418,7 @@ public sealed class UpdateChecker
             "  Start-Process $exe",
             "  exit 1",
             "}",
-            // 3) ZipSlip: symlink/junction ou caminho que resolva fora do
+            // 4) ZipSlip: symlink/junction ou caminho que resolva fora do
             //    staging aborta antes de qualquer escrita em appDir.
             "$root = [IO.Path]::GetFullPath($stage).TrimEnd('\\') + '\\'",
             "$escaped = Get-ChildItem $stage -Recurse -Force | Where-Object {",
@@ -408,7 +433,7 @@ public sealed class UpdateChecker
             "  Start-Process $exe",
             "  exit 1",
             "}",
-            // 4) Backup do build **inteiro**, aplicação do staging e rollback
+            // 5) Backup do build **inteiro**, aplicação do staging e rollback
             //    no catch — só agora, com o staging já provado. Copiar a
             //    árvore toda é o que permite repor tudo no rollback; antes
             //    era só o exe e uma falha a meio deixava exe velho com DLLs
