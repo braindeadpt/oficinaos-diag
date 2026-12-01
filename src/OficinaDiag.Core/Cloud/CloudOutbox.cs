@@ -135,10 +135,20 @@ public sealed class CloudOutbox
     /// </summary>
     private void MigrarExistentes()
     {
-        if (!OperatingSystem.IsWindows() || !Directory.Exists(_dir)) return;
-        var candidatos = Directory.GetFiles(_dir, "*.json").ToList();
+        if (!Directory.Exists(_dir)) return;
+        var candidatos = new List<string>();
+        // Cada enumeração é independente: uma quarentena com ACL estragada ou
+        // bloqueada pelo antivírus não pode impedir a migração/uso da fila
+        // principal (nem o construtor do outbox). A migração é best-effort.
+        try { candidatos.AddRange(Directory.GetFiles(_dir, "*.json")); }
+        catch { /* sem acesso à raiz — a fila continua utilizável */ }
         var erro = Path.Combine(_dir, "erro");
-        if (Directory.Exists(erro)) candidatos.AddRange(Directory.GetFiles(erro, "*.json"));
+        try
+        {
+            if (Directory.Exists(erro)) candidatos.AddRange(Directory.GetFiles(erro, "*.json"));
+        }
+        catch { /* quarentena ilegível — não bloqueia os envios válidos */ }
+        if (!OperatingSystem.IsWindows()) return;
         foreach (var ficheiro in candidatos)
         {
             try

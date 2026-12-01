@@ -1,7 +1,9 @@
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace OficinaDiag.Cloud;
@@ -25,6 +27,12 @@ namespace OficinaDiag.Cloud;
 /// ANTI-DOWNGRADE: o SHA256SUMS declara "version <x.y.z>" — assinado,
 /// prende a versão ao conteúdo. Exigimos version == tag e > local, senão
 /// um SUMS velho podia ser republicado num tag mais alto (replay).
+///
+/// TEMP ISOLADO: zip, script e log vivem numa pasta aleatória com ACL só do
+/// utilizador atual. Isto reduz a janela TOCTOU e impede outros utilizadores
+/// locais de a lerem/adulterarem, mas não a elimina contra um processo que já
+/// corre como o mesmo utilizador — esse partilha o token e pode sempre tentar
+/// interferir. A re-verificação do hash continua obrigatória como defesa.
 /// </summary>
 public sealed class UpdateChecker
 {
@@ -200,11 +208,12 @@ public sealed class UpdateChecker
             if (ValidateSums(sumsBytes, sigB64, info.Tag, current, ChavePublicaDaRelease) is { } err)
                 return (false, err);
 
-            // O tag já passou por Version.TryParse, mas vai para um path —
-            // defesa em profundidade contra metacaracteres (.., separadores).
-            var safeTag = new string(info.Tag.Where(
-                c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_').ToArray());
-            var zipPath = Path.Combine(Path.GetTempPath(), $"oficinaos-diag-{safeTag}.zip");
+            // Pasta aleatória por atualização: os artefactos já não têm nome
+            // previsível no %TEMP% comum. Em Windows a ACL herda apenas o
+            // utilizador atual; ver a nota TEMP ISOLADO no cabeçalho para o
+            // limite deliberado desta defesa.
+            var workspace = CreateSecureUpdateWorkspace();
+            var zipPath = Path.Combine(workspace, "update.zip");
 
             // Stream to disk — the self-contained zip is 100+ MB and does not
             // belong in a byte[] on the large-object heap.
@@ -227,8 +236,8 @@ public sealed class UpdateChecker
             // UTF-8 BOM so Windows PowerShell 5.1 reads accented paths correctly.
             // Single-quoted literals escaped via '' — a path with an apostrophe
             // must not break (or inject into) the staged script.
-            var ps1Path = Path.Combine(Path.GetTempPath(), $"oficinaos-diag-update-{safeTag}.ps1");
-            var logPath = Path.Combine(Path.GetTempPath(), "oficinaos-diag-update.log");
+            var ps1Path = Path.Combine(workspace, "update.ps1");
+            var logPath = Path.Combine(workspace, "update.log");
             var script = BuildUpdateScript(info.Tag, appDir, zipPath, logPath, Environment.ProcessId, expected);
             WriteUpdateScript(ps1Path, script);
 
@@ -252,6 +261,37 @@ public sealed class UpdateChecker
             UseShellExecute = false,
         });
         return proc is not null;
+    }
+
+    /// <summary>
+    /// Pasta de trabalho aleatória do updater. Em Windows recebe ACL explícita
+    /// sem herança: só o utilizador atual mantém controlo total. Fora de
+    /// Windows (testes do core) o temp por utilizador é suficiente.
+    /// </summary>
+    internal static string CreateSecureUpdateWorkspace()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "oficinaos-update-" + Guid.NewGuid().ToString("N"));
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+            return path;
+        }
+        return CreateWindowsUpdateWorkspace(path);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string CreateWindowsUpdateWorkspace(string path)
+    {
+        var user = WindowsIdentity.GetCurrent().User!;
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(
+            user,
+            FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None,
+            AccessControlType.Allow));
+        return FileSystemAclExtensions.CreateDirectory(security, path).FullName;
     }
 
     /// <summary>
@@ -382,9 +422,9 @@ public sealed class UpdateChecker
             $"$alvo = Get-Process -Id {processId} -ErrorAction SilentlyContinue",
             $"if ($alvo -and $alvo.ProcessName -eq [IO.Path]::GetFileNameWithoutExtension($exe)) {{ try {{ $alvo.WaitForExit() }} catch {{ }} }}",
             // 2) Re-verificar o zip imediatamente antes de o usar. O hash foi
-            //    validado no download, mas o ficheiro vive em %TEMP% com nome
-            //    previsível até este script correr — sem esta segunda leitura
-            //    havia uma janela TOCTOU para trocar o conteúdo já verificado.
+            //    validado no download e o workspace já não é previsível, mas a
+            //    segunda leitura continua a reduzir a janela TOCTOU — sem ela
+            //    qualquer escrita anterior à abertura passava despercebida.
             "$expectedHash = '" + PsLiteral(expectedHash) + "'",
             "if (-not (Test-Path $zip)) {",
             "  'zip desapareceu antes da extração — atualização recusada' | Out-File $log -Append",
@@ -402,6 +442,7 @@ public sealed class UpdateChecker
             "  Avisar-Falha 'o pacote foi alterado depois da verificação'",
             "  Limpar-Pasta $stage",
             "  Remove-Item $vazio -Force -ErrorAction SilentlyContinue",
+            "  Remove-Item $zip -Force -ErrorAction SilentlyContinue",
             "  Start-Process $exe",
             "  exit 1",
             "}",
@@ -411,8 +452,10 @@ public sealed class UpdateChecker
             //    System32 em máquinas de dev), que lê "C:" como host remoto —
             //    a extração falhava sempre e o update voltava a ser oferecido.
             "& \"$env:SystemRoot\\System32\\tar.exe\" -xf $zip -C $stage 2>&1 | Out-File $log -Append",
-            "\"extract exit=$LASTEXITCODE\" | Out-File $log -Append",
-            $"if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage '{PackagePaths.AppExeName}'))) {{",
+            "$extractExit = $LASTEXITCODE",
+            "\"extract exit=$extractExit\" | Out-File $log -Append",
+            "Remove-Item $zip -Force -ErrorAction SilentlyContinue",
+            $"if ($extractExit -ne 0 -or -not (Test-Path (Join-Path $stage '{PackagePaths.AppExeName}'))) {{",
             "  'extract failed — nada em appDir foi alterado' | Out-File $log -Append",
             "  Avisar-Falha 'o zip não extraiu'",
             "  Limpar-Pasta $stage",

@@ -1,4 +1,7 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using OficinaDiag.Cloud;
 using Xunit;
@@ -200,7 +203,7 @@ public class UpdateCheckerTests
         Assert.DoesNotMatch(@"(^|\s)tar\s", script);
         Assert.Contains("oficinaos-stage-v0.3.0-", script);
         Assert.Contains($"Test-Path (Join-Path $stage '{PackagePaths.AppExeName}')", script);
-        Assert.Contains("$LASTEXITCODE -ne 0", script);
+        Assert.Contains("$extractExit -ne 0", script);
 
         // TOCTOU: o hash assinado é embutido no script e re-verificado no
         // staged imediatamente antes do tar — mexer no zip entre download e
@@ -290,6 +293,40 @@ public class UpdateCheckerTests
 
         Assert.Contains(@"C:\O''Brien\Diag", script);
         Assert.DoesNotContain(@"C:\O'Brien\Diag", script);
+    }
+
+    [Fact]
+    public void UpdateWorkspaceIsRandomAndPrivate()
+    {
+        var primeiro = UpdateChecker.CreateSecureUpdateWorkspace();
+        var segundo = UpdateChecker.CreateSecureUpdateWorkspace();
+        try
+        {
+            Assert.NotEqual(primeiro, segundo);
+            Assert.StartsWith("oficinaos-update-", Path.GetFileName(primeiro));
+            Assert.True(Directory.Exists(primeiro));
+            Assert.True(Directory.Exists(segundo));
+            if (OperatingSystem.IsWindows()) AssertWindowsWorkspaceAcl(primeiro);
+        }
+        finally
+        {
+            try { Directory.Delete(primeiro, true); } catch { }
+            try { Directory.Delete(segundo, true); } catch { }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AssertWindowsWorkspaceAcl(string path)
+    {
+        var current = WindowsIdentity.GetCurrent().User;
+        var rules = new DirectoryInfo(path).GetAccessControl()
+            .GetAccessRules(true, false, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .ToList();
+        var rule = Assert.Single(rules);
+        Assert.Equal(current, rule.IdentityReference);
+        Assert.Equal(FileSystemRights.FullControl, rule.FileSystemRights);
+        Assert.Equal(AccessControlType.Allow, rule.AccessControlType);
     }
 
     [Fact]

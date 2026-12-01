@@ -1482,7 +1482,9 @@ internal static class Program
             Verificar("instalação: o script de staging aponta para a pasta da app",
                 script is not null
                 && script.Contains(appDir.Replace("'", "''"), StringComparison.Ordinal)
-                && script.Contains($"oficinaos-diag-{tag}.zip", StringComparison.Ordinal));
+                && script.Contains("oficinaos-update-", StringComparison.Ordinal)
+                && script.Contains("update.zip", StringComparison.Ordinal)
+                && !script.Contains($"oficinaos-diag-{tag}.zip", StringComparison.Ordinal));
             Verificar($"instalação: a release de prova tem {zip.Length} B (o zip de 2 KB)",
                 zip.Length is > 1500 and < 4000);
 
