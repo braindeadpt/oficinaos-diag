@@ -1036,7 +1036,7 @@ internal static class Program
 
     /// <summary>Linhas de exceção engolida no log de uma prova.</summary>
     private static int LinhasUi(string log) =>
-        File.Exists(log) ? File.ReadAllLines(log).Count(l => l.Contains("! UI:")) : 0;
+        File.Exists(log) ? LogFile.DecodeText(File.ReadAllText(log)).Split('\n').Count(l => l.Contains("! UI:")) : 0;
 
     /// <summary>Chama um método privado do `MainWindow` (o caminho que o detetor usa).</summary>
     private static void ChamarMainWindow(MainWindow janela, string metodo, object? arg) =>
@@ -2516,7 +2516,7 @@ internal static class Program
         try
         {
             linhas = File.Exists(log)
-                ? File.ReadAllLines(log).Where(l => ViasEngolidas.Any(l.Contains)).ToArray()
+                ? LogFile.DecodeText(File.ReadAllText(log)).Split('\n').Where(l => ViasEngolidas.Any(l.Contains)).ToArray()
                 : [];
         }
         catch (Exception ex)

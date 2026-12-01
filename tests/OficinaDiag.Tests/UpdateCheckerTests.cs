@@ -205,7 +205,7 @@ public class UpdateCheckerTests
         // TOCTOU: o hash assinado é embutido no script e re-verificado no
         // staged imediatamente antes do tar — mexer no zip entre download e
         // execução aborta antes de qualquer extração.
-        var recheck = script.IndexOf("Get-FileHash $zip -Algorithm SHA256", StringComparison.Ordinal);
+        var recheck = script.IndexOf("$sha.ComputeHash($fs)", StringComparison.Ordinal);
         Assert.True(recheck >= 0 && recheck < extract,
             "o staged tem de re-verificar o SHA256 antes de extrair");
         Assert.Contains("$actualHash -ne $expectedHash", script);
