@@ -28,6 +28,12 @@ public partial class App : Application
             return;
         }
 
+        // Resíduos com PII de recolhas interrompidas saem no arranque, não na
+        // próxima recolha — um crash/corte de luz não pode deixar bugreports
+        // do cliente no %TEMP% durante semanas. Corre depois do mutex: a
+        // instância única garante que não há recolha ativa nesta sessão.
+        Devices.TempPrivacyCleanup.PurgeStartupResidues();
+
         // tema + idioma antes de qualquer janela — DynamicResource resolve no load
         var cfg = Cloud.DiagConfig.Load();
         ThemeManager.Apply(cfg.Theme ?? ThemeManager.Fluent);

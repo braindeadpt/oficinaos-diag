@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using OficinaDiag.Devices;
+using OficinaDiag.Security;
 
 namespace OficinaDiag.History;
 
@@ -26,6 +27,7 @@ public sealed class ScanHistory
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "OficinaDiag", "history.jsonl");
         _writeLock = new Mutex(initiallyOwned: false, LockNameFor(_file));
+        MigrarExistentes();
     }
 
     /// <summary>
@@ -40,6 +42,43 @@ public sealed class ScanHistory
     }
 
     private static readonly JsonSerializerOptions Opts = new() { WriteIndented = false };
+
+    private static string Encode(DeviceReport report) =>
+        LocalProtectedText.Protect(JsonSerializer.Serialize(report, Opts));
+
+    private static DeviceReport? Decode(string line)
+    {
+        var plaintext = LocalProtectedText.Unprotect(line);
+        return plaintext is null ? null : JsonSerializer.Deserialize<DeviceReport>(plaintext);
+    }
+
+    /// <summary>
+    /// Históricos antigos eram JSONL em claro. A migração protege cada linha
+    /// no arranque; linhas corrompidas também ficam protegidas e continuam a
+    /// ser ignoradas pelo parser na leitura.
+    /// </summary>
+    private void MigrarExistentes()
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(_file)) return;
+        if (!TryLock(TimeSpan.FromSeconds(5))) return;
+        try
+        {
+            var lines = File.ReadAllLines(_file);
+            var changed = false;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(lines[i]) || LocalProtectedText.IsProtected(lines[i])) continue;
+                lines[i] = LocalProtectedText.Protect(lines[i]);
+                changed = true;
+            }
+            if (!changed) return;
+            var tmp = _file + ".tmp";
+            File.WriteAllLines(tmp, lines);
+            File.Move(tmp, _file, overwrite: true);
+        }
+        catch { /* migração best-effort — a próxima escrita volta a tentar */ }
+        finally { try { _writeLock.ReleaseMutex(); } catch { } }
+    }
 
     /// <summary>
     /// Mutex com timeout: uma instância presa não pode congelar a UI. Dono
@@ -64,7 +103,7 @@ public sealed class ScanHistory
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.AppendAllText(_file, JsonSerializer.Serialize(report, Opts) + Environment.NewLine);
+            File.AppendAllText(_file, Encode(report) + Environment.NewLine);
             PruneExpired();
             Prune();
         }
@@ -92,12 +131,12 @@ public sealed class ScanHistory
             {
                 if (string.IsNullOrWhiteSpace(lines[i])) continue;
                 DeviceReport? r = null;
-                try { r = JsonSerializer.Deserialize<DeviceReport>(lines[i]); }
+                try { r = Decode(lines[i]); }
                 catch { /* linha corrompida — fica como está */ }
                 if (r is null || r.CollectedAt != report.CollectedAt) continue;
                 if (!string.Equals(r.Device.Serial, report.Device.Serial,
                         StringComparison.OrdinalIgnoreCase)) continue;
-                lines[i] = JsonSerializer.Serialize(report, Opts);
+                lines[i] = Encode(report);
                 found = true;
                 break; // uma entrada por scan — o timestamp é único
             }
@@ -125,7 +164,7 @@ public sealed class ScanHistory
                 if (string.IsNullOrWhiteSpace(line)) continue;
                 try
                 {
-                    var r = JsonSerializer.Deserialize<DeviceReport>(line);
+                    var r = Decode(line);
                     if (r is not null && r.CollectedAt < cutoff) { changed = true; continue; }
                 }
                 catch { /* linha corrompida cai fora na mesma */ changed = true; continue; }
@@ -193,7 +232,7 @@ public sealed class ScanHistory
                 if (string.IsNullOrWhiteSpace(line)) continue;
                 try
                 {
-                    var r = JsonSerializer.Deserialize<DeviceReport>(line);
+                    var r = Decode(line);
                     if (r is not null) list.Add(r);
                 }
                 catch { /* linha corrompida — ignora */ }

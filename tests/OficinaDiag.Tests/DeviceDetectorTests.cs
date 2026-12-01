@@ -210,7 +210,7 @@ public sealed class DeviceDetectorTests
             AppLog.RedirectTo(anterior);
         }
 
-        var texto = File.ReadAllText(file);
+        var texto = OficinaDiag.Log.LogFile.DecodeText(File.ReadAllText(file));
         Assert.Equal(2, texto.Split("DeviceDetector.ServiceModes").Length - 1);
     }
 

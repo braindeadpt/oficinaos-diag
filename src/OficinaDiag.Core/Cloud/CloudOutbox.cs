@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using OficinaDiag.Security;
 
 namespace OficinaDiag.Cloud;
 
@@ -36,6 +37,7 @@ public sealed class CloudOutbox
         _dir = dir;
         _enviar = enviar;
         _agora = agora ?? (() => DateTimeOffset.UtcNow);
+        MigrarExistentes();
     }
 
     /// <summary>Pasta por omissão: ao lado do config, na AppData do utilizador.</summary>
@@ -63,7 +65,7 @@ public sealed class CloudOutbox
             var envio = new Envio(shopCode, corpo, chave, agora, 0);
             var destino = Path.Combine(_dir, nome);
             var tmp = destino + ".tmp";
-            await File.WriteAllTextAsync(tmp, JsonSerializer.Serialize(envio), ct);
+            await File.WriteAllTextAsync(tmp, SerializeProtected(envio), ct);
             File.Move(tmp, destino, true);
             Podar();
         }
@@ -84,7 +86,7 @@ public sealed class CloudOutbox
             foreach (var ficheiro in Listar())
             {
                 Envio? envio;
-                try { envio = JsonSerializer.Deserialize<Envio>(await File.ReadAllTextAsync(ficheiro, ct)); }
+                try { envio = DeserializeProtected(await File.ReadAllTextAsync(ficheiro, ct)); }
                 catch (Exception) when (!ct.IsCancellationRequested) { envio = null; }
 
                 // Um ficheiro estragado não pode travar os outros: sai da fila
@@ -106,7 +108,7 @@ public sealed class CloudOutbox
                 try
                 {
                     await File.WriteAllTextAsync(ficheiro,
-                        JsonSerializer.Serialize(envio with { Tentativas = envio.Tentativas + 1 }), ct);
+                        SerializeProtected(envio with { Tentativas = envio.Tentativas + 1 }), ct);
                 }
                 catch { /* sem escrita, fica como estava — não é motivo para perder o resto */ }
                 break;
@@ -114,6 +116,51 @@ public sealed class CloudOutbox
             return enviados;
         }
         finally { _gate.Release(); }
+    }
+
+    private static string SerializeProtected(Envio envio) =>
+        LocalProtectedText.Protect(JsonSerializer.Serialize(envio));
+
+    private static Envio? DeserializeProtected(string stored)
+    {
+        var plaintext = LocalProtectedText.Unprotect(stored);
+        return plaintext is null ? null : JsonSerializer.Deserialize<Envio>(plaintext);
+    }
+
+    /// <summary>
+    /// Converte filas antigas em claro para DPAPI. Inclui a quarentena: um
+    /// JSON corrompido continua a conter PII mesmo quando já não consegue
+    /// ser enviado. Valores inválidos ficam protegidos na mesma — a validação
+    /// acontece na leitura, não na migração.
+    /// </summary>
+    private void MigrarExistentes()
+    {
+        if (!Directory.Exists(_dir)) return;
+        var candidatos = new List<string>();
+        // Cada enumeração é independente: uma quarentena com ACL estragada ou
+        // bloqueada pelo antivírus não pode impedir a migração/uso da fila
+        // principal (nem o construtor do outbox). A migração é best-effort.
+        try { candidatos.AddRange(Directory.GetFiles(_dir, "*.json")); }
+        catch { /* sem acesso à raiz — a fila continua utilizável */ }
+        var erro = Path.Combine(_dir, "erro");
+        try
+        {
+            if (Directory.Exists(erro)) candidatos.AddRange(Directory.GetFiles(erro, "*.json"));
+        }
+        catch { /* quarentena ilegível — não bloqueia os envios válidos */ }
+        if (!OperatingSystem.IsWindows()) return;
+        foreach (var ficheiro in candidatos)
+        {
+            try
+            {
+                var raw = File.ReadAllText(ficheiro);
+                if (LocalProtectedText.IsProtected(raw)) continue;
+                var tmp = ficheiro + ".tmp";
+                File.WriteAllText(tmp, LocalProtectedText.Protect(raw));
+                File.Move(tmp, ficheiro, true);
+            }
+            catch { /* migração best-effort — a escrita seguinte tenta de novo */ }
+        }
     }
 
     private List<string> Listar() => Directory.Exists(_dir)

@@ -1,7 +1,9 @@
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace OficinaDiag.Cloud;
@@ -25,6 +27,12 @@ namespace OficinaDiag.Cloud;
 /// ANTI-DOWNGRADE: o SHA256SUMS declara "version <x.y.z>" — assinado,
 /// prende a versão ao conteúdo. Exigimos version == tag e > local, senão
 /// um SUMS velho podia ser republicado num tag mais alto (replay).
+///
+/// TEMP ISOLADO: zip, script e log vivem numa pasta aleatória com ACL só do
+/// utilizador atual. Isto reduz a janela TOCTOU e impede outros utilizadores
+/// locais de a lerem/adulterarem, mas não a elimina contra um processo que já
+/// corre como o mesmo utilizador — esse partilha o token e pode sempre tentar
+/// interferir. A re-verificação do hash continua obrigatória como defesa.
 /// </summary>
 public sealed class UpdateChecker
 {
@@ -77,6 +85,12 @@ public sealed class UpdateChecker
     internal static Func<string, Task<byte[]>> LerSums = url => Http.GetByteArrayAsync(url);
     internal static Func<string, Task<string>> LerSig = url => Http.GetStringAsync(url);
     internal static Func<string, Task<Stream>> AbrirZip = url => DownloadHttp.GetStreamAsync(url);
+
+    /// <summary>
+    /// Workspace descartável da atualização. Injectável para a prova verificar
+    /// que uma falha antes do handoff não deixa zips de 100 MB no TEMP.
+    /// </summary>
+    internal static Func<string> CriarWorkspaceAtualizacao = CreateSecureUpdateWorkspace;
 
     /// <summary>
     /// Último passo: lançar o PowerShell que substitui a app depois de esta
@@ -174,6 +188,8 @@ public sealed class UpdateChecker
     public static async Task<(bool ok, string message)> DownloadAndStageAsync(
         UpdateInfo info, string appDir, Version current)
     {
+        string? workspace = null;
+        var entregueAoLauncher = false;
         try
         {
             // Defesa em profundidade — CheckAsync já filtra, mas o UpdateInfo é público.
@@ -200,11 +216,12 @@ public sealed class UpdateChecker
             if (ValidateSums(sumsBytes, sigB64, info.Tag, current, ChavePublicaDaRelease) is { } err)
                 return (false, err);
 
-            // O tag já passou por Version.TryParse, mas vai para um path —
-            // defesa em profundidade contra metacaracteres (.., separadores).
-            var safeTag = new string(info.Tag.Where(
-                c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_').ToArray());
-            var zipPath = Path.Combine(Path.GetTempPath(), $"oficinaos-diag-{safeTag}.zip");
+            // Pasta aleatória por atualização: os artefactos já não têm nome
+            // previsível no %TEMP% comum. Em Windows a ACL herda apenas o
+            // utilizador atual; ver a nota TEMP ISOLADO no cabeçalho para o
+            // limite deliberado desta defesa.
+            workspace = CriarWorkspaceAtualizacao();
+            var zipPath = Path.Combine(workspace, "update.zip");
 
             // Stream to disk — the self-contained zip is 100+ MB and does not
             // belong in a byte[] on the large-object heap.
@@ -227,16 +244,28 @@ public sealed class UpdateChecker
             // UTF-8 BOM so Windows PowerShell 5.1 reads accented paths correctly.
             // Single-quoted literals escaped via '' — a path with an apostrophe
             // must not break (or inject into) the staged script.
-            var ps1Path = Path.Combine(Path.GetTempPath(), $"oficinaos-diag-update-{safeTag}.ps1");
-            var logPath = Path.Combine(Path.GetTempPath(), "oficinaos-diag-update.log");
-            var script = BuildUpdateScript(info.Tag, appDir, zipPath, logPath, Environment.ProcessId);
+            var ps1Path = Path.Combine(workspace, "update.ps1");
+            var logPath = Path.Combine(workspace, "update.log");
+            var script = BuildUpdateScript(info.Tag, appDir, zipPath, logPath, Environment.ProcessId, expected);
             WriteUpdateScript(ps1Path, script);
 
-            return ArrancarAtualizador(ps1Path)
+            entregueAoLauncher = ArrancarAtualizador(ps1Path);
+            return entregueAoLauncher
                 ? (true, "A atualizar — a app reinicia já.")
                 : (false, "Não consegui arrancar o updater — atualiza manualmente.");
         }
         catch (Exception ex) { return (false, ex.Message); }
+        finally
+        {
+            // Antes do handoff o workspace é nosso: um download cortado ou um
+            // launcher que não arranca não pode deixar zips de 100 MB por retry.
+            // Depois de o PowerShell arrancar, a pasta tem de ficar — é dela que
+            // ele lê o script, o zip e o log.
+            if (!entregueAoLauncher && workspace is not null)
+            {
+                try { Directory.Delete(workspace, recursive: true); } catch { }
+            }
+        }
     }
 
     /// <summary>O valor por omissão de <see cref="ArrancarAtualizador"/>.</summary>
@@ -244,12 +273,45 @@ public sealed class UpdateChecker
     {
         using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
-            FileName = "powershell.exe",
+            FileName = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "WindowsPowerShell", "v1.0", "powershell.exe"),
             Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{ps1Path}\"",
             CreateNoWindow = true,
             UseShellExecute = false,
         });
         return proc is not null;
+    }
+
+    /// <summary>
+    /// Pasta de trabalho aleatória do updater. Em Windows recebe ACL explícita
+    /// sem herança: só o utilizador atual mantém controlo total. Fora de
+    /// Windows (testes do core) o temp por utilizador é suficiente.
+    /// </summary>
+    internal static string CreateSecureUpdateWorkspace()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "oficinaos-update-" + Guid.NewGuid().ToString("N"));
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(path);
+            return path;
+        }
+        return CreateWindowsUpdateWorkspace(path);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static string CreateWindowsUpdateWorkspace(string path)
+    {
+        var user = WindowsIdentity.GetCurrent().User!;
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(
+            user,
+            FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+            PropagationFlags.None,
+            AccessControlType.Allow));
+        return FileSystemAclExtensions.CreateDirectory(security, path).FullName;
     }
 
     /// <summary>
@@ -320,7 +382,8 @@ public sealed class UpdateChecker
     /// antivírus) pendurava o updater durante dias.
     /// </summary>
     internal static string BuildUpdateScript(
-        string tag, string appDir, string zipPath, string logPath, int processId)
+        string tag, string appDir, string zipPath, string logPath, int processId,
+        string expectedHash)
     {
         var stage = Path.Combine(Path.GetTempPath(), $"oficinaos-stage-{tag}-{Guid.NewGuid():N}");
         var exePath = Path.Combine(appDir, PackagePaths.AppExeName);
@@ -378,14 +441,41 @@ public sealed class UpdateChecker
             //    existe, a app já saiu e não há nada a esperar).
             $"$alvo = Get-Process -Id {processId} -ErrorAction SilentlyContinue",
             $"if ($alvo -and $alvo.ProcessName -eq [IO.Path]::GetFileNameWithoutExtension($exe)) {{ try {{ $alvo.WaitForExit() }} catch {{ }} }}",
-            // 2) Extrair para staging limpo: appDir só é tocado depois de o
+            // 2) Re-verificar o zip imediatamente antes de o usar. O hash foi
+            //    validado no download e o workspace já não é previsível, mas a
+            //    segunda leitura continua a reduzir a janela TOCTOU — sem ela
+            //    qualquer escrita anterior à abertura passava despercebida.
+            "$expectedHash = '" + PsLiteral(expectedHash) + "'",
+            "if (-not (Test-Path $zip)) {",
+            "  'zip desapareceu antes da extração — atualização recusada' | Out-File $log -Append",
+            "  Avisar-Falha 'o pacote desapareceu antes da extração'",
+            "  Limpar-Pasta $stage",
+            "  Remove-Item $vazio -Force -ErrorAction SilentlyContinue",
+            "  Start-Process $exe",
+            "  exit 1",
+            "}",
+            "$sha = [System.Security.Cryptography.SHA256]::Create()",
+            "$fs = [System.IO.File]::OpenRead($zip)",
+            "try { $actualHash = [BitConverter]::ToString($sha.ComputeHash($fs)).Replace('-', '').ToLowerInvariant() } finally { $fs.Dispose(); $sha.Dispose() }",
+            "if ($actualHash -ne $expectedHash) {",
+            "  'checksum mudou depois do download — atualização recusada' | Out-File $log -Append",
+            "  Avisar-Falha 'o pacote foi alterado depois da verificação'",
+            "  Limpar-Pasta $stage",
+            "  Remove-Item $vazio -Force -ErrorAction SilentlyContinue",
+            "  Remove-Item $zip -Force -ErrorAction SilentlyContinue",
+            "  Start-Process $exe",
+            "  exit 1",
+            "}",
+            // 3) Extrair para staging limpo: appDir só é tocado depois de o
             //    zip provar que traz o exe da app (PackagePaths.AppExeName).
             //    `tar` nu resolve para o GNU tar do Git (usr\bin à frente de
             //    System32 em máquinas de dev), que lê "C:" como host remoto —
             //    a extração falhava sempre e o update voltava a ser oferecido.
             "& \"$env:SystemRoot\\System32\\tar.exe\" -xf $zip -C $stage 2>&1 | Out-File $log -Append",
-            "\"extract exit=$LASTEXITCODE\" | Out-File $log -Append",
-            $"if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $stage '{PackagePaths.AppExeName}'))) {{",
+            "$extractExit = $LASTEXITCODE",
+            "\"extract exit=$extractExit\" | Out-File $log -Append",
+            "Remove-Item $zip -Force -ErrorAction SilentlyContinue",
+            $"if ($extractExit -ne 0 -or -not (Test-Path (Join-Path $stage '{PackagePaths.AppExeName}'))) {{",
             "  'extract failed — nada em appDir foi alterado' | Out-File $log -Append",
             "  Avisar-Falha 'o zip não extraiu'",
             "  Limpar-Pasta $stage",
@@ -393,7 +483,7 @@ public sealed class UpdateChecker
             "  Start-Process $exe",
             "  exit 1",
             "}",
-            // 3) ZipSlip: symlink/junction ou caminho que resolva fora do
+            // 4) ZipSlip: symlink/junction ou caminho que resolva fora do
             //    staging aborta antes de qualquer escrita em appDir.
             "$root = [IO.Path]::GetFullPath($stage).TrimEnd('\\') + '\\'",
             "$escaped = Get-ChildItem $stage -Recurse -Force | Where-Object {",
@@ -408,7 +498,7 @@ public sealed class UpdateChecker
             "  Start-Process $exe",
             "  exit 1",
             "}",
-            // 4) Backup do build **inteiro**, aplicação do staging e rollback
+            // 5) Backup do build **inteiro**, aplicação do staging e rollback
             //    no catch — só agora, com o staging já provado. Copiar a
             //    árvore toda é o que permite repor tudo no rollback; antes
             //    era só o exe e uma falha a meio deixava exe velho com DLLs

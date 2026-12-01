@@ -66,6 +66,9 @@ public partial class MainWindow : Window
                 using var srPrev = new StreamReader(fsPrev);
                 tail = await srPrev.ReadToEndAsync() + tail;
             }
+            // O ficheiro local está protegido em DPAPI; o upload de suporte é
+            // explícito, por isso é aqui — e só aqui — que volta a texto.
+            tail = OficinaDiag.Log.LogFile.DecodeText(tail);
             // A Cloud recusa logs vazios ou acima de 200k — corta para a
             // cauda (com marcador) ou devolve null quando não há nada.
             var preparado = Cloud.IntakeRules.PrepareLogForUpload(tail);

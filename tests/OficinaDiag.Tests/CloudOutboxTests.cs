@@ -1,7 +1,10 @@
 using System.Net;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using OficinaDiag.Cloud;
 using OficinaDiag.Devices;
+using OficinaDiag.Security;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -120,6 +123,61 @@ public class CloudOutboxTests : IDisposable
     }
 
     [Fact]
+    public async Task ErroIlegivelNaoImpedeArranqueNemDrenagem()
+    {
+        // Regressão da review: a migração DPAPI enumerava `erro` fora de
+        // qualquer try. Uma quarentena com ACL estragada fazia o construtor
+        // falhar e bloqueava envios válidos que nem sequer dependem dela.
+        Directory.CreateDirectory(_dir);
+        var envio = new CloudOutbox.Envio(
+            "LOJA1", "{\"a\":1}", "k1", DateTimeOffset.UtcNow, 0);
+        await File.WriteAllTextAsync(
+            Path.Combine(_dir, "20200101000000000-aaaaaaaa.json"),
+            JsonSerializer.Serialize(envio));
+        var erro = Path.Combine(_dir, "erro");
+        Directory.CreateDirectory(erro);
+        var repor = TornarIlegivel(erro);
+        try
+        {
+            Assert.ThrowsAny<Exception>(() => Directory.GetFiles(erro));
+
+            var fila = Fila(Sucesso);
+            Assert.Equal(1, await fila.DrenarAsync());
+            Assert.Equal(0, fila.Pendentes);
+        }
+        finally { repor(); }
+    }
+
+    private static Action TornarIlegivel(string dir)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var info = new DirectoryInfo(dir);
+            var original = info.GetAccessControl();
+            var user = WindowsIdentity.GetCurrent().User!;
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            const InheritanceFlags herdar = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            security.AddAccessRule(new FileSystemAccessRule(
+                user, FileSystemRights.FullControl, herdar, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(
+                user, FileSystemRights.ListDirectory, herdar, PropagationFlags.None, AccessControlType.Deny));
+            info.SetAccessControl(security);
+            return () =>
+            {
+                if (OperatingSystem.IsWindows()) info.SetAccessControl(original);
+            };
+        }
+
+        var anterior = File.GetUnixFileMode(dir);
+        File.SetUnixFileMode(dir, 0);
+        return () =>
+        {
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dir, anterior);
+        };
+    }
+
+    [Fact]
     public async Task EnvioVelhoNaoSaiEDesaparece()
     {
         var agora = new DateTimeOffset(2026, 11, 16, 12, 0, 0, TimeSpan.Zero);
@@ -157,6 +215,8 @@ public class CloudOutboxTests : IDisposable
         await cloud.SendToShopAsync("LOJA1", report, "Ana", "912345678", "ana@exemplo.pt", null, null, fila);
 
         var corpo = await File.ReadAllTextAsync(Directory.GetFiles(_dir, "*.json").Single());
+        corpo = LocalProtectedText.Unprotect(corpo);
+        Assert.NotNull(corpo);
         using var doc = JsonDocument.Parse(corpo);
         var envio = doc.RootElement;
         Assert.Equal("LOJA1", envio.GetProperty("ShopCode").GetString());

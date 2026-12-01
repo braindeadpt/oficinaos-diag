@@ -1036,7 +1036,7 @@ internal static class Program
 
     /// <summary>Linhas de exceção engolida no log de uma prova.</summary>
     private static int LinhasUi(string log) =>
-        File.Exists(log) ? File.ReadAllLines(log).Count(l => l.Contains("! UI:")) : 0;
+        File.Exists(log) ? LogFile.DecodeText(File.ReadAllText(log)).Split('\n').Count(l => l.Contains("! UI:")) : 0;
 
     /// <summary>Chama um método privado do `MainWindow` (o caminho que o detetor usa).</summary>
     private static void ChamarMainWindow(MainWindow janela, string metodo, object? arg) =>
@@ -1482,7 +1482,9 @@ internal static class Program
             Verificar("instalação: o script de staging aponta para a pasta da app",
                 script is not null
                 && script.Contains(appDir.Replace("'", "''"), StringComparison.Ordinal)
-                && script.Contains($"oficinaos-diag-{tag}.zip", StringComparison.Ordinal));
+                && script.Contains("oficinaos-update-", StringComparison.Ordinal)
+                && script.Contains("update.zip", StringComparison.Ordinal)
+                && !script.Contains($"oficinaos-diag-{tag}.zip", StringComparison.Ordinal));
             Verificar($"instalação: a release de prova tem {zip.Length} B (o zip de 2 KB)",
                 zip.Length is > 1500 and < 4000);
 
@@ -1740,7 +1742,8 @@ internal static class Program
             // /XD '*.bak-*' nunca era exercitado a sério.
             // Instrução, não comentário: um `#` comia a chave de fecho do
             // `if (Test-Path $exe) { ... }` e o script não fazia parse.
-            UpdateChecker.WriteUpdateScript(ps1, UpdateChecker.BuildUpdateScript(tag, app + Path.DirectorySeparatorChar, caminhoZip, log, pidDoProcesso)
+            UpdateChecker.WriteUpdateScript(ps1, UpdateChecker.BuildUpdateScript(tag, app + Path.DirectorySeparatorChar, caminhoZip, log, pidDoProcesso,
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(zip)).ToLowerInvariant())
                 .Replace("Start-Process $exe", relancarProva));
             using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
                 $"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\"")
@@ -2515,7 +2518,7 @@ internal static class Program
         try
         {
             linhas = File.Exists(log)
-                ? File.ReadAllLines(log).Where(l => ViasEngolidas.Any(l.Contains)).ToArray()
+                ? LogFile.DecodeText(File.ReadAllText(log)).Split('\n').Where(l => ViasEngolidas.Any(l.Contains)).ToArray()
                 : [];
         }
         catch (Exception ex)

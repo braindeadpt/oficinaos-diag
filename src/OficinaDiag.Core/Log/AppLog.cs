@@ -1,4 +1,6 @@
 using System.IO;
+using System.Text;
+using OficinaDiag.Security;
 
 namespace OficinaDiag.Log;
 
@@ -17,7 +19,12 @@ public sealed class LogFile
 
     private readonly object _gate = new();
 
-    public LogFile(string filePath) => FilePath = filePath;
+    public LogFile(string filePath)
+    {
+        FilePath = filePath;
+        MigrarExistentes(filePath);
+        MigrarExistentes(filePath + ".1");
+    }
 
     public string FilePath { get; }
 
@@ -29,8 +36,49 @@ public sealed class LogFile
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
                 RotateIfNeeded();
-                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}");
+                File.AppendAllText(FilePath,
+                    LocalProtectedText.Protect($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}") + Environment.NewLine);
             }
+        }
+        catch { /* logging nunca derruba a app */ }
+    }
+
+    /// <summary>
+    /// Converte uma leitura do ficheiro para texto operacional. Linhas novas
+    /// vêm protegidas em DPAPI; linhas antigas em claro passam sem conversão
+    /// e entradas de outro utilizador/máquina são omitidas em vez de expor
+    /// blobs inúteis no upload de suporte.
+    /// </summary>
+    public static string DecodeText(string stored)
+    {
+        var sb = new StringBuilder(stored.Length);
+        foreach (var line in stored.Split('\n'))
+        {
+            var trimmed = line.TrimEnd('\r');
+            if (trimmed.Length == 0) continue;
+            var decoded = LocalProtectedText.Unprotect(trimmed);
+            if (decoded is not null) sb.AppendLine(decoded);
+        }
+        return sb.ToString();
+    }
+
+    private static void MigrarExistentes(string filePath)
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(filePath)) return;
+        try
+        {
+            var lines = File.ReadAllLines(filePath);
+            var changed = false;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Length == 0 || LocalProtectedText.IsProtected(lines[i])) continue;
+                lines[i] = LocalProtectedText.Protect(lines[i]);
+                changed = true;
+            }
+            if (!changed) return;
+            var tmp = filePath + ".tmp";
+            File.WriteAllLines(tmp, lines);
+            File.Move(tmp, filePath, true);
         }
         catch { /* logging nunca derruba a app */ }
     }
