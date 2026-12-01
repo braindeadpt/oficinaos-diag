@@ -1740,7 +1740,8 @@ internal static class Program
             // /XD '*.bak-*' nunca era exercitado a sério.
             // Instrução, não comentário: um `#` comia a chave de fecho do
             // `if (Test-Path $exe) { ... }` e o script não fazia parse.
-            UpdateChecker.WriteUpdateScript(ps1, UpdateChecker.BuildUpdateScript(tag, app + Path.DirectorySeparatorChar, caminhoZip, log, pidDoProcesso)
+            UpdateChecker.WriteUpdateScript(ps1, UpdateChecker.BuildUpdateScript(tag, app + Path.DirectorySeparatorChar, caminhoZip, log, pidDoProcesso,
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(zip)).ToLowerInvariant())
                 .Replace("Start-Process $exe", relancarProva));
             using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
                 $"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\"")
