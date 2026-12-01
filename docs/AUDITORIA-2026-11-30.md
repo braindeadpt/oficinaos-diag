@@ -12,7 +12,7 @@ a LAN da loja é risco aceite pelo dono.
 
 | # | Severidade | Título |
 |---|-----------|--------|
-| 1 | baixa | TOCTOU entre verificação e extração do pacote de update em `%TEMP%` previsível |
+| 1 | baixa | TOCTOU/injeção local no pacote e no script de update em `%TEMP%` previsível |
 | 2 | baixa | `powershell.exe` do updater resolvido via PATH |
 | 3 | baixa | PII de clientes em claro no disco local (outbox, histórico, log) |
 | 4 | baixa | Resíduos de PII em `%TEMP%` se a app morrer a meio de uma recolha |
@@ -27,27 +27,33 @@ encontrada foi "já está tratado, e bem" (ver secção "Verificado correto").
 
 ## Detalhe dos achados
 
-### 1. TOCTOU entre verificação e extração do pacote de update — baixa
+### 1. TOCTOU/injeção local no pacote e no script de update — baixa
 
 **Evidência:** `src/OficinaDiag.Core/Cloud/UpdateChecker.cs:207-247`.
-O zip é descarregado para `%TEMP%\oficinaos-diag-{tag}.zip` (nome
-previsível), o SHA256 é verificado contra o SHA256SUMS assinado **no
-momento do download**, mas a extração acontece mais tarde — no script
+O zip é descarregado para `%TEMP%\oficinaos-diag-{tag}.zip` e o script
+staged para `%TEMP%\oficinaos-diag-update-{tag}.ps1` — ambos com nomes
+previsíveis. O SHA256 do zip é verificado contra o SHA256SUMS assinado
+**no momento do download**, mas a extração acontece mais tarde — no script
 PowerShell staged, que corre depois de a app sair. Entre a verificação e
-a extração, malware a correr como o mesmo utilizador pode substituir o
-ficheiro no caminho previsível.
+a extração, malware a correr como o mesmo utilizador pode substituir o zip
+ou reescrever o próprio `.ps1` nesses caminhos previsíveis; o `.ps1` não é
+assinado nem validado antes de executar.
 
 **Impacto concreto:** na maioria das instalações (portátil, pasta gravável
 pelo utilizador) um atacante local já podia alterar os binários
 diretamente — a janela não acrescenta nada. Mas numa instalação em
 `Program Files` (onde o mesmo utilizador não escreve sem administração e o
-update corre precisamente porque o utilizador é admin), esta é a única
-posição de injeção de binários na cadeia: conteúdo não assinado seria
-extraído para a pasta da aplicação.
+update corre precisamente porque o utilizador é admin), estes são os
+pontos de injeção de binários/comandos na cadeia: conteúdo não assinado
+seria extraído para a pasta da aplicação, ou comandos arbitrários seriam
+injetados no script staged.
 
-**Sugestão:** re-verificar o SHA256 dentro do próprio script staged,
-imediatamente antes da extração (o hash esperado já está disponível quando
-o script é gerado — embuti-lo como literal).
+**Sugestão:** escrever zip e script numa pasta própria com nome aleatório
+e ACL restrita ao utilizador atual, e re-verificar o SHA256 dentro do
+script staged imediatamente antes da extração. O re-hash reduz a janela
+de corrida, mas não a fecha: o mesmo utilizador consegue sempre interferir
+com ficheiros/processos da sua sessão — a defesa principal é tornar o
+alvo imprevisível e menos acessível, não tratá-lo como autêntico.
 
 ### 2. `powershell.exe` do updater resolvido via PATH — baixa
 
@@ -80,8 +86,10 @@ roubada ou vendida sem limpeza expõe dados pessoais dos clientes da loja.
 A cifragem existe no projeto — o token Pro já é protegido com DPAPI
 CurrentUser em `DiagConfig.cs` — mas não é aplicada a estes dados. A
 severidade fica em baixa porque o titular dos dados é a própria loja e a
-máquina é dela (não há transmissão a terceiros), e porque a retenção é
-configurável e limitada.
+máquina é dela (não há transmissão a terceiros). A retenção não é
+uniformemente limitada: o outbox tem teto fixo de 30 dias/50 itens e o log
+roda por tamanho, mas o histórico é configurável e `RetentionDays = 0`
+significa **sem limite** (a omissão atual é 90 dias).
 
 **Sugestão:** cifrar outbox e histórico com DPAPI CurrentUser (o padrão já
 existe em `DiagConfig.SetShopToken`), ou pelo menos documentar na
@@ -179,11 +187,12 @@ plaintext em disco (DPAPI CurrentUser ou PEM com passphrase); validação de
 que não seja ancestor de main; recusa de re-assinar release já publicada;
 cópia byte a byte do asset (sem conversão de line-endings).
 
-**Comunicação de rede:** HTTPS por omissão; cap de 256 KB em respostas;
-timeouts em todas as chamadas com teto próprio para o corpo; retry apenas
-em falhas pré-envio para endpoints pagos (não duplica cobrança de IA);
-chave de idempotência estável por envio; nenhum fallback silencioso para
-HTTP.
+**Comunicação de rede:** HTTPS por omissão; cap de 256 KB em respostas
+**no cliente Cloud** (não no updater — este lê metadados/checksums e
+transfere o ZIP de atualização fora desse teto); timeouts em todas as
+chamadas com teto próprio para o corpo; retry apenas em falhas pré-envio
+para endpoints pagos (não duplica cobrança de IA); chave de idempotência
+estável por envio; nenhum fallback silencioso para HTTP.
 
 **TestServer (página LAN):** token de sessão aleatório no path; bind
 restrito a RFC1918+loopback (VPNs e interfaces públicas excluídas); rate
