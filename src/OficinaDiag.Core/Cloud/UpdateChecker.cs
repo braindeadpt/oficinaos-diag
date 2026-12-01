@@ -87,6 +87,12 @@ public sealed class UpdateChecker
     internal static Func<string, Task<Stream>> AbrirZip = url => DownloadHttp.GetStreamAsync(url);
 
     /// <summary>
+    /// Workspace descartável da atualização. Injectável para a prova verificar
+    /// que uma falha antes do handoff não deixa zips de 100 MB no TEMP.
+    /// </summary>
+    internal static Func<string> CriarWorkspaceAtualizacao = CreateSecureUpdateWorkspace;
+
+    /// <summary>
     /// Último passo: lançar o PowerShell que substitui a app depois de esta
     /// sair. Injectável porque nenhuma prova pode substituir a app a sério.
     /// </summary>
@@ -182,6 +188,8 @@ public sealed class UpdateChecker
     public static async Task<(bool ok, string message)> DownloadAndStageAsync(
         UpdateInfo info, string appDir, Version current)
     {
+        string? workspace = null;
+        var entregueAoLauncher = false;
         try
         {
             // Defesa em profundidade — CheckAsync já filtra, mas o UpdateInfo é público.
@@ -212,7 +220,7 @@ public sealed class UpdateChecker
             // previsível no %TEMP% comum. Em Windows a ACL herda apenas o
             // utilizador atual; ver a nota TEMP ISOLADO no cabeçalho para o
             // limite deliberado desta defesa.
-            var workspace = CreateSecureUpdateWorkspace();
+            workspace = CriarWorkspaceAtualizacao();
             var zipPath = Path.Combine(workspace, "update.zip");
 
             // Stream to disk — the self-contained zip is 100+ MB and does not
@@ -241,11 +249,23 @@ public sealed class UpdateChecker
             var script = BuildUpdateScript(info.Tag, appDir, zipPath, logPath, Environment.ProcessId, expected);
             WriteUpdateScript(ps1Path, script);
 
-            return ArrancarAtualizador(ps1Path)
+            entregueAoLauncher = ArrancarAtualizador(ps1Path);
+            return entregueAoLauncher
                 ? (true, "A atualizar — a app reinicia já.")
                 : (false, "Não consegui arrancar o updater — atualiza manualmente.");
         }
         catch (Exception ex) { return (false, ex.Message); }
+        finally
+        {
+            // Antes do handoff o workspace é nosso: um download cortado ou um
+            // launcher que não arranca não pode deixar zips de 100 MB por retry.
+            // Depois de o PowerShell arrancar, a pasta tem de ficar — é dela que
+            // ele lê o script, o zip e o log.
+            if (!entregueAoLauncher && workspace is not null)
+            {
+                try { Directory.Delete(workspace, recursive: true); } catch { }
+            }
+        }
     }
 
     /// <summary>O valor por omissão de <see cref="ArrancarAtualizador"/>.</summary>

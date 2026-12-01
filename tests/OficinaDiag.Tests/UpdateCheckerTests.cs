@@ -151,6 +151,72 @@ public class UpdateCheckerTests
         Assert.NotNull(UpdateChecker.ValidateSums(sums, sig, "v0.3.0", new Version(0, 2, 0), otherPub));
     }
 
+    [Fact]
+    public async Task FailedStagingDeletesWorkspaceButLauncherHandoffPreservesIt()
+    {
+        var zip = Encoding.UTF8.GetBytes("zip de prova");
+        var hash = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
+        var (pub, sig, sums) = SignedFixture(
+            $"version 9.9.9\n{hash}  oficinaos-diag-win-x64.zip\n");
+        const string tag = "v9.9.9";
+        var baseUrl = $"https://github.com/{UpdateChecker.TrustedOwner}/{UpdateChecker.TrustedRepo}" +
+                      $"/releases/download/{tag}/";
+        var info = new UpdateChecker.UpdateInfo(new Version(9, 9, 9), tag,
+            baseUrl + "oficinaos-diag-win-x64.zip", baseUrl + "SHA256SUMS.txt",
+            baseUrl + "SHA256SUMS.sig");
+        var root = Path.Combine(Path.GetTempPath(), "oficinaos-updtest-" + Guid.NewGuid().ToString("N"));
+        var appDir = Path.Combine(root, "app");
+        Directory.CreateDirectory(appDir);
+        var workspaces = new List<string>();
+        var arranca = false;
+
+        var pubOriginal = UpdateChecker.ChavePublicaDaRelease;
+        var lerSumsOriginal = UpdateChecker.LerSums;
+        var lerSigOriginal = UpdateChecker.LerSig;
+        var abrirZipOriginal = UpdateChecker.AbrirZip;
+        var workspaceOriginal = UpdateChecker.CriarWorkspaceAtualizacao;
+        var arrancarOriginal = UpdateChecker.ArrancarAtualizador;
+        try
+        {
+            UpdateChecker.ChavePublicaDaRelease = pub;
+            UpdateChecker.LerSums = _ => Task.FromResult(sums);
+            UpdateChecker.LerSig = _ => Task.FromResult(sig);
+            UpdateChecker.AbrirZip = _ => Task.FromResult<Stream>(new MemoryStream(zip));
+            UpdateChecker.CriarWorkspaceAtualizacao = () =>
+            {
+                var path = Path.Combine(root, "workspace-" + workspaces.Count);
+                Directory.CreateDirectory(path);
+                workspaces.Add(path);
+                return path;
+            };
+            UpdateChecker.ArrancarAtualizador = _ => arranca;
+
+            var (okFalha, msgFalha) = await UpdateChecker.DownloadAndStageAsync(
+                info, appDir, new Version(0, 1, 0));
+            Assert.False(okFalha);
+            Assert.Contains("Não consegui arrancar", msgFalha);
+            Assert.False(Directory.Exists(workspaces[0]));
+
+            arranca = true;
+            var (okEntregue, msgEntregue) = await UpdateChecker.DownloadAndStageAsync(
+                info, appDir, new Version(0, 1, 0));
+            Assert.True(okEntregue);
+            Assert.Contains("A atualizar", msgEntregue);
+            Assert.True(Directory.Exists(workspaces[1]));
+            Assert.True(File.Exists(Path.Combine(workspaces[1], "update.ps1")));
+        }
+        finally
+        {
+            UpdateChecker.ChavePublicaDaRelease = pubOriginal;
+            UpdateChecker.LerSums = lerSumsOriginal;
+            UpdateChecker.LerSig = lerSigOriginal;
+            UpdateChecker.AbrirZip = abrirZipOriginal;
+            UpdateChecker.CriarWorkspaceAtualizacao = workspaceOriginal;
+            UpdateChecker.ArrancarAtualizador = arrancarOriginal;
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
     // --- MSIX/Store e script de atualização atómica ---
 
     [Fact]
