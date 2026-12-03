@@ -46,25 +46,4 @@
     <Content Include="..\..\tools\scrcpy\**" LinkBase="tools/scrcpy" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" Condition="Exists('..\..\tools\scrcpy')" />
   </ItemGroup>
 
-  <!--
-    O iMobileDevice-net copia natives de ~21 RIDs (osx, linux, wasm…) para o
-    output mesmo com -r win-x64. Só win-* serve: o resto é peso morto e o
-    Defender marca os libirecovery macOS como Exploit:MacOS/LimeRain —
-    falso positivo mas alarme real no PC do cliente.
-  -->
-  <Target Name="StripForeignNativeRuntimes" AfterTargets="Build;Publish">
-    <!-- PublishDir está sempre definido mas só existe com publish real;
-         testam-se os dois caminhos. `powershell` não existe fora do
-         Windows (o CI ubuntu-24.04 falhava com exit 127); em Unix a mesma
-         limpeza corre com `find`+`rm`. -->
-    <Exec Condition="Exists('$(PublishDir)runtimes') AND '$(OS)' == 'Windows_NT'"
-          Command="powershell -NoProfile -Command &quot;Get-ChildItem '$(PublishDir)runtimes' -Directory | Where-Object Name -notlike 'win-*' | Remove-Item -Recurse -Force&quot;" />
-    <Exec Condition="Exists('$(PublishDir)runtimes') AND '$(OS)' != 'Windows_NT'"
-          Command="find '$(PublishDir)runtimes' -mindepth 1 -maxdepth 1 -type d ! -name 'win-*' -exec rm -rf {} +" />
-    <Exec Condition="Exists('$(OutDir)runtimes') AND '$(OS)' == 'Windows_NT'"
-          Command="powershell -NoProfile -Command &quot;Get-ChildItem '$(OutDir)runtimes' -Directory | Where-Object Name -notlike 'win-*' | Remove-Item -Recurse -Force&quot;" />
-    <Exec Condition="Exists('$(OutDir)runtimes') AND '$(OS)' != 'Windows_NT'"
-          Command="find '$(OutDir)runtimes' -mindepth 1 -maxdepth 1 -type d ! -name 'win-*' -exec rm -rf {} +" />
-  </Target>
-
 </Project>
