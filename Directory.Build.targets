@@ -10,16 +10,32 @@
     os projetos da solução. Vive em Directory.Build.targets para valer para
     src, tests e qualquer projeto futuro, em build e em publish.
   -->
-  <!-- Só corre em Windows: é onde o Defender morde e onde se constroem os
-       releases (windows-2022). Em Linux/macOS os natives da plataforma são
-       precisos — os testes CI abrem SQLite via runtimes/linux-x64 nativo;
-       cortá-lo partia dotnet test com DllNotFoundException. -->
-  <Target Name="StripForeignNativeRuntimes" AfterTargets="Build;Publish"
-          Condition="'$(OS)' == 'Windows_NT'">
-    <!-- PublishDir está sempre definido mas só existe com publish real;
-         testam-se os dois caminhos. -->
-    <Exec Condition="Exists('$(PublishDir)runtimes')"
+  <!--
+    Regra dos dois caminhos:
+
+    - PublishDir (publish): strip corre SEMPRE, em qualquer OS. O artefacto
+      final é só para Windows, faça-se onde se fizer — natives linux/macOS
+      não lá podem aparecer, mesmo num publish corrido em Linux.
+    - OutDir (build, incluindo testes): strip corre SÓ em Windows. É aí que
+      o Defender dispara os alertas e a pasta win-* chega. Em Linux/macOS o
+      build não mexe em runtimes/ — os natives da própria máquina são
+      precisos: os testes do CI ubuntu abrem SQLite via runtimes/linux-x64
+      e cortá-lo partia dotnet test com TypeInitializationException em
+      Microsoft.Data.Sqlite.
+    `powershell` não existe fora do Windows (o CI ubuntu-24.04 falhava com
+    exit 127); o ramo Unix corre com `find`+`rm`.
+  -->
+  <!-- Publish: só no target Publish — um build simples nunca toca numa
+       árvore de publish pré-existente. -->
+  <Target Name="StripForeignNativeRuntimesPublish" AfterTargets="Publish">
+    <Exec Condition="Exists('$(PublishDir)runtimes') AND '$(OS)' == 'Windows_NT'"
           Command="powershell -NoProfile -Command &quot;Get-ChildItem '$(PublishDir)runtimes' -Directory | Where-Object Name -notlike 'win-*' | Remove-Item -Recurse -Force&quot;" />
+    <Exec Condition="Exists('$(PublishDir)runtimes') AND '$(OS)' != 'Windows_NT'"
+          Command="find '$(PublishDir)runtimes' -mindepth 1 -maxdepth 1 -type d ! -name 'win-*' -exec rm -rf {} +" />
+  </Target>
+  <!-- Build: só em Windows; em Linux/macOS o output fica intacto. -->
+  <Target Name="StripForeignNativeRuntimesBuild" AfterTargets="Build"
+          Condition="'$(OS)' == 'Windows_NT'">
     <Exec Condition="Exists('$(OutDir)runtimes')"
           Command="powershell -NoProfile -Command &quot;Get-ChildItem '$(OutDir)runtimes' -Directory | Where-Object Name -notlike 'win-*' | Remove-Item -Recurse -Force&quot;" />
   </Target>
