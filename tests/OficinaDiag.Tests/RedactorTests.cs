@@ -56,6 +56,37 @@ public sealed class RedactorTests
     }
 
     [Fact]
+    public void RedactText_MascaraTelefonesSeparadosPorEspaco()
+    {
+        var redacted = Redactor.RedactText(
+            "contactos 912345678 923456789; alternativos 912 345 678 923 456 789")!;
+
+        foreach (var raw in new[] { "912345678", "923456789", "912 345 678", "923 456 789", "345 678 923", "456 789" })
+            Assert.DoesNotContain(raw, redacted);
+        Assert.Contains("91", redacted);
+        Assert.Contains("6789", redacted);
+    }
+
+    [Fact]
+    public void RedactText_PreservaModelosTecnicosEVersoesDeBuild()
+    {
+        const string input = "modelo iPhone14,2; build UP1A.231005.007; android Pixel8Pro";
+        Assert.Equal(input, Redactor.RedactText(input));
+    }
+
+    [Fact]
+    public void RedactText_MascaraMacCompacto()
+    {
+        var redacted = Redactor.RedactText("mac AABBCCDDEEFF; outro 123456789012")!;
+        Assert.DoesNotContain("AABBCCDDEEFF", redacted);
+        Assert.DoesNotContain("123456789012", redacted);
+        Assert.Contains("AA", redacted);
+        Assert.Contains("EEFF", redacted);
+        Assert.Contains("12", redacted);
+        Assert.Contains("9012", redacted);
+    }
+
+    [Fact]
     public void RedactText_SerialConhecidoEMascaradoMesmoSendoCurto()
     {
         var redacted = Redactor.RedactText("serial R5X no relatório", ["R5X"]);

@@ -189,6 +189,31 @@ public class ReportBuilderTests
             results.GetProperty("device.wifi").GetProperty("Value").GetString());
         Assert.Equal("info", results.GetProperty("identity.imei").GetProperty("Status").GetString());
         Assert.Equal("Android", doc.RootElement.GetProperty("device").GetProperty("os").GetString());
+        var logs = doc.RootElement.GetProperty("logs").GetString()!;
+        var notes = doc.RootElement.GetProperty("notes").GetString()!;
+        Assert.Contains("panic", logs);
+        Assert.Contains("ma", logs);
+        Assert.Contains(".com", logs);
+        Assert.Contains("cliente ligou de", notes);
+        Assert.Contains("+3", notes);
+        Assert.Contains(" 001", notes);
+    }
+
+    [Fact]
+    public void CloudJson_PreservaModelosTecnicosSemAbrirMaoDosSeriaisConhecidos()
+    {
+        var r = Sample();
+        r.Device.Model = "iPhone14,2";
+        r.Device.Serial = "ANDR0ID12345";
+        r.Set("identity.model", "info", "M2012K11AG");
+        r.Set("identity.serial", "info", "ANDR0ID12345");
+
+        using var doc = JsonDocument.Parse(ReportBuilder.ToCloudJson(r));
+
+        Assert.Equal("iPhone14,2", doc.RootElement.GetProperty("device").GetProperty("model").GetString());
+        Assert.Equal("M2012K11AG",
+            doc.RootElement.GetProperty("results").GetProperty("identity.model").GetProperty("Value").GetString());
+        Assert.DoesNotContain("ANDR0ID12345", doc.RootElement.GetRawText());
     }
 
     [Fact]
