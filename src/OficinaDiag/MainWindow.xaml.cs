@@ -98,6 +98,7 @@ public partial class MainWindow : Window
         DeviceSelector.ItemsSource = _devices;
         // RGPD: a retenção vive no DiagConfig e aplica-se logo no arranque.
         _history.RetentionDays = _config.HistoryRetentionDays;
+        AuditLog.Default.RetentionDays = _config.HistoryRetentionDays;
         Loaded += OnLoaded;
 
         // Quem rebentou: o handler global não recebe o remetente do clique, e

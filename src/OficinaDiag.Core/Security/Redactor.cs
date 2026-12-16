@@ -1,0 +1,150 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace OficinaDiag.Security;
+
+/// <summary>
+/// Máscara de privacidade para tudo o que sai do computador do técnico ou
+/// fica registado como auditoria. A regra é deliberadamente conservadora:
+/// quando um identificador não é preciso para interpretar o diagnóstico,
+/// ficam só os primeiros 2 e os últimos 4 caracteres.
+/// </summary>
+public static class Redactor
+{
+    private static readonly Regex Email = new(
+        @"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", RegexOptions.Compiled);
+    private static readonly Regex Mac = new(
+        @"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b", RegexOptions.Compiled);
+    private static readonly Regex Iccid = new(@"\b89\d{16,18}\b", RegexOptions.Compiled);
+    private static readonly Regex ImeiCandidate = new(@"\b\d{14,16}\b", RegexOptions.Compiled);
+    private static readonly Regex PhoneCandidate = new(
+        @"(?<!\w)\+?\d[\d .-]{7,18}\d(?!\w)", RegexOptions.Compiled);
+    private static readonly Regex IosUdid = new(
+        @"\b(?:[A-Fa-f0-9]{8}-[A-Fa-f0-9]{16}|[A-Fa-f0-9]{24}|[A-Fa-f0-9]{40})\b", RegexOptions.Compiled);
+    private static readonly Regex SerialCandidate = new(
+        @"\b(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{10,17}\b", RegexOptions.Compiled);
+    private static readonly Regex DateLike = new(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled);
+
+    /// <summary>Primeiros 2 + últimos 4; valores curtos demais ficam totalmente mascarados.</summary>
+    public static string MaskValue(string value)
+    {
+        if (value.Length <= 6) return new string('•', value.Length);
+        return value[..2] + new string('•', value.Length - 6) + value[^4..];
+    }
+
+    /// <summary>
+    /// Mascara identificadores num texto livre. <paramref name="sensitiveValues"/>
+    /// traz valores conhecidos pela estrutura (serial, DeviceName, MAC lido do
+    /// aparelho) — regex nenhuma distingue um serial Android de texto comum.
+    /// </summary>
+    public static string? RedactText(string? text, IEnumerable<string?>? sensitiveValues = null)
+    {
+        if (text is null) return null;
+        var result = text;
+
+        if (sensitiveValues is not null)
+        {
+            foreach (var value in sensitiveValues.Where(v => !string.IsNullOrWhiteSpace(v))
+                         .Select(v => v!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)
+                         .Where(v => v.Length >= 4).OrderByDescending(v => v.Length))
+            {
+                result = Regex.Replace(result, Regex.Escape(value),
+                    m => MaskValue(m.Value), RegexOptions.IgnoreCase);
+            }
+        }
+
+        result = Email.Replace(result, m => MaskValue(m.Value));
+        result = Mac.Replace(result, m => MaskMac(m.Value));
+        result = Iccid.Replace(result, m => MaskValue(m.Value));
+        result = ImeiCandidate.Replace(result, m => IsValidImei(m.Value) ? MaskValue(m.Value) : m.Value);
+        result = PhoneCandidate.Replace(result, m => IsPhoneCandidate(m.Value) ? MaskValue(m.Value) : m.Value);
+        result = IosUdid.Replace(result, m => MaskValue(m.Value));
+        result = SerialCandidate.Replace(result, m => MaskValue(m.Value));
+        return result;
+    }
+
+    /// <summary>
+    /// Mascara só valores de texto dentro de um JSON, preservando chaves,
+    /// números e a estrutura do documento. Em JSON inválido cai para máscara
+    /// de texto — nunca devolve o original por uma falha de parsing.
+    /// </summary>
+    public static string RedactJson(
+        string json, IEnumerable<string?>? sensitiveValues = null, JsonSerializerOptions? options = null)
+    {
+        try
+        {
+            var node = JsonNode.Parse(json);
+            if (node is null) return RedactText(json, sensitiveValues) ?? "";
+            var redacted = RedactNode(node, sensitiveValues);
+            return redacted?.ToJsonString(options) ?? "{}";
+        }
+        catch (JsonException)
+        {
+            return RedactText(json, sensitiveValues) ?? "";
+        }
+    }
+
+    private static JsonNode? RedactNode(JsonNode? node, IEnumerable<string?>? sensitiveValues)
+    {
+        switch (node)
+        {
+            case null:
+                return null;
+            case JsonObject obj:
+            {
+                var copy = new JsonObject();
+                foreach (var prop in obj)
+                    copy[prop.Key] = RedactNode(prop.Value, sensitiveValues);
+                return copy;
+            }
+            case JsonArray array:
+            {
+                var copy = new JsonArray();
+                foreach (var item in array)
+                    copy.Add(RedactNode(item, sensitiveValues));
+                return copy;
+            }
+            case JsonValue value when value.TryGetValue<string>(out var text):
+                return JsonValue.Create(RedactText(text, sensitiveValues));
+            default:
+                return node.DeepClone();
+        }
+    }
+
+    /// <summary>MAC sem os separadores, para cumprir 2+•+4 sem expor octetos.</summary>
+    private static string MaskMac(string mac)
+    {
+        var compact = mac.Replace(":", "").Replace("-", "");
+        return MaskValue(compact);
+    }
+
+    private static bool IsPhoneCandidate(string candidate)
+    {
+        if (DateLike.IsMatch(candidate)) return false;
+        var digits = candidate.Count(char.IsDigit);
+        var startsPlus = candidate.StartsWith('+');
+        var separated = candidate.Any(c => c is ' ' or '-');
+        return digits is 9 or 10
+            || ((startsPlus || separated) && digits is >= 11 and <= 15);
+    }
+
+    internal static bool IsValidImei(string digits)
+    {
+        if (digits.Length is < 14 or > 16 || digits.Any(c => !char.IsDigit(c))) return false;
+        var sum = 0;
+        var doubleDigit = false;
+        for (var i = digits.Length - 1; i >= 0; i--)
+        {
+            var d = digits[i] - '0';
+            if (doubleDigit)
+            {
+                d *= 2;
+                if (d > 9) d -= 9;
+            }
+            sum += d;
+            doubleDigit = !doubleDigit;
+        }
+        return sum % 10 == 0;
+    }
+}

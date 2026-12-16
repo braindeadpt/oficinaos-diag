@@ -79,12 +79,15 @@ public sealed class DeviceExec
     private readonly IDeviceAuditSink? _audit;
     private readonly ProcessRunner _runner;
 
-    public DeviceExec(string adbPath, IDeviceAuditSink? audit = null)
-        : this(adbPath, audit, null) { }
+    /// <summary>Executor de produção — audita no registo local partilhado.</summary>
+    public DeviceExec(string adbPath) : this(adbPath, AuditLog.Default, null) { }
+
+    /// <summary>Executor com sink explícito (testes ou integração futura).</summary>
+    public DeviceExec(string adbPath, IDeviceAuditSink? audit) : this(adbPath, audit, null) { }
 
     /// <summary>Executor com os caminhos da release atual.</summary>
     public static DeviceExec CreateDefault(IDeviceAuditSink? audit = null) =>
-        new(Path.Combine(AppContext.BaseDirectory, PackagePaths.AdbRelativePath), audit);
+        new(Path.Combine(AppContext.BaseDirectory, PackagePaths.AdbRelativePath), audit ?? AuditLog.Default);
 
     internal DeviceExec(string adbPath, IDeviceAuditSink? audit, ProcessRunner? runner)
     {
