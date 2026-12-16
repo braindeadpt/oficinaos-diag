@@ -88,6 +88,18 @@ public sealed class RedactorTests
     }
 
     [Fact]
+    public void RedactText_MascaraSerialMistoRotuladoMesmoComPoucosDigitos()
+    {
+        var redacted = Redactor.RedactText("serial Abcdefgh12; S/N aG12345678; modelo iPhone14,2")!;
+
+        Assert.DoesNotContain("Abcdefgh12", redacted);
+        Assert.DoesNotContain("aG12345678", redacted);
+        Assert.Contains("serial ", redacted);
+        Assert.Contains("S/N ", redacted);
+        Assert.Contains("iPhone14,2", redacted);
+    }
+
+    [Fact]
     public void RedactText_PreservaModelosTecnicosEVersoesDeBuild()
     {
         const string input = "modelo iPhone14,2; build UP1A.231005.007; android Pixel8Pro";

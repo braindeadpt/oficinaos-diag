@@ -26,6 +26,9 @@ public static class Redactor
     // densidade de dígitos é de serial, para não comer modelos como iPhone14.
     private static readonly Regex SerialCandidate = new(
         @"\b(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{8,20}\b", RegexOptions.Compiled);
+    private static readonly Regex LabelledSerialCandidate = new(
+        @"(?<prefix>\b(?:serial(?:\s+number)?|s/n|n[úu]mero\s+de\s+s[ée]rie)(?:[\s:#=-]+))(?<serial>[A-Za-z0-9]{8,20})\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex DateLike = new(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled);
     private static readonly Regex DateTimePrefix = new(
         @"^(?:\d{4}[-. ]\d{2}[-. ]\d{2}|\d{2}[-. ]\d{2}[-. ]\d{4})\b", RegexOptions.Compiled);
@@ -73,6 +76,8 @@ public static class Redactor
         result = ImeiCandidate.Replace(result, m => IsValidImei(m.Value) ? MaskValue(m.Value) : m.Value);
         result = PhoneCandidate.Replace(result, m => MaskPhone(m.Value));
         result = IosUdid.Replace(result, m => MaskValue(m.Value));
+        result = LabelledSerialCandidate.Replace(result,
+            m => m.Groups["prefix"].Value + MaskValue(m.Groups["serial"].Value));
         if (maskSerialCandidates)
             result = SerialCandidate.Replace(result,
                 m => IsLikelyFreeSerial(m.Value) ? MaskValue(m.Value) : m.Value);
