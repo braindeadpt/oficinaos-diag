@@ -23,8 +23,14 @@ public static class Redactor
     private static readonly Regex IosUdid = new(
         @"\b(?:[A-Fa-f0-9]{8}-[A-Fa-f0-9]{16}|[A-Fa-f0-9]{24}|[A-Fa-f0-9]{40})\b", RegexOptions.Compiled);
     private static readonly Regex SerialCandidate = new(
-        @"\b(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{10,17}\b", RegexOptions.Compiled);
+        @"\b(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{8,20}\b", RegexOptions.Compiled);
     private static readonly Regex DateLike = new(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled);
+    private static readonly Regex DateTimePrefix = new(
+        @"^(?:\d{4}[-. ]\d{2}[-. ]\d{2}|\d{2}[-. ]\d{2}[-. ]\d{4})\b", RegexOptions.Compiled);
+    private static readonly HashSet<string> SensitivePlaceholders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "unknown", "desconhecido", "desconhecida", "n/a", "na", "null", "none", "nulo",
+    };
 
     /// <summary>Primeiros 2 + últimos 4; valores curtos demais ficam totalmente mascarados.</summary>
     public static string MaskValue(string value)
@@ -47,10 +53,11 @@ public static class Redactor
         {
             foreach (var value in sensitiveValues.Where(v => !string.IsNullOrWhiteSpace(v))
                          .Select(v => v!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)
-                         .Where(v => v.Length >= 4).OrderByDescending(v => v.Length))
+                         .Where(IsUsefulSensitiveValue).OrderByDescending(v => v.Length))
             {
-                result = Regex.Replace(result, Regex.Escape(value),
-                    m => MaskValue(m.Value), RegexOptions.IgnoreCase);
+                var tokenPattern = $"(?<!\\w){Regex.Escape(value)}(?!\\w)";
+                result = Regex.Replace(result, tokenPattern,
+                    m => MaskKnownValue(m.Value), RegexOptions.IgnoreCase);
             }
         }
 
@@ -112,6 +119,10 @@ public static class Redactor
         }
     }
 
+    /// <summary>Um valor conhecido pela estrutura usa a máscara própria do tipo — o MAC sem separadores.</summary>
+    private static string MaskKnownValue(string value) =>
+        Mac.IsMatch(value) && value.Length is 12 or 17 ? MaskMac(value) : MaskValue(value);
+
     /// <summary>MAC sem os separadores, para cumprir 2+•+4 sem expor octetos.</summary>
     private static string MaskMac(string mac)
     {
@@ -119,9 +130,12 @@ public static class Redactor
         return MaskValue(compact);
     }
 
+    private static bool IsUsefulSensitiveValue(string value) =>
+        value.Length >= 3 && !SensitivePlaceholders.Contains(value);
+
     private static bool IsPhoneCandidate(string candidate)
     {
-        if (DateLike.IsMatch(candidate)) return false;
+        if (DateLike.IsMatch(candidate) || DateTimePrefix.IsMatch(candidate)) return false;
         var digits = candidate.Count(char.IsDigit);
         var startsPlus = candidate.StartsWith('+');
         var separated = candidate.Any(c => c is ' ' or '-');
