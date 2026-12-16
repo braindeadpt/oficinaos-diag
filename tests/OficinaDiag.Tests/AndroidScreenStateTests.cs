@@ -50,6 +50,15 @@ public sealed class AndroidScreenStateTests
         Assert.Null(AndroidCollector.ParseScreenState(null));
     }
 
+    [Theory]
+    [InlineData("65536\n0\n7\n")]
+    [InlineData("180\n2\n7\n")]
+    [InlineData("180\n0\n16\n")]
+    public void Parse_ValorForaDoIntervaloÉRejeitadoAntesDoStress(string output)
+    {
+        Assert.Throws<ArgumentException>(() => AndroidCollector.ParseScreenState(output));
+    }
+
     [Fact]
     public void Restore_ComEstadoLido_EscreveOsTresEODorme()
     {

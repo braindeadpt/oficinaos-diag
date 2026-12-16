@@ -662,7 +662,9 @@ public sealed class AndroidCollector
         static string? Val(string[] ls, int i) =>
             i < ls.Length && ls[i].Length > 0 && ls[i] != "null" && ls[i].All(char.IsDigit)
                 ? ls[i] : null;
-        return new ScreenState(Val(lines, 0), Val(lines, 1), Val(lines, 2));
+        var state = new ScreenState(Val(lines, 0), Val(lines, 1), Val(lines, 2));
+        _ = AdbCommands.RestoreScreenState(state.Brightness, state.BrightnessMode, state.StayOn);
+        return state;
     }
 
     /// <summary>Repõe o estado de ecrã capturado — uma shell call, ecrã a dormir.</summary>
