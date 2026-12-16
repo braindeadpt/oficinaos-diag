@@ -199,6 +199,14 @@ public sealed class DeviceExecTests
     }
 
     [Fact]
+    public void ValidacaoFechada_RecusaNewlineFinal()
+    {
+        Assert.Throws<ArgumentException>(() => AdbCommands.Uninstall("com.exemplo.app\n"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.DisableUser("com.exemplo.app\n"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Uninstall("android\n"));
+    }
+
+    [Fact]
     public async Task Executor_RecusaPacoteProtegidoSemLancarProcesso()
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
@@ -249,6 +257,29 @@ public sealed class DeviceExecTests
             Assert.True(result.Rejected);
             Assert.Equal("invalid-target", result.RejectReason);
             Assert.Equal(0, calls);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Collector_CancelamentoAposComandoConcluidoNaoViraScanCompleto()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                if (arguments.Any(a => a.Contains("dumpsys dropbox", StringComparison.Ordinal)))
+                    cts.Cancel();
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: false);
+
+            await Assert.ThrowsAsync<OperationCanceledException>(
+                () => collector.CollectAsync(Serial, cts.Token));
         }
         finally { dir.Delete(true); }
     }

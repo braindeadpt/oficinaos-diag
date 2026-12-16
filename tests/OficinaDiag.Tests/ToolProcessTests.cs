@@ -33,6 +33,20 @@ public class ToolProcessTests
     }
 
     [Fact]
+    public void RunDetailed_EsperaPeloStderrNoSucesso()
+    {
+        var (exe, args) = OperatingSystem.IsWindows()
+            ? ("cmd.exe", new[] { "/c", "echo out&& echo erro>&2" })
+            : ("/bin/sh", new[] { "-c", "echo out; echo erro >&2" });
+
+        var result = ToolProcess.RunDetailed(exe, args, 5000);
+
+        Assert.True(result.Completed);
+        Assert.Equal("out", result.Stdout?.TrimEnd('\r', '\n'));
+        Assert.Equal("erro", result.Stderr.TrimEnd('\r', '\n'));
+    }
+
+    [Fact]
     public void StdoutEncodingUtf8_PreservaAcentos()
     {
         // O plist do ideviceinstaller sai em UTF-8; sem encoding explícito

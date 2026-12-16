@@ -63,6 +63,7 @@ internal static class ToolProcess
             // null» fica num sítio só, depois do `WaitForExit`.
             var stdout = p.StandardOutput.ReadToEndAsync();
             var stderr = p.StandardError.ReadToEndAsync();
+            var clock = Stopwatch.StartNew();
 
             // Cancelamento mata o filho logo, em vez de deixar órfãos.
             using var kill = ct.Register(() =>
@@ -86,7 +87,18 @@ internal static class ToolProcess
             if (ct.IsCancellationRequested)
                 return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
 
-            return new ToolProcessResult(stdout.Result, SafeResult(stderr), p.ExitCode, false, false, true);
+            var remaining = timeoutMs - (int)Math.Min(timeoutMs, clock.ElapsedMilliseconds);
+            try
+            {
+                if (!Task.WaitAll(new Task[] { stdout, stderr }, Math.Max(1, remaining), ct))
+                    return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
+            }
+
+            return new ToolProcessResult(stdout.Result, stderr.Result, p.ExitCode, false, false, true);
         }
         catch
         {

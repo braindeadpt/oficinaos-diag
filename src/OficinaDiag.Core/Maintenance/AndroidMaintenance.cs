@@ -174,7 +174,7 @@ public sealed class AndroidMaintenance
     /// <summary>Cache de apps selecionadas — um resultado agregado, não uma linha por app.</summary>
     private async Task<MaintenanceActionResult> ClearAppCachesAsync(List<string> packages)
     {
-        var valid = packages.Where(MaintenanceParsing.IsValidPackageName).Distinct().ToList();
+        var valid = packages.Where(DeviceValidation.IsValidPackageName).Distinct().ToList();
         var skipped = packages.Count - valid.Count;
         if (valid.Count == 0)
             return new MaintenanceActionResult
@@ -281,7 +281,7 @@ public sealed class AndroidMaintenance
 
     private async Task<MaintenanceActionResult> ForceStopAppsAsync(List<string> packages)
     {
-        var valid = packages.Where(MaintenanceParsing.IsValidPackageName).Distinct().ToList();
+        var valid = packages.Where(DeviceValidation.IsValidPackageName).Distinct().ToList();
         if (valid.Count == 0)
             return new MaintenanceActionResult
             {

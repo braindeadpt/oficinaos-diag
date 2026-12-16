@@ -11,18 +11,18 @@ namespace OficinaDiag.Devices.Exec;
 /// </summary>
 internal static class DeviceValidation
 {
-    private static readonly Regex SerialChars = new(@"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$", RegexOptions.Compiled);
-    private static readonly Regex UdidChars = new(@"^[0-9a-fA-F]{8,40}(-[0-9a-fA-F]{1,16})*$", RegexOptions.Compiled);
-    private static readonly Regex PackageChars = new(@"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$", RegexOptions.Compiled);
-    private static readonly Regex PropChars = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", RegexOptions.Compiled);
-    private static readonly Regex SettingsKeyChars = new(@"^[A-Za-z][A-Za-z0-9_]{0,127}$", RegexOptions.Compiled);
-    private static readonly Regex SettingValueChars = new(@"^[A-Za-z0-9_.:+-]{1,128}$", RegexOptions.Compiled);
-    private static readonly Regex PermissionChars = new(@"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$", RegexOptions.Compiled);
-    private static readonly Regex OpChars = new(@"^[A-Z][A-Z0-9_]{1,63}$", RegexOptions.Compiled);
-    private static readonly Regex ActionChars = new(@"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$", RegexOptions.Compiled);
-    private static readonly Regex ExtraNameChars = new(@"^[A-Za-z][A-Za-z0-9_.-]{0,127}$", RegexOptions.Compiled);
-    private static readonly Regex HostChars = new(@"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$", RegexOptions.Compiled);
-    private static readonly Regex WindowsDrivePath = new(@"^[A-Za-z]:[\\/].+$", RegexOptions.Compiled);
+    private static readonly Regex SerialChars = new(@"\A[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}\z", RegexOptions.Compiled);
+    private static readonly Regex UdidChars = new(@"\A[0-9a-fA-F]{8,40}(-[0-9a-fA-F]{1,16})*\z", RegexOptions.Compiled);
+    private static readonly Regex PackageChars = new(@"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*\z", RegexOptions.Compiled);
+    private static readonly Regex PropChars = new(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z", RegexOptions.Compiled);
+    private static readonly Regex SettingsKeyChars = new(@"\A[A-Za-z][A-Za-z0-9_]{0,127}\z", RegexOptions.Compiled);
+    private static readonly Regex SettingValueChars = new(@"\A[A-Za-z0-9_.:+-]{1,128}\z", RegexOptions.Compiled);
+    private static readonly Regex PermissionChars = new(@"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+\z", RegexOptions.Compiled);
+    private static readonly Regex OpChars = new(@"\A[A-Z][A-Z0-9_]{1,63}\z", RegexOptions.Compiled);
+    private static readonly Regex ActionChars = new(@"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+\z", RegexOptions.Compiled);
+    private static readonly Regex ExtraNameChars = new(@"\A[A-Za-z][A-Za-z0-9_.-]{0,127}\z", RegexOptions.Compiled);
+    private static readonly Regex HostChars = new(@"\A(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*\z", RegexOptions.Compiled);
+    private static readonly Regex WindowsDrivePath = new(@"\A[A-Za-z]:[\\/].+\z", RegexOptions.Compiled);
 
     private static readonly string[] RoleNames =
     [

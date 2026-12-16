@@ -77,6 +77,17 @@ public sealed class AndroidScreenStateTests
     }
 
     [Fact]
+    public void Restore_StayOnBitmaskDeDockEReposto()
+    {
+        var st = new AndroidCollector.ScreenState(null, null, "15");
+        var joined = RestoreScript(st);
+
+        Assert.Contains("settings put global stay_on_while_plugged_in 15", joined);
+        Assert.Contains("input keyevent KEYCODE_SLEEP", joined);
+        Assert.Throws<ArgumentException>(() => AdbCommands.RestoreScreenState(null, null, "16"));
+    }
+
+    [Fact]
     public void Restore_TudoDesconhecido_AindaDormeEOApagaStayOn()
     {
         var st = new AndroidCollector.ScreenState(null, null, null);

@@ -453,7 +453,7 @@ public static class AdbCommands
         if (brightnessMode is not null)
             parts.Add($"settings put system screen_brightness_mode {Number(brightnessMode, nameof(brightnessMode), 0, 1)}");
         if (stayOn is not null)
-            parts.Add($"settings put global stay_on_while_plugged_in {Number(stayOn, nameof(stayOn), 0, 7)}");
+            parts.Add($"settings put global stay_on_while_plugged_in {Number(stayOn, nameof(stayOn), 0, 15)}");
         else
             parts.Add("svc power stayon false");
         parts.Add("input keyevent KEYCODE_SLEEP");

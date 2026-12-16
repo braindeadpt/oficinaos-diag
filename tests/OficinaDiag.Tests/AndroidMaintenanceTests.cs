@@ -152,6 +152,26 @@ public class AndroidMaintenanceTests
     }
 
     [Fact]
+    public async Task RunCleanupAsync_PacoteComSegmentoNumericoEIgonradoENaoAborta()
+    {
+        var fake = new FakeShell(SnapshotResponder);
+        var maint = new AndroidMaintenance(fake.Run);
+        var report = await maint.RunCleanupAsync(new MaintenancePlan
+        {
+            TrimCaches = false,
+            ClearCachePackages = ["com.1app", "com.ok"],
+            ForceStopPackages = ["com.1app", "com.ok"],
+        });
+
+        var cmds = fake.Commands.ToList();
+        Assert.Contains("pm clear --cache-only com.ok", cmds);
+        Assert.Contains("am force-stop com.ok", cmds);
+        Assert.DoesNotContain(cmds, c => c.Contains("com.1app"));
+        Assert.Equal("ok", report.Actions.Single(a => a.Key == "clear-cache").Status);
+        Assert.Equal("ok", report.Actions.Single(a => a.Key == "force-stop").Status);
+    }
+
+    [Fact]
     public async Task RestoreAnimations_ValoresNuncaEscritosUsamDelete()
     {
         var fake = new FakeShell(SnapshotResponder);

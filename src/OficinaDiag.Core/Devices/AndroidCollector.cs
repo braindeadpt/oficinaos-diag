@@ -41,8 +41,7 @@ public sealed class AndroidCollector
         var result = await _exec.ExecuteAsync(serial, command, timeoutMs, _ct);
         // O scan antigo propagava o cancelamento; uma recolha cancelada não
         // pode fingir uma leitura vazia e gravar checks skipped.
-        if (result.Cancelled && _ct.IsCancellationRequested)
-            _ct.ThrowIfCancellationRequested();
+        _ct.ThrowIfCancellationRequested();
         return result.StandardOutput;
     }
 
@@ -669,11 +668,10 @@ public sealed class AndroidCollector
     /// <summary>Repõe o estado de ecrã capturado — uma shell call, ecrã a dormir.</summary>
     public async Task RestoreScreenStateAsync(string serial, ScreenState prior)
     {
-        var result = await _exec.ExecuteAsync(serial,
+        await _exec.ExecuteAsync(serial,
             AdbCommands.RestoreScreenState(prior.Brightness, prior.BrightnessMode, prior.StayOn),
             8000, _ct);
-        if (result.Cancelled && _ct.IsCancellationRequested)
-            _ct.ThrowIfCancellationRequested();
+        _ct.ThrowIfCancellationRequested();
     }
 
     /// <summary>Carga visual da bancada/perfil — comando composto tipado, não shell livre.</summary>
@@ -690,9 +688,8 @@ public sealed class AndroidCollector
 
     private async Task ExecuteWriteAsync(string serial, DeviceCommand command)
     {
-        var result = await _exec.ExecuteAsync(serial, command, 8000, _ct);
-        if (result.Cancelled && _ct.IsCancellationRequested)
-            _ct.ThrowIfCancellationRequested();
+        await _exec.ExecuteAsync(serial, command, 8000, _ct);
+        _ct.ThrowIfCancellationRequested();
     }
 
     private async Task CollectLogsAsync(DeviceReport r, string serial)
@@ -747,9 +744,8 @@ public sealed class AndroidCollector
         {
             // O bugreport demora minutos — 4 min de teto. O DeviceExec mata
             // a árvore do adb em timeout/cancelamento, como fazia o processo dedicado.
-            var result = await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), 240000, _ct);
-            if (result.Cancelled && _ct.IsCancellationRequested)
-                _ct.ThrowIfCancellationRequested();
+            await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), 240000, _ct);
+            _ct.ThrowIfCancellationRequested();
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
             {
                 r.Set("logs.bugreport", "skipped", "bugreport não produzido",
