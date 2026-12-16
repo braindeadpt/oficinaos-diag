@@ -22,5 +22,5 @@ public static class AndroidProtectedPackages
     public static bool IsCritical(string packageName) =>
         CriticalPackages.Contains(packageName);
 
-    public static IReadOnlyCollection<string> All => CriticalPackages;
+    public static IReadOnlyCollection<string> All => CriticalPackages.ToArray();
 }

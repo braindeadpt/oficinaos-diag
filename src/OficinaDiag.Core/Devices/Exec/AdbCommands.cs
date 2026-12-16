@@ -449,7 +449,7 @@ public static class AdbCommands
 
         var parts = new List<string>();
         if (brightness is not null)
-            parts.Add($"settings put system screen_brightness {Number(brightness, nameof(brightness), 0, 255)}");
+            parts.Add($"settings put system screen_brightness {Number(brightness, nameof(brightness), 0, 65535)}");
         if (brightnessMode is not null)
             parts.Add($"settings put system screen_brightness_mode {Number(brightnessMode, nameof(brightnessMode), 0, 1)}");
         if (stayOn is not null)

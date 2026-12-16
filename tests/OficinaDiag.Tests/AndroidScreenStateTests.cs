@@ -1,4 +1,5 @@
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -53,8 +54,7 @@ public sealed class AndroidScreenStateTests
     public void Restore_ComEstadoLido_EscreveOsTresEODorme()
     {
         var st = new AndroidCollector.ScreenState("102", "1", "0");
-        var cmds = AndroidCollector.BuildScreenRestoreCommands(st);
-        var joined = string.Join("; ", cmds);
+        var joined = RestoreScript(st);
 
         Assert.Contains("settings put system screen_brightness 102", joined);
         Assert.Contains("settings put system screen_brightness_mode 1", joined);
@@ -69,7 +69,7 @@ public sealed class AndroidScreenStateTests
         // Se a leitura do stay-on falhou, o perfil pode tê-lo ligado — o
         // fallback desligado é melhor que deixar o ecrã sempre acordado.
         var st = new AndroidCollector.ScreenState("200", "0", null);
-        var joined = string.Join("; ", AndroidCollector.BuildScreenRestoreCommands(st));
+        var joined = RestoreScript(st);
 
         Assert.Contains("svc power stayon false", joined);
         Assert.Contains("settings put system screen_brightness 200", joined);
@@ -80,8 +80,13 @@ public sealed class AndroidScreenStateTests
     public void Restore_TudoDesconhecido_AindaDormeEOApagaStayOn()
     {
         var st = new AndroidCollector.ScreenState(null, null, null);
-        var joined = string.Join("; ", AndroidCollector.BuildScreenRestoreCommands(st));
+        var joined = RestoreScript(st);
 
         Assert.Equal("svc power stayon false; input keyevent KEYCODE_SLEEP", joined);
     }
+
+    private static string RestoreScript(AndroidCollector.ScreenState state) =>
+        DeviceExec.BuildArguments(
+            AdbCommands.RestoreScreenState(state.Brightness, state.BrightnessMode, state.StayOn),
+            "SERIALTESTE1")[3];
 }

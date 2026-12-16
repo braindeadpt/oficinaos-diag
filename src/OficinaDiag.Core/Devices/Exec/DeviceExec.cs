@@ -73,6 +73,9 @@ public sealed class DeviceExec
         Encoding? outputEncoding);
 
     private readonly string _adbPath;
+
+    /// <summary>Caminho canónico do adb da release — consumido também pelo scrcpy, que o recebe por variável de ambiente.</summary>
+    public string AdbPath => _adbPath;
     private readonly IDeviceAuditSink? _audit;
     private readonly ProcessRunner _runner;
 
@@ -242,13 +245,14 @@ public sealed class DeviceExec
             DeviceCommandTool.IdeviceInstaller => "ideviceinstaller.exe",
             _ => throw new ArgumentOutOfRangeException(nameof(tool)),
         };
-        return ResolveIosTool(name, adbDir);
+        return ResolveIosTool(name);
     }
 
-    internal static string? ResolveIosTool(string name, string adbDir)
+    private static string? ResolveIosTool(string name)
     {
-        // platform-tools/… → base da release; os utilitários iOS vivem em tools/ios.
-        _ = adbDir; // a resolução iOS é relativa ao executável, não ao adb.
+        // Os utilitários iOS ficam ao lado do exe no publish; em dev o NuGet
+        // deixa-os em runtimes/win-x64/native — a resolução é relativa à app,
+        // não ao adb.
         var baseDir = AppContext.BaseDirectory;
         var exe = Path.Combine(baseDir, name);
         if (File.Exists(exe)) return exe;

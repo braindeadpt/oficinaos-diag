@@ -666,24 +666,6 @@ public sealed class AndroidCollector
         return new ScreenState(Val(lines, 0), Val(lines, 1), Val(lines, 2));
     }
 
-    /// <summary>
-    /// Comandos que repõem o estado lido por <see cref="ProbeScreenStateAsync"/>
-    /// — só se escrevem valores realmente capturados; um stay-on desconhecido
-    /// cai no defeito (desligado) em vez de ficar ligado para sempre.
-    /// </summary>
-    internal static List<string> BuildScreenRestoreCommands(ScreenState prior)
-    {
-        var cmds = new List<string>();
-        // Brilho antes do modo: repõe o nível manual mesmo quando o modo
-        // original era automático (o utilizador pode voltar a manual).
-        if (prior.Brightness is { } b) cmds.Add($"settings put system screen_brightness {b}");
-        if (prior.BrightnessMode is { } m) cmds.Add($"settings put system screen_brightness_mode {m}");
-        if (prior.StayOn is { } s) cmds.Add($"settings put global stay_on_while_plugged_in {s}");
-        else cmds.Add("svc power stayon false");
-        cmds.Add("input keyevent KEYCODE_SLEEP");
-        return cmds;
-    }
-
     /// <summary>Repõe o estado de ecrã capturado — uma shell call, ecrã a dormir.</summary>
     public async Task RestoreScreenStateAsync(string serial, ScreenState prior)
     {

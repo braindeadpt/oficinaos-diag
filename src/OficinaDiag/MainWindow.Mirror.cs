@@ -35,7 +35,7 @@ public partial class MainWindow : Window
         }
 
         var title = $"OFICINA-OS // DIAG — {serial}";
-        var psi = ScrcpyMirror.CreateProcessInfo(baseDir, _adbPath, serial, title);
+        var psi = ScrcpyMirror.CreateProcessInfo(baseDir, _deviceExec.AdbPath, serial, title);
         if (psi is null) return; // serial rejeitado — o detetor só dá serials adb válidos
 
         Process? scrcpy;

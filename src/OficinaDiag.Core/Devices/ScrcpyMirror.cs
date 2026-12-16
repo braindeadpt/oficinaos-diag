@@ -15,7 +15,7 @@ public static class ScrcpyMirror
 {
     /// <summary>
     /// Serial no mesmo alfabeto que o <c>adb devices</c> emite
-    /// (<c>[\w.:@-]+</c>) e a mesma guarda do RunAdbAsync da app para o
+    /// (<c>[\w.:@-]+</c>) e a mesma guarda tipada da fronteira DeviceExec para o
     /// <c>-s</c>: um valor a começar por '-' seria lido como flag pelo
     /// scrcpy, não como alvo. ASCII explícito — o \w do regex aceita
     /// unicode e não há serial adb que precise dele.

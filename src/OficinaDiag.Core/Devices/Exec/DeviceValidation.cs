@@ -11,9 +11,9 @@ namespace OficinaDiag.Devices.Exec;
 /// </summary>
 internal static class DeviceValidation
 {
-    private static readonly Regex SerialChars = new(@"^[A-Za-z0-9._:-]{1,128}$", RegexOptions.Compiled);
-    private static readonly Regex UdidChars = new(@"^[A-Za-z0-9:-]{8,128}$", RegexOptions.Compiled);
-    private static readonly Regex PackageChars = new(@"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$", RegexOptions.Compiled);
+    private static readonly Regex SerialChars = new(@"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$", RegexOptions.Compiled);
+    private static readonly Regex UdidChars = new(@"^[0-9a-fA-F]{8,40}(-[0-9a-fA-F]{1,16})*$", RegexOptions.Compiled);
+    private static readonly Regex PackageChars = new(@"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*$", RegexOptions.Compiled);
     private static readonly Regex PropChars = new(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", RegexOptions.Compiled);
     private static readonly Regex SettingsKeyChars = new(@"^[A-Za-z][A-Za-z0-9_]{0,127}$", RegexOptions.Compiled);
     private static readonly Regex SettingValueChars = new(@"^[A-Za-z0-9_.:+-]{1,128}$", RegexOptions.Compiled);
@@ -114,7 +114,7 @@ internal static class DeviceValidation
         if (!IsValidPackageName(package) || cls.Any(c => !(char.IsLetterOrDigit(c) || c is '_' or '.')))
             return false;
         if (cls.StartsWith('.'))
-            return cls.Length > 1 && cls[1..].Split('.', StringSplitOptions.RemoveEmptyEntries)
+            return cls.Length > 1 && cls[1..].Split('.', StringSplitOptions.None)
                 .All(static part => part.Length > 0 && char.IsLetter(part[0]));
         return IsValidPackageName(cls) &&
             cls.StartsWith(package + ".", StringComparison.Ordinal);

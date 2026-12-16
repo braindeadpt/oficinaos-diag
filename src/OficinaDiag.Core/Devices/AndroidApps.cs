@@ -34,15 +34,13 @@ public sealed record AndroidAppInventory
 
 internal static class AndroidAppParsing
 {
-    private static readonly Regex PackageNamePattern = new(
-        @"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$", RegexOptions.Compiled);
     private static readonly Regex InstallerPattern = new(
         @"installer=([^\s]+)", RegexOptions.Compiled);
     private static readonly Regex HomePattern = new(
         @"^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)/", RegexOptions.Compiled);
 
     internal static bool IsValidPackageName(string? package) =>
-        package is { Length: > 0 and <= 200 } && PackageNamePattern.IsMatch(package);
+        DeviceValidation.IsValidPackageName(package);
 
     /// <summary>
     /// `pm list packages -f -i` imprime `package:/data/app/…=com.foo installer=com.bar`.
@@ -229,12 +227,12 @@ public sealed class AndroidAppManager
 
     public async Task<AndroidAppInventory> ListAsync(string serial, CancellationToken ct = default)
     {
-        var user = await ShellAsync(serial, AdbCommands.ListPackages(userOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
-        var system = await ShellAsync(serial, AdbCommands.ListPackages(systemOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
-        var disabledOut = await ShellAsync(serial, AdbCommands.ListPackages(disabledOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
-        var systemAllOut = await ShellAsync(serial, AdbCommands.ListPackages(systemOnly: true, includeUninstalled: true, includeInstaller: true, includeApkPath: true), 30000, ct);
+        var user = await RunCommandAsync(serial, AdbCommands.ListPackages(userOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
+        var system = await RunCommandAsync(serial, AdbCommands.ListPackages(systemOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
+        var disabledOut = await RunCommandAsync(serial, AdbCommands.ListPackages(disabledOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
+        var systemAllOut = await RunCommandAsync(serial, AdbCommands.ListPackages(systemOnly: true, includeUninstalled: true, includeInstaller: true, includeApkPath: true), 30000, ct);
         var homeOut = await ResolveHomeAsync(serial, ct);
-        var sdkOut = await ShellAsync(serial, AdbCommands.GetProp("ro.build.version.sdk"), 5000, ct);
+        var sdkOut = await RunCommandAsync(serial, AdbCommands.GetProp("ro.build.version.sdk"), 5000, ct);
         // Sem uma destas listas o inventário fica parcial: um `-s` em falta faria
         // todos os apps de sistema parecerem removidos, e sem launcher não há
         // proteção para o pacote que não se pode tocar.
@@ -319,7 +317,7 @@ public sealed class AndroidAppManager
         if (AndroidAppRules.Validate(action, homePackage) is { } invalid)
             return new AndroidAppActionResult(false, action, null, null, invalid);
 
-        var output = await ShellAsync(serial, action.Comando, 20000, ct,
+        var output = await RunCommandAsync(serial, action.Comando, 20000, ct,
             allowNonZero: true, undo: action.Desfazer?.ToAuditUndo());
         if (output is null)
             return new AndroidAppActionResult(false, action, null, null, "adb");
@@ -343,20 +341,20 @@ public sealed class AndroidAppManager
         string? last = null;
         foreach (var command in HomeCommands)
         {
-            var output = await ShellAsync(serial, command, 10000, ct);
+            var output = await RunCommandAsync(serial, command, 10000, ct);
             if (AndroidAppParsing.ParseHomePackage(output) is not null) return output;
             last ??= output;
         }
         return last;
     }
 
-    private Task<string?> ShellAsync(
+    private Task<string?> RunCommandAsync(
         string serial, DeviceCommand command, int timeoutMs, CancellationToken ct,
         bool allowNonZero = false, DeviceAuditUndo? undo = null) =>
         _shell?.Invoke(serial, command, timeoutMs, ct)
-        ?? AdbShellAsync(serial, command, timeoutMs, ct, allowNonZero, undo);
+        ?? AdbCommandAsync(serial, command, timeoutMs, ct, allowNonZero, undo);
 
-    private async Task<string?> AdbShellAsync(
+    private async Task<string?> AdbCommandAsync(
         string serial, DeviceCommand command, int timeoutMs, CancellationToken ct,
         bool allowNonZero = false, DeviceAuditUndo? undo = null)
     {

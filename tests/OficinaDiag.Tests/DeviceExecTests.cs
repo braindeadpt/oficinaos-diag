@@ -184,7 +184,9 @@ public sealed class DeviceExecTests
         Assert.Throws<ArgumentException>(() => AdbCommands.AddRoleHolder("android.app.role.INVENTADO", Pkg));
         Assert.Throws<ArgumentException>(() => AdbCommands.SetHomeActivity("malformado"));
         Assert.Throws<ArgumentException>(() => AdbCommands.SetHomeActivity("com.exemplo.app/com.outro.Main"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.SetHomeActivity("com.exemplo.app/..Main"));
         Assert.Throws<ArgumentException>(() => AdbCommands.SetDeviceOwner("malformado"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Uninstall("com.3bad.app"));
         Assert.Throws<ArgumentException>(() => AdbCommands.Broadcast("acao-sem-pontos"));
         Assert.Throws<ArgumentException>(() => AdbCommands.Connect("host;rm", 5555));
         Assert.Throws<ArgumentOutOfRangeException>(() => AdbCommands.Connect("192.0.2.1", 70000));
@@ -213,6 +215,7 @@ public sealed class DeviceExecTests
 
             foreach (var command in new[]
             {
+                AdbCommands.Uninstall("android"),
                 AdbCommands.Uninstall("com.android.systemui"),
                 AdbCommands.DisableUser("com.google.android.gms"),
             })
@@ -248,6 +251,63 @@ public sealed class DeviceExecTests
             Assert.Equal(0, calls);
         }
         finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Executor_UdidHostilNaoChegaAoProcesso()
+    {
+        var calls = 0;
+        var exec = new DeviceExec("adb.exe", null, (_, _, _, _, _) =>
+        {
+            calls++;
+            return new ToolProcessResult("", "", 0, false, false, true);
+        });
+
+        var result = await exec.ExecuteAsync("zzzzzzzz", IosCommands.InstallerList());
+
+        Assert.True(result.Rejected);
+        Assert.Equal("invalid-target", result.RejectReason);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task Executor_SerialAdbComArrobaEAceite()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var calls = 0;
+            var exec = new DeviceExec(adb, null, (_, _, _, _, _) =>
+            {
+                calls++;
+                return new ToolProcessResult("ok", "", 0, false, false, true);
+            });
+
+            var result = await exec.ExecuteAsync("adb-serial@host", AdbCommands.GetProp("ro.build.version.sdk"));
+
+            Assert.True(result.ExitOk);
+            Assert.Equal(1, calls);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Executor_SerialQueComecaPorTracoNaoChegaAoProcesso()
+    {
+        var calls = 0;
+        var exec = new DeviceExec("adb.exe", null, (_, _, _, _, _) =>
+        {
+            calls++;
+            return new ToolProcessResult("", "", 0, false, false, true);
+        });
+
+        var result = await exec.ExecuteAsync("-x", AdbCommands.GetProp());
+
+        Assert.True(result.Rejected);
+        Assert.Equal("invalid-target", result.RejectReason);
+        Assert.Equal(0, calls);
     }
 
     [Fact]

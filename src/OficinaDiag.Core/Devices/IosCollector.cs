@@ -326,8 +326,7 @@ public sealed class IosCollector
     /// Windows); rejeita tudo o que não é hex/dashes plausível.
     /// </summary>
     internal static bool IsValidUdid(string udid) =>
-        System.Text.RegularExpressions.Regex.IsMatch(
-            udid, @"^[0-9a-fA-F]{8,40}(-[0-9a-fA-F]{1,16})*$");
+        Devices.Exec.DeviceValidation.IsValidIosUdid(udid);
 
     /// <summary>idevicediagnostics.exe bundled ao lado do exe — ponte para a IORegistry.</summary>
     private static string? RunTool(string udid, DeviceCommand command, int timeoutMs = 15000,
