@@ -246,6 +246,25 @@ public class AndroidMaintenanceTests
     }
 
     [Fact]
+    public async Task RunCleanupAsync_EscalaInvalidaNaoCriaUndoDelete()
+    {
+        var capture = new UndoCapture(cmd => cmd.Contains("settings get global")
+            ? "erro\n0.5\nnull\n1"
+            : SnapshotResponder(cmd));
+        var maint = new AndroidMaintenance(capture.Run);
+
+        await maint.RunCleanupAsync(new MaintenancePlan { TrimCaches = false, ZeroAnimations = true });
+
+        var animationWrites = capture.Calls
+            .Where(c => c.Command.StartsWith("settings put global window_animation_scale ", StringComparison.Ordinal)
+                || c.Command.StartsWith("settings put global transition_animation_scale ", StringComparison.Ordinal)
+                || c.Command.StartsWith("settings put global animator_duration_scale ", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(3, animationWrites.Count);
+        Assert.All(animationWrites, call => Assert.Null(call.Undo));
+    }
+
+    [Fact]
     public async Task RunCleanupAsync_UndoBatterySaverUsaOValorAnterior()
     {
         var capture = new UndoCapture(SnapshotResponder);
