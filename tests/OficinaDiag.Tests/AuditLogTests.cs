@@ -154,6 +154,21 @@ public sealed class AuditLogTests
         finally { dir.Delete(true); }
     }
 
+    [Fact]
+    public void Write_FalhaDeDiscoNaoLanca()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-audit-io-");
+        try
+        {
+            var notADirectory = Path.Combine(dir.FullName, "ficheiro");
+            File.WriteAllText(notADirectory, "ocupado");
+            var log = new AuditLog(notADirectory);
+
+            log.Write(Entry());
+        }
+        finally { dir.Delete(true); }
+    }
+
     private static DeviceAuditEntry Entry()
     {
         var command = AdbCommands.SettingsPut("global", "low_power", "1");

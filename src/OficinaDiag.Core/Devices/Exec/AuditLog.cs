@@ -53,6 +53,7 @@ public sealed class AuditLog : IDeviceAuditSink
             RotateIfNeeded();
             File.AppendAllText(_activeFile, Serialize(entry) + Environment.NewLine, Encoding.UTF8);
         }
+        catch { }
         finally
         {
             try { _writeLock.ReleaseMutex(); } catch { }

@@ -22,7 +22,7 @@ public sealed record DeviceAuditEntry(
     string? RejectReason,
     DeviceAuditUndo? Undo);
 
-/// <summary>Sink interno de auditoria — a implementação durable chega com o AuditLog.</summary>
+/// <summary>Sink interno de auditoria — AuditLog é a implementação durable em produção.</summary>
 public interface IDeviceAuditSink
 {
     void Write(DeviceAuditEntry entry);
