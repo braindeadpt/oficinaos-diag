@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.IO;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using OficinaDiag.Devices.Exec;
 
 namespace OficinaDiag.Devices;
 
@@ -11,7 +11,7 @@ namespace OficinaDiag.Devices;
 /// </summary>
 public sealed class AndroidCollector
 {
-    private readonly string _adbPath;
+    private readonly DeviceExec _exec;
     private readonly bool _securityAudit;
     private readonly bool _bugreportConsent;
     private CancellationToken _ct;
@@ -27,59 +27,23 @@ public sealed class AndroidCollector
     /// pessoais continuam). Da contagem saem só tipos e quantidades.
     /// </param>
     public AndroidCollector(string adbPath, bool securityAudit = true, bool bugreportConsent = false)
+        : this(new DeviceExec(adbPath), securityAudit, bugreportConsent) { }
+
+    internal AndroidCollector(DeviceExec exec, bool securityAudit = true, bool bugreportConsent = false)
     {
-        _adbPath = adbPath;
+        _exec = exec;
         _securityAudit = securityAudit;
         _bugreportConsent = bugreportConsent;
     }
 
-    private async Task<string?> AdbAsync(string serial, string args, int timeoutMs = 8000)
+    private async Task<string?> AdbAsync(string serial, DeviceCommand command, int timeoutMs = 8000)
     {
-        // O serial vem do adb, mas não é interpolado numa linha de comando:
-        // ArgumentList evita injecção e aspas perdidas em serials estranhos.
-        if (string.IsNullOrWhiteSpace(serial)
-            || serial.Any(c => !char.IsLetterOrDigit(c) && c is not ('-' or '_' or '.' or ':')))
-            return null;
-        try
-        {
-            var psi = new ProcessStartInfo(_adbPath)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            psi.ArgumentList.Add("-s");
-            psi.ArgumentList.Add(serial);
-            if (args.StartsWith("shell ", StringComparison.Ordinal))
-            {
-                // O comando shell vai como UM argumento: pipes e aspas voltam a
-                // ser interpretados pelo sh do telefone, como antes.
-                psi.ArgumentList.Add("shell");
-                psi.ArgumentList.Add(args[6..]);
-            }
-            else
-            {
-                foreach (var a in args.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                    psi.ArgumentList.Add(a);
-            }
-            using var p = Process.Start(psi);
-            if (p is null) return null;
-            var read = p.StandardOutput.ReadToEndAsync();
-            var drain = p.StandardError.ReadToEndAsync(); // stderr cheio bloqueava o adb
-            using var timeout = new CancellationTokenSource(timeoutMs);
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_ct, timeout.Token);
-            try { await p.WaitForExitAsync(linked.Token); }
-            catch (OperationCanceledException)
-            {
-                try { p.Kill(entireProcessTree: true); } catch { }
-                if (_ct.IsCancellationRequested) throw;
-                return null;
-            }
-            return await read;
-        }
-        catch (OperationCanceledException) { throw; }
-        catch { return null; }
+        var result = await _exec.ExecuteAsync(serial, command, timeoutMs, _ct);
+        // O scan antigo propagava o cancelamento; uma recolha cancelada não
+        // pode fingir uma leitura vazia e gravar checks skipped.
+        if (result.Cancelled && _ct.IsCancellationRequested)
+            _ct.ThrowIfCancellationRequested();
+        return result.StandardOutput;
     }
 
     /// <summary>
@@ -91,7 +55,7 @@ public sealed class AndroidCollector
     private async Task<Dictionary<string, string>> PropsAsync(string serial)
     {
         var props = new Dictionary<string, string>(StringComparer.Ordinal);
-        var dump = await AdbAsync(serial, "shell getprop");
+        var dump = await AdbAsync(serial, AdbCommands.GetProp());
         foreach (var line in (dump ?? "").Split('\n'))
         {
             var m = Regex.Match(line.Trim(), @"^\[([^\]]+)\]: \[(.*)\]$");
@@ -194,7 +158,7 @@ public sealed class AndroidCollector
 
         // IMEI — service call funciona no shell de muitos dispositivos;
         // quando o fabricante bloqueia, sai como "info" sem quebrar o scan.
-        var imei = ParseImei(await AdbAsync(serial, "shell service call iphonesubinfo 1"));
+        var imei = ParseImei(await AdbAsync(serial, AdbCommands.ReadImei()));
         if (imei is not null)
             r.Set("identity.imei", "info", imei);
 
@@ -207,12 +171,12 @@ public sealed class AndroidCollector
             r.Set("security.build", "warn", buildTags, "Test-keys build — software modificado");
         else
             r.Set("security.build", "pass", buildTags);
-        var su = await AdbAsync(serial, "shell which su");
+        var su = await AdbAsync(serial, AdbCommands.WhichSu());
         if (!string.IsNullOrWhiteSpace(su))
             r.Set("security.root", "warn", "su encontrado", "O equipamento pode ter root");
 
         // SELinux + encriptação — flags de segurança para avaliação de retoma
-        var selinux = (await AdbAsync(serial, "shell getenforce"))?.Trim();
+        var selinux = (await AdbAsync(serial, AdbCommands.GetEnforce()))?.Trim();
         if (!string.IsNullOrWhiteSpace(selinux))
             r.Set("security.selinux", selinux == "Enforcing" ? "pass" : "warn", selinux,
                 selinux == "Enforcing" ? "proteção de kernel ativa" : "SELinux desativado — software modificado");
@@ -225,7 +189,7 @@ public sealed class AndroidCollector
         // Contas Google/Samsung ativas: não é defeito (todo o telefone de um
         // cliente as tem), mas um factory reset dispara FRP e o aparelho fica
         // preso à conta — bloqueia revenda até serem desvinculadas.
-        var accounts = await AdbAsync(serial, "shell dumpsys account");
+        var accounts = await AdbAsync(serial, AdbCommands.DumpsysAccount());
         if (accounts is not null)
         {
             var accCount = AdbParsing.ParseAccountCount(accounts);
@@ -244,7 +208,7 @@ public sealed class AndroidCollector
 
         // MDM: device/profile owner = gerido por empresa ou preso a leasing —
         // red flag máxima para retoma.
-        var policy = await AdbAsync(serial, "shell dumpsys device_policy");
+        var policy = await AdbAsync(serial, AdbCommands.DumpsysDevicePolicy());
         if (policy is not null)
         {
             // "Device Owner Type: -1" é o dump de um Android SEM gestão: a
@@ -279,12 +243,7 @@ public sealed class AndroidCollector
 
         // Desgaste NAND (eMMC life_time / pre_eol) — raro sem root, mas quando
         // exposto é um aviso "vai morrer" que nenhuma app de cliente mostra.
-        var nandProbe = (await AdbAsync(serial,
-            "shell for n in /sys/block/mmcblk0/device/life_time " +
-            "/sys/class/mmc_host/mmc0/mmc0:0001/life_time; " +
-            "do if [ -e $n ]; then v=$(cat $n 2>/dev/null); " +
-            "if [ -z \"$v\" ]; then echo denied; else echo \"value:$v\"; fi; " +
-            "else echo missing; fi; done"))?.Trim();
+        var nandProbe = (await AdbAsync(serial, AdbCommands.ProbeEmmcLife()))?.Trim();
         var nandLines = (nandProbe ?? "").Split('\n').Select(l => l.Trim()).ToList();
         var nandVals = string.Join("\n",
             nandLines.Where(l => l.StartsWith("value:", StringComparison.Ordinal)).Select(l => l[6..]));
@@ -306,7 +265,7 @@ public sealed class AndroidCollector
         await CollectBatteryAsync(r, serial);
 
         // Storage
-        var df = await AdbAsync(serial, "shell df /data");
+        var df = await AdbAsync(serial, AdbCommands.DfData());
         var dfLine = df?.Split('\n').LastOrDefault(l => l.Contains('%'));
         if (dfLine is not null)
         {
@@ -321,23 +280,23 @@ public sealed class AndroidCollector
         }
 
         // RAM
-        var mem = await AdbAsync(serial, "shell cat /proc/meminfo");
+        var mem = await AdbAsync(serial, AdbCommands.ReadMemInfo());
         var memKb = Match(mem, @"MemTotal:\s+(\d+)");
         if (long.TryParse(memKb, out var kb))
             r.Set("memory", "info", $"{kb / 1048576.0:0.#} GB RAM");
 
         // Screen
-        var wmSize = Match(await AdbAsync(serial, "shell wm size"), @"(\d+x\d+)");
+        var wmSize = Match(await AdbAsync(serial, AdbCommands.WmSize()), @"(\d+x\d+)");
         if (wmSize is not null)
             r.Set("display", "info", wmSize, "Resolução física — teste visual no menu de testes");
 
         // Sensors inventory
-        var sensors = await AdbAsync(serial, "shell dumpsys sensorservice");
+        var sensors = await AdbAsync(serial, AdbCommands.DumpsysSensorService());
         var sensorCount = sensors?.Split('\n').Count(l => Regex.IsMatch(l, @"^\s*0x[0-9a-f]+\)")) ?? 0;
         r.Set("sensors", "info", $"{sensorCount} detetados", "Inventário — falhas individuais só em teste manual");
 
         // Uptime / last reboot
-        var uptime = (await AdbAsync(serial, "shell uptime"))?.Trim();
+        var uptime = (await AdbAsync(serial, AdbCommands.Uptime()))?.Trim();
         if (!string.IsNullOrWhiteSpace(uptime))
             r.Raw["uptime"] = uptime;
 
@@ -369,7 +328,7 @@ public sealed class AndroidCollector
     /// </summary>
     private async Task CollectBatteryAsync(DeviceReport r, string serial)
     {
-        var batt = await AdbAsync(serial, "shell dumpsys battery");
+        var batt = await AdbAsync(serial, AdbCommands.DumpsysBattery());
         if (AndroidDecisions.BatteryPresence(AdbParsing.ParsePresent(batt)) is { } absent)
         {
             r.Set("battery.present", absent.Status, absent.Value, absent.Note);
@@ -446,14 +405,7 @@ public sealed class AndroidCollector
         // «denied» (existe mas o shell não lê — requer root) ou o valor.
         // Sem a distinção, uma leitura bloqueada por permissões saía como
         // "não disponível" e a bancada não sabia que o root a expõe.
-        var sysfsDump = await AdbAsync(serial,
-            "shell for f in battery/cycle_count battery/charge_full " +
-            "battery/charge_full_design bms/charge_full bms/charge_full_design " +
-            "max170xx_battery/charge_full max170xx_battery/charge_full_design; " +
-            "do n=/sys/class/power_supply/$f; " +
-            "if [ -e $n ]; then v=$(cat $n 2>/dev/null); " +
-            "if [ -z \"$v\" ]; then echo \"$f:denied\"; else echo \"$f:value:$v\"; fi; " +
-            "else echo \"$f:missing\"; fi; done");
+        var sysfsDump = await AdbAsync(serial, AdbCommands.ProbeBatterySysfs());
         var sysfs = new Dictionary<string, string>(StringComparer.Ordinal);
         var sysfsState = new Dictionary<string, string>(StringComparer.Ordinal);
         DeepReadingParsing.ParseMarkedSysfs(sysfsDump, sysfs, sysfsState);
@@ -515,7 +467,7 @@ public sealed class AndroidCollector
         // Capacidade aprendida pelo Android (batterystats) — fallback quando o
         // fabricante não expõe charge_full. O 1000 mAh que o Android estima
         // sem célula é o default, não uma medição.
-        var stats = await AdbAsync(serial, "shell dumpsys batterystats | grep -m1 -i \"capacity\"", 10000);
+        var stats = await AdbAsync(serial, AdbCommands.DumpsysBatteryStatsCapacity(), 10000);
         var learned = Match(stats, @"capacity:\s*([\d.,]+)");
         if (learned is not null
             && double.TryParse(learned.Replace(',', '.'), NumberStyles.Float,
@@ -564,7 +516,7 @@ public sealed class AndroidCollector
     private async Task CollectAppAuditAsync(DeviceReport r, string serial)
     {
         var apps = AndroidSecurityAudit.ParseUserPackages(
-            await AdbAsync(serial, "shell pm list packages -3 -i", 15000));
+            await AdbAsync(serial, AdbCommands.ListPackages(userOnly: true, includeInstaller: true, userZero: false), 15000));
 
         if (apps is null)
         {
@@ -580,7 +532,7 @@ public sealed class AndroidCollector
             // Um só `dumpsys package`: por app seriam ~100 arranques de JVM
             // no telemóvel; o dump completo transfere uma vez e filtra-se no Core.
             var grants = AndroidSecurityAudit.ParsePackageDumpGrants(
-                await AdbAsync(serial, "shell dumpsys package", 60000));
+                await AdbAsync(serial, AdbCommands.DumpsysPackage(), 60000));
             if (grants is null)
             {
                 r.Set("security.audit.permissions", "skipped", "dump ilegível",
@@ -596,7 +548,7 @@ public sealed class AndroidCollector
             // o "install permissions" do dump mostra sempre granted=false para
             // apps de utilizador; a autorização real vive nos AppOps.
             var appOps = AndroidSecurityAudit.ParseInstallPackagesAppOps(
-                await AdbAsync(serial, "shell dumpsys appops", 30000));
+                await AdbAsync(serial, AdbCommands.DumpsysAppOps(), 30000));
             if (appOps is null)
             {
                 r.Set("security.audit.installpackages", "skipped", "appops ilegível",
@@ -610,14 +562,14 @@ public sealed class AndroidCollector
                 // no caso comum (nenhuma) poupa-se um adb extra.
                 bool? blocked = appOps.Count > 0
                     ? AndroidSecurityAudit.ParseUnknownSourcesBlocked(
-                        await AdbAsync(serial, "shell dumpsys user", 15000))
+                        await AdbAsync(serial, AdbCommands.DumpsysUser(), 15000))
                     : false;
                 var inst = AndroidSecurityAudit.InstallPackages(apps, appOps, blocked);
                 r.Set("security.audit.installpackages", inst.Status, inst.Value, inst.Note);
             }
 
             var services = AndroidSecurityAudit.ParseAccessibilityServices(
-                await AdbAsync(serial, "shell settings get secure enabled_accessibility_services"));
+                await AdbAsync(serial, AdbCommands.SettingsGet("secure", "enabled_accessibility_services")));
             var access = AndroidSecurityAudit.Accessibility(services,
                 apps.Select(a => a.Package).ToHashSet(StringComparer.Ordinal));
             r.Set("security.audit.accessibility", access.Status, access.Value, access.Note);
@@ -626,7 +578,7 @@ public sealed class AndroidCollector
         // Apps de utilizador desativadas (-3): as de sistema desativadas são
         // ruído de OEM (NFC, etc.) e não são ação do técnico.
         var disabled = AndroidSecurityAudit.ParseDisabledPackages(
-            await AdbAsync(serial, "shell pm list packages -3 -d", 15000));
+            await AdbAsync(serial, AdbCommands.ListPackages(userOnly: true, disabledOnly: true, userZero: false), 15000));
         if (disabled is null)
             r.Set("security.audit.disabled", "skipped", "pm ilegível",
                 "pm list packages -3 -d não respondeu");
@@ -636,9 +588,7 @@ public sealed class AndroidCollector
             r.Set("security.audit.disabled", dis.Status, dis.Value, dis.Note);
         }
 
-        var verifierOut = await AdbAsync(serial,
-            "shell echo V1=$(settings get global package_verifier_enable); " +
-            "echo V2=$(settings get global verifier_verify_adb_installs)");
+        var verifierOut = await AdbAsync(serial, AdbCommands.ReadVerifierSettings());
         var (enabled, verifyAdb) = AndroidSecurityAudit.ParseVerifierSettings(verifierOut);
         var ver = AndroidSecurityAudit.Verifier(enabled, verifyAdb);
         r.Set("security.audit.verifier", ver.Status, ver.Value, ver.Note);
@@ -651,18 +601,12 @@ public sealed class AndroidCollector
         "security.audit.installpackages", "security.audit.accessibility",
     ];
 
-    /// <summary>Shell livre — usado pela bancada para aplicar/retirar carga (ecrã, brilho).</summary>
-    public Task<string?> ShellAsync(string serial, string cmd, int timeoutMs = 8000)
-        => AdbAsync(serial, $"shell {cmd}", timeoutMs);
-
     /// <summary>Leitura instantânea para o ticker — um só adb por tick.</summary>
     public async Task<LiveTelemetry?> ProbeAsync(string serial)
     {
         // `status` vem junto com as leituras e decide a direção: Samsung/Exynos,
         // MediaTek e Huawei reportam corrente negativa a carregar.
-        var o = await AdbAsync(serial,
-            "shell for f in current_now voltage_now temp status capacity; " +
-            "do cat /sys/class/power_supply/battery/$f 2>/dev/null || echo _; done", 5000);
+        var o = await AdbAsync(serial, AdbCommands.ProbeBatteryLive(), 5000);
         if (o is null) return null;
 
         var (mA, charging, volts, tempC, pct) = AdbParsing.ParseBatteryProbe(o);
@@ -677,9 +621,7 @@ public sealed class AndroidCollector
     /// </summary>
     public async Task<double?> ProbeSocTempAsync(string serial)
     {
-        var o = await AdbAsync(serial,
-            "shell for z in /sys/class/thermal/thermal_zone*; " +
-            "do echo $(cat $z/type 2>/dev/null):$(cat $z/temp 2>/dev/null); done", 5000);
+        var o = await AdbAsync(serial, AdbCommands.ProbeThermalZones(), 5000);
         return AdbParsing.ParseSocTemp(o);
     }
 
@@ -690,9 +632,7 @@ public sealed class AndroidCollector
     /// </summary>
     public async Task<double?> ProbeCpuFreqAsync(string serial)
     {
-        var o = await AdbAsync(serial,
-            "shell for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; " +
-            "do cat $c 2>/dev/null; done", 5000);
+        var o = await AdbAsync(serial, AdbCommands.ProbeCpuFrequencies(), 5000);
         return AdbParsing.ParseCpuFreqMhz(o);
     }
 
@@ -710,9 +650,7 @@ public sealed class AndroidCollector
     /// </summary>
     public async Task<ScreenState?> ProbeScreenStateAsync(string serial)
     {
-        var o = await ShellAsync(serial,
-            "settings get system screen_brightness; settings get system screen_brightness_mode; " +
-            "settings get global stay_on_while_plugged_in", 5000);
+        var o = await AdbAsync(serial, AdbCommands.ProbeScreenState(), 5000);
         return ParseScreenState(o);
     }
 
@@ -749,19 +687,39 @@ public sealed class AndroidCollector
     /// <summary>Repõe o estado de ecrã capturado — uma shell call, ecrã a dormir.</summary>
     public async Task RestoreScreenStateAsync(string serial, ScreenState prior)
     {
-        var cmds = BuildScreenRestoreCommands(prior);
-        if (cmds.Count > 0)
-            await ShellAsync(serial, string.Join("; ", cmds));
+        var result = await _exec.ExecuteAsync(serial,
+            AdbCommands.RestoreScreenState(prior.Brightness, prior.BrightnessMode, prior.StayOn),
+            8000, _ct);
+        if (result.Cancelled && _ct.IsCancellationRequested)
+            _ct.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>Carga visual da bancada/perfil — comando composto tipado, não shell livre.</summary>
+    public Task ApplyScreenStressAsync(string serial) =>
+        ExecuteWriteAsync(serial, AdbCommands.ApplyScreenStressState());
+
+    /// <summary>Saída histórica da bancada — brilho automático, stay-awake desligado e ecrã a dormir.</summary>
+    public Task ResetBenchScreenStateAsync(string serial) =>
+        ExecuteWriteAsync(serial, AdbCommands.ResetBenchScreenState());
+
+    /// <summary>Saída segura do perfil quando não foi possível ler o estado inicial.</summary>
+    public Task ResetScreenStateFallbackAsync(string serial) =>
+        ExecuteWriteAsync(serial, AdbCommands.ResetScreenStateFallback());
+
+    private async Task ExecuteWriteAsync(string serial, DeviceCommand command)
+    {
+        var result = await _exec.ExecuteAsync(serial, command, 8000, _ct);
+        if (result.Cancelled && _ct.IsCancellationRequested)
+            _ct.ThrowIfCancellationRequested();
     }
 
     private async Task CollectLogsAsync(DeviceReport r, string serial)
     {
-        var crashBuf = await AdbAsync(serial, "logcat -d -b crash -t 80", 10000);
+        var crashBuf = await AdbAsync(serial, AdbCommands.LogcatCrash(), 10000);
         var appCrashes = crashBuf?.Split('\n')
             .Count(l => l.Contains("FATAL EXCEPTION")) ?? 0;
 
-        var drop = await AdbAsync(serial,
-            "shell dumpsys dropbox 2>/dev/null | grep -oE \"(data_app_crash|data_app_anr|data_app_wtf|system_app_crash|system_server_anr)\" | sort | uniq -c", 10000);
+        var drop = await AdbAsync(serial, AdbCommands.ReadDropboxCrashCounts(), 10000);
         var anrs = 0; var sysCrashes = 0;
         if (drop is not null)
         {
@@ -805,39 +763,11 @@ public sealed class AndroidCollector
         var tmp = Path.Combine(dir, $"br-{Guid.NewGuid():N}.zip");
         try
         {
-            // Processo dedicado: o caminho local pode ter espaços e o
-            // AdbAsync parte os argumentos em espaços. O adb moderno aceita
-            // o caminho de destino no host como argumento único.
-            var psi = new ProcessStartInfo(_adbPath)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            psi.ArgumentList.Add("-s");
-            psi.ArgumentList.Add(serial);
-            psi.ArgumentList.Add("bugreport");
-            psi.ArgumentList.Add(tmp);
-            using (var p = Process.Start(psi))
-            {
-                if (p is not null)
-                {
-                    var drainOut = p.StandardOutput.ReadToEndAsync();
-                    var drainErr = p.StandardError.ReadToEndAsync();
-                    // O bugreport demora minutos — 4 min de teto. A espera é
-                    // cancelável: um Cancel do operador mata o adb já, em vez
-                    // de o scan ficar preso e gravar um relatório cancelado.
-                    var sw = Stopwatch.StartNew();
-                    while (!p.HasExited && sw.ElapsedMilliseconds < 240000)
-                    {
-                        _ct.ThrowIfCancellationRequested();
-                        await Task.Delay(250, _ct);
-                    }
-                    if (!p.HasExited)
-                        try { p.Kill(entireProcessTree: true); } catch { }
-                }
-            }
+            // O bugreport demora minutos — 4 min de teto. O DeviceExec mata
+            // a árvore do adb em timeout/cancelamento, como fazia o processo dedicado.
+            var result = await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), 240000, _ct);
+            if (result.Cancelled && _ct.IsCancellationRequested)
+                _ct.ThrowIfCancellationRequested();
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
             {
                 r.Set("logs.bugreport", "skipped", "bugreport não produzido",
@@ -851,6 +781,7 @@ public sealed class AndroidCollector
                 "contagens do bugreport (com consentimento) — tipos e quantidades; conteúdo nunca extraído/guardado; " +
                 "tombstones/panics repetidos são indício de hardware, não prova");
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception)
         {
             // Nunca rebenta o scan por causa da contagem profunda.

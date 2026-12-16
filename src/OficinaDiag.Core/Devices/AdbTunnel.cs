@@ -1,3 +1,5 @@
+using OficinaDiag.Devices.Exec;
+
 namespace OficinaDiag.Devices;
 
 /// <summary>
@@ -7,18 +9,18 @@ namespace OficinaDiag.Devices;
 /// </summary>
 public sealed class AdbTunnel
 {
-    private readonly Func<string, string, Task<bool>> _adb;
+    private readonly Func<string, DeviceCommand, Task<bool>> _adb;
     private readonly Action<string> _warn;
     private readonly TimeSpan _timeout;
     private (string Serial, int Port)? _active;
 
-    /// <param name="adb">(serial, argumentos) → sucesso do `adb`.</param>
+    /// <param name="adb">(serial, comando tipado) → sucesso do `adb`.</param>
     /// <param name="warn">Destino do aviso quando o remove falha.</param>
     /// <param name="timeout">
     /// Limite para o remove. Por omissão 2 s — abaixo dos 3 s que o
     /// OnClosing espera, para o aviso sair antes de a app fechar.
     /// </param>
-    public AdbTunnel(Func<string, string, Task<bool>> adb, Action<string> warn, TimeSpan? timeout = null)
+    public AdbTunnel(Func<string, DeviceCommand, Task<bool>> adb, Action<string> warn, TimeSpan? timeout = null)
     {
         _adb = adb ?? throw new ArgumentNullException(nameof(adb));
         _warn = warn ?? throw new ArgumentNullException(nameof(warn));
@@ -46,7 +48,7 @@ public sealed class AdbTunnel
             // Um adb pendurado (a esperar resposta do telefone) não pode
             // deixar a limpeza sem fim nem o aviso por registar. Timeout ou
             // excepção do adb são falha de limpeza: o túnel pode ter ficado.
-            ok = await _adb(tunnel.Serial, $"reverse --remove tcp:{tunnel.Port}")
+            ok = await _adb(tunnel.Serial, AdbCommands.ReverseRemove(tunnel.Port))
                 .WaitAsync(_timeout)
                 .ConfigureAwait(false);
         }

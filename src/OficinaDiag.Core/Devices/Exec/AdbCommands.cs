@@ -1,0 +1,463 @@
+namespace OficinaDiag.Devices.Exec;
+
+/// <summary>Comandos Android tipados — a única forma de construir invocações adb.</summary>
+public static class AdbCommands
+{
+    private static IReadOnlyDictionary<string, string?> Audit(params (string Key, string? Value)[] fields) =>
+        fields.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
+
+    private static DeviceCommand Cmd(string id, DeviceRisk risk, IReadOnlyList<string> args,
+        IReadOnlyDictionary<string, string?>? audit = null, bool requiresTarget = true) =>
+        new(id, risk, DeviceCommandTool.Adb, args, audit ?? new Dictionary<string, string?>(), requiresTarget);
+
+    private static DeviceCommand Shell(string id, DeviceRisk risk, string script,
+        IReadOnlyDictionary<string, string?>? audit = null) =>
+        Cmd(id, risk, ["shell", script], audit);
+
+    private static string[] ShellTokens(params string[] tokens) => ["shell", .. tokens];
+
+    private static string RequirePackage(string package) => DeviceValidation.RequirePackage(package);
+
+    // ---- inventário / deteção (sem dispositivo alvo) ----
+
+    public static DeviceCommand ListDevices() =>
+        Cmd("adb.devices", DeviceRisk.Leitura, ["devices"], requiresTarget: false);
+
+    public static DeviceCommand ListLongDevices() =>
+        Cmd("adb.devices-long", DeviceRisk.Leitura, ["devices", "-l"], requiresTarget: false);
+
+    public static DeviceCommand StartServer() =>
+        Cmd("adb.start-server", DeviceRisk.Reversivel, ["start-server"], requiresTarget: false);
+
+    public static DeviceCommand FastbootDevices() =>
+        new("fastboot.devices", DeviceRisk.Leitura, DeviceCommandTool.Fastboot,
+            ["devices"], new Dictionary<string, string?>(), requiresTarget: false);
+
+    // ---- leituras usadas pelos coletores ----
+
+    public static DeviceCommand GetProp(string? property = null)
+    {
+        if (property is null)
+            return Shell("android.getprop", DeviceRisk.Leitura, "getprop");
+        if (!DeviceValidation.IsValidPropName(property))
+            throw new ArgumentException("Nome de propriedade Android inválido.", nameof(property));
+        return Cmd("android.getprop", DeviceRisk.Leitura,
+            ShellTokens("getprop", property), Audit(("property", property)));
+    }
+
+    public static DeviceCommand ReadImei() =>
+        Shell("android.imei", DeviceRisk.Leitura, "service call iphonesubinfo 1");
+
+    public static DeviceCommand WhichSu() =>
+        Shell("android.which-su", DeviceRisk.Leitura, "which su");
+
+    public static DeviceCommand GetEnforce() =>
+        Shell("android.getenforce", DeviceRisk.Leitura, "getenforce");
+
+    public static DeviceCommand DumpsysAccount() =>
+        Shell("android.dumpsys.account", DeviceRisk.Leitura, "dumpsys account");
+
+    public static DeviceCommand DumpsysDevicePolicy() =>
+        Shell("android.dumpsys.device-policy", DeviceRisk.Leitura, "dumpsys device_policy");
+
+    public static DeviceCommand DumpsysRole() =>
+        Shell("android.dumpsys.role", DeviceRisk.Leitura, "dumpsys role");
+
+    public static DeviceCommand ProbeEmmcLife() =>
+        Shell("android.probe.emmc-life", DeviceRisk.Leitura,
+            "for n in /sys/block/mmcblk0/device/life_time /sys/class/mmc_host/mmc0/mmc0:0001/life_time; do if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo denied; else echo \"value:$v\"; fi; else echo missing; fi; done");
+
+    public static DeviceCommand DfData() =>
+        Shell("android.df-data", DeviceRisk.Leitura, "df /data");
+
+    public static DeviceCommand ReadMemInfo() =>
+        Shell("android.read-meminfo", DeviceRisk.Leitura, "cat /proc/meminfo");
+
+    public static DeviceCommand WmSize() =>
+        Shell("android.wm-size", DeviceRisk.Leitura, "wm size");
+
+    public static DeviceCommand DumpsysSensorService() =>
+        Shell("android.dumpsys.sensor-service", DeviceRisk.Leitura, "dumpsys sensorservice");
+
+    public static DeviceCommand Uptime() =>
+        Shell("android.uptime", DeviceRisk.Leitura, "uptime");
+
+    public static DeviceCommand ReadUptimeProc() =>
+        Shell("android.read-uptime-proc", DeviceRisk.Leitura, "cat /proc/uptime");
+
+    public static DeviceCommand DumpsysBattery() =>
+        Shell("android.dumpsys.battery", DeviceRisk.Leitura, "dumpsys battery");
+
+    public static DeviceCommand ProbeBatterySysfs() =>
+        Shell("android.probe.battery-sysfs", DeviceRisk.Leitura,
+            "for f in battery/cycle_count battery/charge_full battery/charge_full_design bms/charge_full bms/charge_full_design max170xx_battery/charge_full max170xx_battery/charge_full_design; do n=/sys/class/power_supply/$f; if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo \"$f:denied\"; else echo \"$f:value:$v\"; fi; else echo \"$f:missing\"; fi; done");
+
+    public static DeviceCommand DumpsysBatteryStatsCapacity() =>
+        Shell("android.dumpsys.batterystats-capacity", DeviceRisk.Leitura,
+            "dumpsys batterystats | grep -m1 -i \"capacity\"");
+
+    public static DeviceCommand ListPackages(
+        bool userOnly = false,
+        bool systemOnly = false,
+        bool disabledOnly = false,
+        bool includeUninstalled = false,
+        bool includeInstaller = false,
+        bool includeApkPath = false,
+        bool userZero = true)
+    {
+        if (userOnly && systemOnly)
+            throw new ArgumentException("Os filtros userOnly e systemOnly são mutuamente exclusivos.");
+        var args = new List<string> { "shell", "pm", "list", "packages" };
+        if (userOnly) args.Add("-3");
+        if (systemOnly) args.Add("-s");
+        if (disabledOnly) args.Add("-d");
+        if (includeUninstalled) args.Add("-u");
+        if (includeInstaller) args.Add("-i");
+        if (includeApkPath) args.Add("-f");
+        if (userZero) args.AddRange(["--user", "0"]);
+        return Cmd("android.list-packages", DeviceRisk.Leitura, args, Audit(
+            ("userOnly", userOnly ? "true" : null),
+            ("systemOnly", systemOnly ? "true" : null),
+            ("disabledOnly", disabledOnly ? "true" : null),
+            ("includeUninstalled", includeUninstalled ? "true" : null),
+            ("includeInstaller", includeInstaller ? "true" : null),
+            ("includeApkPath", includeApkPath ? "true" : null)));
+    }
+
+    public static DeviceCommand DumpsysPackage(string? package = null)
+    {
+        if (package is null)
+            return Shell("android.dumpsys.package", DeviceRisk.Leitura, "dumpsys package");
+        RequirePackage(package);
+        return Cmd("android.dumpsys.package", DeviceRisk.Leitura,
+            ShellTokens("dumpsys", "package", package), Audit(("package", package)));
+    }
+
+    public static DeviceCommand DumpsysAppOps() =>
+        Shell("android.dumpsys.appops", DeviceRisk.Leitura, "dumpsys appops");
+
+    public static DeviceCommand DumpsysUser() =>
+        Shell("android.dumpsys.user", DeviceRisk.Leitura, "dumpsys user");
+
+    public static DeviceCommand SettingsGet(string ns, string key)
+    {
+        ns = DeviceValidation.RequireSettingsNamespace(ns);
+        key = DeviceValidation.RequireSettingsKey(key);
+        return Cmd("android.settings.get", DeviceRisk.Leitura,
+            ShellTokens("settings", "get", ns, key), Audit(("namespace", ns), ("key", key)));
+    }
+
+    public static DeviceCommand ReadVerifierSettings() =>
+        Shell("android.read-verifier-settings", DeviceRisk.Leitura,
+            "echo V1=$(settings get global package_verifier_enable); echo V2=$(settings get global verifier_verify_adb_installs)");
+
+    public static DeviceCommand ReadMaintenanceSettings() =>
+        Shell("android.read-maintenance-settings", DeviceRisk.Leitura,
+            "settings get global window_animation_scale; settings get global transition_animation_scale; settings get global animator_duration_scale; settings get global low_power");
+
+    public static DeviceCommand LogcatCrash() =>
+        Cmd("android.logcat-crash", DeviceRisk.Leitura,
+            ["logcat", "-d", "-b", "crash", "-t", "80"]);
+
+    public static DeviceCommand ReadDropboxCrashCounts() =>
+        Shell("android.read-dropbox-crash-counts", DeviceRisk.Leitura,
+            "dumpsys dropbox 2>/dev/null | grep -oE \"(data_app_crash|data_app_anr|data_app_wtf|system_app_crash|system_server_anr)\" | sort | uniq -c");
+
+    public static DeviceCommand CountProcesses() =>
+        Shell("android.count-processes", DeviceRisk.Leitura,
+            "ps -A 2>/dev/null | wc -l");
+
+    public static DeviceCommand ProbeBatteryLive() =>
+        Shell("android.probe.battery-live", DeviceRisk.Leitura,
+            "for f in current_now voltage_now temp status capacity; do cat /sys/class/power_supply/battery/$f 2>/dev/null || echo _; done");
+
+    public static DeviceCommand ProbeThermalZones() =>
+        Shell("android.probe.thermal-zones", DeviceRisk.Leitura,
+            "for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type 2>/dev/null):$(cat $z/temp 2>/dev/null); done");
+
+    public static DeviceCommand ProbeCpuFrequencies() =>
+        Shell("android.probe.cpu-frequencies", DeviceRisk.Leitura,
+            "for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do cat $c 2>/dev/null; done");
+
+    public static DeviceCommand ProbeScreenState() =>
+        Shell("android.probe.screen-state", DeviceRisk.Leitura,
+            "settings get system screen_brightness; settings get system screen_brightness_mode; settings get global stay_on_while_plugged_in");
+
+    public static DeviceCommand ResolveHomeActivity(bool useCmdPackage = true) =>
+        Shell(useCmdPackage ? "android.resolve-home.cmd" : "android.resolve-home.pm", DeviceRisk.Leitura,
+            useCmdPackage
+                ? "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
+                : "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME");
+
+    public static DeviceCommand Bugreport(string localPath)
+    {
+        localPath = DeviceValidation.RequireLocalPath(localPath);
+        return Cmd("android.bugreport", DeviceRisk.Leitura, ["bugreport", localPath],
+            Audit(("localPath", localPath)));
+    }
+
+    // ---- escrita / controlo ----
+
+    public static DeviceCommand Install(string apkPath)
+    {
+        apkPath = DeviceValidation.RequireLocalPath(apkPath);
+        return Cmd("android.install", DeviceRisk.Reversivel, ["install", "-r", apkPath],
+            Audit(("apkPath", apkPath)));
+    }
+
+    public static DeviceCommand Uninstall(string package, bool keepData = true)
+    {
+        package = RequirePackage(package);
+        var args = new List<string> { "shell", "pm", "uninstall" };
+        if (keepData) args.Add("-k");
+        args.AddRange(["--user", "0", package]);
+        return Cmd("android.uninstall", DeviceRisk.Destrutivo, args,
+            Audit(("package", package), ("keepData", keepData ? "true" : "false")));
+    }
+
+    public static DeviceCommand DisableUser(string package)
+    {
+        package = RequirePackage(package);
+        return Cmd("android.disable-user", DeviceRisk.Reversivel,
+            ShellTokens("pm", "disable-user", "--user", "0", package), Audit(("package", package)));
+    }
+
+    public static DeviceCommand Enable(string package)
+    {
+        package = RequirePackage(package);
+        return Cmd("android.enable", DeviceRisk.Reversivel,
+            ShellTokens("pm", "enable", "--user", "0", package), Audit(("package", package)));
+    }
+
+    public static DeviceCommand InstallExisting(string package)
+    {
+        package = RequirePackage(package);
+        return Cmd("android.install-existing", DeviceRisk.Reversivel,
+            ShellTokens("cmd", "package", "install-existing", "--user", "0", package), Audit(("package", package)));
+    }
+
+    public static DeviceCommand ForceStop(string package, bool userZero = true)
+    {
+        package = RequirePackage(package);
+        var args = new List<string> { "shell", "am", "force-stop" };
+        if (userZero) args.AddRange(["--user", "0"]);
+        args.Add(package);
+        return Cmd("android.force-stop", DeviceRisk.Reversivel, args,
+            Audit(("package", package), ("userZero", userZero ? "true" : "false")));
+    }
+
+    public static DeviceCommand TrimCaches() =>
+        Shell("android.trim-caches", DeviceRisk.Reversivel, "pm trim-caches 512G");
+
+    public static DeviceCommand ClearCacheOnly(string package)
+    {
+        package = RequirePackage(package);
+        return Cmd("android.clear-cache-only", DeviceRisk.Reversivel,
+            ShellTokens("pm", "clear", "--cache-only", package), Audit(("package", package)));
+    }
+
+    public static DeviceCommand SettingsPut(string ns, string key, string value)
+    {
+        ns = DeviceValidation.RequireSettingsNamespace(ns);
+        key = DeviceValidation.RequireSettingsKey(key);
+        value = DeviceValidation.RequireSettingValue(value);
+        return Cmd("android.settings.put", DeviceRisk.Reversivel,
+            ShellTokens("settings", "put", ns, key, value),
+            Audit(("namespace", ns), ("key", key), ("value", value)));
+    }
+
+    public static DeviceCommand SettingsDelete(string ns, string key)
+    {
+        ns = DeviceValidation.RequireSettingsNamespace(ns);
+        key = DeviceValidation.RequireSettingsKey(key);
+        return Cmd("android.settings.delete", DeviceRisk.Reversivel,
+            ShellTokens("settings", "delete", ns, key), Audit(("namespace", ns), ("key", key)));
+    }
+
+    public static DeviceCommand AppOpsSet(string package, string op, string mode)
+    {
+        package = RequirePackage(package);
+        if (!DeviceValidation.IsValidAppOp(op))
+            throw new ArgumentException("App-op inválido.", nameof(op));
+        if (!DeviceValidation.IsValidAppOpsMode(mode))
+            throw new ArgumentException("Modo app-op inválido.", nameof(mode));
+        return Cmd("android.appops.set", DeviceRisk.Reversivel,
+            ShellTokens("cmd", "appops", "set", package, op, mode),
+            Audit(("package", package), ("op", op), ("mode", mode)));
+    }
+
+    public static DeviceCommand PmGrant(string package, string permission)
+    {
+        package = RequirePackage(package);
+        if (!DeviceValidation.IsValidPermission(permission))
+            throw new ArgumentException("Permissão Android inválida.", nameof(permission));
+        return Cmd("android.pm.grant", DeviceRisk.Reversivel,
+            ShellTokens("pm", "grant", package, permission),
+            Audit(("package", package), ("permission", permission)));
+    }
+
+    public static DeviceCommand AddRoleHolder(string role, string package)
+    {
+        role = DeviceValidation.NormalizeRoleName(role);
+        package = RequirePackage(package);
+        return Cmd("android.role.add-holder", DeviceRisk.Reversivel,
+            ShellTokens("cmd", "role", "add-role-holder", role, package),
+            Audit(("role", role), ("package", package)));
+    }
+
+    public static DeviceCommand RemoveRoleHolder(string role, string package)
+    {
+        role = DeviceValidation.NormalizeRoleName(role);
+        package = RequirePackage(package);
+        return Cmd("android.role.remove-holder", DeviceRisk.Reversivel,
+            ShellTokens("cmd", "role", "remove-role-holder", role, package),
+            Audit(("role", role), ("package", package)));
+    }
+
+    public static DeviceCommand SetHomeActivity(string component)
+    {
+        component = DeviceValidation.RequireComponent(component);
+        return Cmd("android.set-home-activity", DeviceRisk.Reversivel,
+            ShellTokens("cmd", "package", "set-home-activity", "--user", "0", component),
+            Audit(("component", component)));
+    }
+
+    public static DeviceCommand Push(string localPath, string remotePath)
+    {
+        localPath = DeviceValidation.RequireLocalPath(localPath);
+        remotePath = DeviceValidation.RequireRemoteTmpPath(remotePath);
+        return Cmd("android.push", DeviceRisk.Reversivel, ["push", localPath, remotePath],
+            Audit(("localPath", localPath), ("remotePath", remotePath)));
+    }
+
+    public static DeviceCommand Broadcast(string action, string? component = null,
+        IReadOnlyList<BroadcastExtra>? extras = null)
+    {
+        if (!DeviceValidation.IsValidAndroidAction(action))
+            throw new ArgumentException("Ação de broadcast inválida.", nameof(action));
+        var args = new List<string> { "shell", "am", "broadcast", "-a", action };
+        if (component is not null)
+        {
+            component = DeviceValidation.RequireComponent(component);
+            args.AddRange(["-n", component]);
+        }
+        foreach (var extra in extras ?? [])
+            args.AddRange([extra.Type, extra.Name, extra.Value]);
+        var audit = new Dictionary<string, string?>
+        {
+            ["action"] = action,
+            ["component"] = component,
+            ["extras"] = extras is null or { Count: 0 } ? null : string.Join(",", extras.Select(e => e.Name)),
+        };
+        return Cmd("android.broadcast", DeviceRisk.Reversivel, args, audit);
+    }
+
+    public static DeviceCommand ReverseAdd(int port)
+    {
+        port = DeviceValidation.RequirePort(port);
+        return Cmd("adb.reverse.add", DeviceRisk.Reversivel,
+            ["reverse", $"tcp:{port}", $"tcp:{port}"], Audit(("port", port.ToString())));
+    }
+
+    public static DeviceCommand ReverseRemove(int port)
+    {
+        port = DeviceValidation.RequirePort(port);
+        return Cmd("adb.reverse.remove", DeviceRisk.Reversivel,
+            ["reverse", "--remove", $"tcp:{port}"], Audit(("port", port.ToString())));
+    }
+
+    public static DeviceCommand Connect(string host, int port)
+    {
+        host = DeviceValidation.RequireHost(host);
+        port = DeviceValidation.RequirePort(port);
+        return Cmd("adb.connect", DeviceRisk.Reversivel, ["connect", $"{host}:{port}"],
+            Audit(("host", host), ("port", port.ToString())), requiresTarget: false);
+    }
+
+    public static DeviceCommand Pair(string host, int port, string code)
+    {
+        host = DeviceValidation.RequireHost(host);
+        port = DeviceValidation.RequirePort(port);
+        if (!DeviceValidation.IsValidPairingCode(code))
+            throw new ArgumentException("Código de pairing inválido — 6 dígitos.", nameof(code));
+        return Cmd("adb.pair", DeviceRisk.Reversivel, ["pair", $"{host}:{port}", code],
+            Audit(("host", host), ("port", port.ToString())), requiresTarget: false);
+    }
+
+    public static DeviceCommand SetDeviceOwner(string component)
+    {
+        component = DeviceValidation.RequireComponent(component);
+        return Cmd("android.set-device-owner", DeviceRisk.Destrutivo,
+            ShellTokens("dpm", "set-device-owner", component), Audit(("component", component)));
+    }
+
+    public static DeviceCommand KeyEvent(string keyEvent)
+    {
+        if (keyEvent is not ("KEYCODE_WAKEUP" or "KEYCODE_SLEEP"))
+            throw new ArgumentException("Key event não permitido.", nameof(keyEvent));
+        return Cmd("android.keyevent", DeviceRisk.Reversivel,
+            ShellTokens("input", "keyevent", keyEvent), Audit(("keyEvent", keyEvent)));
+    }
+
+    public static DeviceCommand SetStayAwake(bool enabled) =>
+        Cmd("android.stay-awake", DeviceRisk.Reversivel,
+            ShellTokens("svc", "power", "stayon", enabled ? "true" : "false"),
+            Audit(("enabled", enabled ? "true" : "false")));
+
+    public static DeviceCommand KillBackgroundApps() =>
+        Shell("android.kill-background-apps", DeviceRisk.Reversivel, "am kill-all");
+
+    public static DeviceCommand OpenBatteryOptimizationSettings() =>
+        Cmd("android.open-battery-optimization", DeviceRisk.Reversivel,
+            ShellTokens("am", "start", "-a", "android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"));
+
+    public static DeviceCommand OpenUrl(string url)
+    {
+        if (!DeviceValidation.IsSafeUrlForShell(url))
+            throw new ArgumentException("URL inválido ou inseguro para abrir no dispositivo.", nameof(url));
+        var uri = new Uri(url);
+        var auditUrl = $"{uri.Scheme}://{uri.Authority}/";
+        return Shell("android.open-url", DeviceRisk.Reversivel,
+            $"am start -a android.intent.action.VIEW -d '{url}'",
+            Audit(("url", auditUrl)));
+    }
+
+    /// <summary>Estado composto da bancada de perfil — valores booleanos/números fixos.</summary>
+    public static DeviceCommand ApplyScreenStressState()
+        => Shell("android.screen-stress.apply", DeviceRisk.Reversivel,
+            "input keyevent KEYCODE_WAKEUP; svc power stayon true; settings put system screen_brightness_mode 0; settings put system screen_brightness 255");
+
+    /// <summary>Saída da bancada antiga — volta a brilho automático e dorme.</summary>
+    public static DeviceCommand ResetBenchScreenState()
+        => Shell("android.screen-state.reset-bench", DeviceRisk.Reversivel,
+            "settings put system screen_brightness_mode 1; svc power stayon false; input keyevent KEYCODE_SLEEP");
+
+    /// <summary>Saída segura quando a leitura inicial do perfil falhou.</summary>
+    public static DeviceCommand ResetScreenStateFallback()
+        => Shell("android.screen-state.reset-fallback", DeviceRisk.Reversivel,
+            "svc power stayon false; input keyevent KEYCODE_SLEEP");
+
+    /// <summary>Repor o estado do ecrã — valores validados como números fechados.</summary>
+    public static DeviceCommand RestoreScreenState(string? brightness, string? brightnessMode, string? stayOn)
+    {
+        static string Number(string value, string name, int min, int max)
+        {
+            if (!int.TryParse(value, out var n) || n < min || n > max)
+                throw new ArgumentException("Valor de restauro inválido.", name);
+            return n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        var parts = new List<string>();
+        if (brightness is not null)
+            parts.Add($"settings put system screen_brightness {Number(brightness, nameof(brightness), 0, 255)}");
+        if (brightnessMode is not null)
+            parts.Add($"settings put system screen_brightness_mode {Number(brightnessMode, nameof(brightnessMode), 0, 1)}");
+        if (stayOn is not null)
+            parts.Add($"settings put global stay_on_while_plugged_in {Number(stayOn, nameof(stayOn), 0, 7)}");
+        else
+            parts.Add("svc power stayon false");
+        parts.Add("input keyevent KEYCODE_SLEEP");
+        return Shell("android.screen-state.restore", DeviceRisk.Reversivel, string.Join("; ", parts), Audit(
+            ("brightness", brightness), ("brightnessMode", brightnessMode), ("stayOn", stayOn)));
+    }
+}

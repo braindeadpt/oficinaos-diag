@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Text.RegularExpressions;
+using OficinaDiag.Devices.Exec;
 
 namespace OficinaDiag.Devices;
 
@@ -7,17 +7,10 @@ public enum AndroidAppKind { User, System }
 public enum AndroidAppState { Enabled, Disabled, Uninstalled }
 public enum AndroidAppActionKind { Uninstall, Disable, Enable, Restore, ForceStop }
 
-/// <summary>Comando adb já validado contra a allowlist de ações do gestor.</summary>
-public sealed record AndroidAppAction(
-    AndroidAppActionKind Kind,
-    string PackageName,
-    string Command,
-    AndroidAppAction? Undo = null);
-
 public sealed record AndroidAppActionResult(
     bool Ok,
-    AndroidAppAction Action,
-    AndroidAppAction? Undo,
+    DeviceAction Action,
+    DeviceAction? Undo,
     string? Output,
     string? Error);
 
@@ -29,7 +22,7 @@ public sealed record AndroidAppEntry
     public AndroidAppState State { get; init; }
     /// <summary>"critical" | "launcher" | "invalid" — null = ações permitidas.</summary>
     public string? ProtectionReason { get; init; }
-    public IReadOnlyList<AndroidAppAction> Actions { get; init; } = [];
+    public IReadOnlyList<DeviceAction> Actions { get; init; } = [];
 }
 
 public sealed record AndroidAppInventory
@@ -98,34 +91,22 @@ internal static class AndroidAppParsing
 
 internal static class AndroidAppRules
 {
-    // Nunca desbloqueáveis por esta via: SO, UI, instalador e GMS/GSF. O launcher
-    // atual entra por parâmetro (resolve-activity) porque muda por aparelho.
-    private static readonly HashSet<string> ProtectedPackages = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "android",
-        "com.android.systemui",
-        "com.android.settings",
-        "com.android.packageinstaller",
-        "com.google.android.gms",
-        "com.google.android.gsf",
-    };
-
     internal static string? ProtectionReason(string packageName, string? homePackage)
     {
         if (!AndroidAppParsing.IsValidPackageName(packageName)) return "invalid";
-        if (ProtectedPackages.Contains(packageName)) return "critical";
+        if (AndroidProtectedPackages.IsCritical(packageName)) return "critical";
         if (homePackage is not null
             && string.Equals(packageName, homePackage, StringComparison.OrdinalIgnoreCase))
             return "launcher";
         return null;
     }
 
-    internal static IReadOnlyList<AndroidAppAction> ActionsFor(
+    internal static IReadOnlyList<DeviceAction> ActionsFor(
         AndroidAppEntry entry, string? homePackage, int? sdk)
     {
         if (ProtectionReason(entry.PackageName, homePackage) is not null) return [];
         var p = entry.PackageName;
-        var actions = new List<AndroidAppAction>();
+        var actions = new List<DeviceAction>();
         if (entry.State == AndroidAppState.Enabled)
         {
             if (entry.Kind == AndroidAppKind.User)
@@ -150,33 +131,74 @@ internal static class AndroidAppRules
         return actions;
     }
 
-    private static AndroidAppAction Action(
+    private static DeviceAction Action(
         AndroidAppActionKind kind, string packageName, AndroidAppActionKind? undoKind = null)
     {
         var undo = undoKind is { } uk
-            ? new AndroidAppAction(uk, packageName, CommandFor(uk, packageName))
+            ? Create(uk, packageName)
             : null;
-        return new AndroidAppAction(kind, packageName, CommandFor(kind, packageName), undo);
+        return Create(kind, packageName, undo);
     }
 
-    internal static string CommandFor(AndroidAppActionKind kind, string packageName) => kind switch
+    private static DeviceAction Create(
+        AndroidAppActionKind kind, string packageName, DeviceAction? undo = null)
     {
-        AndroidAppActionKind.Uninstall => $"pm uninstall -k --user 0 {packageName}",
-        AndroidAppActionKind.Disable => $"pm disable-user --user 0 {packageName}",
-        AndroidAppActionKind.Enable => $"pm enable --user 0 {packageName}",
-        AndroidAppActionKind.Restore => $"cmd package install-existing --user 0 {packageName}",
-        AndroidAppActionKind.ForceStop => $"am force-stop --user 0 {packageName}",
+        var command = CommandFor(kind, packageName);
+        return new DeviceAction(
+            IdFor(kind),
+            command.Risk,
+            command,
+            Verificar: null,
+            Desfazer: undo,
+            ChaveTextoConfirmacao: $"apps.confirm.{kind.ToString().ToLowerInvariant()}");
+    }
+
+    internal static string IdFor(AndroidAppActionKind kind) => kind switch
+    {
+        AndroidAppActionKind.Uninstall => "android.app.uninstall",
+        AndroidAppActionKind.Disable => "android.app.disable",
+        AndroidAppActionKind.Enable => "android.app.enable",
+        AndroidAppActionKind.Restore => "android.app.restore",
+        AndroidAppActionKind.ForceStop => "android.app.force-stop",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    /// <summary>Revalida na execução — a UI não pode passar um comando arbitrário.</summary>
-    internal static string? Validate(AndroidAppAction action, string? homePackage)
+    internal static AndroidAppActionKind? KindOf(DeviceAction action) => action.Id switch
     {
-        if (!AndroidAppParsing.IsValidPackageName(action.PackageName)) return "invalid";
-        if (ProtectionReason(action.PackageName, homePackage) is not null) return "protected";
-        if (action.Command.Contains('\n') || action.Command.Contains('\r')) return "invalid";
-        return string.Equals(action.Command, CommandFor(action.Kind, action.PackageName),
-            StringComparison.Ordinal) ? null : "invalid";
+        "android.app.uninstall" => AndroidAppActionKind.Uninstall,
+        "android.app.disable" => AndroidAppActionKind.Disable,
+        "android.app.enable" => AndroidAppActionKind.Enable,
+        "android.app.restore" => AndroidAppActionKind.Restore,
+        "android.app.force-stop" => AndroidAppActionKind.ForceStop,
+        _ => null,
+    };
+
+    internal static string? PackageOf(DeviceAction action) =>
+        action.Comando.AuditArguments.TryGetValue("package", out var package) ? package : null;
+
+    internal static DeviceCommand CommandFor(AndroidAppActionKind kind, string packageName) => kind switch
+    {
+        AndroidAppActionKind.Uninstall => AdbCommands.Uninstall(packageName, keepData: true),
+        AndroidAppActionKind.Disable => AdbCommands.DisableUser(packageName),
+        AndroidAppActionKind.Enable => AdbCommands.Enable(packageName),
+        AndroidAppActionKind.Restore => AdbCommands.InstallExisting(packageName),
+        AndroidAppActionKind.ForceStop => AdbCommands.ForceStop(packageName),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    private static bool SameCommand(DeviceCommand actual, DeviceCommand expected) =>
+        actual.Id == expected.Id && actual.Arguments.SequenceEqual(expected.Arguments);
+
+    /// <summary>Revalida na execução — a UI não pode passar uma ação arbitrária.</summary>
+    internal static string? Validate(DeviceAction action, string? homePackage)
+    {
+        if (KindOf(action) is not { } kind) return "invalid";
+        var package = PackageOf(action);
+        if (!AndroidAppParsing.IsValidPackageName(package)) return "invalid";
+        if (ProtectionReason(package!, homePackage) is not null) return "protected";
+        if (!SameCommand(action.Comando, CommandFor(kind, package!))) return "invalid";
+        if (action.Desfazer is not null && KindOf(action.Desfazer) is null) return "invalid";
+        return null;
     }
 }
 
@@ -186,35 +208,33 @@ internal static class AndroidAppRules
 /// </summary>
 public sealed class AndroidAppManager
 {
-    private readonly string _adbPath;
-    private readonly Func<string, string, int, CancellationToken, Task<string?>>? _shell;
+    private readonly DeviceExec _exec;
+    private readonly Func<string, DeviceCommand, int, CancellationToken, Task<string?>>? _shell;
 
-    public AndroidAppManager(string adbPath) : this(adbPath, null) { }
+    public AndroidAppManager(string adbPath) : this(new DeviceExec(adbPath), null) { }
 
     internal AndroidAppManager(
-        string adbPath,
-        Func<string, string, int, CancellationToken, Task<string?>>? shell)
+        DeviceExec exec,
+        Func<string, DeviceCommand, int, CancellationToken, Task<string?>>? shell)
     {
-        _adbPath = adbPath;
+        _exec = exec;
         _shell = shell;
     }
 
-    private static readonly string[] HomeCommands =
+    private static readonly DeviceCommand[] HomeCommands =
     [
-        "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN " +
-        "-c android.intent.category.HOME",
-        "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN " +
-        "-c android.intent.category.HOME",
+        AdbCommands.ResolveHomeActivity(useCmdPackage: true),
+        AdbCommands.ResolveHomeActivity(useCmdPackage: false),
     ];
 
     public async Task<AndroidAppInventory> ListAsync(string serial, CancellationToken ct = default)
     {
-        var user = await ShellAsync(serial, "pm list packages -3 -i -f --user 0", 20000, ct);
-        var system = await ShellAsync(serial, "pm list packages -s -i -f --user 0", 20000, ct);
-        var disabledOut = await ShellAsync(serial, "pm list packages -d -i -f --user 0", 20000, ct);
-        var systemAllOut = await ShellAsync(serial, "pm list packages -s -u -i -f --user 0", 30000, ct);
+        var user = await ShellAsync(serial, AdbCommands.ListPackages(userOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
+        var system = await ShellAsync(serial, AdbCommands.ListPackages(systemOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
+        var disabledOut = await ShellAsync(serial, AdbCommands.ListPackages(disabledOnly: true, includeInstaller: true, includeApkPath: true), 20000, ct);
+        var systemAllOut = await ShellAsync(serial, AdbCommands.ListPackages(systemOnly: true, includeUninstalled: true, includeInstaller: true, includeApkPath: true), 30000, ct);
         var homeOut = await ResolveHomeAsync(serial, ct);
-        var sdkOut = await ShellAsync(serial, "getprop ro.build.version.sdk", 5000, ct);
+        var sdkOut = await ShellAsync(serial, AdbCommands.GetProp("ro.build.version.sdk"), 5000, ct);
         // Sem uma destas listas o inventário fica parcial: um `-s` em falta faria
         // todos os apps de sistema parecerem removidos, e sem launcher não há
         // proteção para o pacote que não se pode tocar.
@@ -293,13 +313,14 @@ public sealed class AndroidAppManager
     }
 
     public async Task<AndroidAppActionResult> RunAsync(
-        string serial, AndroidAppAction action, string? homePackage = null,
+        string serial, DeviceAction action, string? homePackage = null,
         CancellationToken ct = default)
     {
         if (AndroidAppRules.Validate(action, homePackage) is { } invalid)
             return new AndroidAppActionResult(false, action, null, null, invalid);
 
-        var output = await ShellAsync(serial, action.Command, 20000, ct, allowNonZero: true);
+        var output = await ShellAsync(serial, action.Comando, 20000, ct,
+            allowNonZero: true, undo: action.Desfazer?.ToAuditUndo());
         if (output is null)
             return new AndroidAppActionResult(false, action, null, null, "adb");
 
@@ -312,8 +333,8 @@ public sealed class AndroidAppManager
             || text.Contains("does not exist", StringComparison.OrdinalIgnoreCase)
             || text.Contains("SecurityException", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Exception", StringComparison.OrdinalIgnoreCase);
-        var ok = !failed && (action.Kind == AndroidAppActionKind.ForceStop || text.Length > 0);
-        return new AndroidAppActionResult(ok, action, action.Undo, output,
+        var ok = !failed && (AndroidAppRules.KindOf(action) == AndroidAppActionKind.ForceStop || text.Length > 0);
+        return new AndroidAppActionResult(ok, action, action.Desfazer, output,
             ok ? null : text.Length > 0 ? text : "sem resposta do adb");
     }
 
@@ -330,59 +351,29 @@ public sealed class AndroidAppManager
     }
 
     private Task<string?> ShellAsync(
-        string serial, string command, int timeoutMs, CancellationToken ct,
-        bool allowNonZero = false) =>
+        string serial, DeviceCommand command, int timeoutMs, CancellationToken ct,
+        bool allowNonZero = false, DeviceAuditUndo? undo = null) =>
         _shell?.Invoke(serial, command, timeoutMs, ct)
-        ?? AdbShellAsync(serial, command, timeoutMs, ct, allowNonZero);
+        ?? AdbShellAsync(serial, command, timeoutMs, ct, allowNonZero, undo);
 
     private async Task<string?> AdbShellAsync(
-        string serial, string command, int timeoutMs, CancellationToken ct,
-        bool allowNonZero = false)
+        string serial, DeviceCommand command, int timeoutMs, CancellationToken ct,
+        bool allowNonZero = false, DeviceAuditUndo? undo = null)
     {
-        if (string.IsNullOrWhiteSpace(serial)
-            || serial.Any(c => !char.IsLetterOrDigit(c) && c is not ('-' or '_' or '.' or ':')))
+        var result = await _exec.ExecuteAsync(serial, command, timeoutMs, ct, undo);
+        if (result.Cancelled || result.TimedOut || result.StandardOutput is null)
             return null;
-        try
+        var error = result.StandardError;
+        if (error.Contains("adb: error", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("error: device", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (result.ExitCode != 0)
         {
-            var psi = new ProcessStartInfo(_adbPath)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            psi.ArgumentList.Add("-s");
-            psi.ArgumentList.Add(serial);
-            psi.ArgumentList.Add("shell");
-            psi.ArgumentList.Add(command);
-            using var p = Process.Start(psi);
-            if (p is null) return null;
-            var read = p.StandardOutput.ReadToEndAsync();
-            var drain = p.StandardError.ReadToEndAsync();
-            using var timeout = new CancellationTokenSource(timeoutMs);
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
-            try { await p.WaitForExitAsync(linked.Token); }
-            catch (OperationCanceledException)
-            {
-                try { p.Kill(entireProcessTree: true); } catch { }
-                return null;
-            }
-            if (ct.IsCancellationRequested) return null;
-            var exitCode = p.ExitCode;
-            var error = await drain;
-            var output = await read;
-            if (error.Contains("adb: error", StringComparison.OrdinalIgnoreCase)
-                || error.Contains("error: device", StringComparison.OrdinalIgnoreCase))
-                return null;
-            if (exitCode != 0)
-            {
-                if (!allowNonZero) return null;
-                if (string.IsNullOrWhiteSpace(output))
-                    return string.IsNullOrWhiteSpace(error) ? null : error;
-                return output;
-            }
-            return output;
+            if (!allowNonZero) return null;
+            if (string.IsNullOrWhiteSpace(result.StandardOutput))
+                return string.IsNullOrWhiteSpace(error) ? null : error;
+            return result.StandardOutput;
         }
-        catch { return null; }
+        return result.StandardOutput;
     }
 }

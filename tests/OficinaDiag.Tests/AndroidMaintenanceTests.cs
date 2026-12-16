@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using OficinaDiag.Maintenance;
+using OficinaDiag.Devices.Exec;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -18,10 +19,20 @@ public class AndroidMaintenanceTests
 
         public FakeShell(Func<string, string?> responder) => _responder = responder;
 
-        public Task<string?> Run(string cmd)
+        public Task<string?> Run(DeviceCommand command)
         {
+            var cmd = Text(command);
             Commands.Enqueue(cmd);
             return Task.FromResult(_responder(cmd));
+        }
+
+        /// <summary>Texto shell equivalente — prova que o comando tipado produz a mesma linha de antes.</summary>
+        private static string Text(DeviceCommand command)
+        {
+            var args = command.Arguments;
+            if (args.Count > 0 && args[0] == "shell")
+                return args.Count == 2 ? args[1] : string.Join(' ', args.Skip(1));
+            return string.Join(' ', args);
         }
     }
 

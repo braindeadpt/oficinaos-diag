@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using OficinaDiag.Devices.Exec;
 
 namespace OficinaDiag.Devices;
 
@@ -202,11 +202,11 @@ internal static class IosAppDecisions
 /// </summary>
 public sealed class IosAppManager
 {
-    private readonly Func<string, string, int, CancellationToken, string?>? _run;
+    private readonly Func<string, DeviceCommand, int, CancellationToken, string?>? _run;
 
     public IosAppManager() { }
 
-    internal IosAppManager(Func<string, string, int, CancellationToken, string?>? run) => _run = run;
+    internal IosAppManager(Func<string, DeviceCommand, int, CancellationToken, string?>? run) => _run = run;
 
     /// <summary>Timeout do browse: ~500 apps numa iPhone demora segundos, não minutos.</summary>
     private const int ListTimeoutMs = 30_000;
@@ -222,7 +222,7 @@ public sealed class IosAppManager
     /// <summary>Inventário síncrono — o coletor já corre fora da UI thread.</summary>
     internal IosAppInventory List(string udid, CancellationToken ct = default)
     {
-        var xml = Exec(udid, "-l -o list_all,xml", ListTimeoutMs, ct);
+        var xml = Exec(udid, IosCommands.InstallerList(), ListTimeoutMs, ct);
         if (xml is null) return new IosAppInventory { Apps = [], Error = "tool" };
         var apps = IosAppParsing.ParseList(xml);
         if (apps is null) return new IosAppInventory { Apps = [], Error = "parse" };
@@ -285,7 +285,7 @@ public sealed class IosAppManager
         if (app.Kind != IosAppKind.User)
             return new IosAppActionResult(false, null, "protected");
 
-        var output = Exec(udid, $"-U {bundleId}", UninstallTimeoutMs, ct);
+        var output = Exec(udid, IosCommands.InstallerUninstall(bundleId), UninstallTimeoutMs, ct);
         if (output is null) return new IosAppActionResult(false, null, "tool");
 
         // A relista é a prova — mas só se ela própria correr bem. Uma
@@ -304,17 +304,16 @@ public sealed class IosAppManager
         Task.Run(() => Uninstall(udid, bundleId, ct));
 
     /// <summary>
-    /// Corre o ideviceinstaller com o UDID já validado — args nunca levam
-    /// aspas nem espaços (os valores vêm de IsValidUdid/IsValidBundleId).
+    /// Corre o ideviceinstaller com o UDID já validado — os argumentos vêm
+    /// sempre de um comando tipado, nunca de texto composto pelo chamador.
     /// </summary>
-    private string? Exec(string udid, string args, int timeoutMs, CancellationToken ct)
+    private string? Exec(string udid, DeviceCommand command, int timeoutMs, CancellationToken ct)
     {
         if (!IosCollector.IsValidUdid(udid)) return null;
-        if (_run is not null) return _run(udid, args, timeoutMs, ct);
-        var exe = IosCollector.ToolPath("ideviceinstaller.exe");
+        if (_run is not null) return _run(udid, command, timeoutMs, ct);
         // O plist sai em UTF-8 — sem encoding explícito o .NET lê com a
         // página de códigos do Windows e nomes acentuados corrompem.
-        return exe is null ? null
-            : ToolProcess.Run(exe, $"-u {udid} {args}", timeoutMs, ct, Encoding.UTF8);
+        return DeviceExec.CreateDefault().ExecuteAsync(udid, command, timeoutMs, ct)
+            .GetAwaiter().GetResult().StandardOutput;
     }
 }

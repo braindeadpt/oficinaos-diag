@@ -1,5 +1,6 @@
 using System.Globalization;
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -11,6 +12,13 @@ namespace OficinaDiag.Tests;
 /// </summary>
 public sealed class IosAppsTests
 {
+    /// <summary>Argumentos finais sem o prefixo -u — comparação com as linhas históricas do ideviceinstaller.</summary>
+    private static string ArgsText(DeviceCommand command)
+    {
+        var args = DeviceExec.BuildArguments(command, "00008101-0002390A3600801E");
+        return string.Join(' ', args.Skip(2));
+    }
+
     // Forma real do que o installation_proxy devolve por app: tipo de
     // aplicação, identificador, nomes/versões e uso estático/dinâmico.
     private const string Plist = """
@@ -250,7 +258,7 @@ public sealed class IosAppsTests
     public async Task List_Sucesso_DevolveInventario()
     {
         var manager = new IosAppManager((_, args, _, _) =>
-            args.Contains("list_all") ? Plist : null);
+            ArgsText(args).Contains("list_all") ? Plist : null);
 
         var inv = await manager.ListAsync("00008101-0002390A3600801E");
 
@@ -303,7 +311,7 @@ public sealed class IosAppsTests
     public async Task ListBounded_Rapido_DevolveInventario()
     {
         var manager = new IosAppManager((_, args, _, _) =>
-            args.Contains("list_all") ? Plist : null);
+            ArgsText(args).Contains("list_all") ? Plist : null);
 
         var inv = await manager.ListBoundedAsync("00008101-0002390A3600801E", 5_000);
 
@@ -381,10 +389,11 @@ public sealed class IosAppsTests
         var uninstalled = false;
         return new IosAppManager((_, args, _, _) =>
         {
-            calls.Add(args);
-            if (args.Contains("-U ", StringComparison.Ordinal))
+            var text = ArgsText(args);
+            calls.Add(text);
+            if (text.Contains("-U ", StringComparison.Ordinal))
             {
-                uninstalled = args.Contains("com.exemplo.app");
+                uninstalled = text.Contains("com.exemplo.app");
                 return "Uninstalling...";
             }
             return uninstalled ? PlistSemExemplo : Plist;
@@ -445,8 +454,8 @@ public sealed class IosAppsTests
         var calls = new List<string>();
         var manager = new IosAppManager((_, args, _, _) =>
         {
-            calls.Add(args);
-            return args.StartsWith("-U ", StringComparison.Ordinal) ? "done" : Plist;
+            calls.Add(ArgsText(args));
+            return ArgsText(args).StartsWith("-U ", StringComparison.Ordinal) ? "done" : Plist;
         });
         var r = await manager.UninstallAsync("00008101-0002390A3600801E", "com.exemplo.app");
 
@@ -460,8 +469,8 @@ public sealed class IosAppsTests
         var calls = new List<string>();
         var manager = new IosAppManager((_, args, _, _) =>
         {
-            calls.Add(args);
-            return args.StartsWith("-U ", StringComparison.Ordinal) ? null : Plist;
+            calls.Add(ArgsText(args));
+            return ArgsText(args).StartsWith("-U ", StringComparison.Ordinal) ? null : Plist;
         });
         var r = await manager.UninstallAsync("00008101-0002390A3600801E", "com.exemplo.app");
 
@@ -477,7 +486,7 @@ public sealed class IosAppsTests
         var listCalls = 0;
         var manager = new IosAppManager((_, args, _, _) =>
         {
-            if (args.StartsWith("-U ", StringComparison.Ordinal)) return "done";
+            if (ArgsText(args).StartsWith("-U ", StringComparison.Ordinal)) return "done";
             listCalls++;
             return listCalls == 1 ? Plist : null; // a relista falha
         });

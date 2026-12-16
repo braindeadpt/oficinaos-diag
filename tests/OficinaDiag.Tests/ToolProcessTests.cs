@@ -20,14 +20,14 @@ public class ToolProcessTests
 {
     [Fact]
     public void SemExecutavelDevolveNulo() =>
-        Assert.Null(ToolProcess.Run("/caminho/que/nao/existe", "--version", 1000));
+        Assert.Null(ToolProcess.Run("/caminho/que/nao/existe", ["--version"], 1000));
 
     [Fact]
     public void DevolveOStdoutDoProcesso()
     {
         var (exe, args) = OperatingSystem.IsWindows()
-            ? ("cmd.exe", "/c echo ok")
-            : ("/bin/echo", "ok");
+            ? ("cmd.exe", new[] { "/c", "echo ok" })
+            : ("/bin/echo", new[] { "ok" });
 
         Assert.Equal("ok", ToolProcess.Run(exe, args, 5000)?.TrimEnd('\r', '\n'));
     }
@@ -51,7 +51,7 @@ public class ToolProcessTests
                 Console.Out.Write("Médis-Ação")
                 """, new System.Text.UTF8Encoding(true));
 
-            var saida = ToolProcess.Run("dotnet", $"fsi \"{script}\"", 20_000,
+            var saida = ToolProcess.Run("dotnet", ["fsi", script], 20_000,
                 outputEncoding: System.Text.Encoding.UTF8);
 
             Assert.Contains("Médis-Ação", saida);
@@ -177,7 +177,7 @@ public class ToolProcessTests
     /// marcador, arranca o filho e fica vivo até ser morto — é ele que o
     /// `ToolProcess` lança e cuja árvore tem de morrer.
     /// </summary>
-    private static (string Exe, string Args) Spawner(DirectoryInfo dir)
+    private static (string Exe, IReadOnlyList<string> Args) Spawner(DirectoryInfo dir)
     {
         var beat = Path.Combine(dir.FullName, "beat.txt");
         var marcador = Path.Combine(dir.FullName, "launcher-started.txt");
@@ -200,7 +200,7 @@ public class ToolProcessTests
                 start "" /b cmd /c "{filho}"
                 ping -n 60 127.0.0.1 >NUL
                 """);
-            return ("cmd.exe", $"/c \"\"{lancador}\"\"");
+            return ("cmd.exe", new[] { "/c", lancador });
         }
 
         var shFilho = Path.Combine(dir.FullName, "child.sh");
@@ -213,6 +213,6 @@ public class ToolProcessTests
             $"#!/bin/sh\necho ok > \"{marcador}\"\n\"{shFilho}\" &\nwait\n");
         File.SetUnixFileMode(sh,
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return ("/bin/sh", $"\"{sh}\"");
+        return ("/bin/sh", new[] { sh });
     }
 }
