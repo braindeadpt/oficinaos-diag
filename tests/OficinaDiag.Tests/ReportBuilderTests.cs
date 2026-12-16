@@ -206,6 +206,8 @@ public class ReportBuilderTests
         r.Device.Model = "iPhone14,2";
         r.Device.Serial = "ANDR0ID12345";
         r.Set("identity.model", "info", "M2012K11AG");
+        r.Set("identity.fingerprint", "info",
+            "samsung/o1sxxx/o1s:14/UP1A.231005.007/S991BXXU9EWL1:user/release-keys");
         r.Set("identity.serial", "info", "ANDR0ID12345");
 
         using var doc = JsonDocument.Parse(ReportBuilder.ToCloudJson(r));
@@ -213,6 +215,8 @@ public class ReportBuilderTests
         Assert.Equal("iPhone14,2", doc.RootElement.GetProperty("device").GetProperty("model").GetString());
         Assert.Equal("M2012K11AG",
             doc.RootElement.GetProperty("results").GetProperty("identity.model").GetProperty("Value").GetString());
+        Assert.Equal("samsung/o1sxxx/o1s:14/UP1A.231005.007/S991BXXU9EWL1:user/release-keys",
+            doc.RootElement.GetProperty("results").GetProperty("identity.fingerprint").GetProperty("Value").GetString());
         Assert.DoesNotContain("ANDR0ID12345", doc.RootElement.GetRawText());
     }
 

@@ -123,16 +123,30 @@ public static class Redactor
             }
             case JsonValue value when value.TryGetValue<string>(out var text):
                 return JsonValue.Create(RedactText(
-                    text, sensitiveValues, maskSerialCandidates: IsFreeTextPath(path)));
+                    text, sensitiveValues, maskSerialCandidates: !IsTechnicalModelPath(path)));
             default:
                 return node.DeepClone();
         }
     }
 
-    /// <summary>A heurística de serial é para texto livre; em campos estruturados os valores exatos conhecidos já chegam em `sensitiveValues`.</summary>
-    private static bool IsFreeTextPath(string path) =>
-        path.Equals("logs", StringComparison.OrdinalIgnoreCase)
-        || path.Equals("notes", StringComparison.OrdinalIgnoreCase);
+    // Estes campos identificam modelo/build, não um exemplar único; fora deles
+    // a heurística continua ativa mesmo em JSON estruturado.
+    private static readonly string[] TechnicalModelPrefixes =
+    [
+        "results.identity.model.",
+        "results.identity.regmodel.",
+        "results.identity.partno.",
+        "results.identity.fingerprint.",
+        "results.device.baseband.",
+        "results.os.version.",
+        "results.security.build.",
+    ];
+
+    private static bool IsTechnicalModelPath(string path) =>
+        path.Equals("device.model", StringComparison.OrdinalIgnoreCase)
+        || TechnicalModelPrefixes.Any(prefix =>
+            path.Equals(prefix[..^1], StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Um valor conhecido pela estrutura usa a máscara própria do tipo — o MAC sem separadores.</summary>
     private static string MaskKnownValue(string value) =>
