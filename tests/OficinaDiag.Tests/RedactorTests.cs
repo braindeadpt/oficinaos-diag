@@ -68,6 +68,26 @@ public sealed class RedactorTests
     }
 
     [Fact]
+    public void RedactText_MascaraTelefonesAntesDeDataSemATocar()
+    {
+        var redacted = Redactor.RedactText("contactos 912345678 923456789 2026-12-16")!;
+
+        Assert.DoesNotContain("912345678", redacted);
+        Assert.DoesNotContain("923456789", redacted);
+        Assert.Contains("2026-12-16", redacted);
+    }
+
+    [Fact]
+    public void RedactText_MascaraSerialMistoDensoMasPreservaModelos()
+    {
+        var redacted = Redactor.RedactText("serial aG12345678; modelo iPhone14,2; codigo abcdef123456")!;
+
+        Assert.DoesNotContain("aG12345678", redacted);
+        Assert.DoesNotContain("abcdef123456", redacted);
+        Assert.Contains("iPhone14,2", redacted);
+    }
+
+    [Fact]
     public void RedactText_PreservaModelosTecnicosEVersoesDeBuild()
     {
         const string input = "modelo iPhone14,2; build UP1A.231005.007; android Pixel8Pro";

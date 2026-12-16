@@ -22,9 +22,10 @@ public static class Redactor
         @"(?<!\w)\+?\d[\d .-]{7,}\d(?!\w)", RegexOptions.Compiled);
     private static readonly Regex IosUdid = new(
         @"\b(?:[A-Fa-f0-9]{8}-[A-Fa-f0-9]{16}|[A-Fa-f0-9]{24}|[A-Fa-f0-9]{40})\b", RegexOptions.Compiled);
-    // A heurística livre fica em serials uppercase; seriais conhecidos mixed-case são apanhados antes como valores exatos.
+    // Uppercase continua conservador; mixed-case/minúsculas só entram quando a
+    // densidade de dígitos é de serial, para não comer modelos como iPhone14.
     private static readonly Regex SerialCandidate = new(
-        @"\b(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{8,20}\b", RegexOptions.Compiled);
+        @"\b(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{8,20}\b", RegexOptions.Compiled);
     private static readonly Regex DateLike = new(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled);
     private static readonly Regex DateTimePrefix = new(
         @"^(?:\d{4}[-. ]\d{2}[-. ]\d{2}|\d{2}[-. ]\d{2}[-. ]\d{4})\b", RegexOptions.Compiled);
@@ -73,7 +74,8 @@ public static class Redactor
         result = PhoneCandidate.Replace(result, m => MaskPhone(m.Value));
         result = IosUdid.Replace(result, m => MaskValue(m.Value));
         if (maskSerialCandidates)
-            result = SerialCandidate.Replace(result, m => MaskValue(m.Value));
+            result = SerialCandidate.Replace(result,
+                m => IsLikelyFreeSerial(m.Value) ? MaskValue(m.Value) : m.Value);
         return result;
     }
 
@@ -164,44 +166,83 @@ public static class Redactor
 
     private static string MaskPhone(string candidate)
     {
-        if (IsPhoneCandidate(candidate)) return MaskValue(candidate);
-        var pieces = SplitPhoneCompound(candidate);
-        return pieces is null ? candidate : string.Join(' ', pieces.Select(MaskValue));
-    }
-
-    /// <summary>Reparte um match inválido como `912345678 923456789`; um telefone válido já saiu acima.</summary>
-    private static List<string>? SplitPhoneCompound(string candidate)
-    {
         var parts = candidate.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 2) return null;
-        var chosen = new List<(int Start, int End)>();
-        return TryPartitionPhones(parts, 0, chosen)
-            ? chosen.Select(span => string.Join(' ', parts[span.Start..span.End])).ToList()
-            : null;
+        if (IsPhoneCandidate(candidate) && !parts.Any(IsDatePart)) return MaskValue(candidate);
+        return MaskPhonePieces(candidate, parts);
     }
 
-    private static bool TryPartitionPhones(string[] parts, int start, List<(int Start, int End)> chosen) =>
-        TryPartitionPhones(parts, start, chosen, new Dictionary<int, bool>());
-
-    private static bool TryPartitionPhones(
-        string[] parts, int start, List<(int Start, int End)> chosen, Dictionary<int, bool> memo)
+    /// <summary>
+    /// Num match composto, mascara os segmentos que são telefones e devolve o
+    /// resto intacto — uma data no fim não pode desproteger os contactos antes dela.
+    /// </summary>
+    private static string MaskPhonePieces(string candidate, string[] parts)
     {
-        if (start == parts.Length) return chosen.Count > 0;
-        if (memo.TryGetValue(start, out var impossible) && impossible) return false;
+        if (parts.Length < 2) return candidate;
+        var spans = ChoosePhoneSpans(parts);
+        if (spans.Count == 0) return candidate;
 
-        var digits = 0;
-        for (var end = start + 1; end <= parts.Length; end++)
+        var output = new List<string>();
+        var index = 0;
+        foreach (var (start, end) in spans)
         {
-            digits += parts[end - 1].Count(char.IsDigit);
-            if (digits > 15) break;
-            var piece = string.Join(' ', parts[start..end]);
-            if (!IsPhoneCandidate(piece)) continue;
-            chosen.Add((start, end));
-            if (TryPartitionPhones(parts, end, chosen, memo)) return true;
-            chosen.RemoveAt(chosen.Count - 1);
+            while (index < start) output.Add(parts[index++]);
+            output.Add(MaskValue(string.Join(' ', parts[start..end])));
+            index = end;
         }
-        memo[start] = false;
-        return false;
+        while (index < parts.Length) output.Add(parts[index++]);
+        return string.Join(' ', output);
+    }
+
+    /// <summary>Escolhe segmentos disjuntos maximizando os dígitos protegidos; cada peça continua limitada a 15 dígitos.</summary>
+    private static List<(int Start, int End)> ChoosePhoneSpans(string[] parts)
+    {
+        var bestScore = new int[parts.Length + 1];
+        var bestEnd = new int[parts.Length + 1];
+        for (var start = parts.Length - 1; start >= 0; start--)
+        {
+            bestScore[start] = bestScore[start + 1];
+            if (IsDatePart(parts[start])) continue;
+
+            var digits = 0;
+            for (var end = start + 1; end <= parts.Length; end++)
+            {
+                if (IsDatePart(parts[end - 1])) break;
+                digits += parts[end - 1].Count(char.IsDigit);
+                if (digits > 15) break;
+                var piece = string.Join(' ', parts[start..end]);
+                if (!IsPhoneCandidate(piece)) continue;
+                var score = digits + bestScore[end];
+                if (score > bestScore[start])
+                {
+                    bestScore[start] = score;
+                    bestEnd[start] = end;
+                }
+            }
+        }
+
+        var spans = new List<(int Start, int End)>();
+        for (var start = 0; start < parts.Length;)
+        {
+            if (bestEnd[start] == 0)
+            {
+                start++;
+                continue;
+            }
+            spans.Add((start, bestEnd[start]));
+            start = bestEnd[start];
+        }
+        return spans;
+    }
+
+    private static bool IsDatePart(string part) =>
+        DateLike.IsMatch(part) || DateTimePrefix.IsMatch(part);
+
+    /// <summary>Mixed-case/minúsculas com metade ou mais dígitos parecem serial; modelos com dígitos só no fim ficam técnicos.</summary>
+    private static bool IsLikelyFreeSerial(string candidate)
+    {
+        if (!candidate.Any(char.IsLower)) return true;
+        var digits = candidate.Count(char.IsDigit);
+        return digits * 2 >= candidate.Length;
     }
 
     private static bool IsPhoneCandidate(string candidate)
