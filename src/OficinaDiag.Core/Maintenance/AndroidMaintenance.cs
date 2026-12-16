@@ -58,6 +58,8 @@ public sealed class AndroidMaintenance
     /// <summary>Construtor para testes — o executor de comandos é falso.</summary>
     internal AndroidMaintenance(Func<DeviceCommand, Task<string?>> shell) => _shell = (cmd, _) => shell(cmd);
 
+    internal AndroidMaintenance(Func<DeviceCommand, DeviceAuditUndo?, Task<string?>> shell) => _shell = shell;
+
     /// <summary>Lista as apps de utilizador (`pm list packages -3`) para o técnico escolher.</summary>
     public async Task<IReadOnlyList<string>> ListUserPackagesAsync()
     {
@@ -108,7 +110,8 @@ public sealed class AndroidMaintenance
     public async Task<MaintenanceReport> RunCleanupAsync(
         MaintenancePlan plan, MaintenanceReport? previous = null)
     {
-        var before = await SnapshotAsync();
+        MaintenanceSnapshot before = await SnapshotAsync();
+        var lowPowerBefore = before.LowPowerMode;
         var actions = new List<MaintenanceActionResult>();
 
         if (plan.TrimCaches)
@@ -130,7 +133,7 @@ public sealed class AndroidMaintenance
             actions.Add(await KillBackgroundAsync());
 
         if (plan.BatterySaver is { } saver)
-            actions.Add(await SetBatterySaverAsync(saver));
+            actions.Add(await SetBatterySaverAsync(saver, lowPowerBefore));
 
         if (plan.OpenBatteryOptimization)
             actions.Add(await OpenBatteryOptimizationAsync());
@@ -227,13 +230,18 @@ public sealed class AndroidMaintenance
         {
             var cmd = AdbCommands.SettingsPut("global", keys[i],
                 target.ToString("0.##", CultureInfo.InvariantCulture));
-            // A ação inversa usa o valor lido no "antes"; chave nunca escrita
-            // volta ao default do sistema por delete, como o repor manual já fazia.
-            var undoCommand = values[i] is { } previousValue
-                ? AdbCommands.SettingsPut("global", keys[i],
-                    previousValue.ToString("0.##", CultureInfo.InvariantCulture))
-                : AdbCommands.SettingsDelete("global", keys[i]);
-            var output = await RunAsync(Action(cmd, Action(undoCommand)));
+            DeviceAction? undo = null;
+            if (previous is not null)
+            {
+                // A ação inversa usa o valor lido no "antes"; chave confirmada
+                // como nunca escrita volta ao default do sistema por delete.
+                var undoCommand = values[i] is { } previousValue
+                    ? AdbCommands.SettingsPut("global", keys[i],
+                        previousValue.ToString("0.##", CultureInfo.InvariantCulture))
+                    : AdbCommands.SettingsDelete("global", keys[i]);
+                undo = Action(undoCommand);
+            }
+            var output = await RunAsync(Action(cmd, undo));
             if (!IsSuccess(output)) failures.Add($"{ShortScaleName(keys[i])} ({FailureText(output)})");
         }
         var after = string.Join(" · ", keys.Select((k, i) =>
@@ -316,10 +324,13 @@ public sealed class AndroidMaintenance
             output, "processos em segundo plano terminados");
     }
 
-    private async Task<MaintenanceActionResult> SetBatterySaverAsync(bool on)
+    private async Task<MaintenanceActionResult> SetBatterySaverAsync(bool on, int? previous)
     {
         var cmd = AdbCommands.SettingsPut("global", "low_power", on ? "1" : "0");
-        var undo = Action(AdbCommands.SettingsPut("global", "low_power", on ? "0" : "1"));
+        var undo = previous is { } previousValue
+            ? Action(AdbCommands.SettingsPut("global", "low_power",
+                previousValue.ToString(CultureInfo.InvariantCulture)))
+            : null;
         var output = await RunAsync(Action(cmd, undo));
         return SimpleResult("battery-saver",
             on ? "Modo poupança ligado" : "Modo poupança desligado",
