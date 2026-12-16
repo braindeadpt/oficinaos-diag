@@ -414,6 +414,17 @@ public sealed class DeviceExecTests
     }
 
     [Fact]
+    public void IosUninstall_NaoFazParteDaApiPublicaDeComandos()
+    {
+        var method = typeof(IosCommands).GetMethod("InstallerUninstall",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        Assert.NotNull(method);
+        Assert.False(method!.IsPublic);
+        Assert.True(method.IsAssembly);
+    }
+
+    [Fact]
     public void Risco_SetDeviceOwnerEDesinstalarSaoDestrutivos()
     {
         Assert.Equal(DeviceRisk.Destrutivo, AdbCommands.SetDeviceOwner(Component).Risk);

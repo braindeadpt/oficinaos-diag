@@ -69,7 +69,7 @@ public static class IosCommands
             new Dictionary<string, string?>(),
             useUtf8Output: true);
 
-    public static DeviceCommand InstallerUninstall(string bundleId)
+    internal static DeviceCommand InstallerUninstall(string bundleId)
     {
         bundleId = BundleId(bundleId);
         return new DeviceCommand(
