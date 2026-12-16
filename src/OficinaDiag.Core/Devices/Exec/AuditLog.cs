@@ -21,6 +21,7 @@ public sealed class AuditLog : IDeviceAuditSink
         WriteIndented = false,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     private readonly string _dir;
     private readonly string _activeFile;
@@ -43,15 +44,27 @@ public sealed class AuditLog : IDeviceAuditSink
 
     internal string ActiveFile => _activeFile;
 
+    /// <summary>Aplica a retenção já — no arranque e quando a definição muda, sem esperar por outra escrita.</summary>
+    public void PruneNow()
+    {
+        if (!TryLock(TimeSpan.FromSeconds(2))) return;
+        try { PruneUnderLock(); }
+        catch { }
+        finally
+        {
+            try { _writeLock.ReleaseMutex(); } catch { }
+        }
+    }
+
     public void Write(DeviceAuditEntry entry)
     {
         if (!TryLock(TimeSpan.FromSeconds(2))) return;
         try
         {
             Directory.CreateDirectory(_dir);
-            PruneExpired();
+            PruneUnderLock();
             RotateIfNeeded();
-            File.AppendAllText(_activeFile, Serialize(entry) + Environment.NewLine, Encoding.UTF8);
+            AppendLine(Serialize(entry));
         }
         catch { }
         finally
@@ -95,6 +108,37 @@ public sealed class AuditLog : IDeviceAuditSink
             kv => Redactor.RedactText(kv.Value, sensitive),
             StringComparer.Ordinal);
 
+    private void PruneUnderLock()
+    {
+        if (!Directory.Exists(_dir)) return;
+        DeleteInterruptedArtifacts();
+        PruneExpired();
+    }
+
+    /// <summary>Um `.tmp` é resto de uma reescrita interrompida; não é uma cópia auditável a conservar.</summary>
+    private void DeleteInterruptedArtifacts()
+    {
+        foreach (var file in Directory.EnumerateFiles(_dir, "audit*.jsonl.tmp"))
+        {
+            try { File.Delete(file); } catch { }
+        }
+    }
+
+    /// <summary>Uma escrita interrompida não pode colar o JSON seguinte à mesma linha.</summary>
+    private void AppendLine(string line)
+    {
+        using var stream = new FileStream(_activeFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+        if (stream.Length > 0)
+        {
+            stream.Seek(-1, SeekOrigin.End);
+            var last = stream.ReadByte();
+            stream.Seek(0, SeekOrigin.End);
+            if (last == '\r') stream.WriteByte((byte)'\n');
+            else if (last != '\n') stream.Write(Utf8NoBom.GetBytes(Environment.NewLine));
+        }
+        stream.Write(Utf8NoBom.GetBytes(line + Environment.NewLine));
+    }
+
     private void RotateIfNeeded()
     {
         var info = new FileInfo(_activeFile);
@@ -134,7 +178,7 @@ public sealed class AuditLog : IDeviceAuditSink
                     continue;
                 }
                 var tmp = file + ".tmp";
-                File.WriteAllLines(tmp, keep, Encoding.UTF8);
+                File.WriteAllLines(tmp, keep, Utf8NoBom);
                 File.Move(tmp, file, overwrite: true);
             }
             catch { /* a poda volta a tentar na próxima escrita */ }

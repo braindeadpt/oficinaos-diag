@@ -96,6 +96,7 @@ public partial class MainWindow : Window
         // do limite, sem esperar pelo próximo scan.
         _history.RetentionDays = _config.HistoryRetentionDays;
         AuditLog.Default.RetentionDays = _config.HistoryRetentionDays;
+        AuditLog.Default.PruneNow();
         // o diálogo valida antes de guardar — aqui é sempre um URI parseable
         if (Cloud.DiagConfig.TryValidateCloudUrl(_config.CloudUrl, out var uri))
             _cloud.BaseUri = new Uri(uri.ToString().TrimEnd('/') + "/");

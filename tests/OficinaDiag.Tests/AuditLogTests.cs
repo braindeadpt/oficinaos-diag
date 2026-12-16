@@ -155,6 +155,61 @@ public sealed class AuditLogTests
     }
 
     [Fact]
+    public void Write_ReparaLimiteDepoisDeLinhaIncompleta()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-audit-boundary-");
+        try
+        {
+            var log = new AuditLog(dir.FullName) { RetentionDays = 0 };
+            Directory.CreateDirectory(dir.FullName);
+            File.WriteAllText(log.ActiveFile, "{\"at\":\"" + DateTimeOffset.UtcNow.ToString("O") + "\"");
+
+            log.Write(Entry());
+
+            var lines = File.ReadLines(log.ActiveFile).ToList();
+            Assert.Equal(2, lines.Count);
+            using var doc = JsonDocument.Parse(lines[1]);
+            Assert.Equal("android.settings.put", doc.RootElement.GetProperty("command").GetString());
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void PruneNow_PodaSemNovaAcaoERemoveArtefactosInterrompidos()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-audit-prune-");
+        try
+        {
+            var log = new AuditLog(dir.FullName) { RetentionDays = 30 };
+            Directory.CreateDirectory(dir.FullName);
+            var oldLine = JsonSerializer.Serialize(new
+            {
+                at = DateTimeOffset.UtcNow.AddDays(-31),
+                command = "android.settings.put",
+                arguments = new { value = "velho" },
+            });
+            var recentLine = JsonSerializer.Serialize(new
+            {
+                at = DateTimeOffset.UtcNow,
+                command = "android.settings.put",
+                arguments = new { value = "novo" },
+            });
+            File.WriteAllText(log.ActiveFile,
+                oldLine + Environment.NewLine + recentLine + Environment.NewLine);
+            var tmp = log.ActiveFile + ".tmp";
+            File.WriteAllText(tmp, oldLine + Environment.NewLine);
+
+            log.PruneNow();
+
+            var line = Assert.Single(File.ReadLines(log.ActiveFile));
+            Assert.Contains("novo", line);
+            Assert.Equal((byte)'{', File.ReadAllBytes(log.ActiveFile)[0]);
+            Assert.False(File.Exists(tmp));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void Write_FalhaDeDiscoNaoLanca()
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-audit-io-");
