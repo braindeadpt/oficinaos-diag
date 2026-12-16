@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace OficinaDiag.Devices.Exec;
 
 /// <summary>Risco declarado pelo comando — distinto da confirmação no UI.</summary>
@@ -44,8 +46,9 @@ public sealed record DeviceCommand
         Id = id;
         Risk = risk;
         Tool = tool;
-        Arguments = arguments;
-        AuditArguments = auditArguments;
+        Arguments = new ReadOnlyCollection<string>(arguments.ToArray());
+        AuditArguments = new ReadOnlyDictionary<string, string?>(
+            new Dictionary<string, string?>(auditArguments, StringComparer.Ordinal));
         RequiresTarget = requiresTarget;
         UseUtf8Output = useUtf8Output;
     }

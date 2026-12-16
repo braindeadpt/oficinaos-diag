@@ -210,11 +210,10 @@ public sealed class DeviceExec
     {
         if (command.Id is not ("android.uninstall" or "android.disable-user"))
             return null;
-        return command.AuditArguments.TryGetValue("package", out var package)
-            && package is not null
-            && AndroidProtectedPackages.IsCritical(package)
-                ? package
-                : null;
+        var package = command.Arguments.Count > 0 ? command.Arguments[^1] : null;
+        return package is not null && AndroidProtectedPackages.IsCritical(package)
+            ? package
+            : null;
     }
 
     internal static bool ValidTarget(DeviceCommandTool tool, string? target) => tool switch

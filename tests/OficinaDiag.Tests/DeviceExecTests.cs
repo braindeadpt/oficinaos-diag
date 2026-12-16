@@ -238,6 +238,55 @@ public sealed class DeviceExecTests
     }
 
     [Fact]
+    public async Task Executor_ProtegeOPacoteQueVaiNoArgvMesmoSeAuditoriaForInconsistente()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var calls = 0;
+            var exec = new DeviceExec(adb, null, (_, _, _, _, _) =>
+            {
+                calls++;
+                return new ToolProcessResult("Success", "", 0, false, false, true);
+            });
+            var command = new DeviceCommand(
+                "android.uninstall",
+                DeviceRisk.Destrutivo,
+                DeviceCommandTool.Adb,
+                ["shell", "pm", "uninstall", "--user", "0", "android"],
+                new Dictionary<string, string?> { ["package"] = Pkg });
+
+            var result = await exec.ExecuteAsync(Serial, command);
+
+            Assert.True(result.Rejected);
+            Assert.Equal("protected-package", result.RejectReason);
+            Assert.Equal(0, calls);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void Comando_CopiaArgvEMetadadosParaColecoesSomenteLeitura()
+    {
+        var args = new List<string> { "shell", "pm", "uninstall", "--user", "0", Pkg };
+        var audit = new Dictionary<string, string?> { ["package"] = Pkg };
+        var command = new DeviceCommand(
+            "android.uninstall", DeviceRisk.Destrutivo, DeviceCommandTool.Adb, args, audit);
+
+        args[^1] = "android";
+        audit["package"] = "android";
+
+        Assert.Equal(Pkg, DeviceExec.BuildArguments(command, Serial)[^1]);
+        Assert.Equal(Pkg, command.AuditArguments["package"]);
+        var mutableArgs = Assert.IsAssignableFrom<IList<string>>(command.Arguments);
+        var mutableAudit = Assert.IsAssignableFrom<IDictionary<string, string?>>(command.AuditArguments);
+        Assert.Throws<NotSupportedException>(() => mutableArgs[^1] = "android");
+        Assert.Throws<NotSupportedException>(() => mutableAudit["package"] = "android");
+    }
+
+    [Fact]
     public async Task Executor_SerialHostilNaoChegaAoProcesso()
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
