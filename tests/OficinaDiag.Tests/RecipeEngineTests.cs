@@ -105,6 +105,28 @@ public sealed class RecipeEngineTests
     }
 
     [Fact]
+    public async Task RetomaComEstadoConcluidoAlterado_ParaAntesDeEscreverPorCima()
+    {
+        using var h = new Harness();
+        h.Probe.Responses.Enqueue(true);
+        h.Probe.Responses.Enqueue(false);
+        var recipe = RecipeLoader.Load(TwoSettingsManifest);
+
+        var interrupted = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+        Assert.Equal(RecipeRunStatus.Interrupted, interrupted.Status);
+        h.Settings["window_animation_scale"] = "9";
+
+        h.Probe.AlwaysPresent = true;
+        var resumed = await h.Engine.RunAsync(recipe,
+            h.Request with { ResumeRunId = interrupted.RunId }, new Confirmer(_ => true));
+
+        Assert.Equal(RecipeRunStatus.Interrupted, resumed.Status);
+        Assert.Contains("verificação dos passos já concluídos", resumed.Error);
+        Assert.Equal(1, h.Calls.Count(c => c.Contains("settings put", StringComparison.Ordinal)));
+        Assert.NotNull(h.Journal.FindIncomplete(recipe.Id, h.DeviceKey));
+    }
+
+    [Fact]
     public async Task ClaimEDescomplete_TemOrdemCertaEmVoltaDaVerificacaoFinal()
     {
         using var h = new Harness();

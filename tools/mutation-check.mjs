@@ -418,6 +418,15 @@ const mutantes = [
     filtro: "RecipeLicensingTests.FreeLicenseGate_RecusaReceitaPaga",
     prova: "FreeLicenseGate_RecusaReceitaPaga",
   },
+  {
+    nome: "a retoma deixa de reler o estado já escrito",
+    ficheiro: "src/OficinaDiag.Core/Recipes/RecipeEngine.cs",
+    de: "                if (!IsSuccess(result) || !EvaluateExpectation(runtime.Step.Verify.Expect, result.Output))",
+    para: "                if (false && (!IsSuccess(result) || !EvaluateExpectation(runtime.Step.Verify.Expect, result.Output)))",
+    guarda: "testes",
+    filtro: "RecipeEngineTests.RetomaComEstadoConcluidoAlterado_ParaAntesDeEscreverPorCima",
+    prova: "RetomaComEstadoConcluidoAlterado_ParaAntesDeEscreverPorCima",
+  },
 ];
 
 const mundo = (cmd, args, opts = {}) => {

@@ -187,6 +187,15 @@ public sealed class RecipeEngine
             return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
                 "o aparelho mudou ou desapareceu antes da retoma");
         }
+        if (resuming && !await VerifyCompletedBeforeResumeAsync(
+                recipe, effectiveRequest, prepared, stepStates, completedIndexes, claim.Artifacts, ct).ConfigureAwait(false))
+        {
+            await AbortIfBeforePointAsync().ConfigureAwait(false);
+            _journal.Finish(runId, recipe, deviceKey, "interrupted");
+            return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
+                "a verificação dos passos já concluídos falhou na retoma",
+                ManualRevertKey: recipe.Revert.ManualTextKey);
+        }
 
         var sawWarning = stepStates.Values.Any(s => s.Status == "warning");
 
@@ -774,6 +783,48 @@ public sealed class RecipeEngine
         };
         var json = JsonSerializer.Serialize(payload);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Retoma não confia só no journal: todos os passos concluídos que têm
+    /// verificação declarativa são relidos, com os inputs/capturas do plano
+    /// original. Se algum estado já não está no aparelho, a execução fica
+    /// interrompida para decisão em vez de escrever por cima dessa mudança.
+    /// </summary>
+    private async Task<bool> VerifyCompletedBeforeResumeAsync(
+        Recipe recipe,
+        RecipeRunRequest request,
+        PreparedRecipe prepared,
+        IReadOnlyDictionary<int, RecipeJournalStep> stepStates,
+        HashSet<int> completedIndexes,
+        IReadOnlyList<RecipeArtifactEntry> artifacts,
+        CancellationToken ct)
+    {
+        var captures = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var runtime in prepared.Steps.OrderBy(s => s.DisplayIndex))
+        {
+            if (!completedIndexes.Contains(runtime.DisplayIndex)) continue;
+            if (stepStates.TryGetValue(runtime.DisplayIndex, out var journaled))
+            {
+                foreach (var capture in journaled.Captures)
+                    captures[capture.Key] = capture.Value;
+            }
+            if (runtime.Step.Verify is null) continue;
+            try
+            {
+                var parameters = SubstituteParams(runtime.Step.Verify.Params, prepared.Inputs, captures, runtime.Item);
+                var command = await BuildCommandAsync(runtime.Step.Verify.Action, parameters,
+                    artifacts, request.ArtifactResolver, ct).ConfigureAwait(false);
+                var result = await _exec.ExecuteAsync(request.TargetSerial, command, 10000, ct).ConfigureAwait(false);
+                if (!IsSuccess(result) || !EvaluateExpectation(runtime.Step.Verify.Expect, result.Output))
+                    return false;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private async Task<bool> SameDeviceAsync(
