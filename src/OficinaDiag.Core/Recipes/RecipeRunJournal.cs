@@ -302,7 +302,13 @@ public sealed class RecipeRunJournal
         return kept;
     }
 
-    private void Lock() => _writeLock.WaitOne(TimeSpan.FromSeconds(2));
+    /// <summary>Se o mutex não cede, seguir sem ele corrompia o ficheiro entre
+    /// aparelhos — falhar em alto é recuperável, JSON entrelaçado não.</summary>
+    private void Lock()
+    {
+        if (!_writeLock.WaitOne(TimeSpan.FromSeconds(2)))
+            throw new IOException("journal das receitas ocupado por outro processo");
+    }
 
     private static string MutexName(string file) =>
         "OficinaDiagRecipeJournal-" + Convert.ToHexString(

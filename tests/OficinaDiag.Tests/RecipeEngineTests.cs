@@ -488,6 +488,93 @@ public sealed class RecipeEngineTests
         Assert.Equal(0, h.Calls.Count(c => c.Contains("pm uninstall", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task CancelamentoAntesDoArranqueNaFronteira_DesfazComoRecusa()
+    {
+        using var h = new Harness();
+        using var cts = new CancellationTokenSource();
+        var recipe = RecipeLoader.Load(TwoSettingsDestructiveManifest);
+        var confirmer = new Confirmer(_ =>
+        {
+            cts.Cancel();
+            return true;
+        });
+
+        var result = await h.Engine.RunAsync(recipe, h.Request, confirmer, ct: cts.Token);
+
+        // aprovado mas nunca arrancado: nada irreversível aconteceu — o cancelamento
+        // desfaz as escritas reversíveis como uma recusa na confirmação
+        Assert.Equal(RecipeRunStatus.Cancelled, result.Status);
+        Assert.Equal("1", h.Settings["window_animation_scale"]);
+        Assert.Equal("1", h.Settings["transition_animation_scale"]);
+        Assert.Equal(0, h.Calls.Count(c => c.Contains("pm uninstall", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task VerificacaoDeLeitura_NaoSubstituiAPosCondicaoDaEscrita()
+    {
+        using var h = new Harness();
+        h.Gate.ThrowOnComplete = true;
+        var recipe = RecipeLoader.Load(WriteThenReadSameKeyManifest);
+
+        var failed = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+        Assert.Equal(RecipeRunStatus.Failed, failed.Status);
+
+        // o aparelho perde o valor que a escrita instalou
+        h.Settings["window_animation_scale"] = "9";
+        h.Gate.ThrowOnComplete = false;
+        var resumed = await h.Engine.RunAsync(recipe,
+            h.Request with { ResumeRunId = failed.RunId }, new Confirmer(_ => true));
+
+        // a verificação de leitura (numberAtLeast 0) passaria com qualquer valor;
+        // é a pós-condição da escrita que manda — a retoma tem de parar
+        Assert.Equal(RecipeRunStatus.Interrupted, resumed.Status);
+        Assert.Contains("verificação dos passos já concluídos", resumed.Error);
+    }
+
+    private const string WriteThenReadSameKeyManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.engine.writeread",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "window_animation_scale", "value": "1" },
+          "label": "maint.act.animoff",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "window_animation_scale" },
+            "expect": { "op": "equals", "value": "1" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.settings.get",
+          "params": { "namespace": "global", "key": "window_animation_scale" },
+          "label": "maint.snap.uptime",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "window_animation_scale" },
+            "expect": { "op": "numberAtLeast", "value": 0 }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "confirmations": [],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 30
+    }
+    """;
+
     private const string ConfirmSecondStepManifest = """
     {
       "schemaVersion": 1,

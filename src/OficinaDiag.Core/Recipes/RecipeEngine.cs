@@ -169,11 +169,11 @@ public sealed class RecipeEngine
                 captures[capture.Key] = capture.Value;
         }
 
-        var crossedPointOfNoReturn = HasCrossedPointOfNoReturn(recipe, runId, resuming);
+        var crossedPointOfNoReturn = resuming && HasCrossedPointOfNoReturn(recipe, prepared, runId);
 
         async Task AbortIfBeforePointAsync()
         {
-            if (!crossedPointOfNoReturn)
+            if (!HasCrossedPointOfNoReturn(recipe, prepared, runId))
                 await SafeAbortAsync(claim, CancellationToken.None).ConfigureAwait(false);
         }
 
@@ -239,7 +239,7 @@ public sealed class RecipeEngine
             {
                 return await StopBeforeOrAfterPointAsync(
                     recipe, effectiveRequest, runId, deviceKey, results, claim,
-                    crossedPointOfNoReturn, progress).ConfigureAwait(false);
+                    crossedPointOfNoReturn || HasCrossedPointOfNoReturn(recipe, prepared, runId), progress).ConfigureAwait(false);
             }
 
             if (runtime.Step.When is not null && runtime.Step.When.IsCapture &&
@@ -310,16 +310,12 @@ public sealed class RecipeEngine
                 {
                     return await StopBeforeOrAfterPointAsync(
                         recipe, effectiveRequest, runId, deviceKey, results, claim,
-                        crossedPointOfNoReturn, progress).ConfigureAwait(false);
+                        crossedPointOfNoReturn || HasCrossedPointOfNoReturn(recipe, prepared, runId), progress).ConfigureAwait(false);
                 }
             }
 
-            if (recipe.PointOfNoReturn.HasValue && runtime.ManifestIndex >= recipe.PointOfNoReturn.Value
-                && !crossedPointOfNoReturn)
-            {
+            if (recipe.PointOfNoReturn.HasValue && runtime.ManifestIndex >= recipe.PointOfNoReturn.Value)
                 _journal.MarkPointOfNoReturn(runId);
-                crossedPointOfNoReturn = true;
-            }
 
             progress?.Report(new RecipeEvent(RecipeEventKind.StepStarted, runId,
                 runtime.ManifestIndex, runtime.DisplayIndex, runtime.Step.Action, definition.Risk));
@@ -344,7 +340,7 @@ public sealed class RecipeEngine
                         runtime.Step.Undo?.Action, undoParams);
                 return await StopBeforeOrAfterPointAsync(
                     recipe, effectiveRequest, runId, deviceKey, results, claim,
-                    crossedPointOfNoReturn, progress).ConfigureAwait(false);
+                    crossedPointOfNoReturn || HasCrossedPointOfNoReturn(recipe, prepared, runId), progress).ConfigureAwait(false);
             }
 
             if (outcome.Success)
@@ -600,8 +596,10 @@ public sealed class RecipeEngine
             var result = await _exec.ExecuteAsync(request.TargetSerial, command,
                 runtime.Step.TimeoutMs, ct, auditUndo, audit).ConfigureAwait(false);
             if (result.Cancelled)
+                // Só a primeira tentativa cancelada antes de arrancar prova que nada
+                // aconteceu: chegar à tentativa N>1 significa que a N-1 correu no aparelho.
                 return new StepOutcome(false, true, attempt, detail, new Dictionary<string, string>(),
-                    NotLaunched: !result.Started);
+                    NotLaunched: !result.Started && attempt == 1);
             if (!IsSuccess(result))
             {
                 detail = result.Output ?? result.RejectReason ?? "comando falhou";
@@ -778,10 +776,22 @@ public sealed class RecipeEngine
     /// nunca atravessa (não executou), e o simples «próximo passo do plano»
     /// também não: nada foi escrito ainda.
     /// </summary>
-    private bool HasCrossedPointOfNoReturn(Recipe recipe, string runId, bool resuming)
+    /// <summary>
+    /// Atravessar o ponto sem retorno é ter EVIDÊNCIA de execução na/depois da
+    /// fronteira: um passo started/ok/warning/failed. A confirmação aprovada por
+    /// si só não atravessa — um cancelamento antes do arranque (not-launched)
+    /// prova que nada irreversível aconteceu, e um passo skipped nunca executou.
+    /// O journal é a fonte tanto na execução viva como na retoma: a write-ahead
+    /// de cada passo já lá está antes do arranque.
+    /// </summary>
+    private bool HasCrossedPointOfNoReturn(Recipe recipe, PreparedRecipe prepared, string runId)
     {
-        if (!recipe.PointOfNoReturn.HasValue || !resuming) return false;
-        return _journal.HasMarker(runId, "pnr");
+        if (!recipe.PointOfNoReturn.HasValue) return false;
+        var point = recipe.PointOfNoReturn.Value;
+        var states = LatestStepStates(_journal.GetSteps(runId));
+        return prepared.Steps.Any(step => step.ManifestIndex >= point
+            && states.TryGetValue(step.DisplayIndex, out var journaled)
+            && journaled.Status is "started" or "ok" or "warning" or "failed" or "reverted" or "revert-failed");
     }
 
     private static string ComputePlanFingerprint(Recipe recipe, PreparedRecipe prepared)
@@ -873,11 +883,21 @@ public sealed class RecipeEngine
             }
         }
 
-        // Segunda passagem: dentro de cada grupo só se verifica o último passo —
-        // o estado efetivo é o dele. Os anteriores foram substituídos de propósito.
+        // Segunda passagem: dentro de cada grupo só a ESCRITA mais recente substitui
+        // as anteriores. Uma verificação de leitura não prova substituição de estado —
+        // mantém-se independente mesmo partilhando a consulta com escritas.
         var effective = verifiable
             .GroupBy(v => v.Key)
-            .Select(g => g.OrderBy(v => v.Index).Last());
+            .SelectMany(g =>
+            {
+                var writes = g.Where(v =>
+                    _registry.Require(v.Runtime.Step.Action).Risk != Devices.Exec.DeviceRisk.Leitura).ToList();
+                var porVerificar = g.Where(v =>
+                    _registry.Require(v.Runtime.Step.Action).Risk == Devices.Exec.DeviceRisk.Leitura).ToList();
+                if (writes.Count > 0)
+                    porVerificar.Add(writes.OrderBy(v => v.Index).Last());
+                return porVerificar;
+            });
         foreach (var (_, _, runtime, parameters) in effective.OrderBy(v => v.Index))
         {
             try
