@@ -215,6 +215,86 @@ public sealed class RecipeLoaderTests
         Assert.Equal(DeviceRisk.Leitura, RecipeActionRegistry.Default.Require("android.dumpsys.role").Risk);
     }
 
+    [Fact]
+    public void KeyEventForaDaListaTipada_RecusaNoCarregamento()
+    {
+        var definition = RecipeActionRegistry.Default.Require("android.keyevent");
+        static JsonElement Text(string value) => JsonDocument.Parse("\"" + value + "\"").RootElement.Clone();
+
+        var invalid = Assert.Throws<RecipeValidationException>(() => definition.ValidateParams(
+            new Dictionary<string, JsonElement> { ["keyEvent"] = Text("KEYCODE_HOME") }, allowTemplates: true));
+        Assert.Contains("valor inválido", invalid.Message);
+        definition.ValidateParams(new Dictionary<string, JsonElement> { ["keyEvent"] = Text("KEYCODE_WAKEUP") }, allowTemplates: true);
+        definition.ValidateParams(new Dictionary<string, JsonElement> { ["keyEvent"] = Text("KEYCODE_SLEEP") }, allowTemplates: true);
+    }
+
+    [Fact]
+    public void ListPackagesComUserOnlyESystemOnly_RecusaNoCarregamento()
+    {
+        var definition = RecipeActionRegistry.Default.Require("android.list-packages");
+        static JsonElement Bool(bool value) => JsonDocument.Parse(value ? "true" : "false").RootElement.Clone();
+
+        var invalid = Assert.Throws<RecipeValidationException>(() => definition.ValidateParams(
+            new Dictionary<string, JsonElement> { ["userOnly"] = Bool(true), ["systemOnly"] = Bool(true) },
+            allowTemplates: true));
+        Assert.Contains("incompatíveis", invalid.Message);
+        definition.ValidateParams(new Dictionary<string, JsonElement> { ["userOnly"] = Bool(true) }, allowTemplates: true);
+        definition.ValidateParams(new Dictionary<string, JsonElement> { ["systemOnly"] = Bool(true) }, allowTemplates: true);
+    }
+
+    [Fact]
+    public void MinOuMaxNaoNumerico_RecusaComExcecaoDeValidacao()
+    {
+        var json = NumberManifest(", \"min\": \"0\"");
+
+        Assert.Throws<RecipeValidationException>(() => RecipeLoader.Load(json));
+    }
+
+    [Fact]
+    public void DefaultNumericoInvalidoOuForaDosLimites_RecusaNoCarregamento()
+    {
+        Assert.Throws<RecipeValidationException>(() =>
+            RecipeLoader.Load(NumberManifest(", \"default\": \"abc\", \"min\": 0, \"max\": 10")));
+        Assert.Throws<RecipeValidationException>(() =>
+            RecipeLoader.Load(NumberManifest(", \"default\": \"20\", \"min\": 0, \"max\": 10")));
+
+        var valid = RecipeLoader.Load(NumberManifest(", \"default\": \"5\", \"min\": 0, \"max\": 10"));
+        Assert.Equal("5", valid.Inputs[0].DefaultValue);
+    }
+
+    private static string NumberManifest(string inputExtra) => """
+    {
+      "schemaVersion": 1,
+      "id": "test.number",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [
+        {
+          "id": "numero",
+          "type": "number",
+          "required": false,
+          "label": "maint.apps"INPUT_EXTRA
+        }
+      ],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "low_power", "value": "1" },
+          "label": "maint.act.saver",
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "confirmations": [],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 30
+    }
+    """.Replace("INPUT_EXTRA", inputExtra, StringComparison.Ordinal);
+
     private static string DestructiveManifest() => """
     {
       "schemaVersion": 1,

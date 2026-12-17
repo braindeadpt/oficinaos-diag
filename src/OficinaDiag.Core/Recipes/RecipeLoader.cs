@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace OficinaDiag.Recipes;
@@ -150,18 +151,27 @@ public static class RecipeLoader
             double? min = null, max = null;
             if (el.TryGetProperty("min", out var minEl))
             {
-                if (!minEl.TryGetDouble(out var d)) throw Bad($"{path}.min tem de ser número");
+                if (minEl.ValueKind != JsonValueKind.Number || !minEl.TryGetDouble(out var d))
+                    throw Bad($"{path}.min tem de ser número");
                 min = d;
             }
             if (el.TryGetProperty("max", out var maxEl))
             {
-                if (!maxEl.TryGetDouble(out var d)) throw Bad($"{path}.max tem de ser número");
+                if (maxEl.ValueKind != JsonValueKind.Number || !maxEl.TryGetDouble(out var d))
+                    throw Bad($"{path}.max tem de ser número");
                 max = d;
             }
             if (type != RecipeInputType.Number && (min is not null || max is not null))
                 throw Bad($"{path}: min/max só existem em number");
             if (min is not null && max is not null && min > max)
                 throw Bad($"{path}: min maior que max");
+            if (type == RecipeInputType.Number && defaultValue is not null)
+            {
+                if (!double.TryParse(defaultValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var numberDefault))
+                    throw Bad($"{path}.default tem de ser número");
+                if ((min is not null && numberDefault < min) || (max is not null && numberDefault > max))
+                    throw Bad($"{path}.default fora de min/max");
+            }
             inputs.Add(new RecipeInput(id, type, required, multiple, choices, label, defaultValue, min, max));
             index++;
         }

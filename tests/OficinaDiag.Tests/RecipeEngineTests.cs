@@ -309,6 +309,26 @@ public sealed class RecipeEngineTests
     }
 
     [Fact]
+    public async Task RetomaDepoisDeWarning_PreservaCompletedWithWarningsEEstadoDoPasso()
+    {
+        using var h = new Harness();
+        h.Probe.Responses.Enqueue(true);
+        h.Probe.Responses.Enqueue(false);
+        var recipe = RecipeLoader.Load(WarnThenSettingsManifest);
+
+        var interrupted = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+        Assert.Equal(RecipeRunStatus.Interrupted, interrupted.Status);
+
+        h.Probe.AlwaysPresent = true;
+        var resumed = await h.Engine.RunAsync(recipe,
+            h.Request with { ResumeRunId = interrupted.RunId }, new Confirmer(_ => true));
+
+        Assert.Equal(RecipeRunStatus.CompletedWithWarnings, resumed.Status);
+        Assert.Equal(RecipeStepRunStatus.Warning, resumed.Steps[0].Status);
+        Assert.Equal(RecipeStepRunStatus.Ok, resumed.Steps[1].Status);
+    }
+
+    [Fact]
     public async Task InputDesconhecido_ERecusadoAntesDeQualquerEscrita()
     {
         using var h = new Harness();
@@ -322,6 +342,48 @@ public sealed class RecipeEngineTests
             h.Engine.RunAsync(recipe, request, new Confirmer(_ => true)));
         Assert.Empty(h.Calls);
     }
+
+    private const string WarnThenSettingsManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.engine.warnresume",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "warn_scale", "value": "0" },
+          "label": "maint.act.animoff",
+          "onFail": "warn",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "transition_animation_scale", "value": "0" },
+          "label": "maint.act.animrestore",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "transition_animation_scale" },
+            "expect": { "op": "equals", "value": "0" }
+          },
+          "undo": {
+            "action": "android.settings.put",
+            "params": { "namespace": "global", "key": "transition_animation_scale", "value": "1" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "confirmations": [],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 30
+    }
+    """;
 
     private const string InputSettingsManifest = """
     {
@@ -551,6 +613,8 @@ public sealed class RecipeEngineTests
             {
                 if (FailUndoPuts && args[^1] == "1")
                     return new ToolProcessResult("", "undo falhou", 1, false, false, true);
+                if (args[^2] == "warn_scale")
+                    return new ToolProcessResult("", "warn falhou", 1, false, false, true);
                 Settings[args[^2]] = args[^1];
             }
             else if (line.Contains("pm uninstall", StringComparison.Ordinal))

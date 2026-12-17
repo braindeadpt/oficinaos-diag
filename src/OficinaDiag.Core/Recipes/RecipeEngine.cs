@@ -188,14 +188,17 @@ public sealed class RecipeEngine
                 "o aparelho mudou ou desapareceu antes da retoma");
         }
 
-        var sawWarning = false;
+        var sawWarning = stepStates.Values.Any(s => s.Status == "warning");
 
         foreach (var runtime in prepared.Steps)
         {
             var resultIndex = runtime.DisplayIndex;
             if (completedIndexes.Contains(runtime.DisplayIndex))
             {
-                SetResult(results, resultIndex, RecipeStepRunStatus.Skipped, 0, runtime.Step.Undo is not null, "já concluído");
+                var priorStatus = stepStates.TryGetValue(runtime.DisplayIndex, out var prior) && prior.Status == "warning"
+                    ? RecipeStepRunStatus.Warning
+                    : RecipeStepRunStatus.Skipped;
+                SetResult(results, resultIndex, priorStatus, 0, runtime.Step.Undo is not null, "já concluído");
                 continue;
             }
 

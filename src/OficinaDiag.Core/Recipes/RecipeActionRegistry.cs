@@ -22,6 +22,7 @@ public enum RecipeParamType
     AndroidAction,
     Url,
     PropName,
+    KeyEvent,
 }
 
 public sealed record RecipeParamSpec(string Name, RecipeParamType Type, bool Required = true);
@@ -34,17 +35,20 @@ public sealed record RecipeActionContext(
 public class RecipeActionDefinition
 {
     private readonly Func<IReadOnlyDictionary<string, JsonElement>, RecipeActionContext, CancellationToken, Task<DeviceCommand>> _factory;
+    private readonly Action<IReadOnlyDictionary<string, JsonElement>>? _validateCombination;
 
     internal RecipeActionDefinition(
         string id,
         DeviceRisk risk,
         IReadOnlyList<RecipeParamSpec> parameters,
-        Func<IReadOnlyDictionary<string, JsonElement>, RecipeActionContext, CancellationToken, Task<DeviceCommand>> factory)
+        Func<IReadOnlyDictionary<string, JsonElement>, RecipeActionContext, CancellationToken, Task<DeviceCommand>> factory,
+        Action<IReadOnlyDictionary<string, JsonElement>>? validateCombination = null)
     {
         Id = id;
         Risk = risk;
         Parameters = parameters;
         _factory = factory;
+        _validateCombination = validateCombination;
     }
 
     public string Id { get; }
@@ -68,6 +72,7 @@ public class RecipeActionDefinition
             }
             ValidateValue(spec, value, allowTemplates);
         }
+        _validateCombination?.Invoke(values);
     }
 
     public async Task<DeviceCommand> CreateAsync(
@@ -117,6 +122,7 @@ public class RecipeActionDefinition
             RecipeParamType.AndroidAction => DeviceValidation.IsValidAndroidAction(s),
             RecipeParamType.Url => DeviceValidation.IsSafeUrlForShell(s),
             RecipeParamType.PropName => DeviceValidation.IsValidPropName(s),
+            RecipeParamType.KeyEvent => s is "KEYCODE_WAKEUP" or "KEYCODE_SLEEP",
             RecipeParamType.Boolean or RecipeParamType.Integer => true,
             _ => false,
         };
@@ -147,8 +153,9 @@ internal sealed class SyncRecipeActionDefinition : RecipeActionDefinition
         string id,
         DeviceRisk risk,
         IReadOnlyList<RecipeParamSpec> parameters,
-        Func<IReadOnlyDictionary<string, JsonElement>, DeviceCommand> factory)
-        : base(id, risk, parameters, (values, _, _) => Task.FromResult(factory(values)))
+        Func<IReadOnlyDictionary<string, JsonElement>, DeviceCommand> factory,
+        Action<IReadOnlyDictionary<string, JsonElement>>? validateCombination = null)
+        : base(id, risk, parameters, (values, _, _) => Task.FromResult(factory(values)), validateCombination)
     {
     }
 }
@@ -194,8 +201,9 @@ public sealed class RecipeActionRegistry
             string id,
             DeviceRisk risk,
             RecipeParamSpec[] specs,
-            Func<IReadOnlyDictionary<string, JsonElement>, DeviceCommand> factory) =>
-            new(id, risk, specs, factory);
+            Func<IReadOnlyDictionary<string, JsonElement>, DeviceCommand> factory,
+            Action<IReadOnlyDictionary<string, JsonElement>>? validateCombination = null) =>
+            new(id, risk, specs, factory, validateCombination);
 
         Add(Sync("android.getprop", DeviceRisk.Leitura, [P("property", RecipeParamType.PropName, false)],
             v => AdbCommands.GetProp(RecipeActionDefinition.OptionalString(v, "property"))));
@@ -224,7 +232,13 @@ public sealed class RecipeActionRegistry
                 RecipeActionDefinition.Bool(v, "includeUninstalled", false),
                 RecipeActionDefinition.Bool(v, "includeInstaller", false),
                 RecipeActionDefinition.Bool(v, "includeApkPath", false),
-                RecipeActionDefinition.Bool(v, "userZero", true))));
+                RecipeActionDefinition.Bool(v, "userZero", true)),
+            v =>
+            {
+                if (RecipeActionDefinition.Bool(v, "userOnly", false) &&
+                    RecipeActionDefinition.Bool(v, "systemOnly", false))
+                    throw new RecipeValidationException("android.list-packages: userOnly e systemOnly são incompatíveis");
+            }));
         Add(Sync("android.dumpsys.package", DeviceRisk.Leitura, [P("package", RecipeParamType.Package, false)],
             v => AdbCommands.DumpsysPackage(RecipeActionDefinition.OptionalString(v, "package"))));
         Add(Sync("android.settings.get", DeviceRisk.Leitura,
@@ -292,7 +306,7 @@ public sealed class RecipeActionRegistry
                 RecipeActionDefinition.String(v, "action"), RecipeActionDefinition.OptionalString(v, "component"))));
         Add(Sync("android.set-device-owner", DeviceRisk.Destrutivo, [P("component", RecipeParamType.Component)],
             v => AdbCommands.SetDeviceOwner(RecipeActionDefinition.String(v, "component"))));
-        Add(Sync("android.keyevent", DeviceRisk.Reversivel, [P("keyEvent", RecipeParamType.String)],
+        Add(Sync("android.keyevent", DeviceRisk.Reversivel, [P("keyEvent", RecipeParamType.KeyEvent)],
             v => AdbCommands.KeyEvent(RecipeActionDefinition.String(v, "keyEvent"))));
         Add(Sync("android.stay-awake", DeviceRisk.Reversivel, [P("enabled", RecipeParamType.Boolean)],
             v => AdbCommands.SetStayAwake(RecipeActionDefinition.Bool(v, "enabled", false))));
