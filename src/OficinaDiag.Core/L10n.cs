@@ -32,6 +32,10 @@ public static class L10n
         : D["pt"].TryGetValue(key, out s) ? s
         : key;
 
+    /// <summary>Validação de manifestos: a chave tem de existir nos dois idiomas estáveis.</summary>
+    internal static bool HasKeyInPtAndEn(string key) =>
+        D["pt"].ContainsKey(key) && D["en"].ContainsKey(key);
+
     public static string F(string key, params object?[] args) =>
         string.Format(CultureInfo.InvariantCulture, T(key), args);
 
