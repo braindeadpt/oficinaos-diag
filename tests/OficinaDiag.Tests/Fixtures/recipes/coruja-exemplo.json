@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "id": "coruja.install.example",
+  "version": "1.0.0",
+  "product": "coruja",
+  "platforms": ["android"],
+  "minSdk": 28,
+  "profiles": ["tecnico"],
+  "inputs": [
+    {
+      "id": "configuracao",
+      "type": "file",
+      "required": false,
+      "label": "maint.title"
+    }
+  ],
+  "prechecks": [
+    {
+      "action": "android.getprop",
+      "params": { "property": "ro.build.version.sdk" },
+      "label": "maint.snap.storage",
+      "expect": { "op": "numberAtLeast", "value": 28 }
+    },
+    {
+      "action": "android.dumpsys.device-policy",
+      "params": {},
+      "label": "maint.snap.powersaver",
+      "blocking": false
+    }
+  ],
+  "steps": [
+    {
+      "action": "android.install",
+      "params": { "artifactId": "coruja-apk" },
+      "label": "maint.act.trim",
+      "verify": {
+        "action": "android.dumpsys.package",
+        "params": { "package": "pt.oficinaos.coruja" },
+        "expect": { "op": "contains", "value": "pt.oficinaos.coruja" }
+      },
+      "onFail": "stop",
+      "timeoutMs": 120000
+    },
+    {
+      "action": "android.set-device-owner",
+      "params": { "component": "pt.oficinaos.coruja/pt.oficinaos.coruja.AdminReceiver" },
+      "label": "maint.act.saver",
+      "explain": "maint.desc",
+      "confirmKey": "maint.confirm",
+      "onFail": "stop",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "android.role.add-holder",
+      "params": { "role": "HOME", "package": "pt.oficinaos.coruja" },
+      "label": "maint.act.animoff",
+      "verify": {
+        "action": "android.dumpsys.role",
+        "params": {},
+        "expect": { "op": "contains", "value": "pt.oficinaos.coruja" }
+      },
+      "onFail": "stop",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.role.add-holder",
+      "params": { "role": "DIALER", "package": "pt.oficinaos.coruja" },
+      "label": "maint.act.animrestore",
+      "verify": {
+        "action": "android.dumpsys.role",
+        "params": {},
+        "expect": { "op": "contains", "value": "android.app.role.DIALER" }
+      },
+      "onFail": "stop",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.appops.set",
+      "params": { "package": "pt.oficinaos.coruja", "op": "SEND_SMS", "mode": "allow" },
+      "label": "maint.act.forcestop",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.pm.grant",
+      "params": { "package": "pt.oficinaos.coruja", "permission": "android.permission.SEND_SMS" },
+      "label": "maint.act.batteryopt",
+      "onFail": "stop",
+      "timeoutMs": 10000
+    }
+  ],
+  "confirmations": ["maint.confirm"],
+  "pointOfNoReturn": 1,
+  "revert": { "manualKey": "maint.err.run" },
+  "title": "maint.title",
+  "summary": "maint.desc",
+  "estimatedSeconds": 420
+}

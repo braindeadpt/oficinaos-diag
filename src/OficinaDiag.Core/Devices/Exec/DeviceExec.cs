@@ -7,6 +7,15 @@ public sealed record DeviceAuditUndo(
     string CommandId,
     IReadOnlyDictionary<string, string?> Arguments);
 
+/// <summary>Metadados de receita ligados a uma escrita auditada — sem serial em claro.</summary>
+public sealed record RecipeAuditContext(
+    string RunId,
+    string RecipeId,
+    string RecipeVersion,
+    int StepIndex,
+    string DeviceKey,
+    string StepAction);
+
 /// <summary>Entidade estruturada que o AuditLog serializa depois de mascarar.</summary>
 public sealed record DeviceAuditEntry(
     DateTimeOffset At,
@@ -20,7 +29,8 @@ public sealed record DeviceAuditEntry(
     bool Cancelled,
     bool Rejected,
     string? RejectReason,
-    DeviceAuditUndo? Undo);
+    DeviceAuditUndo? Undo,
+    RecipeAuditContext? Recipe = null);
 
 /// <summary>Sink interno de auditoria — AuditLog é a implementação durable em produção.</summary>
 public interface IDeviceAuditSink
@@ -101,8 +111,9 @@ public sealed class DeviceExec
         DeviceCommand command,
         int timeoutMs = 8000,
         CancellationToken ct = default,
-        DeviceAuditUndo? undo = null) =>
-        ExecuteCoreAsync(null, command, timeoutMs, ct, undo);
+        DeviceAuditUndo? undo = null,
+        RecipeAuditContext? recipe = null) =>
+        ExecuteCoreAsync(null, command, timeoutMs, ct, undo, recipe);
 
     /// <summary>Executa um comando no dispositivo identificado por serial/UDID.</summary>
     public Task<DeviceExecResult> ExecuteAsync(
@@ -110,19 +121,21 @@ public sealed class DeviceExec
         DeviceCommand command,
         int timeoutMs = 8000,
         CancellationToken ct = default,
-        DeviceAuditUndo? undo = null) =>
-        ExecuteCoreAsync(target, command, timeoutMs, ct, undo);
+        DeviceAuditUndo? undo = null,
+        RecipeAuditContext? recipe = null) =>
+        ExecuteCoreAsync(target, command, timeoutMs, ct, undo, recipe);
 
     private Task<DeviceExecResult> ExecuteCoreAsync(
         string? target,
         DeviceCommand command,
         int timeoutMs,
         CancellationToken ct,
-        DeviceAuditUndo? undo)
+        DeviceAuditUndo? undo,
+        RecipeAuditContext? recipe)
     {
         // CancellationToken.None no Task.Run de propósito: o token tem de chegar
         // ao runner mesmo se for pedido depois do arranque, para matar a árvore.
-        return Task.Run(() => ExecuteCore(target, command, timeoutMs, ct, undo), CancellationToken.None);
+        return Task.Run(() => ExecuteCore(target, command, timeoutMs, ct, undo, recipe), CancellationToken.None);
     }
 
     private DeviceExecResult ExecuteCore(
@@ -130,7 +143,8 @@ public sealed class DeviceExec
         DeviceCommand command,
         int timeoutMs,
         CancellationToken ct,
-        DeviceAuditUndo? undo)
+        DeviceAuditUndo? undo,
+        RecipeAuditContext? recipe)
     {
         string? reject = null;
         IReadOnlyList<string>? args = null;
@@ -178,11 +192,11 @@ public sealed class DeviceExec
             }
         }
 
-        WriteAudit(command, target, result, undo);
+        WriteAudit(command, target, result, undo, recipe);
         return result;
     }
 
-    private void WriteAudit(DeviceCommand command, string? target, DeviceExecResult result, DeviceAuditUndo? undo)
+    private void WriteAudit(DeviceCommand command, string? target, DeviceExecResult result, DeviceAuditUndo? undo, RecipeAuditContext? recipe)
     {
         if (_audit is null || command.Risk == DeviceRisk.Leitura)
             return;
@@ -200,7 +214,8 @@ public sealed class DeviceExec
                 result.Cancelled,
                 result.Rejected,
                 result.RejectReason,
-                undo));
+                undo,
+                recipe));
         }
         catch
         {
