@@ -162,6 +162,20 @@ public sealed class RecipeLoaderTests
     }
 
     [Fact]
+    public void UndoDestrutivo_RecusaAManifesto()
+    {
+        var json = System.Text.RegularExpressions.Regex.Replace(
+            ValidManifest,
+            "\"action\": \"android.settings.put\",\\s+\"params\": \\{ \"namespace\": \"global\", \"key\": \"low_power\", \"value\": \"0\" \\}",
+            "\"action\": \"android.uninstall\",\n            \"params\": { \"package\": \"com.exemplo.app\", \"keepData\": true }",
+            System.Text.RegularExpressions.RegexOptions.None,
+            TimeSpan.FromSeconds(1));
+
+        var ex = Assert.Throws<RecipeValidationException>(() => RecipeLoader.Load(json));
+        Assert.Contains("ação destrutiva", ex.Message);
+    }
+
+    [Fact]
     public void PontoSemRetornoDepoisDoDestrutivo_RecusaAManifesto()
     {
         var json = DestructiveManifest().Replace("\"pointOfNoReturn\": 1", "\"pointOfNoReturn\": 2");

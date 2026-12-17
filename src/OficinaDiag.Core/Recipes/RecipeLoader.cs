@@ -250,6 +250,8 @@ public static class RecipeLoader
                 RejectUnknown(undoEl, path + ".undo", "action", "params");
                 var undoActionId = RequiredString(undoEl, "action", path + ".undo");
                 var undoAction = registry.Require(undoActionId);
+                if (undoAction.Risk == Devices.Exec.DeviceRisk.Destrutivo)
+                    throw Bad($"{path}.undo: ação destrutiva não pode ser executada sem confirmação própria");
                 var undoParams = Params(undoEl, undoAction, path + ".undo");
                 undo = new RecipeUndo(undoActionId, undoParams);
             }

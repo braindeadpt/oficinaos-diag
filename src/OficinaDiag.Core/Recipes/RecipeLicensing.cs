@@ -38,8 +38,12 @@ public sealed class FreeLicenseGate : ILicenseGate
 {
     public static FreeLicenseGate Instance { get; } = new();
 
-    public Task<LicenseClaim> ClaimAsync(Recipe recipe, string deviceKey, CancellationToken ct = default) =>
-        Task.FromResult(new LicenseClaim(null, null, [], Free: true));
+    public Task<LicenseClaim> ClaimAsync(Recipe recipe, string deviceKey, CancellationToken ct = default)
+    {
+        if (recipe.IsPaid)
+            throw new RecipeValidationException("receita paga exige um license gate da Cloud e manifesto assinado");
+        return Task.FromResult(new LicenseClaim(null, null, [], Free: true));
+    }
 
     public Task CompleteAsync(LicenseClaim claim, CancellationToken ct = default) => Task.CompletedTask;
 

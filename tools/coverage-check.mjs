@@ -7,10 +7,10 @@
 import { readdirSync, readFileSync, statSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Cobertura medida em 2026-11-20: 68,9% linhas / 45,8% branches do Core.
+// Cobertura medida com o motor de receitas: 82,5% linhas / 64,6% branches do Core.
 // Margem de ~4 pontos para oscilação pequena; subir sempre que subir a real.
-const FLOOR_LINHAS = 0.65;
-const FLOOR_BRANCHES = 0.42;
+const FLOOR_LINHAS = 0.78;
+const FLOOR_BRANCHES = 0.60;
 
 function encontraCobertura(dir) {
   const encontrados = [];

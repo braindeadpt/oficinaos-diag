@@ -21,7 +21,9 @@ public sealed record RecipeJournalStart(
     string DeviceKey,
     IReadOnlyDictionary<string, JsonElement> Inputs,
     DateTimeOffset At,
-    string? ManualRevertKey = null);
+    string? ManualRevertKey = null,
+    string? Product = null,
+    string? PlanFingerprint = null);
 
 /// <summary>
 /// Journal JSONL de execuções de receitas. Guarda deviceKey e nunca o serial;
@@ -35,6 +37,7 @@ public sealed class RecipeRunJournal
         WriteIndented = false,
     };
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+    private static readonly TimeSpan TerminalRetention = TimeSpan.FromDays(90);
 
     private readonly string _file;
     private readonly Mutex _writeLock;
@@ -53,7 +56,8 @@ public sealed class RecipeRunJournal
         string runId,
         Recipe recipe,
         string deviceKey,
-        IReadOnlyDictionary<string, object?> inputs)
+        IReadOnlyDictionary<string, object?> inputs,
+        string planFingerprint)
     {
         Append(new JournalLine
         {
@@ -68,12 +72,26 @@ public sealed class RecipeRunJournal
                 kv => JsonSerializer.SerializeToElement(kv.Value),
                 StringComparer.Ordinal),
             ManualRevertKey = recipe.Revert.ManualTextKey,
+            Product = recipe.Product,
+            PlanFingerprint = planFingerprint,
         });
     }
 
     public void Step(
         string runId,
         Recipe recipe,
+        int stepIndex,
+        string actionId,
+        string status,
+        string? undoActionId = null,
+        IReadOnlyDictionary<string, JsonElement>? undoParams = null,
+        IReadOnlyDictionary<string, string>? captures = null) =>
+        Step(runId, recipe.Id, recipe.Version, stepIndex, actionId, status, undoActionId, undoParams, captures);
+
+    public void Step(
+        string runId,
+        string recipeId,
+        string recipeVersion,
         int stepIndex,
         string actionId,
         string status,
@@ -86,8 +104,8 @@ public sealed class RecipeRunJournal
             Type = "step",
             At = DateTimeOffset.UtcNow,
             RunId = runId,
-            RecipeId = recipe.Id,
-            RecipeVersion = recipe.Version,
+            RecipeId = recipeId,
+            RecipeVersion = recipeVersion,
             StepIndex = stepIndex,
             ActionId = actionId,
             Status = status,
@@ -149,7 +167,8 @@ public sealed class RecipeRunJournal
         .OrderByDescending(l => l.At)
         .Select(l => new RecipeJournalStart(
             l.RunId!, l.RecipeId!, l.RecipeVersion!, l.DeviceKey!,
-            l.Inputs ?? new Dictionary<string, JsonElement>(), l.At, l.ManualRevertKey))
+            l.Inputs ?? new Dictionary<string, JsonElement>(), l.At, l.ManualRevertKey,
+            l.Product, l.PlanFingerprint))
         .FirstOrDefault();
 
     public IReadOnlyList<RecipeJournalStep> GetSteps(string runId) => ReadLines()
@@ -164,6 +183,38 @@ public sealed class RecipeRunJournal
             l.At))
         .OrderBy(l => l.At)
         .ToList();
+
+    public string? GetTerminalStatus(string runId) => ReadLines()
+        .Where(l => l.Type == "finish" && l.RunId == runId && IsTerminal(l.Status))
+        .OrderByDescending(l => l.At)
+        .Select(l => l.Status)
+        .FirstOrDefault();
+
+    /// <summary>
+    /// Serializa execução/retoma/desfazer do mesmo aparelho também entre processos.
+    /// O ficheiro .lock não guarda dados do aparelho; o nome deriva do deviceKey.
+    /// </summary>
+    public async Task<IDisposable> AcquireDeviceLockAsync(string deviceKey, CancellationToken ct = default)
+    {
+        var dir = Path.Combine(Path.GetDirectoryName(_file)!, "recipe-locks");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, deviceKey + ".lock");
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                await Task.Delay(100, ct).ConfigureAwait(false);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                await Task.Delay(100, ct).ConfigureAwait(false);
+            }
+        }
+    }
 
     public static bool IsTerminal(string? status) =>
         status is "completed" or "completed-with-warnings" or "reverted" or "aborted";
@@ -204,12 +255,32 @@ public sealed class RecipeRunJournal
                     // Uma linha truncada por crash é ignorada; as linhas anteriores continuam válidas.
                 }
             }
-            return result;
+            return PruneTerminalRuns(result);
         }
         finally
         {
             try { _writeLock.ReleaseMutex(); } catch { }
         }
+    }
+
+    /// <summary>
+    /// Runs terminadas seguem a retenção de 90 dias do audit log. Runs incompletas
+    /// ficam sempre: são a única evidência estrutural que permite retomar ou desfazer.
+    /// </summary>
+    private List<JournalLine> PruneTerminalRuns(List<JournalLine> lines)
+    {
+        var cutoff = DateTimeOffset.UtcNow - TerminalRetention;
+        var expiredRuns = lines
+            .Where(l => l.Type == "finish" && l.RunId is not null && IsTerminal(l.Status) && l.At < cutoff)
+            .Select(l => l.RunId!)
+            .ToHashSet(StringComparer.Ordinal);
+        if (expiredRuns.Count == 0) return lines;
+
+        var kept = lines.Where(l => l.RunId is null || !expiredRuns.Contains(l.RunId)).ToList();
+        var tmp = _file + ".prune";
+        File.WriteAllLines(tmp, kept.Select(l => JsonSerializer.Serialize(l, JsonOpts)), Utf8NoBom);
+        File.Move(tmp, _file, true);
+        return kept;
     }
 
     private void Lock() => _writeLock.WaitOne(TimeSpan.FromSeconds(2));
@@ -234,5 +305,7 @@ public sealed class RecipeRunJournal
         public Dictionary<string, JsonElement>? UndoParams { get; set; }
         public Dictionary<string, string>? Captures { get; set; }
         public string? ManualRevertKey { get; set; }
+        public string? Product { get; set; }
+        public string? PlanFingerprint { get; set; }
     }
 }

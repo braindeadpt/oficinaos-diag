@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OficinaDiag.Devices.Exec;
@@ -75,6 +77,8 @@ public sealed class RecipeEngine
         ValidateRequest(recipe, request);
         var productKey = recipe.Product ?? recipe.Id;
         var deviceKey = RecipeDeviceKey.Compute(productKey, request.TargetSerial, request.Model);
+        using var deviceLock = await _journal.AcquireDeviceLockAsync(deviceKey, ct).ConfigureAwait(false);
+
         var incomplete = _journal.FindIncomplete(recipe.Id, deviceKey);
         if (incomplete is not null && request.ResumeRunId != incomplete.RunId)
         {
@@ -93,7 +97,9 @@ public sealed class RecipeEngine
         if (resuming)
         {
             journalStart = _journal.GetStart(request.ResumeRunId!);
-            if (journalStart is null || journalStart.RecipeId != recipe.Id || journalStart.DeviceKey != deviceKey)
+            if (journalStart is null || journalStart.RecipeId != recipe.Id ||
+                journalStart.RecipeVersion != recipe.Version || journalStart.DeviceKey != deviceKey ||
+                _journal.GetTerminalStatus(request.ResumeRunId!) is not null)
             {
                 return new RecipeRunResult(RecipeRunStatus.Failed, request.ResumeRunId!, [], "retoma inválida");
             }
@@ -107,6 +113,13 @@ public sealed class RecipeEngine
         }
 
         var prepared = Prepare(recipe, effectiveRequest);
+        var planFingerprint = ComputePlanFingerprint(recipe, prepared);
+        if (resuming && journalStart!.PlanFingerprint != planFingerprint)
+        {
+            return new RecipeRunResult(RecipeRunStatus.Failed, request.ResumeRunId!, [],
+                "o plano da retoma não é o plano original; inicia uma execução nova");
+        }
+
         var runId = resuming ? request.ResumeRunId! : Guid.NewGuid().ToString("N");
         var plan = await BuildPlanAsync(recipe, effectiveRequest, prepared, ct).ConfigureAwait(false);
         progress?.Report(new RecipeEvent(RecipeEventKind.PlanReady, runId));
@@ -117,7 +130,7 @@ public sealed class RecipeEngine
         }
 
         if (!resuming)
-            _journal.Start(runId, recipe, deviceKey, prepared.Inputs);
+            _journal.Start(runId, recipe, deviceKey, prepared.Inputs, planFingerprint);
 
         LicenseClaim claim;
         try
@@ -133,31 +146,48 @@ public sealed class RecipeEngine
 
         var results = PendingResults(prepared.Steps).ToList();
         var journalSteps = resuming ? _journal.GetSteps(runId) : [];
-        var completedIndexes = journalSteps
-            .Where(s => s.Status is "ok" or "warning" or "skipped" or "reverted")
+        var stepStates = LatestStepStates(journalSteps);
+        var completedIndexes = stepStates.Values
+            .Where(s => s.Status is "ok" or "warning" or "skipped")
+            .Select(s => s.StepIndex)
+            .ToHashSet();
+        var uncertainIndexes = stepStates.Values
+            .Where(s => s.Status is "started" or "failed" or "revert-failed")
             .Select(s => s.StepIndex)
             .ToHashSet();
         var captures = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var step in journalSteps)
+        foreach (var step in stepStates.Values.OrderBy(s => s.StepIndex))
+        {
+            if (step.Status is not ("ok" or "warning")) continue;
             foreach (var capture in step.Captures)
                 captures[capture.Key] = capture.Value;
+        }
+
+        var crossedPointOfNoReturn = HasCrossedPointOfNoReturn(recipe, prepared, completedIndexes, uncertainIndexes, resuming);
+
+        async Task AbortIfBeforePointAsync()
+        {
+            if (!crossedPointOfNoReturn)
+                await SafeAbortAsync(claim, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        if (resuming && uncertainIndexes.Count > 0)
+        {
+            await AbortIfBeforePointAsync().ConfigureAwait(false);
+            _journal.Finish(runId, recipe, deviceKey, "interrupted");
+            return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
+                "há um passo anterior com resultado incerto; revê ou desfaz antes de continuar",
+                ManualRevertKey: recipe.Revert.ManualTextKey);
+        }
 
         if (resuming && !await SameDeviceAsync(request.TargetSerial, runId, null, progress, ct).ConfigureAwait(false))
         {
+            await AbortIfBeforePointAsync().ConfigureAwait(false);
             _journal.Finish(runId, recipe, deviceKey, "interrupted");
             return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
                 "o aparelho mudou ou desapareceu antes da retoma");
         }
-        if (resuming && !await VerifyLastCompletedBeforeResumeAsync(
-                recipe, effectiveRequest, prepared, completedIndexes, captures, claim.Artifacts, runId, deviceKey, ct).ConfigureAwait(false))
-        {
-            _journal.Finish(runId, recipe, deviceKey, "interrupted");
-            return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
-                "a verificação do último passo concluído falhou na retoma");
-        }
 
-        var undoable = new List<ExecutedUndo>();
-        var crossedPointOfNoReturn = false;
         var sawWarning = false;
 
         foreach (var runtime in prepared.Steps)
@@ -171,6 +201,7 @@ public sealed class RecipeEngine
 
             if (!await SameDeviceAsync(request.TargetSerial, runId, runtime, progress, ct).ConfigureAwait(false))
             {
+                await AbortIfBeforePointAsync().ConfigureAwait(false);
                 _journal.Finish(runId, recipe, deviceKey, "interrupted");
                 return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
                     "o aparelho mudou ou desapareceu", ManualRevertKey: recipe.Revert.ManualTextKey);
@@ -178,7 +209,7 @@ public sealed class RecipeEngine
             if (ct.IsCancellationRequested)
             {
                 return await StopBeforeOrAfterPointAsync(
-                    recipe, request, runId, deviceKey, runtime, results, undoable, claim,
+                    recipe, effectiveRequest, runId, deviceKey, results, claim,
                     crossedPointOfNoReturn, progress).ConfigureAwait(false);
             }
 
@@ -194,6 +225,7 @@ public sealed class RecipeEngine
             {
                 if (!captures.ContainsKey(requiredCapture))
                 {
+                    await AbortIfBeforePointAsync().ConfigureAwait(false);
                     SetResult(results, resultIndex, RecipeStepRunStatus.Failed, 0, runtime.Step.Undo is not null,
                         "captura em falta: " + requiredCapture);
                     _journal.Step(runId, recipe, runtime.DisplayIndex, runtime.Step.Action, "failed");
@@ -205,11 +237,10 @@ public sealed class RecipeEngine
 
             DeviceCommand command;
             DeviceCommand? undoCommand = null;
-            IReadOnlyDictionary<string, JsonElement> substituted;
             IReadOnlyDictionary<string, JsonElement>? undoParams = null;
             try
             {
-                substituted = SubstituteParams(runtime.Step.Params, prepared.Inputs, captures, runtime.Item);
+                var substituted = SubstituteParams(runtime.Step.Params, prepared.Inputs, captures, runtime.Item);
                 command = await BuildCommandAsync(runtime.Step.Action, substituted,
                     claim.Artifacts, effectiveRequest.ArtifactResolver, ct).ConfigureAwait(false);
                 if (runtime.Step.Undo is not null)
@@ -221,8 +252,8 @@ public sealed class RecipeEngine
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                await AbortIfBeforePointAsync().ConfigureAwait(false);
                 SetResult(results, resultIndex, RecipeStepRunStatus.Failed, 0, runtime.Step.Undo is not null, ex.Message);
-                _journal.Step(runId, recipe, runtime.DisplayIndex, runtime.Step.Action, "failed");
                 _journal.Finish(runId, recipe, deviceKey, "interrupted");
                 return new RecipeRunResult(RecipeRunStatus.Failed, runId, results,
                     "passo inválido antes de escrever: " + ex.Message, ManualRevertKey: recipe.Revert.ManualTextKey);
@@ -249,7 +280,7 @@ public sealed class RecipeEngine
                 if (!confirmed)
                 {
                     return await StopBeforeOrAfterPointAsync(
-                        recipe, request, runId, deviceKey, runtime, results, undoable, claim,
+                        recipe, effectiveRequest, runId, deviceKey, results, claim,
                         crossedPointOfNoReturn, progress).ConfigureAwait(false);
                 }
             }
@@ -260,22 +291,26 @@ public sealed class RecipeEngine
             progress?.Report(new RecipeEvent(RecipeEventKind.StepStarted, runId,
                 runtime.ManifestIndex, runtime.DisplayIndex, runtime.Step.Action, definition.Risk));
 
+            // O estado started é deliberadamente anterior à escrita. Se o processo
+            // morrer aqui, a retoma trata o passo como incerto em vez de repetir
+            // uma escrita que pode já ter sido aplicada.
+            _journal.Step(runId, recipe, runtime.DisplayIndex, runtime.Step.Action, "started",
+                runtime.Step.Undo?.Action, undoParams);
+
             var outcome = await ExecuteStepWithRetriesAsync(
-                recipe, request, runtime, command, prepared.Inputs, captures, claim.Artifacts,
+                recipe, effectiveRequest, runtime, command, prepared.Inputs, captures, claim.Artifacts,
                 runId, deviceKey, undoCommand, ct).ConfigureAwait(false);
 
             if (outcome.Cancelled)
             {
                 return await StopBeforeOrAfterPointAsync(
-                    recipe, request, runId, deviceKey, runtime, results, undoable, claim,
+                    recipe, effectiveRequest, runId, deviceKey, results, claim,
                     crossedPointOfNoReturn, progress).ConfigureAwait(false);
             }
 
             if (outcome.Success)
             {
                 foreach (var capture in outcome.Captures) captures[capture.Key] = capture.Value;
-                if (undoCommand is not null)
-                    undoable.Add(new ExecutedUndo(runtime, undoCommand));
                 SetResult(results, resultIndex, RecipeStepRunStatus.Ok, outcome.Attempts, undoCommand is not null);
                 _journal.Step(runId, recipe, runtime.DisplayIndex, runtime.Step.Action, "ok",
                     runtime.Step.Undo?.Action, undoParams, outcome.Captures);
@@ -287,8 +322,6 @@ public sealed class RecipeEngine
             if (runtime.Step.OnFail.Kind == RecipeOnFailKind.Warn)
             {
                 sawWarning = true;
-                if (undoCommand is not null)
-                    undoable.Add(new ExecutedUndo(runtime, undoCommand));
                 SetResult(results, resultIndex, RecipeStepRunStatus.Warning, outcome.Attempts, undoCommand is not null, outcome.Detail);
                 _journal.Step(runId, recipe, runtime.DisplayIndex, runtime.Step.Action, "warning",
                     runtime.Step.Undo?.Action, undoParams, outcome.Captures);
@@ -303,7 +336,7 @@ public sealed class RecipeEngine
             progress?.Report(new RecipeEvent(RecipeEventKind.StepFailed, runId,
                 runtime.ManifestIndex, runtime.DisplayIndex, runtime.Step.Action, definition.Risk, outcome.Detail));
 
-            if (!crossedPointOfNoReturn) await SafeAbortAsync(claim, ct).ConfigureAwait(false);
+            await AbortIfBeforePointAsync().ConfigureAwait(false);
             _journal.Finish(runId, recipe, deviceKey, "interrupted");
             return new RecipeRunResult(RecipeRunStatus.Failed, runId, results, outcome.Detail,
                 ManualRevertKey: recipe.Revert.ManualTextKey);
@@ -319,23 +352,32 @@ public sealed class RecipeEngine
             completionError = "complete falhou: " + ex.Message;
         }
 
-        var status = completionError is not null
-            ? RecipeRunStatus.Failed
-            : sawWarning ? RecipeRunStatus.CompletedWithWarnings : RecipeRunStatus.Completed;
+        if (completionError is not null)
+        {
+            // Não marcar como completed: a execução no aparelho terminou, mas a
+            // liquidação da licença ainda precisa de retoma/reconciliação.
+            _journal.Finish(runId, recipe, deviceKey, "interrupted");
+            return new RecipeRunResult(RecipeRunStatus.Failed, runId, results, completionError,
+                ManualRevertKey: recipe.Revert.ManualTextKey);
+        }
+
+        var status = sawWarning ? RecipeRunStatus.CompletedWithWarnings : RecipeRunStatus.Completed;
         _journal.Finish(runId, recipe, deviceKey,
             sawWarning ? "completed-with-warnings" : "completed");
         progress?.Report(new RecipeEvent(RecipeEventKind.RunFinished, runId));
-        return new RecipeRunResult(status, runId, results, completionError,
+        return new RecipeRunResult(status, runId, results,
             ManualRevertKey: recipe.Revert.ManualTextKey);
     }
 
     /// <summary>
     /// Desfaz em ordem inversa usando os desfazer gravados no journal. O serial
-    /// não é persistido por privacidade, por isso o alvo atual é fornecido pelo chamador.
+    /// não é persistido por privacidade; target + modelo têm de reproduzir a
+    /// mesma DeviceKey antes de qualquer escrita, o que impede desfazer no aparelho errado.
     /// </summary>
     public async Task<RecipeRevertResult> RevertAsync(
         string runId,
         string target,
+        string model,
         IReadOnlyList<RecipeArtifactEntry>? artifacts = null,
         IRecipeArtifactResolver? artifactResolver = null,
         IProgress<RecipeEvent>? progress = null,
@@ -343,8 +385,26 @@ public sealed class RecipeEngine
     {
         var start = _journal.GetStart(runId);
         if (start is null) return new RecipeRevertResult(runId, [], [], null, "runId desconhecido");
-        var journalSteps = _journal.GetSteps(runId)
-            .Where(s => s.Status is "ok" or "warning")
+        if (string.IsNullOrWhiteSpace(model))
+            return new RecipeRevertResult(runId, [], [], start.ManualRevertKey, "modelo em falta");
+        if (!DeviceValidation.IsValidAdbSerial(target) && !DeviceValidation.IsValidIosUdid(target))
+            return new RecipeRevertResult(runId, [], [], start.ManualRevertKey, "alvo inválido");
+
+        var productKey = start.Product ?? start.RecipeId;
+        var deviceKey = RecipeDeviceKey.Compute(productKey, target, model);
+        if (!string.Equals(deviceKey, start.DeviceKey, StringComparison.Ordinal))
+        {
+            return new RecipeRevertResult(runId, [], [], start.ManualRevertKey,
+                "o aparelho ligado não é o aparelho desta execução");
+        }
+
+        using var deviceLock = await _journal.AcquireDeviceLockAsync(deviceKey, ct).ConfigureAwait(false);
+        if (_journal.GetTerminalStatus(runId) == "reverted")
+            return new RecipeRevertResult(runId, [], [], start.ManualRevertKey, "execução já revertida");
+
+        var stepStates = LatestStepStates(_journal.GetSteps(runId));
+        var journalSteps = stepStates.Values
+            .Where(s => s.Status is "ok" or "warning" or "started" or "failed" or "revert-failed")
             .OrderByDescending(s => s.StepIndex)
             .ToList();
         var reverted = new List<RecipeStepResult>();
@@ -365,12 +425,12 @@ public sealed class RecipeEngine
             }
             if (!await SameDeviceAsync(target, runId, null, progress, ct).ConfigureAwait(false))
             {
-                return new RecipeRevertResult(runId, reverted, manual, null, "o aparelho mudou ou desapareceu");
+                return new RecipeRevertResult(runId, reverted, manual, start.ManualRevertKey,
+                    "o aparelho mudou ou desapareceu");
             }
 
             try
             {
-                var undoDefinition = _registry.Require(step.UndoActionId);
                 var command = await BuildCommandAsync(step.UndoActionId, step.UndoParams,
                     artifacts ?? [], artifactResolver, ct).ConfigureAwait(false);
                 var audit = new RecipeAuditContext(runId, start.RecipeId, start.RecipeVersion,
@@ -383,25 +443,37 @@ public sealed class RecipeEngine
                     ok ? null : result.Output));
                 if (ok)
                 {
+                    _journal.Step(runId, start.RecipeId, start.RecipeVersion, step.StepIndex,
+                        step.ActionId, "reverted", step.UndoActionId, step.UndoParams);
                     progress?.Report(new RecipeEvent(RecipeEventKind.StepReverted, runId,
                         step.StepIndex, step.StepIndex, step.ActionId, risk));
                 }
                 else
                 {
-                    return new RecipeRevertResult(runId, reverted, manual, null,
+                    _journal.Step(runId, start.RecipeId, start.RecipeVersion, step.StepIndex,
+                        step.ActionId, "revert-failed", step.UndoActionId, step.UndoParams);
+                    return new RecipeRevertResult(runId, reverted, manual, start.ManualRevertKey,
                         "falha ao desfazer " + step.ActionId);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                _journal.Step(runId, start.RecipeId, start.RecipeVersion, step.StepIndex,
+                    step.ActionId, "revert-failed", step.UndoActionId, step.UndoParams);
                 reverted.Add(new RecipeStepResult(step.StepIndex, display++, step.ActionId, risk,
                     RecipeStepRunStatus.Failed, 1, true, ex.Message));
-                return new RecipeRevertResult(runId, reverted, manual, null, ex.Message);
+                return new RecipeRevertResult(runId, reverted, manual, start.ManualRevertKey, ex.Message);
             }
         }
 
-        _journal.Finish(runId, start.RecipeId, start.RecipeVersion, start.DeviceKey, "reverted");
-        return new RecipeRevertResult(runId, reverted, manual, start.ManualRevertKey);
+        if (manual.Count == 0)
+        {
+            _journal.Finish(runId, start.RecipeId, start.RecipeVersion, start.DeviceKey, "reverted");
+            return new RecipeRevertResult(runId, reverted, manual, start.ManualRevertKey);
+        }
+
+        return new RecipeRevertResult(runId, reverted, manual, start.ManualRevertKey,
+            "há passos sem desfazer automático; a execução não foi marcada como revertida");
     }
 
     private async Task<RecipePlan> BuildPlanAsync(
@@ -542,9 +614,7 @@ public sealed class RecipeEngine
         RecipeRunRequest request,
         string runId,
         string deviceKey,
-        RuntimeStep current,
         List<RecipeStepResult> results,
-        List<ExecutedUndo> undoable,
         LicenseClaim claim,
         bool crossedPointOfNoReturn,
         IProgress<RecipeEvent>? progress)
@@ -552,10 +622,20 @@ public sealed class RecipeEngine
         if (!crossedPointOfNoReturn)
         {
             await SafeAbortAsync(claim, CancellationToken.None).ConfigureAwait(false);
-            await AutoRevertAsync(recipe, request.TargetSerial, runId, deviceKey, undoable, results, progress).ConfigureAwait(false);
-            _journal.Finish(runId, recipe, deviceKey, "reverted");
-            return new RecipeRunResult(RecipeRunStatus.Cancelled, runId, results,
-                "cancelado antes do ponto sem retorno; alterações reversíveis desfeitas");
+            var recovery = await AutoRevertJournalAsync(
+                recipe, request.TargetSerial, runId, deviceKey, results,
+                claim.Artifacts, request.ArtifactResolver, progress).ConfigureAwait(false);
+            if (recovery.Complete)
+            {
+                _journal.Finish(runId, recipe, deviceKey, "reverted");
+                return new RecipeRunResult(RecipeRunStatus.Cancelled, runId, results,
+                    "cancelado antes do ponto sem retorno; alterações reversíveis desfeitas");
+            }
+
+            _journal.Finish(runId, recipe, deviceKey, "interrupted");
+            return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
+                "cancelado antes do ponto sem retorno, mas a reversão ficou incompleta ou incerta",
+                ManualRevertKey: recipe.Revert.ManualTextKey);
         }
 
         _journal.Finish(runId, recipe, deviceKey, "interrupted");
@@ -564,62 +644,133 @@ public sealed class RecipeEngine
             ManualRevertKey: recipe.Revert.ManualTextKey);
     }
 
-    private async Task AutoRevertAsync(
+    /// <summary>
+    /// Desfaz apenas passos confirmados como ok e já gravados no journal. Passos
+    /// started/failed/warning são incertos para rollback automático: ficam como
+    /// evidência e exigem decisão manual em vez de uma escrita cega.
+    /// </summary>
+    private async Task<AutoRevertOutcome> AutoRevertJournalAsync(
         Recipe recipe,
         string target,
         string runId,
         string deviceKey,
-        List<ExecutedUndo> undoable,
         List<RecipeStepResult> results,
+        IReadOnlyList<RecipeArtifactEntry> artifacts,
+        IRecipeArtifactResolver? artifactResolver,
         IProgress<RecipeEvent>? progress)
     {
         progress?.Report(new RecipeEvent(RecipeEventKind.RevertStarted, runId));
-        foreach (var undo in undoable.AsEnumerable().Reverse())
+        var states = LatestStepStates(_journal.GetSteps(runId));
+        var failed = false;
+        var manual = false;
+        var uncertain = states.Values.Any(s =>
+            (s.Status is "started" or "failed" or "revert-failed" or "warning") &&
+            _registry.Require(s.ActionId).Risk != DeviceRisk.Leitura);
+
+        foreach (var step in states.Values
+                     .Where(s => s.Status == "ok")
+                     .OrderByDescending(s => s.StepIndex))
         {
-            var audit = new RecipeAuditContext(runId, recipe.Id, recipe.Version,
-                undo.Runtime.DisplayIndex, deviceKey, undo.Runtime.Step.Action);
-            var result = await _exec.ExecuteAsync(target, undo.Command, undo.Runtime.Step.TimeoutMs,
-                CancellationToken.None, recipe: audit).ConfigureAwait(false);
-            if (IsSuccess(result))
+            var risk = _registry.Require(step.ActionId).Risk;
+            if (risk == DeviceRisk.Leitura) continue;
+            if (step.UndoActionId is null)
             {
-                SetResult(results, undo.Runtime.DisplayIndex, RecipeStepRunStatus.Reverted, 1, true);
-                _journal.Step(runId, recipe, undo.Runtime.DisplayIndex, undo.Runtime.Step.Action, "reverted");
-                progress?.Report(new RecipeEvent(RecipeEventKind.StepReverted, runId,
-                    undo.Runtime.ManifestIndex, undo.Runtime.DisplayIndex, undo.Runtime.Step.Action,
-                    _registry.Require(undo.Runtime.Step.Action).Risk));
+                manual = true;
+                SetResult(results, step.StepIndex, RecipeStepRunStatus.Pending, 0, false,
+                    "sem desfazer automático");
+                continue;
+            }
+
+            try
+            {
+                var command = await BuildCommandAsync(step.UndoActionId, step.UndoParams,
+                    artifacts, artifactResolver, CancellationToken.None).ConfigureAwait(false);
+                var audit = new RecipeAuditContext(runId, recipe.Id, recipe.Version,
+                    step.StepIndex, deviceKey, step.UndoActionId);
+                var result = await _exec.ExecuteAsync(target, command, 15000,
+                    CancellationToken.None, recipe: audit).ConfigureAwait(false);
+                if (IsSuccess(result))
+                {
+                    SetResult(results, step.StepIndex, RecipeStepRunStatus.Reverted, 1, true);
+                    _journal.Step(runId, recipe, step.StepIndex, step.ActionId, "reverted",
+                        step.UndoActionId, step.UndoParams);
+                    progress?.Report(new RecipeEvent(RecipeEventKind.StepReverted, runId,
+                        step.StepIndex, step.StepIndex, step.ActionId, risk));
+                }
+                else
+                {
+                    failed = true;
+                    SetResult(results, step.StepIndex, RecipeStepRunStatus.Failed, 1, true,
+                        result.Output ?? "falha ao desfazer");
+                    _journal.Step(runId, recipe, step.StepIndex, step.ActionId, "revert-failed",
+                        step.UndoActionId, step.UndoParams);
+                    break;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                failed = true;
+                SetResult(results, step.StepIndex, RecipeStepRunStatus.Failed, 1, true, ex.Message);
+                _journal.Step(runId, recipe, step.StepIndex, step.ActionId, "revert-failed",
+                    step.UndoActionId, step.UndoParams);
+                break;
             }
         }
+
+        return new AutoRevertOutcome(!failed && !manual && !uncertain, failed, manual, uncertain);
     }
 
-    private async Task<bool> VerifyLastCompletedBeforeResumeAsync(
+    private static IReadOnlyDictionary<int, RecipeJournalStep> LatestStepStates(
+        IEnumerable<RecipeJournalStep> journalSteps)
+    {
+        var result = new Dictionary<int, RecipeJournalStep>();
+        foreach (var step in journalSteps)
+            result[step.StepIndex] = step;
+        return result;
+    }
+
+    private static bool HasCrossedPointOfNoReturn(
         Recipe recipe,
-        RecipeRunRequest request,
         PreparedRecipe prepared,
         HashSet<int> completedIndexes,
-        IReadOnlyDictionary<string, string> captures,
-        IReadOnlyList<RecipeArtifactEntry> artifacts,
-        string runId,
-        string deviceKey,
-        CancellationToken ct)
+        HashSet<int> uncertainIndexes,
+        bool resuming)
     {
-        var last = prepared.Steps
-            .Where(s => completedIndexes.Contains(s.DisplayIndex))
-            .OrderByDescending(s => s.DisplayIndex)
-            .FirstOrDefault();
-        if (last?.Step.Verify is null) return true;
-        try
+        if (!recipe.PointOfNoReturn.HasValue) return false;
+        var point = recipe.PointOfNoReturn.Value;
+        if (prepared.Steps.Any(s => s.ManifestIndex >= point &&
+            (completedIndexes.Contains(s.DisplayIndex) || uncertainIndexes.Contains(s.DisplayIndex))))
+            return true;
+
+        // Se o crash aconteceu mesmo na fronteira, pode não ter havido tempo de
+        // gravar started. Na dúvida tratamos o próximo passo na/depois da fronteira
+        // como já tendo passado o ponto — nunca devolvemos uma reserva que possa
+        // corresponder a trabalho irreversível.
+        if (!resuming) return false;
+        var firstRemaining = prepared.Steps.FirstOrDefault(s => !completedIndexes.Contains(s.DisplayIndex));
+        return firstRemaining is not null && firstRemaining.ManifestIndex >= point;
+    }
+
+    private static string ComputePlanFingerprint(Recipe recipe, PreparedRecipe prepared)
+    {
+        var payload = new
         {
-            var inputs = prepared.Inputs;
-            var parameters = SubstituteParams(last.Step.Verify.Params, inputs, captures, last.Item);
-            var command = await BuildCommandAsync(last.Step.Verify.Action, parameters,
-                artifacts, request.ArtifactResolver, ct).ConfigureAwait(false);
-            var result = await _exec.ExecuteAsync(request.TargetSerial, command, 10000, ct).ConfigureAwait(false);
-            return IsSuccess(result) && EvaluateExpectation(last.Step.Verify.Expect, result.Output);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return false;
-        }
+            recipe.Id,
+            recipe.Version,
+            Inputs = prepared.Inputs.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+            Steps = prepared.Steps.Select(step => new
+            {
+                step.ManifestIndex,
+                step.DisplayIndex,
+                step.Step.Action,
+                step.Item,
+                Params = step.Step.Params.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+            }).ToList(),
+        };
+        var json = JsonSerializer.Serialize(payload);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
     }
 
     private async Task<bool> SameDeviceAsync(
@@ -925,7 +1076,7 @@ public sealed class RecipeEngine
         IReadOnlyDictionary<string, object?> Inputs,
         IReadOnlyList<RuntimeStep> Steps);
 
-    private sealed record ExecutedUndo(RuntimeStep Runtime, DeviceCommand Command);
+    private sealed record AutoRevertOutcome(bool Complete, bool Failed, bool Manual, bool Uncertain);
 
     private sealed record StepOutcome(
         bool Success,
