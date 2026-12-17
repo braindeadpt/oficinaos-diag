@@ -133,6 +133,8 @@ internal static partial class Program
                 Verificar($"recipe-retoma-{tema}: os passos concluídos aparecem",
                     Esperar(() => vm.StepRows.Any(r => r.Status == RecipeStepRunStatus.Ok), 5000));
                 var painel = ((RecipeRunWindow)w).FindName("InputsPanel") as System.Windows.FrameworkElement;
+                Verificar($"recipe-retoma-{tema}: o passo interrompido não é falha",
+                    Esperar(() => vm.StepRows.Any(r => r.Status == RecipeStepRunStatus.Interrupted), 5000));
                 Verificar($"recipe-retoma-{tema}: os inputs estão escondidos na retoma",
                     Esperar(() => painel?.Visibility == Visibility.Collapsed, 5000));
 
@@ -207,7 +209,9 @@ internal static partial class Program
         journal.Start("run-captura", recipe, deviceKey, new Dictionary<string, object?>(), "plano-captura");
         journal.Step("run-captura", recipe, 0, "android.df-data", "ok", null, null, null);
         journal.Step("run-captura", recipe, 1, "android.read-meminfo", "ok", null, null, null);
-        journal.Step("run-captura", recipe, 6, "android.trim-caches", "ok", null, null, null);
+        // o último passo ficou a meio — a captura mostra o «Interrompido» real,
+        // não um «Falhou» que induziria o técnico em erro
+        journal.Step("run-captura", recipe, 6, "android.trim-caches", "started", null, null, null);
         var exec = aparelho.Exec;
         var engine = new RecipeEngine(exec, journal: journal);
         return new RecipeRunWindow(recipe, engine, journal, new RecipeRunRequest
