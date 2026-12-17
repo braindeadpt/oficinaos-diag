@@ -98,6 +98,14 @@ public class MaintenanceParsingTests
     }
 
     [Fact]
+    public void ParseSettingsDump_EscalaInvalidaNaoEConfirmadaComoAusente()
+    {
+        var (anim, lowPower) = MaintenanceParsing.ParseSettingsDump("erro\n0.5\nnull\n1");
+        Assert.Null(anim);
+        Assert.Equal(1, lowPower);
+    }
+
+    [Fact]
     public void ParseScale_NullDoSistemaEDistintoDeZero()
     {
         Assert.Null(MaintenanceParsing.ParseScale("null"));

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using OficinaDiag.Maintenance;
+using OficinaDiag.Devices.Exec;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -18,9 +19,35 @@ public class AndroidMaintenanceTests
 
         public FakeShell(Func<string, string?> responder) => _responder = responder;
 
-        public Task<string?> Run(string cmd)
+        public Task<string?> Run(DeviceCommand command)
         {
+            var cmd = Text(command);
             Commands.Enqueue(cmd);
+            return Task.FromResult(_responder(cmd));
+        }
+
+        /// <summary>Texto shell equivalente — prova que o comando tipado produz a mesma linha de antes.</summary>
+        internal static string Text(DeviceCommand command)
+        {
+            var args = command.Arguments;
+            if (args.Count > 0 && args[0] == "shell")
+                return args.Count == 2 ? args[1] : string.Join(' ', args.Skip(1));
+            return string.Join(' ', args);
+        }
+    }
+
+    private sealed class UndoCapture
+    {
+        private readonly Func<string, string?> _responder;
+
+        public UndoCapture(Func<string, string?> responder) => _responder = responder;
+
+        public List<(string Command, DeviceAuditUndo? Undo)> Calls { get; } = [];
+
+        public Task<string?> Run(DeviceCommand command, DeviceAuditUndo? undo)
+        {
+            var cmd = FakeShell.Text(command);
+            Calls.Add((cmd, undo));
             return Task.FromResult(_responder(cmd));
         }
     }
@@ -141,6 +168,26 @@ public class AndroidMaintenanceTests
     }
 
     [Fact]
+    public async Task RunCleanupAsync_PacoteComSegmentoNumericoEIgonradoENaoAborta()
+    {
+        var fake = new FakeShell(SnapshotResponder);
+        var maint = new AndroidMaintenance(fake.Run);
+        var report = await maint.RunCleanupAsync(new MaintenancePlan
+        {
+            TrimCaches = false,
+            ClearCachePackages = ["com.1app", "com.ok"],
+            ForceStopPackages = ["com.1app", "com.ok"],
+        });
+
+        var cmds = fake.Commands.ToList();
+        Assert.Contains("pm clear --cache-only com.ok", cmds);
+        Assert.Contains("am force-stop com.ok", cmds);
+        Assert.DoesNotContain(cmds, c => c.Contains("com.1app"));
+        Assert.Equal("ok", report.Actions.Single(a => a.Key == "clear-cache").Status);
+        Assert.Equal("ok", report.Actions.Single(a => a.Key == "force-stop").Status);
+    }
+
+    [Fact]
     public async Task RestoreAnimations_ValoresNuncaEscritosUsamDelete()
     {
         var fake = new FakeShell(SnapshotResponder);
@@ -156,6 +203,110 @@ public class AndroidMaintenanceTests
         Assert.Contains("settings delete global transition_animation_scale", cmds);
         Assert.Contains("settings put global animator_duration_scale 0.5", cmds);
         Assert.Contains(report.Actions, a => a.Key == "animations-restore" && a.Status == "ok");
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_UndoAnimacoesUsaValoresLidosEDeleteSoParaNullConfirmado()
+    {
+        var capture = new UndoCapture(SnapshotResponder);
+        var maint = new AndroidMaintenance(capture.Run);
+
+        await maint.RunCleanupAsync(new MaintenancePlan { TrimCaches = false, ZeroAnimations = true });
+
+        DeviceAuditUndo? UndoOf(string key) => capture.Calls
+            .Where(c => c.Command == $"settings put global {key} 0")
+            .Select(c => c.Undo)
+            .Single();
+        var window = UndoOf("window_animation_scale");
+        var transition = UndoOf("transition_animation_scale");
+        var animator = UndoOf("animator_duration_scale");
+        Assert.Equal("1", window!.Arguments["value"]);
+        Assert.Equal("0.5", transition!.Arguments["value"]);
+        Assert.Equal("android.settings.delete", animator!.CommandId);
+        Assert.Equal("animator_duration_scale", animator.Arguments["key"]);
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_SemSnapshotDasAnimacoesNaoEscreveSemUndo()
+    {
+        var capture = new UndoCapture(cmd => cmd.Contains("settings get global")
+            ? null
+            : SnapshotResponder(cmd));
+        var maint = new AndroidMaintenance(capture.Run);
+
+        var report = await maint.RunCleanupAsync(new MaintenancePlan { TrimCaches = false, ZeroAnimations = true });
+
+        var animationWrites = capture.Calls
+            .Where(c => c.Command.StartsWith("settings put global window_animation_scale ", StringComparison.Ordinal)
+                || c.Command.StartsWith("settings put global transition_animation_scale ", StringComparison.Ordinal)
+                || c.Command.StartsWith("settings put global animator_duration_scale ", StringComparison.Ordinal))
+            .ToList();
+        Assert.Empty(animationWrites);
+        Assert.Contains(report.Actions, a => a.Key == "animations-off" && a.Status == "skipped");
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_EscalaInvalidaNaoEscreveSemUndo()
+    {
+        var capture = new UndoCapture(cmd => cmd.Contains("settings get global")
+            ? "erro\n0.5\nnull\n1"
+            : SnapshotResponder(cmd));
+        var maint = new AndroidMaintenance(capture.Run);
+
+        var report = await maint.RunCleanupAsync(new MaintenancePlan { TrimCaches = false, ZeroAnimations = true });
+
+        var animationWrites = capture.Calls
+            .Where(c => c.Command.StartsWith("settings put global window_animation_scale ", StringComparison.Ordinal)
+                || c.Command.StartsWith("settings put global transition_animation_scale ", StringComparison.Ordinal)
+                || c.Command.StartsWith("settings put global animator_duration_scale ", StringComparison.Ordinal))
+            .ToList();
+        Assert.Empty(animationWrites);
+        Assert.Contains(report.Actions, a => a.Key == "animations-off" && a.Status == "skipped");
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_UndoAnimacoesPreservaPrecisaoDosValoresLidos()
+    {
+        var capture = new UndoCapture(cmd => cmd.Contains("settings get global")
+            ? "0.125\n0.25\n0.375\n1"
+            : SnapshotResponder(cmd));
+        var maint = new AndroidMaintenance(capture.Run);
+
+        await maint.RunCleanupAsync(new MaintenancePlan { TrimCaches = false, ZeroAnimations = true });
+
+        DeviceAuditUndo? UndoOf(string key) => capture.Calls
+            .Where(c => c.Command == $"settings put global {key} 0")
+            .Select(c => c.Undo)
+            .Single();
+        Assert.Equal("0.125", UndoOf("window_animation_scale")!.Arguments["value"]);
+        Assert.Equal("0.25", UndoOf("transition_animation_scale")!.Arguments["value"]);
+        Assert.Equal("0.375", UndoOf("animator_duration_scale")!.Arguments["value"]);
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_UndoBatterySaverUsaOValorAnterior()
+    {
+        var capture = new UndoCapture(SnapshotResponder);
+        var maint = new AndroidMaintenance(capture.Run);
+
+        await maint.RunCleanupAsync(new MaintenancePlan { TrimCaches = false, BatterySaver = true });
+
+        var write = capture.Calls.Single(c => c.Command == "settings put global low_power 1");
+        Assert.Equal("1", write.Undo!.Arguments["value"]);
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_SemLeituraDeLowPowerNaoCriaUndoDaPoupanca()
+    {
+        var capture = new UndoCapture(cmd => cmd.Contains("settings get global")
+            ? null
+            : SnapshotResponder(cmd));
+        var maint = new AndroidMaintenance(capture.Run);
+
+        await maint.RunCleanupAsync(new MaintenancePlan { TrimCaches = false, BatterySaver = true });
+
+        var write = capture.Calls.Single(c => c.Command == "settings put global low_power 1");
+        Assert.Null(write.Undo);
     }
 
     [Fact]

@@ -1,46 +1,23 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 
 namespace OficinaDiag;
 
 public partial class MainWindow : Window
 {
     /// <summary>
-    /// adb assíncrono com timeout — o telefone pode estar a dormir e três
+    /// Comando tipado com timeout — o telefone pode estar a dormir e três
     /// chamadas encadeadas bloqueavam a UI até ~10 s.
     /// </summary>
-    private async Task<bool> RunAdbAsync(string serial, string args)
+    private async Task<bool> RunDeviceAsync(string serial, DeviceCommand command)
     {
-        // Serial vem do `adb devices` — um valor a começar por '-' era lido
-        // pelo adb como flag dele, não como o alvo -s.
-        if (serial.Length == 0 || !char.IsLetterOrDigit(serial[0])) return false;
         try
         {
-            var psi = new ProcessStartInfo(_adbPath, $"-s {serial} {args}")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            using var p = Process.Start(psi);
-            if (p is null) return false;
-            var outTask = p.StandardOutput.ReadToEndAsync();
-            var errTask = p.StandardError.ReadToEndAsync();
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            // ConfigureAwait(false): o cleanup no fecho espera de forma síncrona
-            // por este task — retomar no dispatcher bloqueado daria deadlock.
-            try { await p.WaitForExitAsync(cts.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException)
-            {
-                try { p.Kill(entireProcessTree: true); } catch { }
-                return false;
-            }
-            await outTask.ConfigureAwait(false);
-            await errTask.ConfigureAwait(false);
-            return p.ExitCode == 0;
+            var result = await _deviceExec.ExecuteAsync(serial, command, 10_000)
+                .ConfigureAwait(false);
+            return result.ExitCode == 0;
         }
         catch { return false; }
     }

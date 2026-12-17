@@ -1,10 +1,29 @@
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 using Xunit;
 
 namespace OficinaDiag.Tests;
 
 public sealed class AndroidAppsTests
 {
+    private static string Text(DeviceCommand command)
+    {
+        var args = command.Arguments;
+        return args.Count > 0 && args[0] == "shell"
+            ? args.Count == 2 ? args[1] : string.Join(' ', args.Skip(1))
+            : string.Join(' ', args);
+    }
+
+    private static AndroidAppManager Manager(
+        Func<string, DeviceCommand, int, CancellationToken, Task<string?>> shell) =>
+        new(new DeviceExec("adb"), shell);
+
+    private static DeviceAction Action(AndroidAppActionKind kind, string package)
+    {
+        var command = AndroidAppRules.CommandFor(kind, package);
+        return new DeviceAction(AndroidAppRules.IdFor(kind), command.Risk, command);
+    }
+
     [Fact]
     public void ParsePackageLines_PathComPaddingEPacoteComInstaller()
     {
@@ -44,10 +63,10 @@ public sealed class AndroidAppsTests
             State = AndroidAppState.Enabled,
         };
 
-        var kinds = AndroidAppRules.ActionsFor(e, null, 28).Select(a => a.Kind).ToList();
+        var kinds = AndroidAppRules.ActionsFor(e, null, 28).Select(AndroidAppRules.KindOf).ToList();
 
         Assert.Equal([AndroidAppActionKind.Uninstall, AndroidAppActionKind.ForceStop], kinds);
-        Assert.Null(AndroidAppRules.ActionsFor(e, null, 28)[0].Undo);
+        Assert.Null(AndroidAppRules.ActionsFor(e, null, 28)[0].Desfazer);
     }
 
     [Fact]
@@ -61,11 +80,11 @@ public sealed class AndroidAppsTests
         };
 
         var disable = Assert.Single(AndroidAppRules.ActionsFor(e, null, 28),
-            a => a.Kind == AndroidAppActionKind.Disable);
+            a => AndroidAppRules.KindOf(a) == AndroidAppActionKind.Disable);
 
-        Assert.Equal("pm disable-user --user 0 com.oem.bloat", disable.Command);
-        Assert.Equal(AndroidAppActionKind.Enable, disable.Undo!.Kind);
-        Assert.Equal("pm enable --user 0 com.oem.bloat", disable.Undo.Command);
+        Assert.Equal("pm disable-user --user 0 com.oem.bloat", Text(disable.Comando));
+        Assert.Equal(AndroidAppActionKind.Enable, AndroidAppRules.KindOf(disable.Desfazer!));
+        Assert.Equal("pm enable --user 0 com.oem.bloat", Text(disable.Desfazer!.Comando));
     }
 
     [Fact]
@@ -95,9 +114,9 @@ public sealed class AndroidAppsTests
 
         var restore = Assert.Single(AndroidAppRules.ActionsFor(e, null, 28));
 
-        Assert.Equal(AndroidAppActionKind.Restore, restore.Kind);
-        Assert.Equal("cmd package install-existing --user 0 com.oem.removido", restore.Command);
-        Assert.Equal(AndroidAppActionKind.Uninstall, restore.Undo!.Kind);
+        Assert.Equal(AndroidAppActionKind.Restore, AndroidAppRules.KindOf(restore));
+        Assert.Equal("cmd package install-existing --user 0 com.oem.removido", Text(restore.Comando));
+        Assert.Equal(AndroidAppActionKind.Uninstall, AndroidAppRules.KindOf(restore.Desfazer!));
     }
 
     [Fact]
@@ -117,10 +136,11 @@ public sealed class AndroidAppsTests
     public async Task Manager_ListaUserSystemDisabledEUninstalled()
     {
         var calls = new List<string>();
-        var manager = new AndroidAppManager("adb", async (serial, command, _, _) =>
+        var manager = Manager(async (serial, command, _, _) =>
         {
-            calls.Add(command);
-            return command switch
+            var text = Text(command);
+            calls.Add(text);
+            return text switch
             {
                 "pm list packages -3 -i -f --user 0" =>
                     "package:/data/app/x=br.com.app installer=com.android.packageinstaller\n",
@@ -145,10 +165,10 @@ public sealed class AndroidAppsTests
         Assert.Equal("com.oem.launcher", inv.HomePackage);
         var user = Assert.Single(inv.Apps, a => a.PackageName == "br.com.app");
         Assert.Equal(AndroidAppKind.User, user.Kind);
-        Assert.Contains(user.Actions, a => a.Kind == AndroidAppActionKind.Uninstall);
+        Assert.Contains(user.Actions, a => AndroidAppRules.KindOf(a) == AndroidAppActionKind.Uninstall);
         var bloat = Assert.Single(inv.Apps, a => a.PackageName == "com.oem.bloat");
         Assert.Equal(AndroidAppState.Enabled, bloat.State);
-        Assert.Contains(bloat.Actions, a => a.Kind == AndroidAppActionKind.Disable);
+        Assert.Contains(bloat.Actions, a => AndroidAppRules.KindOf(a) == AndroidAppActionKind.Disable);
         var off = Assert.Single(inv.Apps, a => a.PackageName == "com.oem.off");
         Assert.Equal(AndroidAppState.Disabled, off.State);
         var removed = Assert.Single(inv.Apps, a => a.PackageName == "com.oem.removido");
@@ -160,10 +180,10 @@ public sealed class AndroidAppsTests
     [Fact]
     public async Task Manager_LauncherSemCmd_UsaPm()
     {
-        var manager = new AndroidAppManager("adb", (_, command, _, _) => Task.FromResult<string?>(
-            command.StartsWith("pm list", StringComparison.Ordinal) ? ""
-            : command == "getprop ro.build.version.sdk" ? "23\n"
-            : command == "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
+        var manager = Manager((_, command, _, _) => Task.FromResult<string?>(
+            Text(command).StartsWith("pm list", StringComparison.Ordinal) ? ""
+            : Text(command) == "getprop ro.build.version.sdk" ? "23\n"
+            : Text(command) == "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
                 ? "com.oem.launcher/.Home\n"
             : null));
 
@@ -176,32 +196,31 @@ public sealed class AndroidAppsTests
     [Fact]
     public async Task RunAsync_SucessoDevolveUndo()
     {
-        var manager = new AndroidAppManager("adb", (_, command, _, _) =>
-            Task.FromResult<string?>(command == "pm disable-user --user 0 com.oem.bloat" ? "Success" : null));
-        var action = new AndroidAppAction(AndroidAppActionKind.Disable, "com.oem.bloat",
-            "pm disable-user --user 0 com.oem.bloat",
-            new AndroidAppAction(AndroidAppActionKind.Enable, "com.oem.bloat",
-                "pm enable --user 0 com.oem.bloat"));
+        var manager = Manager((_, command, _, _) =>
+            Task.FromResult<string?>(Text(command) == "pm disable-user --user 0 com.oem.bloat" ? "Success" : null));
+        var undoCommand = AndroidAppRules.CommandFor(AndroidAppActionKind.Enable, "com.oem.bloat");
+        var undo = new DeviceAction(AndroidAppRules.IdFor(AndroidAppActionKind.Enable),
+            undoCommand.Risk, undoCommand);
+        var command = AndroidAppRules.CommandFor(AndroidAppActionKind.Disable, "com.oem.bloat");
+        var action = new DeviceAction(AndroidAppRules.IdFor(AndroidAppActionKind.Disable),
+            command.Risk, command, Desfazer: undo);
 
         var r = await manager.RunAsync("SERIAL1", action);
 
         Assert.True(r.Ok);
-        Assert.Equal(AndroidAppActionKind.Enable, r.Undo!.Kind);
+        Assert.Equal(AndroidAppActionKind.Enable, AndroidAppRules.KindOf(r.Undo!));
     }
 
     [Fact]
     public async Task RunAsync_PacoteProtegidoNaoExecutaAdb()
     {
         var calls = 0;
-        var manager = new AndroidAppManager("adb", (_, _, _, _) =>
+        var manager = Manager((_, _, _, _) =>
         {
             calls++;
             return Task.FromResult<string?>("Success");
         });
-        var action = AndroidAppRules.CommandFor(AndroidAppActionKind.ForceStop, "com.android.systemui")
-            is { } cmd
-            ? new AndroidAppAction(AndroidAppActionKind.ForceStop, "com.android.systemui", cmd)
-            : throw new InvalidOperationException();
+        var action = Action(AndroidAppActionKind.ForceStop, "com.android.systemui");
 
         var r = await manager.RunAsync("SERIAL1", action);
 
@@ -213,10 +232,9 @@ public sealed class AndroidAppsTests
     [Fact]
     public async Task RunAsync_FailureDoPmNaoEDesfeito()
     {
-        var manager = new AndroidAppManager("adb", (_, _, _, _) =>
+        var manager = Manager((_, _, _, _) =>
             Task.FromResult<string?>("Failure [DELETE_FAILED_INTERNAL_ERROR]"));
-        var action = new AndroidAppAction(AndroidAppActionKind.Uninstall, "br.com.app",
-            "pm uninstall -k --user 0 br.com.app");
+        var action = Action(AndroidAppActionKind.Uninstall, "br.com.app");
 
         var r = await manager.RunAsync("SERIAL1", action);
 

@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 using OficinaDiag.Ui;
 
 namespace OficinaDiag;
@@ -18,7 +19,7 @@ public sealed partial class AppManagerDialog : Window
         public required string State { get; init; }
         public required string Installer { get; init; }
         public required string Protection { get; init; }
-        public required IReadOnlyList<AndroidAppAction> Actions { get; init; }
+        public required IReadOnlyList<DeviceAction> Actions { get; init; }
     }
 
     private readonly AndroidAppManager _manager;
@@ -26,7 +27,7 @@ public sealed partial class AppManagerDialog : Window
     private AndroidAppInventory? _inventory;
     private List<AppRow> _allRows = [];
     private AppRow? _selected;
-    private AndroidAppAction? _lastUndo;
+    private DeviceAction? _lastUndo;
     private bool _running;
     private static readonly string[] FilterModes = ["all", "user", "system", "disabled", "uninstalled"];
     private static readonly string[] SortModes = ["package", "kind", "state", "installer", "protection"];
@@ -241,7 +242,7 @@ public sealed partial class AppManagerDialog : Window
     private void UpdateActions()
     {
         bool Has(AndroidAppActionKind kind) =>
-            !_running && _selected?.Actions.Any(a => a.Kind == kind) == true;
+            !_running && _selected?.Actions.Any(a => AndroidAppRules.KindOf(a) == kind) == true;
         UninstallBtn.IsEnabled = Has(AndroidAppActionKind.Uninstall);
         DisableBtn.IsEnabled = Has(AndroidAppActionKind.Disable);
         EnableBtn.IsEnabled = Has(AndroidAppActionKind.Enable);
@@ -270,7 +271,7 @@ public sealed partial class AppManagerDialog : Window
     private async Task RunSelectedAsync(AndroidAppActionKind kind)
     {
         var row = _selected;
-        var action = row?.Actions.FirstOrDefault(a => a.Kind == kind);
+        var action = row?.Actions.FirstOrDefault(a => AndroidAppRules.KindOf(a) == kind);
         if (row is null || action is null) return;
         if (MessageBox.Show(this, ConfirmText(kind, row), Title,
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
@@ -285,7 +286,7 @@ public sealed partial class AppManagerDialog : Window
             {
                 _lastUndo = r.Undo;
                 UndoBtn.Content = _lastUndo is not null
-                    ? L10n.F("apps.btn.undo.pkg", _lastUndo.PackageName)
+                    ? L10n.F("apps.btn.undo.pkg", AndroidAppRules.PackageOf(_lastUndo))
                     : L10n.Btn("apps.btn.undo");
                 AddLog(L10n.F("apps.log.action.ok", ActionName(kind), row.Package,
                     string.IsNullOrWhiteSpace(r.Output) ? "ok" : r.Output.Trim()));
@@ -310,7 +311,7 @@ public sealed partial class AppManagerDialog : Window
     {
         var undo = _lastUndo;
         if (undo is null) return;
-        if (MessageBox.Show(this, L10n.F("apps.confirm.undo", undo.PackageName), Title,
+        if (MessageBox.Show(this, L10n.F("apps.confirm.undo", AndroidAppRules.PackageOf(undo)), Title,
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
@@ -323,17 +324,17 @@ public sealed partial class AppManagerDialog : Window
             {
                 _lastUndo = null;
                 UndoBtn.Content = L10n.Btn("apps.btn.undo");
-                AddLog(L10n.F("apps.log.undo.ok", ActionName(undo.Kind), undo.PackageName));
+                AddLog(L10n.F("apps.log.undo.ok", ActionName(AndroidAppRules.KindOf(undo) ?? AndroidAppActionKind.ForceStop), AndroidAppRules.PackageOf(undo)));
             }
             else
             {
-                AddLog(L10n.F("apps.log.action.fail", ActionName(undo.Kind), undo.PackageName,
+                AddLog(L10n.F("apps.log.action.fail", ActionName(AndroidAppRules.KindOf(undo) ?? AndroidAppActionKind.ForceStop), AndroidAppRules.PackageOf(undo),
                     r.Error ?? "erro"));
             }
         }
         catch (Exception ex)
         {
-            AddLog(L10n.F("apps.log.action.fail", ActionName(undo.Kind), undo.PackageName, ex.Message));
+            AddLog(L10n.F("apps.log.action.fail", ActionName(AndroidAppRules.KindOf(undo) ?? AndroidAppActionKind.ForceStop), AndroidAppRules.PackageOf(undo), ex.Message));
         }
         finally
         {

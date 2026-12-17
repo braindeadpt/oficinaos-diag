@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -13,7 +14,7 @@ public class AdbTunnelTests
         var warnings = new List<string>();
         var tunnel = new AdbTunnel((serial, args) =>
         {
-            calls.Add($"{serial} {args}");
+            calls.Add($"{serial} {string.Join(' ', args.Arguments)}");
             return Task.FromResult(true);
         }, warnings.Add);
 
@@ -32,7 +33,7 @@ public class AdbTunnelTests
         var warnings = new List<string>();
         var tunnel = new AdbTunnel((_, args) =>
         {
-            argsVistos.Add(args);
+            argsVistos.Add(string.Join(' ', args.Arguments));
             return Task.FromResult(false);
         }, warnings.Add);
 

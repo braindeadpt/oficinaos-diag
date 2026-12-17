@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using OficinaDiag.Devices.Exec;
 
 namespace OficinaDiag.Maintenance;
 
@@ -44,30 +45,25 @@ public sealed class MaintenancePlan
 /// </summary>
 public sealed class AndroidMaintenance
 {
-    /// <summary>
-    /// `pm trim-caches` recebe o espaço LIVRE desejado — 512G é mais do que
-    /// qualquer telefone tem, ou seja "liberta tudo o que considerares
-    /// descartável". O comando não devolve quanto libertou: só o df antes/depois mede.
-    /// </summary>
-    private const string TrimCachesCommand = "pm trim-caches 512G";
-
-    private readonly Func<string, Task<string?>> _shell;
+    private readonly Func<DeviceCommand, DeviceAuditUndo?, Task<string?>> _shell;
 
     public AndroidMaintenance(string adbPath, string serial)
     {
-        // O serial vem do adb; o AndroidCollector já valida os caracteres antes
-        // de o passar ao processo — um serial hostil nunca chega ao sh remoto.
-        var collector = new Devices.AndroidCollector(adbPath);
-        _shell = cmd => collector.ShellAsync(serial, cmd, 15000);
+        // O serial vem do adb e é revalidado na fronteira do DeviceExec —
+        // um serial hostil nunca chega ao processo nem ao sh remoto.
+        var exec = new DeviceExec(adbPath);
+        _shell = async (cmd, undo) => (await exec.ExecuteAsync(serial, cmd, 15000, undo: undo)).StandardOutput;
     }
 
-    /// <summary>Construtor para testes — o executor shell é falso.</summary>
-    internal AndroidMaintenance(Func<string, Task<string?>> shell) => _shell = shell;
+    /// <summary>Construtor para testes — o executor de comandos é falso.</summary>
+    internal AndroidMaintenance(Func<DeviceCommand, Task<string?>> shell) => _shell = (cmd, _) => shell(cmd);
+
+    internal AndroidMaintenance(Func<DeviceCommand, DeviceAuditUndo?, Task<string?>> shell) => _shell = shell;
 
     /// <summary>Lista as apps de utilizador (`pm list packages -3`) para o técnico escolher.</summary>
     public async Task<IReadOnlyList<string>> ListUserPackagesAsync()
     {
-        var output = await _shell("pm list packages -3");
+        var output = await _shell(AdbCommands.ListPackages(userOnly: true, userZero: false), null);
         return MaintenanceParsing.ParseUserPackages(output);
     }
 
@@ -76,36 +72,32 @@ public sealed class AndroidMaintenance
     {
         var s = new MaintenanceSnapshot();
 
-        var storage = await _shell("df /data");
+        var storage = await _shell(AdbCommands.DfData(), null);
         if (MaintenanceParsing.ParseDf(storage) is { } df)
         {
             s.StorageUsedBytes = df.UsedKb * 1024L;
             s.StorageFreeBytes = df.AvailKb * 1024L;
         }
 
-        var mem = await _shell("cat /proc/meminfo");
+        var mem = await _shell(AdbCommands.ReadMemInfo(), null);
         if (MaintenanceParsing.ParseMemAvailableKb(mem) is { } memKb)
             s.MemAvailableBytes = memKb * 1024L;
 
-        var uptime = await _shell("cat /proc/uptime");
+        var uptime = await _shell(AdbCommands.ReadUptimeProc(), null);
         s.UptimeSeconds = MaintenanceParsing.ParseUptimeSeconds(uptime) is { } up
             ? (long)up : null;
 
-        var settings = await _shell(
-            "settings get global window_animation_scale; " +
-            "settings get global transition_animation_scale; " +
-            "settings get global animator_duration_scale; " +
-            "settings get global low_power");
+        var settings = await _shell(AdbCommands.ReadMaintenanceSettings(), null);
         var (animations, lowPower) = MaintenanceParsing.ParseSettingsDump(settings);
         s.Animations = animations;
         s.LowPowerMode = lowPower;
 
-        var batt = await _shell("dumpsys battery");
+        var batt = await _shell(AdbCommands.DumpsysBattery(), null);
         var (level, temp) = MaintenanceParsing.ParseBattery(batt);
         s.BatteryLevelPct = level;
         s.BatteryTempC = temp;
 
-        var procs = await _shell("ps -A 2>/dev/null | wc -l");
+        var procs = await _shell(AdbCommands.CountProcesses(), null);
         s.RunningProcesses = MaintenanceParsing.ParseProcessCount(procs);
 
         return s;
@@ -118,7 +110,8 @@ public sealed class AndroidMaintenance
     public async Task<MaintenanceReport> RunCleanupAsync(
         MaintenancePlan plan, MaintenanceReport? previous = null)
     {
-        var before = await SnapshotAsync();
+        MaintenanceSnapshot before = await SnapshotAsync();
+        var lowPowerBefore = before.LowPowerMode;
         var actions = new List<MaintenanceActionResult>();
 
         if (plan.TrimCaches)
@@ -140,7 +133,7 @@ public sealed class AndroidMaintenance
             actions.Add(await KillBackgroundAsync());
 
         if (plan.BatterySaver is { } saver)
-            actions.Add(await SetBatterySaverAsync(saver));
+            actions.Add(await SetBatterySaverAsync(saver, lowPowerBefore));
 
         if (plan.OpenBatteryOptimization)
             actions.Add(await OpenBatteryOptimizationAsync());
@@ -167,9 +160,16 @@ public sealed class AndroidMaintenance
 
     // ── ações ──────────────────────────────────────────────────────────
 
+    /// <summary>A manutenção também produz DeviceAction: a execução e a auditoria veem o mesmo objeto tipado.</summary>
+    private static DeviceAction Action(DeviceCommand command, DeviceAction? undo = null) =>
+        new(command.Id, command.Risk, command, Desfazer: undo);
+
+    private Task<string?> RunAsync(DeviceAction action) =>
+        _shell(action.Comando, action.Desfazer?.ToAuditUndo());
+
     private async Task<MaintenanceActionResult> TrimCachesAsync()
     {
-        var output = await _shell(TrimCachesCommand);
+        var output = await RunAsync(Action(AdbCommands.TrimCaches()));
         return SimpleResult("trim-caches", "Limpeza de caches do sistema (pm trim-caches)",
             output, "caches do sistema libertados");
     }
@@ -177,7 +177,7 @@ public sealed class AndroidMaintenance
     /// <summary>Cache de apps selecionadas — um resultado agregado, não uma linha por app.</summary>
     private async Task<MaintenanceActionResult> ClearAppCachesAsync(List<string> packages)
     {
-        var valid = packages.Where(MaintenanceParsing.IsValidPackageName).Distinct().ToList();
+        var valid = packages.Where(DeviceValidation.IsValidPackageName).Distinct().ToList();
         var skipped = packages.Count - valid.Count;
         if (valid.Count == 0)
             return new MaintenanceActionResult
@@ -195,7 +195,7 @@ public sealed class AndroidMaintenance
             // `pm clear` imprime "Success" no stdout no êxito; uma falha só em
             // stderr (descartado pelo adb) chegaria como string vazia — que o
             // IsSuccess genérico contaria como boa. Aqui exige-se a confirmação.
-            var output = await _shell($"pm clear --cache-only {pkg}");
+            var output = await RunAsync(Action(AdbCommands.ClearCacheOnly(pkg)));
             if (IsSuccess(output)
                 && output!.Contains("Success", StringComparison.OrdinalIgnoreCase)) ok++;
             else failures.Add($"{pkg} ({FailureText(output)})");
@@ -221,14 +221,31 @@ public sealed class AndroidMaintenance
         {
             "window_animation_scale", "transition_animation_scale", "animator_duration_scale",
         };
-        var values = new[] { previous?.Window, previous?.Transition, previous?.Animator };
+        if (previous is null)
+            return new MaintenanceActionResult
+            {
+                Key = target == 0.0 ? "animations-off" : "animations-set",
+                LabelPt = target == 0.0 ? "Animações do sistema a 0" : "Escalas de animação alteradas",
+                Status = "skipped",
+                Detail = "estado anterior das animações desconhecido — nenhuma escala foi alterada",
+            };
+
+        var values = new[] { previous.Window, previous.Transition, previous.Animator };
         var before = string.Join(" · ", keys.Select((k, i) =>
             $"{ShortScaleName(k)} {ScaleText(values[i])}"));
 
         var failures = new List<string>();
         for (var i = 0; i < keys.Length; i++)
         {
-            var output = await _shell($"settings put global {keys[i]} {target.ToString("0.##", CultureInfo.InvariantCulture)}");
+            var cmd = AdbCommands.SettingsPut("global", keys[i],
+                target.ToString("0.##", CultureInfo.InvariantCulture));
+            // A ação inversa usa o valor lido no "antes"; chave confirmada
+            // como nunca escrita volta ao default do sistema por delete.
+            var undoCommand = values[i] is { } previousValue
+                ? AdbCommands.SettingsPut("global", keys[i], ScaleSettingValue(previousValue))
+                : AdbCommands.SettingsDelete("global", keys[i]);
+            var undo = Action(undoCommand);
+            var output = await RunAsync(Action(cmd, undo));
             if (!IsSuccess(output)) failures.Add($"{ShortScaleName(keys[i])} ({FailureText(output)})");
         }
         var after = string.Join(" · ", keys.Select((k, i) =>
@@ -244,6 +261,10 @@ public sealed class AndroidMaintenance
         };
     }
 
+    /// <summary>Valor de setting sem perda de precisão — o restauro tem de devolver exatamente o que foi lido.</summary>
+    private static string ScaleSettingValue(double value) =>
+        value.ToString("R", CultureInfo.InvariantCulture);
+
     /// <summary>Repõe as escalas guardadas; chave nunca escrita volta a `settings delete`.</summary>
     private async Task<MaintenanceActionResult> RestoreAnimationsAsync(AnimationScales restore)
     {
@@ -257,9 +278,9 @@ public sealed class AndroidMaintenance
         {
             // null = a chave nunca tinha sido escrita → delete repõe o default do sistema.
             var cmd = values[i] is { } v
-                ? $"settings put global {keys[i]} {v.ToString("0.##", CultureInfo.InvariantCulture)}"
-                : $"settings delete global {keys[i]}";
-            var output = await _shell(cmd);
+                ? AdbCommands.SettingsPut("global", keys[i], ScaleSettingValue(v))
+                : AdbCommands.SettingsDelete("global", keys[i]);
+            var output = await RunAsync(Action(cmd));
             if (!IsSuccess(output)) failures.Add($"{ShortScaleName(keys[i])} ({FailureText(output)})");
         }
         var restored = string.Join(" · ", keys.Select((k, i) =>
@@ -276,7 +297,7 @@ public sealed class AndroidMaintenance
 
     private async Task<MaintenanceActionResult> ForceStopAppsAsync(List<string> packages)
     {
-        var valid = packages.Where(MaintenanceParsing.IsValidPackageName).Distinct().ToList();
+        var valid = packages.Where(DeviceValidation.IsValidPackageName).Distinct().ToList();
         if (valid.Count == 0)
             return new MaintenanceActionResult
             {
@@ -290,7 +311,7 @@ public sealed class AndroidMaintenance
         var failures = new List<string>();
         foreach (var pkg in valid)
         {
-            var output = await _shell($"am force-stop {pkg}");
+            var output = await RunAsync(Action(AdbCommands.ForceStop(pkg, userZero: false)));
             if (IsSuccess(output)) ok++;
             else failures.Add(pkg);
         }
@@ -306,14 +327,19 @@ public sealed class AndroidMaintenance
 
     private async Task<MaintenanceActionResult> KillBackgroundAsync()
     {
-        var output = await _shell("am kill-all");
+        var output = await RunAsync(Action(AdbCommands.KillBackgroundApps()));
         return SimpleResult("kill-background", "Fecho de apps em segundo plano (am kill-all)",
             output, "processos em segundo plano terminados");
     }
 
-    private async Task<MaintenanceActionResult> SetBatterySaverAsync(bool on)
+    private async Task<MaintenanceActionResult> SetBatterySaverAsync(bool on, int? previous)
     {
-        var output = await _shell($"settings put global low_power {(on ? 1 : 0)}");
+        var cmd = AdbCommands.SettingsPut("global", "low_power", on ? "1" : "0");
+        var undo = previous is { } previousValue
+            ? Action(AdbCommands.SettingsPut("global", "low_power",
+                previousValue.ToString(CultureInfo.InvariantCulture)))
+            : null;
+        var output = await RunAsync(Action(cmd, undo));
         return SimpleResult("battery-saver",
             on ? "Modo poupança ligado" : "Modo poupança desligado",
             output, on ? "modo poupança ativo" : "modo poupança desativado");
@@ -322,7 +348,7 @@ public sealed class AndroidMaintenance
     /// <summary>Ecrã de otimização de bateria — revisão guiada, a decisão é do técnico/cliente.</summary>
     private async Task<MaintenanceActionResult> OpenBatteryOptimizationAsync()
     {
-        var output = await _shell("am start -a android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS");
+        var output = await RunAsync(Action(AdbCommands.OpenBatteryOptimizationSettings()));
         return SimpleResult("battery-optimization",
             "Ecrã de otimização de bateria aberto no telemóvel",
             output, "o telemóvel mostra as apps fora da otimização — rever com o cliente");

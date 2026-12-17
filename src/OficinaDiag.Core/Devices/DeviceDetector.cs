@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 using OficinaDiag.Log;
+using OficinaDiag.Devices.Exec;
 
 namespace OficinaDiag.Devices;
 
@@ -29,6 +29,7 @@ public sealed record DetectedDevice(DeviceKind Kind, string Id, string Label, st
 public sealed class DeviceDetector : IDisposable
 {
     private readonly string _adbPath;
+    private readonly DeviceExec _exec;
     private readonly IosCollector _ios = new();
     private readonly Timer _timer;
     private readonly Dictionary<string, DetectedDevice> _seen = new();
@@ -47,6 +48,7 @@ public sealed class DeviceDetector : IDisposable
     public DeviceDetector(string adbPath)
     {
         _adbPath = adbPath;
+        _exec = new DeviceExec(adbPath);
         _current = Current;
         _adbSource = AdbDevices;
         _iosSource = () => _ios.ListDevices();
@@ -62,6 +64,7 @@ public sealed class DeviceDetector : IDisposable
     internal DeviceDetector(Func<IReadOnlyList<DetectedDevice>> source)
     {
         _adbPath = "";
+        _exec = new DeviceExec("");
         _current = source;
         _adbSource = static () => Array.Empty<DetectedDevice>();
         _iosSource = static () => Array.Empty<string>();
@@ -81,6 +84,7 @@ public sealed class DeviceDetector : IDisposable
         Func<IReadOnlyList<DetectedDevice>> serviceModesSource)
     {
         _adbPath = "";
+        _exec = new DeviceExec("");
         _current = Current;
         _adbSource = adbSource;
         _iosSource = iosSource;
@@ -151,23 +155,11 @@ public sealed class DeviceDetector : IDisposable
 
         try
         {
-            var psi = new ProcessStartInfo(_adbPath, "devices")
+            var result = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
+                .GetAwaiter().GetResult();
+            if (result.StandardOutput is not null)
             {
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            using var p = Process.Start(psi);
-            if (p is not null)
-            {
-                var readTask = p.StandardOutput.ReadToEndAsync();
-                if (!p.WaitForExit(5000))
-                {
-                    try { p.Kill(entireProcessTree: true); } catch { }
-                    return found;
-                }
-                var output = readTask.GetAwaiter().GetResult();
-                found.AddRange(ParseAdbDevices(output));
+                found.AddRange(ParseAdbDevices(result.StandardOutput));
                 // `fastboot devices` custa um processo: só vale a pena
                 // quando nenhum Android chegou a `ready` (bootloader/recovery).
                 if (!found.Any(d => d.State == "ready")) found.AddRange(FastbootDevices());
@@ -219,41 +211,12 @@ public sealed class DeviceDetector : IDisposable
     /// </summary>
     private IEnumerable<DetectedDevice> FastbootDevices()
     {
-        var exe = Path.Combine(Path.GetDirectoryName(_adbPath) ?? "", "fastboot.exe");
-        if (!File.Exists(exe)) yield break;
-        var output = RunFastboot(exe);
+        var output = _exec.ExecuteAsync(AdbCommands.FastbootDevices(), 2000)
+            .GetAwaiter().GetResult().StandardOutput;
         if (output is null) yield break;
         foreach (Match m in Regex.Matches(output, @"^([\w.:@-]+)\tfastboot\r?$", RegexOptions.Multiline))
             yield return new DetectedDevice(DeviceKind.Android, m.Groups[1].Value + "!",
                 "Android em fastboot", "fastboot");
-    }
-
-    /// <summary>2 s chegam: um fastboot vivo responde de imediato.</summary>
-    private static string? RunFastboot(string exe)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo(exe, "devices")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            using var p = Process.Start(psi);
-            if (p is null) return null;
-            var read = p.StandardOutput.ReadToEndAsync();
-            // Drenar stderr — um fastboot falado (>pipe buffer) bloqueava
-            // até ao timeout de 2 s o matar.
-            var _err = p.StandardError.ReadToEndAsync();
-            if (!p.WaitForExit(2000))
-            {
-                try { p.Kill(entireProcessTree: true); } catch { }
-                return null;
-            }
-            return read.GetAwaiter().GetResult();
-        }
-        catch { return null; }
     }
 
     /// <summary>

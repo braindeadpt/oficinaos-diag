@@ -10,6 +10,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 using OficinaDiag.History;
 using OficinaDiag.Reports;
 using OficinaDiag.Tests;
@@ -51,6 +52,7 @@ public partial class MainWindow : Window
     private readonly string _adbPath =
         Path.Combine(AppContext.BaseDirectory, PackagePaths.AdbRelativePath);
 
+    private readonly DeviceExec _deviceExec;
     private DeviceDetector? _detector;
     // Túnel `adb reverse` ativo (serial, porta) — removido sempre no fim.
     private readonly Devices.AdbTunnel _tunnel;
@@ -90,7 +92,8 @@ public partial class MainWindow : Window
     {
         _history = historico ?? new ScanHistory();
         _cloud = new Cloud.CloudClient(_config);
-        _tunnel = new Devices.AdbTunnel(RunAdbAsync, WarnTunnelLeft);
+        _deviceExec = new DeviceExec(_adbPath);
+        _tunnel = new Devices.AdbTunnel(RunDeviceAsync, WarnTunnelLeft);
         InitializeComponent();
         DeviceSelector.ItemsSource = _devices;
         // RGPD: a retenção vive no DiagConfig e aplica-se logo no arranque.

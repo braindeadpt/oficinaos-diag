@@ -99,12 +99,23 @@ public static class MaintenanceParsing
         // às chaves — um null na 1.ª linha era lido como a 2.ª chave e a
         // reposição apagava definições erradas. Desconhecido não se repõe.
         if (lines.Length != 4) return (null, null);
-        var window = ParseScale(lines[0]);
-        var transition = lines.Length > 1 ? ParseScale(lines[1]) : null;
-        var animator = lines.Length > 2 ? ParseScale(lines[2]) : null;
-        int? lowPower = lines.Length > 3 && int.TryParse(lines[3], NumberStyles.Integer,
+        int? lowPower = int.TryParse(lines[3], NumberStyles.Integer,
             CultureInfo.InvariantCulture, out var lp) ? lp : null;
+        if (!TryParseScaleToken(lines[0], out var window)
+            || !TryParseScaleToken(lines[1], out var transition)
+            || !TryParseScaleToken(lines[2], out var animator))
+            return (null, lowPower);
         return (new AnimationScales(window, transition, animator), lowPower);
+    }
+
+    private static bool TryParseScaleToken(string value, out double? scale)
+    {
+        scale = null;
+        if (value.Equals("null", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            return false;
+        scale = parsed;
+        return true;
     }
 
     /// <summary>`ps -A | wc -l` → número de processos (header incluído, consistente antes/depois).</summary>

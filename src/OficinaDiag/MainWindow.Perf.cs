@@ -1,5 +1,6 @@
 using System.Windows;
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 using OficinaDiag.Tests;
 using QRCoder;
 
@@ -102,10 +103,7 @@ public partial class MainWindow : Window
             loadOn = async () =>
             {
                 screen = await adb.ProbeScreenStateAsync(serial);
-                await adb.ShellAsync(serial,
-                    "input keyevent KEYCODE_WAKEUP; svc power stayon true; " +
-                    "settings put system screen_brightness_mode 0; " +
-                    "settings put system screen_brightness 255");
+                await adb.ApplyScreenStressAsync(serial);
             };
             loadOff = async () =>
             {
@@ -114,8 +112,7 @@ public partial class MainWindow : Window
                 if (screen is { } st)
                     await adb.RestoreScreenStateAsync(serial, st);
                 else
-                    await adb.ShellAsync(serial,
-                        "svc power stayon false; input keyevent KEYCODE_SLEEP");
+                    await adb.ResetScreenStateFallbackAsync(serial);
             };
         }
         else
@@ -132,16 +129,15 @@ public partial class MainWindow : Window
             {
                 var serial = d.Id.TrimEnd('!');
                 var loop = server.LoopbackUrl + suffix;
-                if (await RunAdbAsync(serial, $"reverse tcp:{server.Port} tcp:{server.Port}"))
+                if (await RunDeviceAsync(serial, AdbCommands.ReverseAdd(server.Port)))
                 {
                     _tunnel.Mount(serial, server.Port);
-                    await RunAdbAsync(serial, $"shell am start -a android.intent.action.VIEW -d {loop}");
+                    await RunDeviceAsync(serial, AdbCommands.OpenUrl(loop));
                     Log(L10n.T("log.test.reverse"));
                 }
                 else
                 {
-                    await RunAdbAsync(serial,
-                        $"shell am start -a android.intent.action.VIEW -d {server.LanUrl + suffix}");
+                    await RunDeviceAsync(serial, AdbCommands.OpenUrl(server.LanUrl + suffix));
                 }
                 Log(L10n.T("log.perf.page"));
             }

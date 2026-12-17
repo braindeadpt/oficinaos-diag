@@ -1,0 +1,465 @@
+using System.Text;
+using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
+using Xunit;
+
+namespace OficinaDiag.Tests;
+
+/// <summary>
+/// A fronteira nova é provada sem adb nem telefone: cada fábrica tipada gera
+/// exatamente os argumentos esperados, os valores hostis nem chegam ao
+/// processo, e o serial vai sempre antes do subcomando (`adb -s …`).
+/// </summary>
+public sealed class DeviceExecTests
+{
+    private const string Serial = "SERIALTESTE1";
+    private const string Udid = "00008101-0002390A3600801E";
+    private const string Pkg = "com.exemplo.app";
+    private const string Component = "com.exemplo.app/.MainActivity";
+
+    private static string[] Args(DeviceCommand command, string target = Serial) =>
+        DeviceExec.BuildArguments(command, target).ToArray();
+
+    public static IEnumerable<object[]> ArgumentLines()
+    {
+        object[] Case(DeviceCommand command, params string[] expected) => [command, expected];
+
+        // Inventário/deteção sem alvo.
+        yield return Case(AdbCommands.ListDevices(), "devices");
+        yield return Case(AdbCommands.ListLongDevices(), "devices", "-l");
+        yield return Case(AdbCommands.StartServer(), "start-server");
+        yield return Case(AdbCommands.FastbootDevices(), "devices");
+        yield return Case(AdbCommands.Connect("192.0.2.1", 5555), "connect", "192.0.2.1:5555");
+        yield return Case(AdbCommands.Connect("2001:db8::1", 5555), "connect", "[2001:db8::1]:5555");
+        yield return Case(AdbCommands.Pair("192.0.2.1", 37001, "123456"), "pair", "192.0.2.1:37001", "123456");
+        yield return Case(AdbCommands.Pair("2001:db8::1", 37001, "123456"), "pair", "[2001:db8::1]:37001", "123456");
+
+        // Leituras já usadas pelos coletores/bancadas.
+        yield return Case(AdbCommands.GetProp(), Targeted("shell", "getprop"));
+        yield return Case(AdbCommands.GetProp("ro.build.version.sdk"), Targeted("shell", "getprop", "ro.build.version.sdk"));
+        yield return Case(AdbCommands.ReadImei(), Targeted("shell", "service call iphonesubinfo 1"));
+        yield return Case(AdbCommands.WhichSu(), Targeted("shell", "which su"));
+        yield return Case(AdbCommands.GetEnforce(), Targeted("shell", "getenforce"));
+        yield return Case(AdbCommands.DumpsysAccount(), Targeted("shell", "dumpsys account"));
+        yield return Case(AdbCommands.DumpsysDevicePolicy(), Targeted("shell", "dumpsys device_policy"));
+        yield return Case(AdbCommands.DumpsysRole(), Targeted("shell", "dumpsys role"));
+        yield return Case(AdbCommands.ProbeEmmcLife(), Targeted("shell", "for n in /sys/block/mmcblk0/device/life_time /sys/class/mmc_host/mmc0/mmc0:0001/life_time; do if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo denied; else echo \"value:$v\"; fi; else echo missing; fi; done"));
+        yield return Case(AdbCommands.DfData(), Targeted("shell", "df /data"));
+        yield return Case(AdbCommands.ReadMemInfo(), Targeted("shell", "cat /proc/meminfo"));
+        yield return Case(AdbCommands.WmSize(), Targeted("shell", "wm size"));
+        yield return Case(AdbCommands.DumpsysSensorService(), Targeted("shell", "dumpsys sensorservice"));
+        yield return Case(AdbCommands.Uptime(), Targeted("shell", "uptime"));
+        yield return Case(AdbCommands.ReadUptimeProc(), Targeted("shell", "cat /proc/uptime"));
+        yield return Case(AdbCommands.DumpsysBattery(), Targeted("shell", "dumpsys battery"));
+        yield return Case(AdbCommands.ProbeBatterySysfs(), Targeted("shell", "for f in battery/cycle_count battery/charge_full battery/charge_full_design bms/charge_full bms/charge_full_design max170xx_battery/charge_full max170xx_battery/charge_full_design; do n=/sys/class/power_supply/$f; if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo \"$f:denied\"; else echo \"$f:value:$v\"; fi; else echo \"$f:missing\"; fi; done"));
+        yield return Case(AdbCommands.DumpsysBatteryStatsCapacity(), Targeted("shell", "dumpsys batterystats | grep -m1 -i \"capacity\""));
+        yield return Case(AdbCommands.ListPackages(), Targeted("shell", "pm", "list", "packages", "--user", "0"));
+        yield return Case(AdbCommands.ListPackages(userOnly: true, includeInstaller: true, includeApkPath: true),
+            Targeted("shell", "pm", "list", "packages", "-3", "-i", "-f", "--user", "0"));
+        yield return Case(AdbCommands.DumpsysPackage(), Targeted("shell", "dumpsys package"));
+        yield return Case(AdbCommands.DumpsysPackage(Pkg), Targeted("shell", "dumpsys", "package", Pkg));
+        yield return Case(AdbCommands.DumpsysAppOps(), Targeted("shell", "dumpsys appops"));
+        yield return Case(AdbCommands.DumpsysUser(), Targeted("shell", "dumpsys user"));
+        yield return Case(AdbCommands.SettingsGet("secure", "enabled_accessibility_services"),
+            Targeted("shell", "settings", "get", "secure", "enabled_accessibility_services"));
+        yield return Case(AdbCommands.ReadVerifierSettings(), Targeted("shell", "echo V1=$(settings get global package_verifier_enable); echo V2=$(settings get global verifier_verify_adb_installs)"));
+        yield return Case(AdbCommands.ReadMaintenanceSettings(), Targeted("shell", "settings get global window_animation_scale; settings get global transition_animation_scale; settings get global animator_duration_scale; settings get global low_power"));
+        yield return Case(AdbCommands.LogcatCrash(), Targeted("logcat", "-d", "-b", "crash", "-t", "80"));
+        yield return Case(AdbCommands.ReadDropboxCrashCounts(), Targeted("shell", "dumpsys dropbox 2>/dev/null | grep -oE \"(data_app_crash|data_app_anr|data_app_wtf|system_app_crash|system_server_anr)\" | sort | uniq -c"));
+        yield return Case(AdbCommands.CountProcesses(), Targeted("shell", "ps -A 2>/dev/null | wc -l"));
+        yield return Case(AdbCommands.ProbeBatteryLive(), Targeted("shell", "for f in current_now voltage_now temp status capacity; do cat /sys/class/power_supply/battery/$f 2>/dev/null || echo _; done"));
+        yield return Case(AdbCommands.ProbeThermalZones(), Targeted("shell", "for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type 2>/dev/null):$(cat $z/temp 2>/dev/null); done"));
+        yield return Case(AdbCommands.ProbeCpuFrequencies(), Targeted("shell", "for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do cat $c 2>/dev/null; done"));
+        yield return Case(AdbCommands.ProbeScreenState(), Targeted("shell", "settings get system screen_brightness; settings get system screen_brightness_mode; settings get global stay_on_while_plugged_in"));
+        yield return Case(AdbCommands.ResolveHomeActivity(), Targeted("shell", "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"));
+        yield return Case(AdbCommands.ResolveHomeActivity(useCmdPackage: false), Targeted("shell", "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"));
+        yield return Case(AdbCommands.Bugreport("out/bugreport.zip"), Targeted("bugreport", "out/bugreport.zip"));
+
+        // Escritas exigidas pelas receitas futuras e pelas ações já existentes.
+        yield return Case(AdbCommands.Install("artifacts/app.apk"), Targeted("install", "-r", "artifacts/app.apk"));
+        yield return Case(AdbCommands.Uninstall(Pkg), Targeted("shell", "pm", "uninstall", "-k", "--user", "0", Pkg));
+        yield return Case(AdbCommands.Uninstall(Pkg, keepData: false), Targeted("shell", "pm", "uninstall", "--user", "0", Pkg));
+        yield return Case(AdbCommands.DisableUser(Pkg), Targeted("shell", "pm", "disable-user", "--user", "0", Pkg));
+        yield return Case(AdbCommands.Enable(Pkg), Targeted("shell", "pm", "enable", "--user", "0", Pkg));
+        yield return Case(AdbCommands.InstallExisting(Pkg), Targeted("shell", "cmd", "package", "install-existing", "--user", "0", Pkg));
+        yield return Case(AdbCommands.ForceStop(Pkg), Targeted("shell", "am", "force-stop", "--user", "0", Pkg));
+        yield return Case(AdbCommands.ForceStop(Pkg, userZero: false), Targeted("shell", "am", "force-stop", Pkg));
+        yield return Case(AdbCommands.TrimCaches(), Targeted("shell", "pm trim-caches 512G"));
+        yield return Case(AdbCommands.ClearCacheOnly(Pkg), Targeted("shell", "pm", "clear", "--cache-only", Pkg));
+        yield return Case(AdbCommands.SettingsPut("global", "low_power", "1"),
+            Targeted("shell", "settings", "put", "global", "low_power", "1"));
+        yield return Case(AdbCommands.SettingsDelete("global", "window_animation_scale"),
+            Targeted("shell", "settings", "delete", "global", "window_animation_scale"));
+        yield return Case(AdbCommands.AppOpsSet(Pkg, "SEND_SMS", "deny"),
+            Targeted("shell", "cmd", "appops", "set", Pkg, "SEND_SMS", "deny"));
+        yield return Case(AdbCommands.PmGrant(Pkg, "android.permission.SEND_SMS"),
+            Targeted("shell", "pm", "grant", Pkg, "android.permission.SEND_SMS"));
+        yield return Case(AdbCommands.AddRoleHolder("android.app.role.HOME", Pkg),
+            Targeted("shell", "cmd", "role", "add-role-holder", "android.app.role.HOME", Pkg));
+        yield return Case(AdbCommands.RemoveRoleHolder("DIALER", Pkg),
+            Targeted("shell", "cmd", "role", "remove-role-holder", "android.app.role.DIALER", Pkg));
+        yield return Case(AdbCommands.SetHomeActivity(Component),
+            Targeted("shell", "cmd", "package", "set-home-activity", "--user", "0", Component));
+        yield return Case(AdbCommands.Push("artifacts/app.apk", "/data/local/tmp/app.apk"),
+            Targeted("push", "artifacts/app.apk", "/data/local/tmp/app.apk"));
+        yield return Case(AdbCommands.Broadcast("com.exemplo.ACAO", Component,
+                [BroadcastExtra.String("nome", "valor_1"), BroadcastExtra.Int32("numero", 7),
+                 BroadcastExtra.Int64("grande", 123456789), BroadcastExtra.Boolean("ativo", true)]),
+            Targeted("shell", "am", "broadcast", "-a", "com.exemplo.ACAO", "-n", Component,
+                "--es", "nome", "valor_1", "--ei", "numero", "7", "--el", "grande", "123456789", "--ez", "ativo", "true"));
+        yield return Case(AdbCommands.ReverseAdd(8801), Targeted("reverse", "tcp:8801", "tcp:8801"));
+        yield return Case(AdbCommands.ReverseRemove(8801), Targeted("reverse", "--remove", "tcp:8801"));
+        yield return Case(AdbCommands.SetDeviceOwner(Component), Targeted("shell", "dpm", "set-device-owner", Component));
+
+        // Comandos compostos existentes na app — ficam tipados porque já eram comportamento visível.
+        yield return Case(AdbCommands.KeyEvent("KEYCODE_WAKEUP"), Targeted("shell", "input", "keyevent", "KEYCODE_WAKEUP"));
+        yield return Case(AdbCommands.SetStayAwake(true), Targeted("shell", "svc", "power", "stayon", "true"));
+        yield return Case(AdbCommands.KillBackgroundApps(), Targeted("shell", "am kill-all"));
+        yield return Case(AdbCommands.OpenBatteryOptimizationSettings(),
+            Targeted("shell", "am", "start", "-a", "android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"));
+        yield return Case(AdbCommands.OpenUrl("https://example.com/a?x=1"),
+            Targeted("shell", "am start -a android.intent.action.VIEW -d 'https://example.com/a?x=1'"));
+        yield return Case(AdbCommands.ApplyScreenStressState(),
+            Targeted("shell", "input keyevent KEYCODE_WAKEUP; svc power stayon true; settings put system screen_brightness_mode 0; settings put system screen_brightness 255"));
+        yield return Case(AdbCommands.ResetBenchScreenState(),
+            Targeted("shell", "settings put system screen_brightness_mode 1; svc power stayon false; input keyevent KEYCODE_SLEEP"));
+        yield return Case(AdbCommands.ResetScreenStateFallback(),
+            Targeted("shell", "svc power stayon false; input keyevent KEYCODE_SLEEP"));
+        yield return Case(AdbCommands.RestoreScreenState("120", "0", "7"),
+            Targeted("shell", "settings put system screen_brightness 120; settings put system screen_brightness_mode 0; settings put global stay_on_while_plugged_in 7; input keyevent KEYCODE_SLEEP"));
+
+        // iOS: o UDID substitui o marcador na posição histórica de cada utilitário.
+        yield return Case(IosCommands.DiagnosticsIoregEntry("AppleSmartBattery"),
+            "-u", Udid, "ioregentry", "AppleSmartBattery");
+        yield return Case(IosCommands.DiagnosticsMobileGestalt(["DeviceClass", "ProductVersion"]),
+            "-u", Udid, "mobilegestalt", "DeviceClass", "ProductVersion");
+        yield return Case(IosCommands.CrashReportCopy("out/crashes"),
+            "-e", "-k", "-u", Udid, "out/crashes");
+        yield return Case(IosCommands.InstallerList(),
+            "-u", Udid, "-l", "-o", "list_all,xml");
+        yield return Case(IosCommands.InstallerUninstall("com.exemplo.app"),
+            "-u", Udid, "-U", "com.exemplo.app");
+
+        static string[] Targeted(params string[] afterTarget) => ["-s", Serial, .. afterTarget];
+    }
+
+    [Theory]
+    [MemberData(nameof(ArgumentLines))]
+    public void ComandosTipados_ProduzemALinhaDeArgumentosEsperada(DeviceCommand command, string[] expected)
+    {
+        var target = command.Tool is DeviceCommandTool.Adb or DeviceCommandTool.Fastboot ? Serial : Udid;
+        var actual = command.RequiresTarget
+            ? Args(command, target)
+            : DeviceExec.BuildArguments(command, null).ToArray();
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData("com.exemplo app")]
+    [InlineData("com.exemplo;rm")]
+    [InlineData("com.exemplo&&id")]
+    [InlineData("com.exemplo$(id)")]
+    [InlineData("com.exemplo\"rm")]
+    [InlineData("com.exemplo'rm")]
+    public void PacotesHostis_SaoRecusadosEmTodasAsEscritas(string package)
+    {
+        Assert.Throws<ArgumentException>(() => AdbCommands.Uninstall(package));
+        Assert.Throws<ArgumentException>(() => AdbCommands.DisableUser(package));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Enable(package));
+        Assert.Throws<ArgumentException>(() => AdbCommands.InstallExisting(package));
+        Assert.Throws<ArgumentException>(() => AdbCommands.ForceStop(package));
+        Assert.Throws<ArgumentException>(() => AdbCommands.ClearCacheOnly(package));
+        Assert.Throws<ArgumentException>(() => AdbCommands.AppOpsSet(package, "SEND_SMS", "deny"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.PmGrant(package, "android.permission.SEND_SMS"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.AddRoleHolder("HOME", package));
+        Assert.Throws<ArgumentException>(() => AdbCommands.RemoveRoleHolder("HOME", package));
+    }
+
+    [Fact]
+    public void ValidacaoFechada_RecusaInputsForaDoContrato()
+    {
+        Assert.Throws<ArgumentException>(() => AdbCommands.SettingsPut("invalido", "low_power", "1"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.SettingsPut("global", "low-power", "1"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.SettingsPut("global", "low_power", "1;rm"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Push("artifacts/app.apk", "/sdcard/app.apk"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Push("artifacts/app.apk", "/data/local/tmp/../app.apk"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.AddRoleHolder("android.app.role.INVENTADO", Pkg));
+        Assert.Throws<ArgumentException>(() => AdbCommands.SetHomeActivity("malformado"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.SetHomeActivity("com.exemplo.app/com.outro.Main"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.SetHomeActivity("com.exemplo.app/..Main"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.SetDeviceOwner("malformado"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Uninstall("com.3bad.app"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Broadcast("acao-sem-pontos"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Connect("host;rm", 5555));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AdbCommands.Connect("192.0.2.1", 70000));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Pair("192.0.2.1", 37001, "12345"));
+        Assert.Throws<ArgumentException>(() => BroadcastExtra.String("nome", "valor;rm"));
+        Assert.Throws<ArgumentException>(() => BroadcastExtra.String("nome", "valor$(id)"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.OpenUrl("https://example.com/'$(id)"));
+        Assert.Throws<ArgumentException>(() => IosCommands.InstallerUninstall("com.exemplo app"));
+        Assert.Throws<ArgumentException>(() => IosCommands.DiagnosticsMobileGestalt(["DeviceClass;id"]));
+    }
+
+    [Fact]
+    public void ValidacaoFechada_RecusaNewlineFinal()
+    {
+        Assert.Throws<ArgumentException>(() => AdbCommands.Uninstall("com.exemplo.app\n"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.DisableUser("com.exemplo.app\n"));
+        Assert.Throws<ArgumentException>(() => AdbCommands.Uninstall("android\n"));
+    }
+
+    [Fact]
+    public async Task Executor_RecusaPacoteProtegidoSemLancarProcesso()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var calls = 0;
+            var exec = new DeviceExec(adb, null, (_, _, _, _, _) =>
+            {
+                calls++;
+                return new ToolProcessResult("Success", "", 0, false, false, true);
+            });
+
+            foreach (var command in new[]
+            {
+                AdbCommands.Uninstall("android"),
+                AdbCommands.Uninstall("com.android.systemui"),
+                AdbCommands.DisableUser("com.google.android.gms"),
+            })
+            {
+                var result = await exec.ExecuteAsync(Serial, command);
+                Assert.True(result.Rejected);
+                Assert.Equal("protected-package", result.RejectReason);
+            }
+            Assert.Equal(0, calls);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Executor_ProtegeOPacoteQueVaiNoArgvMesmoSeAuditoriaForInconsistente()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var calls = 0;
+            var exec = new DeviceExec(adb, null, (_, _, _, _, _) =>
+            {
+                calls++;
+                return new ToolProcessResult("Success", "", 0, false, false, true);
+            });
+            var command = new DeviceCommand(
+                "android.uninstall",
+                DeviceRisk.Destrutivo,
+                DeviceCommandTool.Adb,
+                ["shell", "pm", "uninstall", "--user", "0", "android"],
+                new Dictionary<string, string?> { ["package"] = Pkg });
+
+            var result = await exec.ExecuteAsync(Serial, command);
+
+            Assert.True(result.Rejected);
+            Assert.Equal("protected-package", result.RejectReason);
+            Assert.Equal(0, calls);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void Comando_CopiaArgvEMetadadosParaColecoesSomenteLeitura()
+    {
+        var args = new List<string> { "shell", "pm", "uninstall", "--user", "0", Pkg };
+        var audit = new Dictionary<string, string?> { ["package"] = Pkg };
+        var command = new DeviceCommand(
+            "android.uninstall", DeviceRisk.Destrutivo, DeviceCommandTool.Adb, args, audit);
+
+        args[^1] = "android";
+        audit["package"] = "android";
+
+        Assert.Equal(Pkg, DeviceExec.BuildArguments(command, Serial)[^1]);
+        Assert.Equal(Pkg, command.AuditArguments["package"]);
+        var mutableArgs = Assert.IsAssignableFrom<IList<string>>(command.Arguments);
+        var mutableAudit = Assert.IsAssignableFrom<IDictionary<string, string?>>(command.AuditArguments);
+        Assert.Throws<NotSupportedException>(() => mutableArgs[^1] = "android");
+        Assert.Throws<NotSupportedException>(() => mutableAudit["package"] = "android");
+    }
+
+    [Fact]
+    public async Task Executor_SerialHostilNaoChegaAoProcesso()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var calls = 0;
+            var exec = new DeviceExec(adb, null, (_, _, _, _, _) =>
+            {
+                calls++;
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+
+            var result = await exec.ExecuteAsync("serial;rm -rf", AdbCommands.GetProp("ro.build.version.sdk"));
+
+            Assert.True(result.Rejected);
+            Assert.Equal("invalid-target", result.RejectReason);
+            Assert.Equal(0, calls);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Collector_CancelamentoAposComandoConcluidoNaoViraScanCompleto()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                if (arguments.Any(a => a.Contains("dumpsys dropbox", StringComparison.Ordinal)))
+                    cts.Cancel();
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: false);
+
+            await Assert.ThrowsAsync<OperationCanceledException>(
+                () => collector.CollectAsync(Serial, cts.Token));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Executor_UdidHostilNaoChegaAoProcesso()
+    {
+        var calls = 0;
+        var exec = new DeviceExec("adb.exe", null, (_, _, _, _, _) =>
+        {
+            calls++;
+            return new ToolProcessResult("", "", 0, false, false, true);
+        });
+
+        var result = await exec.ExecuteAsync("zzzzzzzz", IosCommands.InstallerList());
+
+        Assert.True(result.Rejected);
+        Assert.Equal("invalid-target", result.RejectReason);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task Executor_SerialAdbComArrobaEAceite()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var calls = 0;
+            var exec = new DeviceExec(adb, null, (_, _, _, _, _) =>
+            {
+                calls++;
+                return new ToolProcessResult("ok", "", 0, false, false, true);
+            });
+
+            var result = await exec.ExecuteAsync("adb-serial@host", AdbCommands.GetProp("ro.build.version.sdk"));
+
+            Assert.True(result.ExitOk);
+            Assert.Equal(1, calls);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Executor_SerialQueComecaPorTracoNaoChegaAoProcesso()
+    {
+        var calls = 0;
+        var exec = new DeviceExec("adb.exe", null, (_, _, _, _, _) =>
+        {
+            calls++;
+            return new ToolProcessResult("", "", 0, false, false, true);
+        });
+
+        var result = await exec.ExecuteAsync("-x", AdbCommands.GetProp());
+
+        Assert.True(result.Rejected);
+        Assert.Equal("invalid-target", result.RejectReason);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task Executor_PassaArgumentosSeparadosAoRunner()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            IReadOnlyList<string>? seen = null;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                seen = arguments.ToArray();
+                return new ToolProcessResult("ok", "", 0, false, false, true);
+            });
+
+            var result = await exec.ExecuteAsync(Serial, AdbCommands.SettingsPut("global", "low_power", "1"));
+
+            Assert.True(result.ExitOk);
+            Assert.Equal(["-s", Serial, "shell", "settings", "put", "global", "low_power", "1"], seen);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void ExportacoesRawDeRelatoriosNaoFazemParteDaApiPublicaDeComandos()
+    {
+        var bugreport = typeof(AdbCommands).GetMethod("Bugreport",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        var crashCopy = typeof(IosCommands).GetMethod("CrashReportCopy",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        Assert.NotNull(bugreport);
+        Assert.False(bugreport!.IsPublic);
+        Assert.True(bugreport.IsAssembly);
+        Assert.NotNull(crashCopy);
+        Assert.False(crashCopy!.IsPublic);
+        Assert.True(crashCopy.IsAssembly);
+    }
+
+    [Fact]
+    public void Push_NaoFazParteDaApiPublicaAteExistirWorkflowDeTransferencia()
+    {
+        var method = typeof(AdbCommands).GetMethod("Push",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        Assert.NotNull(method);
+        Assert.False(method!.IsPublic);
+        Assert.True(method.IsAssembly);
+    }
+
+    [Fact]
+    public void IosUninstall_NaoFazParteDaApiPublicaDeComandos()
+    {
+        var method = typeof(IosCommands).GetMethod("InstallerUninstall",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        Assert.NotNull(method);
+        Assert.False(method!.IsPublic);
+        Assert.True(method.IsAssembly);
+    }
+
+    [Fact]
+    public void Risco_SetDeviceOwnerEDesinstalarSaoDestrutivos()
+    {
+        Assert.Equal(DeviceRisk.Destrutivo, AdbCommands.SetDeviceOwner(Component).Risk);
+        Assert.Equal(DeviceRisk.Destrutivo, AdbCommands.Uninstall(Pkg).Risk);
+        Assert.Equal(DeviceRisk.Destrutivo, IosCommands.InstallerUninstall(Pkg).Risk);
+        Assert.Equal(DeviceRisk.Leitura, AdbCommands.GetProp().Risk);
+        Assert.Equal(DeviceRisk.Reversivel, AdbCommands.SettingsPut("global", "low_power", "1").Risk);
+    }
+}

@@ -1,5 +1,6 @@
 using System.Windows;
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
 using OficinaDiag.Tests;
 using QRCoder;
 
@@ -103,16 +104,16 @@ public partial class MainWindow : Window
                 // também destranca o teste de microfone no browser.
                 var serial = _current.Id.TrimEnd('!');
                 var loop = server.LoopbackUrl;
-                if (await RunAdbAsync(serial, $"reverse tcp:{server.Port} tcp:{server.Port}"))
+                if (await RunDeviceAsync(serial, AdbCommands.ReverseAdd(server.Port)))
                 {
                     _tunnel.Mount(serial, server.Port);
-                    await RunAdbAsync(serial, $"shell am start -a android.intent.action.VIEW -d {loop}");
+                    await RunDeviceAsync(serial, AdbCommands.OpenUrl(loop));
                     Log(L10n.T("log.test.reverse"));
                 }
                 else
                 {
                     // adb sem reverse: fica o caminho LAN (Wi-Fi) como antes.
-                    await RunAdbAsync(serial, $"shell am start -a android.intent.action.VIEW -d {url}");
+                    await RunDeviceAsync(serial, AdbCommands.OpenUrl(url));
                 }
                 Log(L10n.T("log.test.android"));
             }
@@ -162,13 +163,8 @@ public partial class MainWindow : Window
                 return t with { SocTempC = soc };
             };
             // carga de trabalho automática: ecrã acordado + brilho máximo
-            loadOn = async () => await adb.ShellAsync(serial,
-                "input keyevent KEYCODE_WAKEUP; svc power stayon true; " +
-                "settings put system screen_brightness_mode 0; " +
-                "settings put system screen_brightness 255");
-            loadOff = async () => await adb.ShellAsync(serial,
-                "settings put system screen_brightness_mode 1; " +
-                "svc power stayon false; input keyevent KEYCODE_SLEEP");
+            loadOn = async () => await adb.ApplyScreenStressAsync(serial);
+            loadOff = async () => await adb.ResetBenchScreenStateAsync(serial);
         }
         else
         {

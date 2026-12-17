@@ -7,6 +7,7 @@ using iMobileDevice;
 using iMobileDevice.iDevice;
 using iMobileDevice.Lockdown;
 using iMobileDevice.Plist;
+using OficinaDiag.Devices.Exec;
 
 namespace OficinaDiag.Devices;
 
@@ -325,16 +326,15 @@ public sealed class IosCollector
     /// Windows); rejeita tudo o que não é hex/dashes plausível.
     /// </summary>
     internal static bool IsValidUdid(string udid) =>
-        System.Text.RegularExpressions.Regex.IsMatch(
-            udid, @"^[0-9a-fA-F]{8,40}(-[0-9a-fA-F]{1,16})*$");
+        Devices.Exec.DeviceValidation.IsValidIosUdid(udid);
 
     /// <summary>idevicediagnostics.exe bundled ao lado do exe — ponte para a IORegistry.</summary>
-    private static string? RunTool(string udid, string args, int timeoutMs = 15000,
+    private static string? RunTool(string udid, DeviceCommand command, int timeoutMs = 15000,
         CancellationToken ct = default)
     {
         if (!IsValidUdid(udid)) return null;
-        var exe = ToolPath("idevicediagnostics.exe");
-        return exe is null ? null : ToolProcess.Run(exe, $"-u {udid} {args}", timeoutMs, ct);
+        return DeviceExec.CreateDefault().ExecuteAsync(udid, command, timeoutMs, ct)
+            .GetAwaiter().GetResult().StandardOutput;
     }
 
     /// <summary>Leitura instantânea para o ticker — AppleSmartBattery só.</summary>
@@ -345,7 +345,7 @@ public sealed class IosCollector
         if (!await gate.WaitAsync(1500)) return null;
         try
         {
-            var xml = await Task.Run(() => RunTool(udid, "ioregentry AppleSmartBattery", 8000));
+            var xml = await Task.Run(() => RunTool(udid, IosCommands.DiagnosticsIoregEntry("AppleSmartBattery"), 8000));
             if (xml is null) return null;
             var io = ParsePlistDict(xml);
             if (io.Count == 0) return null;
@@ -457,7 +457,7 @@ public sealed class IosCollector
 
     private void CollectBatteryHealth(DeviceReport r, string udid, CancellationToken ct)
     {
-        var xml = RunTool(udid, "ioregentry AppleSmartBattery", 15000, ct);
+        var xml = RunTool(udid, IosCommands.DiagnosticsIoregEntry("AppleSmartBattery"), 15000, ct);
         if (xml is null) return;
         var io = ParsePlistDict(xml);
         if (io.Count == 0) return;
@@ -517,8 +517,10 @@ public sealed class IosCollector
     private void CollectGestalt(DeviceReport r, string udid, CancellationToken ct)
     {
         var xml = RunTool(udid,
-            "mobilegestalt RegulatoryModelNumber ModelNumber DeviceColor DeviceEnclosureColor " +
-            "RegionInfo BluetoothAddress MainScreenHeight MainScreenWidth MainScreenScale TelephonyCapability",
+            IosCommands.DiagnosticsMobileGestalt(
+                ["RegulatoryModelNumber", "ModelNumber", "DeviceColor", "DeviceEnclosureColor",
+                 "RegionInfo", "BluetoothAddress", "MainScreenHeight", "MainScreenWidth",
+                 "MainScreenScale", "TelephonyCapability"]),
             15000, ct);
         if (xml is null) return;
         var mg = ParsePlistDict(xml);
@@ -559,13 +561,15 @@ public sealed class IosCollector
     /// </summary>
     private void CollectCrashLogs(DeviceReport r, string udid, CancellationToken ct)
     {
-        var exe = ToolPath("idevicecrashreport.exe");
-        if (exe is null || !IsValidUdid(udid)) return;
+        if (!IsValidUdid(udid)) return;
         var dir = Path.Combine(Path.GetTempPath(), $"oficinadiag-crash-{Guid.NewGuid():N}");
         try
         {
             Directory.CreateDirectory(dir);
-            if (ToolProcess.Run(exe, $"-e -k -u {udid} \"{dir}\"", 25_000, ct) is null)
+            var copied = DeviceExec.CreateDefault()
+                .ExecuteAsync(udid, IosCommands.CrashReportCopy(dir), 25_000, ct)
+                .GetAwaiter().GetResult();
+            if (copied.StandardOutput is null)
                 return;
 
             var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
