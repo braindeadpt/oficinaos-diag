@@ -1,0 +1,307 @@
+using System.IO;
+using System.Windows;
+using OficinaDiag;
+using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
+using OficinaDiag.Recipes;
+using OficinaDiag.Recipes.Ui;
+
+namespace UiShots;
+
+/// <summary>
+/// Capturas da janela de execução de receitas (DG-2b) nos cinco estados do
+/// contrato: Plano, A correr, Confirmação destrutiva, Fim e Retoma. O aparelho
+/// é o mesmo falso da prova de equivalência — respostas fixas, escritas
+/// registadas — com um modo que prende a primeira escrita para a captura
+/// «a correr» ser determinística.
+/// </summary>
+internal static partial class Program
+{
+    private const string SerialReceita = "SERIALCAP1";
+
+    /// <summary>Receita de teste com um passo destrutivo — só para a captura da confirmação.</summary>
+    private const string ManifestoDestrutivo = """
+    {
+      "schemaVersion": 1,
+      "id": "test.uishots.destructive",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.getprop",
+          "params": { "property": "ro.build.version.release" },
+          "label": "maint.snap.uptime",
+          "onFail": "warn",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.uninstall",
+          "params": { "package": "com.demo" },
+          "label": "apps.btn.uninstall",
+          "confirmKey": "recipe.confirm.destructive",
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "pointOfNoReturn": 1,
+      "confirmations": ["recipe.confirm.destructive"],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 15
+    }
+    """;
+
+    private static readonly List<string> PastasReceitas = [];
+
+    private static void CapturasReceitas(string destino, string tema)
+    {
+        // Plano — a manutenção real com inputs escolhidos e o plano expandido.
+        Capturar(() => NovaJanelaManutencao(out _, out _),
+            Path.Combine(destino, $"recipe-plano-{tema}.png"), 640, 680,
+            ajustar: w =>
+            {
+                var vm = VmDe(w);
+                AtePlano(vm, $"recipe-plano-{tema}");
+            });
+
+        // A correr — a primeira escrita fica presa no aparelho falso: os
+        // passos de leitura já estão ok, o trim corre, o resto espera.
+        Capturar(() => NovaJanelaManutencao(out _, out _, bloquearEscritas: true),
+            Path.Combine(destino, $"recipe-correr-{tema}.png"), 640, 680,
+            ajustar: w =>
+            {
+                var vm = VmDe(w);
+                if (!AtePlano(vm, $"recipe-correr-{tema}")) return;
+                _ = vm.StartAsync();
+                Verificar($"recipe-correr-{tema}: há um passo a correr",
+                    Esperar(() => vm.StepRows.Any(r => r.IsRunning), 5000));
+                // o fecho a meio pergunta — o respondedor nativo responde Sim.
+                _ = ResponderMessageBox("sim");
+            });
+
+        // Confirmação destrutiva — receita de teste: o overlay aparece dentro
+        // da própria janela, com o botão a dizer a ação.
+        Capturar(() => NovaJanelaReceita(RecipeLoader.Load(ManifestoDestrutivo), out _, out _),
+            Path.Combine(destino, $"recipe-confirm-{tema}.png"), 640, 680,
+            ajustar: w =>
+            {
+                var vm = VmDe(w);
+                Verificar($"recipe-confirm-{tema}: abre em plano",
+                    Esperar(() => vm.State == RecipeRunViewState.Plan, 5000));
+                _ = vm.StartAsync();
+                Verificar($"recipe-confirm-{tema}: a confirmação destrutiva aparece",
+                    Esperar(() => vm.HasPendingConfirmation, 5000));
+                Verificar($"recipe-confirm-{tema}: é destrutiva",
+                    vm.PendingConfirmation?.IsDestructive == true);
+                // fechar com a confirmação pendente passa pelo mesmo diálogo.
+                _ = ResponderMessageBox("sim");
+            });
+
+        // Fim — execução completa: resumo, passos finais e o Desfazer acordado.
+        Capturar(() => NovaJanelaManutencao(out _, out _),
+            Path.Combine(destino, $"recipe-fim-{tema}.png"), 640, 680,
+            ajustar: w =>
+            {
+                var vm = VmDe(w);
+                if (!AtePlano(vm, $"recipe-fim-{tema}")) return;
+                _ = vm.StartAsync();
+                Verificar($"recipe-fim-{tema}: a execução termina",
+                    Esperar(() => vm.State == RecipeRunViewState.End, 15000));
+                Verificar($"recipe-fim-{tema}: há passos reversíveis por desfazer",
+                    vm.CanRevert);
+            });
+
+        // Retoma — journal semeado com uma execução que ficou a meio.
+        Capturar(() => NovaJanelaRetomada(out _, out _),
+            Path.Combine(destino, $"recipe-retoma-{tema}.png"), 640, 680,
+            ajustar: w =>
+            {
+                var vm = VmDe(w);
+                Verificar($"recipe-retoma-{tema}: abre na retoma",
+                    Esperar(() => vm.State == RecipeRunViewState.ResumeOffer, 5000));
+            });
+    }
+
+    private static RecipeRunViewModel VmDe(Window w) => ((RecipeRunWindow)w).ViewModel;
+
+    /// <summary>Inputs → plano: o caminho que o técnico faz, conduzido pelo ViewModel.</summary>
+    private static bool AtePlano(RecipeRunViewModel vm, string rotulo)
+    {
+        if (!VerificarERetorna($"{rotulo}: abre nos inputs",
+                Esperar(() => vm.State == RecipeRunViewState.Inputs, 5000)))
+            return false;
+
+        foreach (var row in vm.InputRows)
+        {
+            if (row.IsBoolean)
+                row.BoolValue = row.Id is "trim" or "clearcache" or "forcestop" or "killall" or "animoff";
+        }
+
+        var packages = vm.InputRows.FirstOrDefault(r => r.Id == "packages");
+        if (packages is not null &&
+            Esperar(() => packages.Options.Count > 0, 5000))
+        {
+            foreach (var option in packages.Options.Take(2).ToList())
+                packages.SelectedOptions.Add(option);
+        }
+
+        var saver = vm.InputRows.FirstOrDefault(r => r.Id == "saver");
+        if (saver is { Options.Count: > 1 })
+            saver.TextValue = saver.Options[1];
+
+        _ = vm.ContinueFromInputsAsync();
+        return VerificarERetorna($"{rotulo}: o plano aparece",
+            Esperar(() => vm.State == RecipeRunViewState.Plan, 5000));
+    }
+
+    private static bool VerificarERetorna(string prova, bool ok)
+    {
+        Verificar(prova, ok);
+        return ok;
+    }
+
+    private static RecipeRunWindow NovaJanelaManutencao(
+        out AparelhoReceita aparelho, out RecipeRunJournal journal, bool bloquearEscritas = false) =>
+        NovaJanelaReceita(EmbeddedRecipes.LoadMaintenance(), out aparelho, out journal, bloquearEscritas);
+
+    private static RecipeRunWindow NovaJanelaReceita(
+        Recipe recipe, out AparelhoReceita aparelho, out RecipeRunJournal journal, bool bloquearEscritas = false)
+    {
+        aparelho = new AparelhoReceita { BloquearEscritas = bloquearEscritas };
+        journal = JournalNovo();
+        var exec = aparelho.Exec;
+        var engine = new RecipeEngine(exec, journal: journal);
+        return new RecipeRunWindow(recipe, engine, journal, new RecipeRunRequest
+        {
+            TargetSerial = SerialReceita,
+            Model = "Samsung Galaxy S21",
+            Platform = RecipePlatform.Android,
+        }, execFactory: () => exec);
+    }
+
+    /// <summary>Retoma: uma execução começada e nunca terminada, com passos já gravados.</summary>
+    private static RecipeRunWindow NovaJanelaRetomada(out AparelhoReceita aparelho, out RecipeRunJournal journal)
+    {
+        aparelho = new AparelhoReceita();
+        journal = JournalNovo();
+        var recipe = EmbeddedRecipes.LoadMaintenance();
+        var deviceKey = RecipeDeviceKey.Compute(recipe.Product ?? recipe.Id, SerialReceita, "Samsung Galaxy S21");
+        journal.Start("run-captura", recipe, deviceKey, new Dictionary<string, object?>(), "plano-captura");
+        journal.Step("run-captura", recipe, 0, "android.df-data", "ok", null, null, null);
+        journal.Step("run-captura", recipe, 1, "android.read-meminfo", "ok", null, null, null);
+        journal.Step("run-captura", recipe, 6, "android.trim-caches", "ok", null, null, null);
+        var exec = aparelho.Exec;
+        var engine = new RecipeEngine(exec, journal: journal);
+        return new RecipeRunWindow(recipe, engine, journal, new RecipeRunRequest
+        {
+            TargetSerial = SerialReceita,
+            Model = "Samsung Galaxy S21",
+            Platform = RecipePlatform.Android,
+        }, execFactory: () => exec);
+    }
+
+    private static RecipeRunJournal JournalNovo()
+    {
+        var pasta = Directory.CreateTempSubdirectory("oficinadiag-shots-");
+        PastasReceitas.Add(pasta.FullName);
+        return new RecipeRunJournal(Path.Combine(pasta.FullName, "recipe-runs.jsonl"));
+    }
+
+    /// <summary>Limpeza dos journals temporários das capturas — chamada no fim do corpo.</summary>
+    private static void LimparPastasReceitas()
+    {
+        foreach (var pasta in PastasReceitas)
+            try { Directory.Delete(pasta, true); } catch { }
+        PastasReceitas.Clear();
+    }
+
+    /// <summary>
+    /// Aparelho falso das capturas: as mesmas respostas fixas da prova de
+    /// equivalência, mais a sonda `devices` com o serial presente. Com
+    /// <see cref="BloquearEscritas"/>, a primeira escrita fica presa até ao
+    /// cancelamento — é o que torna a captura «a correr» determinística.
+    /// </summary>
+    private sealed class AparelhoReceita
+    {
+        private readonly string _adb;
+        private readonly SemaphoreSlim _porta = new(0, 1);
+        private int _escritaPresa;
+
+        public AparelhoReceita()
+        {
+            var pasta = Directory.CreateTempSubdirectory("oficinadiag-shots-adb-");
+            PastasReceitas.Add(pasta.FullName);
+            _adb = Path.Combine(pasta.FullName, "adb.exe");
+            File.WriteAllText(_adb, "fake");
+        }
+
+        public bool BloquearEscritas { get; init; }
+
+        public DeviceExec Exec => new(_adb, null, Runner);
+
+        private ToolProcessResult Runner(string exe, IReadOnlyList<string> args, int timeoutMs,
+            CancellationToken ct, System.Text.Encoding? encoding)
+        {
+            var line = string.Join(' ', args);
+            var escrita = line.Contains("trim_caches", StringComparison.Ordinal)
+                || line.Contains("pm clear", StringComparison.Ordinal)
+                || line.Contains("settings put", StringComparison.Ordinal)
+                || line.Contains("settings delete", StringComparison.Ordinal)
+                || line.Contains("am force-stop", StringComparison.Ordinal)
+                || line.Contains("pm uninstall", StringComparison.Ordinal);
+            if (escrita && BloquearEscritas && Interlocked.CompareExchange(ref _escritaPresa, 1, 0) == 0)
+            {
+                try { _porta.Wait(ct); } catch (OperationCanceledException) { }
+            }
+
+            string stdout = "";
+            if (line.StartsWith("devices", StringComparison.Ordinal))
+            {
+                stdout = "List of devices attached\n" + SerialReceita + "\tdevice\n";
+            }
+            else if (line.Contains("df /data", StringComparison.Ordinal))
+            {
+                stdout = "Filesystem 1K-blocks Used Available Use% Mounted on\n" +
+                    "/dev/block/dm-1 108567532 23456789 85106743 22% /data\n";
+            }
+            else if (line.Contains("cat /proc/meminfo", StringComparison.Ordinal))
+            {
+                stdout = "MemTotal: 3800000 kB\nMemFree: 100000 kB\nMemAvailable: 1500000 kB\n";
+            }
+            else if (line.Contains("cat /proc/uptime", StringComparison.Ordinal))
+            {
+                stdout = "12345.67 89012.34\n";
+            }
+            else if (line.Contains("window_animation_scale; settings get", StringComparison.Ordinal))
+            {
+                stdout = "1.0\n1.0\n1.0\n0\n";
+            }
+            else if (line.Contains("dumpsys battery", StringComparison.Ordinal))
+            {
+                stdout = "Current Battery Service state:\n  AC powered: false\n  status: 2\n  health: 2\n" +
+                    "  present: true\n  level: 68\n  scale: 100\n  voltage: 4038\n  temperature: 286\n  technology: Li-ion\n";
+            }
+            else if (line.Contains("ps -A", StringComparison.Ordinal))
+            {
+                stdout = "142\n";
+            }
+            else if (line.Contains("pm clear", StringComparison.Ordinal))
+            {
+                stdout = "Success\n";
+            }
+            else if (line.Contains("am start", StringComparison.Ordinal))
+            {
+                stdout = "Starting: Intent { act=android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS }\n";
+            }
+            else if (line.Contains("pm list packages", StringComparison.Ordinal))
+            {
+                stdout = "package:com.alpha\npackage:com.beta\npackage:com.gamma\n";
+            }
+            return new ToolProcessResult(stdout, "", 0, false, false, true);
+        }
+    }
+}

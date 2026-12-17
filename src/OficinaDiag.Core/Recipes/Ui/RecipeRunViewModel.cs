@@ -135,7 +135,9 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
 
     public bool IsDestructive => Risk == DeviceRisk.Destrutivo;
 
-    public string UndoText => L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
+    /// <summary>Passos de leitura não escrevem — a linha de desfazer não faz sentido neles.</summary>
+    public string UndoText => Risk == DeviceRisk.Leitura ? ""
+        : L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
 
     /// <summary>A faixa «ponto sem retorno» aparece imediatamente acima deste passo.</summary>
     public bool ShowPnrBand { get; set; }

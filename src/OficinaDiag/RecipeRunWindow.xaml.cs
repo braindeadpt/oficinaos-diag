@@ -59,9 +59,12 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             _ = _vm.InitializeAsync();
         };
 
+        // Só se intercepta o fecho a meio da execução — fora isso a janela
+        // fecha direto. O await é genuíno (o MessageBox espera resposta), por
+        // isso o segundo Close já não é reentrante no evento Closing.
         Closing += async (_, e) =>
         {
-            if (_forceClose) return;
+            if (_forceClose || _vm.State != Recipes.Ui.RecipeRunViewState.Running) return;
             e.Cancel = true;
             if (await _vm.ConfirmCloseAsync())
             {
