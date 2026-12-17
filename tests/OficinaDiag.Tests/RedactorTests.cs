@@ -78,6 +78,32 @@ public sealed class RedactorTests
     }
 
     [Fact]
+    public void RedactText_MascaraTelefoneSimplesNumaSoPalavra()
+    {
+        var redacted = Redactor.RedactText("contacto 912345678; alternativo +351923456789")!;
+
+        Assert.DoesNotContain("912345678", redacted);
+        Assert.DoesNotContain("923456789", redacted);
+    }
+
+    [Fact]
+    public void RedactText_DigitosUnicodeNaDataNaoDerrubamORedactor()
+    {
+        var redacted = Redactor.RedactText("data ٢٠٢٦ ١٢ ١٦; contacto 912345678")!;
+
+        Assert.DoesNotContain("912345678", redacted);
+    }
+
+    [Fact]
+    public void RedactText_SeparadoresSemDigitosNaoExplodirABuscaDeTelefones()
+    {
+        var noise = string.Join(" ", Enumerable.Repeat(".", 986));
+        var redacted = Redactor.RedactText($"token 12345678901234567 {noise} 912345678")!;
+
+        Assert.DoesNotContain("912345678", redacted);
+    }
+
+    [Fact]
     public void RedactText_MascaraSerialMistoDensoMasPreservaModelos()
     {
         var redacted = Redactor.RedactText("serial aG12345678; modelo iPhone14,2; codigo abcdef123456")!;

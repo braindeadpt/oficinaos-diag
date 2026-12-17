@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -173,7 +174,7 @@ public static class Redactor
     {
         var parts = candidate.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var dateParts = DateParts(parts);
-        if (IsPhoneCandidate(candidate) && !dateParts.Any()) return MaskValue(candidate);
+        if (IsPhoneCandidate(candidate) && !dateParts.Any(isDate => isDate)) return MaskValue(candidate);
         return MaskPhonePieces(candidate, parts, dateParts);
     }
 
@@ -202,21 +203,34 @@ public static class Redactor
     /// <summary>Escolhe segmentos disjuntos maximizando os dígitos protegidos; cada peça continua limitada a 15 dígitos.</summary>
     private static List<(int Start, int End)> ChoosePhoneSpans(string[] parts, bool[] dateParts)
     {
+        const int maxConsecutiveSeparatorParts = 2;
+        var digitCounts = parts.Select(part => part.Count(char.IsDigit)).ToArray();
         var bestScore = new int[parts.Length + 1];
         var bestEnd = new int[parts.Length + 1];
         for (var start = parts.Length - 1; start >= 0; start--)
         {
             bestScore[start] = bestScore[start + 1];
-            if (dateParts[start]) continue;
+            if (dateParts[start] || digitCounts[start] == 0) continue;
 
             var digits = 0;
+            var separatorParts = 0;
+            var piece = new StringBuilder();
             for (var end = start + 1; end <= parts.Length; end++)
             {
                 if (dateParts[end - 1]) break;
-                digits += parts[end - 1].Count(char.IsDigit);
+                var partDigits = digitCounts[end - 1];
+                if (partDigits == 0)
+                {
+                    separatorParts++;
+                    if (separatorParts > maxConsecutiveSeparatorParts) break;
+                }
+                else separatorParts = 0;
+
+                if (piece.Length > 0) piece.Append(' ');
+                piece.Append(parts[end - 1]);
+                digits += partDigits;
                 if (digits > 15) break;
-                var piece = string.Join(' ', parts[start..end]);
-                if (!IsPhoneCandidate(piece)) continue;
+                if (partDigits == 0 || !IsPhoneCandidate(piece.ToString())) continue;
                 var score = digits + bestScore[end];
                 if (score > bestScore[start])
                 {
@@ -261,15 +275,13 @@ public static class Redactor
         int year, month, day;
         if (a.Length == 4 && b.Length == 2 && c.Length == 2)
         {
-            year = int.Parse(a);
-            month = int.Parse(b);
-            day = int.Parse(c);
+            if (!int.TryParse(a, out year) || !int.TryParse(b, out month) || !int.TryParse(c, out day))
+                return false;
         }
         else if (a.Length == 2 && b.Length == 2 && c.Length == 4)
         {
-            day = int.Parse(a);
-            month = int.Parse(b);
-            year = int.Parse(c);
+            if (!int.TryParse(a, out day) || !int.TryParse(b, out month) || !int.TryParse(c, out year))
+                return false;
         }
         else return false;
         return year is >= 1900 and <= 2100
