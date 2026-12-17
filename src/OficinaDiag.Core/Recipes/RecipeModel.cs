@@ -16,6 +16,7 @@ public enum RecipeInputType
     Choice,
     File,
     Number,
+    Boolean,
 }
 
 /// <summary>Entrada tipada do manifesto. Em `choice` múltipla o valor é uma lista de strings.</summary>
@@ -28,7 +29,22 @@ public sealed record RecipeInput(
     string? LabelKey,
     string? DefaultValue,
     double? Min,
-    double? Max);
+    double? Max,
+    bool Hidden = false,
+    RecipeOptionsSource? OptionsFrom = null);
+
+/// <summary>
+/// Origem dinâmica das opções de uma escolha: uma ação de leitura do catálogo
+/// cujas linhas de stdout viram opções (ex.: `pm list packages -3`). Corre na
+/// UI antes da execução — nunca faz parte dos passos da receita.
+/// </summary>
+public sealed record RecipeOptionsSource(
+    string Action,
+    IReadOnlyDictionary<string, JsonElement> Params,
+    string? StripPrefix);
+
+/// <summary>Captura de uma linha do stdout: por índice fixo ou pela primeira linha que contém o texto.</summary>
+public sealed record RecipeCapture(int? Line, string? Contains);
 
 /// <summary>Como tratar uma falha de passo: parar, repetir N vezes ou registar aviso e seguir.</summary>
 public sealed record RecipeOnFail(RecipeOnFailKind Kind, int Retries = 0)
@@ -71,11 +87,16 @@ public sealed record RecipeUndo(
     string Action,
     IReadOnlyDictionary<string, JsonElement> Params);
 
-/// <summary>Condição simples sobre uma entrada ou captura já lida do aparelho.</summary>
+/// <summary>
+/// Condição simples sobre uma entrada ou captura já lida do aparelho.
+/// `Exists` (só capturas) é verdade quando a captura foi lida — é a regra
+/// «sem snapshot restaurável, o passo não escreve» do DG-1 em forma declarativa.
+/// </summary>
 public sealed record RecipeCondition(
     string Source,
     string Name,
-    string EqualsValue)
+    string? EqualsValue,
+    bool Exists = false)
 {
     public bool IsInput => Source == "input";
     public bool IsCapture => Source == "capture";
@@ -95,10 +116,11 @@ public sealed record RecipeStep(
     int TimeoutMs,
     string? ConfirmKey,
     RecipeUndo? Undo,
-    RecipeCondition? When,
+    IReadOnlyList<RecipeCondition> When,
     string? ForeachInput,
-    IReadOnlyDictionary<string, int> Captures,
-    IReadOnlyList<string> RequiresCaptures);
+    IReadOnlyDictionary<string, RecipeCapture> Captures,
+    IReadOnlyList<string> RequiresCaptures,
+    RecipeExpectation? Expect = null);
 
 /// <summary>Passo de pré-verificação — sempre de leitura, validado no carregamento.</summary>
 public sealed record RecipePrecheck(

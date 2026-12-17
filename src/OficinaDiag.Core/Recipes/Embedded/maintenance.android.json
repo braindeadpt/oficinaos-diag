@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 1,
+  "id": "maintenance.android",
+  "version": "1.0.0",
+  "product": null,
+  "platforms": ["android"],
+  "profiles": [],
+  "inputs": [
+    { "id": "trim", "type": "boolean", "required": false, "default": "true", "label": "maint.act.trim" },
+    { "id": "clearcache", "type": "boolean", "required": false, "default": "false", "label": "maint.act.clearcache" },
+    { "id": "forcestop", "type": "boolean", "required": false, "default": "false", "label": "maint.act.forcestop" },
+    { "id": "killall", "type": "boolean", "required": false, "default": "false", "label": "maint.act.killall" },
+    { "id": "animoff", "type": "boolean", "required": false, "default": "false", "label": "maint.act.animoff" },
+    { "id": "animrestore", "type": "boolean", "required": false, "default": "false", "label": "maint.act.animrestore" },
+    { "id": "batteryopt", "type": "boolean", "required": false, "default": "false", "label": "maint.act.batteryopt" },
+    {
+      "id": "saver",
+      "type": "choice",
+      "required": false,
+      "choices": ["keep", "on", "off"],
+      "default": "keep",
+      "label": "maint.act.saver"
+    },
+    {
+      "id": "packages",
+      "type": "choice",
+      "multiple": true,
+      "required": false,
+      "label": "maint.apps",
+      "optionsFrom": {
+        "action": "android.list-packages",
+        "params": { "userOnly": true, "userZero": false },
+        "stripPrefix": "package:"
+      }
+    },
+    { "id": "restore_window", "type": "text", "required": false, "hidden": true },
+    { "id": "restore_transition", "type": "text", "required": false, "hidden": true },
+    { "id": "restore_animator", "type": "text", "required": false, "hidden": true }
+  ],
+  "prechecks": [],
+  "steps": [
+    {
+      "action": "android.df-data",
+      "params": {},
+      "label": "maint.snap.storage",
+      "captures": { "before_df": { "contains": "/data" } },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.read-meminfo",
+      "params": {},
+      "label": "maint.snap.ram",
+      "captures": { "before_mem": { "contains": "MemAvailable:" } },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.read-uptime-proc",
+      "params": {},
+      "label": "maint.snap.uptime",
+      "captures": { "before_uptime": 0 },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.read-maintenance-settings",
+      "params": {},
+      "label": "maint.snap.anim",
+      "captures": {
+        "before_window": 0,
+        "before_transition": 1,
+        "before_animator": 2,
+        "before_lowpower": 3
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.dumpsys.battery",
+      "params": {},
+      "label": "maint.snap.battery",
+      "captures": {
+        "before_battlevel": { "contains": "level:" },
+        "before_batttemp": { "contains": "temperature:" }
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.count-processes",
+      "params": {},
+      "label": "maint.snap.procs",
+      "captures": { "before_procs": 0 },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.trim-caches",
+      "params": {},
+      "label": "maint.act.trim",
+      "when": { "input": "trim", "equals": "true" },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.clear-cache-only",
+      "params": { "package": "{item}" },
+      "label": "maint.act.clearcache",
+      "when": { "input": "clearcache", "equals": "true" },
+      "foreach": "packages",
+      "expect": { "op": "contains", "value": "Success" },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.settings.put",
+      "params": { "namespace": "global", "key": "window_animation_scale", "value": "0" },
+      "label": "maint.act.animoff",
+      "when": [
+        { "input": "animoff", "equals": "true" },
+        { "capture": "before_window", "exists": true }
+      ],
+      "undo": {
+        "action": "android.settings.restore",
+        "params": { "namespace": "global", "key": "window_animation_scale", "value": "{capture:before_window}" }
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.settings.put",
+      "params": { "namespace": "global", "key": "transition_animation_scale", "value": "0" },
+      "label": "maint.act.animoff",
+      "when": [
+        { "input": "animoff", "equals": "true" },
+        { "capture": "before_transition", "exists": true }
+      ],
+      "undo": {
+        "action": "android.settings.restore",
+        "params": { "namespace": "global", "key": "transition_animation_scale", "value": "{capture:before_transition}" }
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.settings.put",
+      "params": { "namespace": "global", "key": "animator_duration_scale", "value": "0" },
+      "label": "maint.act.animoff",
+      "when": [
+        { "input": "animoff", "equals": "true" },
+        { "capture": "before_animator", "exists": true }
+      ],
+      "undo": {
+        "action": "android.settings.restore",
+        "params": { "namespace": "global", "key": "animator_duration_scale", "value": "{capture:before_animator}" }
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.settings.restore",
+      "params": { "namespace": "global", "key": "window_animation_scale", "value": "{input:restore_window}" },
+      "label": "maint.act.animrestore",
+      "when": { "input": "animrestore", "equals": "true" },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.settings.restore",
+      "params": { "namespace": "global", "key": "transition_animation_scale", "value": "{input:restore_transition}" },
+      "label": "maint.act.animrestore",
+      "when": { "input": "animrestore", "equals": "true" },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.settings.restore",
+      "params": { "namespace": "global", "key": "animator_duration_scale", "value": "{input:restore_animator}" },
+      "label": "maint.act.animrestore",
+      "when": { "input": "animrestore", "equals": "true" },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.force-stop",
+      "params": { "package": "{item}", "userZero": false },
+      "label": "maint.act.forcestop",
+      "when": { "input": "forcestop", "equals": "true" },
+      "foreach": "packages",
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.kill-background-apps",
+      "params": {},
+      "label": "maint.act.killall",
+      "when": { "input": "killall", "equals": "true" },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.settings.put",
+      "params": { "namespace": "global", "key": "low_power", "value": "1" },
+      "label": "maint.act.saver",
+      "when": [
+        { "input": "saver", "equals": "on" },
+        { "capture": "before_lowpower", "exists": true }
+      ],
+      "undo": {
+        "action": "android.settings.restore",
+        "params": { "namespace": "global", "key": "low_power", "value": "{capture:before_lowpower}" }
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.settings.put",
+      "params": { "namespace": "global", "key": "low_power", "value": "0" },
+      "label": "maint.act.saver",
+      "when": [
+        { "input": "saver", "equals": "off" },
+        { "capture": "before_lowpower", "exists": true }
+      ],
+      "undo": {
+        "action": "android.settings.restore",
+        "params": { "namespace": "global", "key": "low_power", "value": "{capture:before_lowpower}" }
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.open-battery-optimization",
+      "params": {},
+      "label": "maint.act.batteryopt",
+      "when": { "input": "batteryopt", "equals": "true" },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.df-data",
+      "params": {},
+      "label": "maint.snap.storage",
+      "captures": { "after_df": { "contains": "/data" } },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.read-meminfo",
+      "params": {},
+      "label": "maint.snap.ram",
+      "captures": { "after_mem": { "contains": "MemAvailable:" } },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.read-uptime-proc",
+      "params": {},
+      "label": "maint.snap.uptime",
+      "captures": { "after_uptime": 0 },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.read-maintenance-settings",
+      "params": {},
+      "label": "maint.snap.anim",
+      "captures": {
+        "after_window": 0,
+        "after_transition": 1,
+        "after_animator": 2,
+        "after_lowpower": 3
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.dumpsys.battery",
+      "params": {},
+      "label": "maint.snap.battery",
+      "captures": {
+        "after_battlevel": { "contains": "level:" },
+        "after_batttemp": { "contains": "temperature:" }
+      },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.count-processes",
+      "params": {},
+      "label": "maint.snap.procs",
+      "captures": { "after_procs": 0 },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    }
+  ],
+  "confirmations": [],
+  "title": "maint.title",
+  "summary": "maint.desc",
+  "estimatedSeconds": 60
+}

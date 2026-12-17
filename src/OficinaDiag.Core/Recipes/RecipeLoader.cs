@@ -50,7 +50,7 @@ public static class RecipeLoader
         }
 
         var profiles = StringArray(root, "profiles", required: false);
-        var inputs = ParseInputs(root);
+        var inputs = ParseInputs(root, registry);
         var prechecks = ParsePrechecks(root, registry);
         var steps = ParseSteps(root, registry, inputs);
         var confirmations = StringArray(root, "confirmations", required: false);
@@ -112,7 +112,7 @@ public static class RecipeLoader
             throw Bad("pointOfNoReturn fora da lista de passos");
     }
 
-    private static List<RecipeInput> ParseInputs(JsonElement root)
+    private static List<RecipeInput> ParseInputs(JsonElement root, RecipeActionRegistry registry)
     {
         if (!root.TryGetProperty("inputs", out var arr) || arr.ValueKind == JsonValueKind.Null)
             return [];
@@ -124,7 +124,8 @@ public static class RecipeLoader
         {
             var path = $"inputs[{index}]";
             if (el.ValueKind != JsonValueKind.Object) throw Bad($"{path} tem de ser objeto");
-            RejectUnknown(el, path, "id", "type", "required", "multiple", "choices", "label", "default", "min", "max");
+            RejectUnknown(el, path, "id", "type", "required", "multiple", "choices", "label", "default", "min", "max",
+                "hidden", "optionsFrom");
             var id = RequiredId(el, "id", path);
             if (!seen.Add(id)) throw Bad($"{path}: id repetido «{id}»");
             var typeText = RequiredString(el, "type", path);
@@ -134,6 +135,7 @@ public static class RecipeLoader
                 "choice" => RecipeInputType.Choice,
                 "file" => RecipeInputType.File,
                 "number" => RecipeInputType.Number,
+                "boolean" => RecipeInputType.Boolean,
                 _ => throw Bad($"{path}.type desconhecido «{typeText}»"),
             };
             var required = OptionalBool(el, "required", true, path);
@@ -173,7 +175,29 @@ public static class RecipeLoader
                 if ((min is not null && numberDefault < min) || (max is not null && numberDefault > max))
                     throw Bad($"{path}.default fora de min/max");
             }
-            inputs.Add(new RecipeInput(id, type, required, multiple, choices, label, defaultValue, min, max));
+            if (type == RecipeInputType.Boolean && defaultValue is not null &&
+                defaultValue is not "true" and not "false")
+                throw Bad($"{path}.default booleano tem de ser true ou false");
+            if (type == RecipeInputType.Boolean && choices.Count > 0)
+                throw Bad($"{path}: boolean não tem choices");
+            var hidden = OptionalBool(el, "hidden", false, path);
+            RecipeOptionsSource? optionsFrom = null;
+            if (el.TryGetProperty("optionsFrom", out var optionsEl) && optionsEl.ValueKind != JsonValueKind.Null)
+            {
+                if (type != RecipeInputType.Choice)
+                    throw Bad($"{path}.optionsFrom só existe em choice");
+                if (optionsEl.ValueKind != JsonValueKind.Object) throw Bad($"{path}.optionsFrom tem de ser objeto");
+                RejectUnknown(optionsEl, path + ".optionsFrom", "action", "params", "stripPrefix");
+                var optionsActionId = RequiredString(optionsEl, "action", path + ".optionsFrom");
+                var optionsAction = registry.Require(optionsActionId);
+                if (optionsAction.Risk != Devices.Exec.DeviceRisk.Leitura)
+                    throw Bad($"{path}.optionsFrom: «{optionsActionId}» não é de leitura");
+                var optionsParams = Params(optionsEl, optionsAction, path + ".optionsFrom");
+                var stripPrefix = OptionalString(optionsEl, "stripPrefix", path + ".optionsFrom");
+                optionsFrom = new RecipeOptionsSource(optionsActionId, optionsParams, stripPrefix);
+            }
+            inputs.Add(new RecipeInput(id, type, required, multiple, choices, label, defaultValue, min, max,
+                hidden, optionsFrom));
             index++;
         }
         return inputs;
@@ -208,6 +232,30 @@ public static class RecipeLoader
         return result;
     }
 
+    private static RecipeCondition ParseCondition(
+        JsonElement whenEl, string path, IReadOnlyList<RecipeInput> inputs)
+    {
+        RejectUnknown(whenEl, path, "input", "capture", "equals", "exists");
+        var input = OptionalString(whenEl, "input", path);
+        var capture = OptionalString(whenEl, "capture", path);
+        if ((input is null) == (capture is null))
+            throw Bad($"{path} precisa exatamente de input ou capture");
+        var exists = OptionalBool(whenEl, "exists", false, path);
+        string? equals = null;
+        if (whenEl.TryGetProperty("equals", out var equalsEl))
+        {
+            if (equalsEl.ValueKind != JsonValueKind.String) throw Bad($"{path}.equals tem de ser string");
+            equals = equalsEl.GetString();
+        }
+        if (exists == (equals is not null))
+            throw Bad($"{path} precisa exatamente de equals ou exists");
+        if (exists && input is not null)
+            throw Bad($"{path}.exists só existe para capturas");
+        if (input is not null && inputs.All(i => i.Id != input))
+            throw Bad($"{path}: input desconhecido «{input}»");
+        return new RecipeCondition(input is not null ? "input" : "capture", input ?? capture!, equals, exists);
+    }
+
     private static List<RecipeStep> ParseSteps(
         JsonElement root,
         RecipeActionRegistry registry,
@@ -222,7 +270,7 @@ public static class RecipeLoader
             if (el.ValueKind != JsonValueKind.Object) throw Bad($"{path} tem de ser objeto");
             RejectUnknown(el, path,
                 "action", "params", "label", "explain", "verify", "onFail", "timeoutMs", "confirmKey",
-                "undo", "when", "foreach", "captures", "requiresCaptures");
+                "undo", "when", "foreach", "captures", "requiresCaptures", "expect");
             var actionId = RequiredString(el, "action", path);
             var action = registry.Require(actionId);
             var parameters = Params(el, action, path);
@@ -267,19 +315,29 @@ public static class RecipeLoader
                 undo = new RecipeUndo(undoActionId, undoParams);
             }
 
-            RecipeCondition? when = null;
+            var when = new List<RecipeCondition>();
             if (el.TryGetProperty("when", out var whenEl) && whenEl.ValueKind != JsonValueKind.Null)
             {
-                if (whenEl.ValueKind != JsonValueKind.Object) throw Bad($"{path}.when tem de ser objeto");
-                RejectUnknown(whenEl, path + ".when", "input", "capture", "equals");
-                var input = OptionalString(whenEl, "input", path + ".when");
-                var capture = OptionalString(whenEl, "capture", path + ".when");
-                if ((input is null) == (capture is null))
-                    throw Bad($"{path}.when precisa exatamente de input ou capture");
-                var equals = RequiredString(whenEl, "equals", path + ".when");
-                if (input is not null && inputs.All(i => i.Id != input))
-                    throw Bad($"{path}.when: input desconhecido «{input}»");
-                when = new RecipeCondition(input is not null ? "input" : "capture", input ?? capture!, equals);
+                // Objeto único ou lista — com lista, TODAS as condições têm de
+                // se cumprir (ex.: input ligado E captura lida). É a forma
+                /// declarativa da regra «sem snapshot restaurável não escreve».
+                if (whenEl.ValueKind == JsonValueKind.Object)
+                {
+                    when.Add(ParseCondition(whenEl, path + ".when", inputs));
+                }
+                else if (whenEl.ValueKind == JsonValueKind.Array)
+                {
+                    var condIndex = 0;
+                    foreach (var condEl in whenEl.EnumerateArray())
+                    {
+                        if (condEl.ValueKind != JsonValueKind.Object)
+                            throw Bad($"{path}.when[{condIndex}] tem de ser objeto");
+                        when.Add(ParseCondition(condEl, $"{path}.when[{condIndex}]", inputs));
+                        condIndex++;
+                    }
+                    if (when.Count == 0) throw Bad($"{path}.when não pode ser uma lista vazia");
+                }
+                else throw Bad($"{path}.when tem de ser objeto ou lista");
             }
 
             string? foreachInput = null;
@@ -293,24 +351,38 @@ public static class RecipeLoader
                     throw Bad($"{path}.foreach: «{foreachInput}» tem de ser choice múltipla");
             }
 
-            var captures = new Dictionary<string, int>(StringComparer.Ordinal);
+            var captures = new Dictionary<string, RecipeCapture>(StringComparer.Ordinal);
             if (el.TryGetProperty("captures", out var capturesEl) && capturesEl.ValueKind != JsonValueKind.Null)
             {
                 if (capturesEl.ValueKind != JsonValueKind.Object) throw Bad($"{path}.captures tem de ser objeto");
                 foreach (var prop in capturesEl.EnumerateObject())
                 {
                     RequireIdText(prop.Name, path + ".captures");
-                    if (prop.Value.ValueKind != JsonValueKind.Number || !prop.Value.TryGetInt32(out var line) || line < 0)
-                        throw Bad($"{path}.captures.{prop.Name} tem de ser uma linha inteira ≥ 0");
-                    captures[prop.Name] = line;
+                    if (prop.Value.ValueKind == JsonValueKind.Number)
+                    {
+                        if (!prop.Value.TryGetInt32(out var line) || line < 0)
+                            throw Bad($"{path}.captures.{prop.Name} tem de ser uma linha inteira ≥ 0");
+                        captures[prop.Name] = new RecipeCapture(line, null);
+                    }
+                    else if (prop.Value.ValueKind == JsonValueKind.Object)
+                    {
+                        RejectUnknown(prop.Value, $"{path}.captures.{prop.Name}", "contains");
+                        var contains = RequiredString(prop.Value, "contains", $"{path}.captures.{prop.Name}");
+                        captures[prop.Name] = new RecipeCapture(null, contains);
+                    }
+                    else throw Bad($"{path}.captures.{prop.Name} tem de ser uma linha ou um objeto com contains");
                 }
             }
             var requires = StringArray(el, "requiresCaptures", required: false, path);
             foreach (var capture in requires) RequireIdText(capture, path + ".requiresCaptures");
 
+            RecipeExpectation? expect = null;
+            if (el.TryGetProperty("expect", out var stepExpectEl) && stepExpectEl.ValueKind != JsonValueKind.Null)
+                expect = ParseExpect(stepExpectEl, path + ".expect");
+
             result.Add(new RecipeStep(
                 actionId, parameters, label, explain, verify, onFail, timeout, confirmKey,
-                undo, when, foreachInput, captures, requires));
+                undo, when, foreachInput, captures, requires, expect));
             index++;
         }
         return result;

@@ -1,14 +1,20 @@
+using System.Globalization;
 using System.Windows;
 using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
+using OficinaDiag.Maintenance;
+using OficinaDiag.Recipes;
 
 namespace OficinaDiag;
 
 public partial class MainWindow : Window
 {
     /// <summary>
-    /// Limpeza/otimização Android medida — o diálogo mede o "antes", corre as
-    /// ações escolhidas e grava o antes/depois no relatório (fora de Results:
-    /// não é um check de diagnóstico, não entra no grau nem nas vistas automáticas).
+    /// Limpeza/otimização Android medida — desde a DG-2b é a primeira receita
+    /// grátis do motor: o mesmo trabalho do AndroidMaintenance, agora declarativo,
+    /// auditado no journal e com desfazer/retoma. Grava o antes/depois no
+    /// relatório (fora de Results: não é um check de diagnóstico, não entra
+    /// no grau nem nas vistas automáticas).
     /// </summary>
     private void Maintenance_Click(object sender, RoutedEventArgs e) =>
         _ = OpenMaintenance();
@@ -50,9 +56,39 @@ public partial class MainWindow : Window
         try
         {
             var serial = _current.Id.TrimEnd('!');
-            var dlg = new MaintenanceDialog(_report, _adbPath, serial, Log) { Owner = this };
-            if (dlg.ShowDialog() != true || !dlg.Saved) return false;
+            var exec = new DeviceExec(_adbPath);
+            var journal = new RecipeRunJournal();
+            var recipe = EmbeddedRecipes.LoadMaintenance();
 
+            // Os valores de reposição das animações vêm da limpeza mais antiga
+            // conhecida — escondidos, como o caminho antigo os usava. Um valor
+            // nulo no aparelho escreve-se como «null» (o settings put apaga).
+            var preset = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (_report.Maintenance?.AnimationsBefore is { } anim)
+            {
+                preset["restore_window"] = ScaleText(anim.Window);
+                preset["restore_transition"] = ScaleText(anim.Transition);
+                preset["restore_animator"] = ScaleText(anim.Animator);
+            }
+
+            var engine = new RecipeEngine(exec, journal: journal);
+            var window = new RecipeRunWindow(recipe, engine, journal, new RecipeRunRequest
+            {
+                TargetSerial = serial,
+                Model = _current.Label,
+                Platform = RecipePlatform.Android,
+            }, preset, () => new DeviceExec(_adbPath), _report.Maintenance) { Owner = this };
+            window.ShowDialog();
+
+            var result = window.Result;
+            if (result is null || window.WasReverted
+                || !MaintenanceRecipeReport.HasActions(result.Steps))
+                return false;
+
+            // O relatório antes/depois reconstrói-se das capturas do journal —
+            // as mesmas medições que o caminho antigo gravava.
+            _report.Maintenance = MaintenanceRecipeReport.Build(
+                recipe, journal, result.RunId, result.Steps, _report.Maintenance);
             Log(L10n.T("maint.saved"));
             // A limpeza não mexe em Results nem no grau — mas o relatório ficou
             // mais completo, por isso os botões de exportação acordam como no scan.
@@ -64,4 +100,8 @@ public partial class MainWindow : Window
         }
         finally { _busy = false; }
     }
+
+    /// <summary>Escala de animação como o adb a escreve — nula é o apagar («null»).</summary>
+    private static string ScaleText(double? scale) =>
+        scale?.ToString("0.##", CultureInfo.InvariantCulture) ?? "null";
 }

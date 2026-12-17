@@ -38,7 +38,7 @@ namespace UiShots;
 /// sessão sem desktop isso pode não acontecer, e nesse caso o log diz
 /// "foco: não" e o PNG não serve para julgar esse ponto.
 /// </summary>
-internal static class Program
+internal static partial class Program
 {
     private static int _falhas;
 
@@ -342,6 +342,8 @@ internal static class Program
                         sv is not null && sv.VerticalOffset < 5);
                 });
             Capturar(() => new TokenDialog(), Path.Combine(destino, $"token-{tema}.png"), 380, 320);
+            // a janela de execução de receitas nos cinco estados (DG-2b)
+            CapturasReceitas(destino, tema);
             // ecrã curto: força o scroll das Opções (o que o SizeToContent escondia)
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}-curta.png"), 420, 560, LimitarScroll);
@@ -368,6 +370,8 @@ internal static class Program
                     }
                 });
         }
+
+        LimparPastasReceitas();
 
         // O dropdown é um Popup — outra janela, fora do visual tree — por isso
         // nunca apareceu nas capturas. Aqui abre-se e dirige-se por teclado.

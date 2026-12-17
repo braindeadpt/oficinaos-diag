@@ -4,7 +4,7 @@ namespace OficinaDiag.Recipes;
 
 public enum RecipePrecheckStatus { Ok, Warning, Blocked }
 
-public enum RecipeStepRunStatus { Pending, Running, Ok, Warning, Failed, Skipped, Reverted }
+public enum RecipeStepRunStatus { Pending, Running, Ok, Warning, Failed, Skipped, Reverted, Interrupted }
 
 public enum RecipeRunStatus
 {
@@ -64,7 +64,8 @@ public sealed record RecipeConfirmationRequest(
     string LabelKey,
     string? ExplainKey,
     DeviceRisk Risk,
-    bool CanUndo);
+    bool CanUndo,
+    string? Item = null);
 
 /// <summary>Sondagem mínima para garantir que o alvo físico não mudou entre passos.</summary>
 public interface IRecipeDeviceProbe
