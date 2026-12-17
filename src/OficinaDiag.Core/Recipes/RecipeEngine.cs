@@ -77,7 +77,10 @@ public sealed class RecipeEngine
         ValidateRequest(recipe, request);
         var productKey = recipe.Product ?? recipe.Id;
         var deviceKey = RecipeDeviceKey.Compute(productKey, request.TargetSerial, request.Model);
-        using var deviceLock = await _journal.AcquireDeviceLockAsync(deviceKey, ct).ConfigureAwait(false);
+        // O lock é por APARELHO: a device key inclui o produto, e duas receitas
+        // diferentes no mesmo telemóvel não se podem intercalar em escritas.
+        using var deviceLock = await _journal.AcquireDeviceLockAsync(
+            RecipeDeviceKey.Compute("device-lock", request.TargetSerial, request.Model), ct).ConfigureAwait(false);
 
         var incomplete = _journal.FindIncomplete(recipe.Id, deviceKey);
         if (incomplete is not null && request.ResumeRunId != incomplete.RunId)
@@ -139,7 +142,10 @@ public sealed class RecipeEngine
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _journal.Finish(runId, recipe, deviceKey, "aborted");
+            // Numa retoma o run já tem escritas concluídas: terminar como aborted
+            // deitava fora a reconciliação. Fica incompleto para nova tentativa.
+            if (!resuming)
+                _journal.Finish(runId, recipe, deviceKey, "aborted");
             return new RecipeRunResult(RecipeRunStatus.Failed, runId,
                 PendingResults(prepared.Steps), "claim falhou: " + ex.Message);
         }
@@ -163,12 +169,23 @@ public sealed class RecipeEngine
                 captures[capture.Key] = capture.Value;
         }
 
-        var crossedPointOfNoReturn = HasCrossedPointOfNoReturn(recipe, prepared, completedIndexes, uncertainIndexes, resuming);
+        var crossedPointOfNoReturn = HasCrossedPointOfNoReturn(recipe, runId, resuming);
 
         async Task AbortIfBeforePointAsync()
         {
             if (!crossedPointOfNoReturn)
                 await SafeAbortAsync(claim, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        if (resuming && _journal.HasMarker(runId, "rollback"))
+        {
+            // A recuperação já começou: reabrir o forward loop reexecutava passos
+            // que o rollback acabou de desfazer. O caminho a seguir é o Desfazer.
+            await AbortIfBeforePointAsync().ConfigureAwait(false);
+            _journal.Finish(runId, recipe, deviceKey, "interrupted");
+            return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
+                "a reversão desta execução já começou; usa o Desfazer para terminar a recuperação",
+                ManualRevertKey: recipe.Revert.ManualTextKey);
         }
 
         if (resuming && uncertainIndexes.Count > 0)
@@ -297,8 +314,12 @@ public sealed class RecipeEngine
                 }
             }
 
-            if (recipe.PointOfNoReturn.HasValue && runtime.ManifestIndex >= recipe.PointOfNoReturn.Value)
+            if (recipe.PointOfNoReturn.HasValue && runtime.ManifestIndex >= recipe.PointOfNoReturn.Value
+                && !crossedPointOfNoReturn)
+            {
+                _journal.MarkPointOfNoReturn(runId);
                 crossedPointOfNoReturn = true;
+            }
 
             progress?.Report(new RecipeEvent(RecipeEventKind.StepStarted, runId,
                 runtime.ManifestIndex, runtime.DisplayIndex, runtime.Step.Action, definition.Risk));
@@ -315,6 +336,12 @@ public sealed class RecipeEngine
 
             if (outcome.Cancelled)
             {
+                // Cancelado antes de arrancar: o write-ahead «started» mentiria
+                // para a recuperação — sem esta correção a retoma tratava como
+                // incerto e o desfazer corria para uma escrita que nunca existiu.
+                if (outcome.NotLaunched)
+                    _journal.Step(runId, recipe, runtime.DisplayIndex, runtime.Step.Action, "not-launched",
+                        runtime.Step.Undo?.Action, undoParams);
                 return await StopBeforeOrAfterPointAsync(
                     recipe, effectiveRequest, runId, deviceKey, results, claim,
                     crossedPointOfNoReturn, progress).ConfigureAwait(false);
@@ -410,7 +437,8 @@ public sealed class RecipeEngine
                 "o aparelho ligado não é o aparelho desta execução");
         }
 
-        using var deviceLock = await _journal.AcquireDeviceLockAsync(deviceKey, ct).ConfigureAwait(false);
+        using var deviceLock = await _journal.AcquireDeviceLockAsync(
+            RecipeDeviceKey.Compute("device-lock", target, model), ct).ConfigureAwait(false);
         if (_journal.GetTerminalStatus(runId) == "reverted")
             return new RecipeRevertResult(runId, [], [], start.ManualRevertKey, "execução já revertida");
 
@@ -571,7 +599,9 @@ public sealed class RecipeEngine
                 runtime.DisplayIndex, deviceKey, runtime.Step.Action);
             var result = await _exec.ExecuteAsync(request.TargetSerial, command,
                 runtime.Step.TimeoutMs, ct, auditUndo, audit).ConfigureAwait(false);
-            if (result.Cancelled) return new StepOutcome(false, true, attempt, detail, new Dictionary<string, string>());
+            if (result.Cancelled)
+                return new StepOutcome(false, true, attempt, detail, new Dictionary<string, string>(),
+                    NotLaunched: !result.Started);
             if (!IsSuccess(result))
             {
                 detail = result.Output ?? result.RejectReason ?? "comando falhou";
@@ -672,6 +702,7 @@ public sealed class RecipeEngine
         IProgress<RecipeEvent>? progress)
     {
         progress?.Report(new RecipeEvent(RecipeEventKind.RevertStarted, runId));
+        _journal.MarkRollbackStarted(runId);
         var states = LatestStepStates(_journal.GetSteps(runId));
         var failed = false;
         var manual = false;
@@ -741,26 +772,16 @@ public sealed class RecipeEngine
         return result;
     }
 
-    private static bool HasCrossedPointOfNoReturn(
-        Recipe recipe,
-        PreparedRecipe prepared,
-        HashSet<int> completedIndexes,
-        HashSet<int> uncertainIndexes,
-        bool resuming)
+    /// <summary>
+    /// A travessia é o marcador duradouro, gravado depois da confirmação e
+    /// antes do primeiro dispatch na fronteira. Um passo skipped na fronteira
+    /// nunca atravessa (não executou), e o simples «próximo passo do plano»
+    /// também não: nada foi escrito ainda.
+    /// </summary>
+    private bool HasCrossedPointOfNoReturn(Recipe recipe, string runId, bool resuming)
     {
-        if (!recipe.PointOfNoReturn.HasValue) return false;
-        var point = recipe.PointOfNoReturn.Value;
-        if (prepared.Steps.Any(s => s.ManifestIndex >= point &&
-            (completedIndexes.Contains(s.DisplayIndex) || uncertainIndexes.Contains(s.DisplayIndex))))
-            return true;
-
-        // Se o crash aconteceu mesmo na fronteira, pode não ter havido tempo de
-        // gravar started. Na dúvida tratamos o próximo passo na/depois da fronteira
-        // como já tendo passado o ponto — nunca devolvemos uma reserva que possa
-        // corresponder a trabalho irreversível.
-        if (!resuming) return false;
-        var firstRemaining = prepared.Steps.FirstOrDefault(s => !completedIndexes.Contains(s.DisplayIndex));
-        return firstRemaining is not null && firstRemaining.ManifestIndex >= point;
+        if (!recipe.PointOfNoReturn.HasValue || !resuming) return false;
+        return _journal.HasMarker(runId, "pnr");
     }
 
     private static string ComputePlanFingerprint(Recipe recipe, PreparedRecipe prepared)
@@ -771,12 +792,30 @@ public sealed class RecipeEngine
             recipe.Version,
             Inputs = prepared.Inputs.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+            recipe.PointOfNoReturn,
             Steps = prepared.Steps.Select(step => new
             {
                 step.ManifestIndex,
                 step.DisplayIndex,
                 step.Step.Action,
                 step.Item,
+                step.Step.ConfirmKey,
+                OnFail = step.Step.OnFail.Kind.ToString(),
+                When = step.Step.When?.ToString(),
+                step.Step.RequiresCaptures,
+                Verify = step.Step.Verify is null ? null : new
+                {
+                    step.Step.Verify.Action,
+                    step.Step.Verify.Expect,
+                    Params = step.Step.Verify.Params.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                        .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+                },
+                Undo = step.Step.Undo is null ? null : new
+                {
+                    step.Step.Undo.Action,
+                    Params = step.Step.Undo.Params.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                        .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+                },
                 Params = step.Step.Params.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                     .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             }).ToList(),
@@ -800,20 +839,50 @@ public sealed class RecipeEngine
         IReadOnlyList<RecipeArtifactEntry> artifacts,
         CancellationToken ct)
     {
+        // Primeira passagem: capturas na ordem original + a chave de verificação
+        // de cada passo. Passos que escrevem na mesma chave têm a mesma ação de
+        // verificação com os mesmos parâmetros — só o último é relevante, porque
+        // um passo posterior pode ter sobrescrito o valor de propósito.
         var captures = new Dictionary<string, string>(StringComparer.Ordinal);
+        var verifiable = new List<(int Index, string Key, RuntimeStep Runtime,
+            IReadOnlyDictionary<string, JsonElement> Params)>();
         foreach (var runtime in prepared.Steps.OrderBy(s => s.DisplayIndex))
         {
             if (!completedIndexes.Contains(runtime.DisplayIndex)) continue;
+            var skipVerify = false;
             if (stepStates.TryGetValue(runtime.DisplayIndex, out var journaled))
             {
                 foreach (var capture in journaled.Captures)
                     captures[capture.Key] = capture.Value;
+                // Um passo skipped nunca escreveu — verificar o valor que teria
+                // escrito bloqueava a retoma contra o estado correto do aparelho.
+                skipVerify = journaled.Status == "skipped";
             }
-            if (runtime.Step.Verify is null) continue;
+            if (runtime.Step.Verify is null || skipVerify) continue;
             try
             {
                 var parameters = SubstituteParams(runtime.Step.Verify.Params, prepared.Inputs, captures, runtime.Item);
-                var command = await BuildCommandAsync(runtime.Step.Verify.Action, parameters,
+                var key = runtime.Step.Verify.Action + "" + string.Join("",
+                    parameters.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                        .Select(kv => kv.Key + "=" + kv.Value.ToString()));
+                verifiable.Add((runtime.DisplayIndex, key, runtime, parameters));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return false;
+            }
+        }
+
+        // Segunda passagem: dentro de cada grupo só se verifica o último passo —
+        // o estado efetivo é o dele. Os anteriores foram substituídos de propósito.
+        var effective = verifiable
+            .GroupBy(v => v.Key)
+            .Select(g => g.OrderBy(v => v.Index).Last());
+        foreach (var (_, _, runtime, parameters) in effective.OrderBy(v => v.Index))
+        {
+            try
+            {
+                var command = await BuildCommandAsync(runtime.Step.Verify!.Action, parameters,
                     artifacts, request.ArtifactResolver, ct).ConfigureAwait(false);
                 var result = await _exec.ExecuteAsync(request.TargetSerial, command, 10000, ct).ConfigureAwait(false);
                 if (!IsSuccess(result) || !EvaluateExpectation(runtime.Step.Verify.Expect, result.Output))
@@ -947,7 +1016,7 @@ public sealed class RecipeEngine
             string s when double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) => parsed,
             _ => double.NaN,
         };
-        if (double.IsNaN(value) || (spec.Min.HasValue && value < spec.Min.Value) ||
+        if (!double.IsFinite(value) || (spec.Min.HasValue && value < spec.Min.Value) ||
             (spec.Max.HasValue && value > spec.Max.Value))
             throw new RecipeValidationException("input numérico inválido: " + spec.Id);
         return value;
@@ -1137,7 +1206,8 @@ public sealed class RecipeEngine
         bool Cancelled,
         int Attempts,
         string? Detail,
-        IReadOnlyDictionary<string, string> Captures);
+        IReadOnlyDictionary<string, string> Captures,
+        bool NotLaunched = false);
 
     private sealed class AdbRecipeDeviceProbe(DeviceExec exec) : IRecipeDeviceProbe
     {

@@ -365,6 +365,210 @@ public sealed class RecipeEngineTests
         Assert.Empty(h.Calls);
     }
 
+    [Fact]
+    public async Task RetomaComClaimFalhado_FicaIncompletaParaNovaTentativa()
+    {
+        using var h = new Harness();
+        h.Probe.Responses.Enqueue(true);
+        h.Probe.Responses.Enqueue(false);
+        var recipe = RecipeLoader.Load(TwoSettingsManifest);
+
+        var interrupted = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+        Assert.Equal(RecipeRunStatus.Interrupted, interrupted.Status);
+
+        h.Probe.AlwaysPresent = true;
+        h.Gate.ThrowOnClaim = true;
+        var resumed = await h.Engine.RunAsync(recipe,
+            h.Request with { ResumeRunId = interrupted.RunId }, new Confirmer(_ => true));
+
+        Assert.Equal(RecipeRunStatus.Failed, resumed.Status);
+        Assert.Contains("claim falhou", resumed.Error);
+        // Não ficou aborted: a reconciliação das escritas já feitas continua possível.
+        Assert.NotNull(h.Journal.FindIncomplete(recipe.Id, h.DeviceKey));
+    }
+
+    [Fact]
+    public async Task RetomaDepoisDeRollbackIniciado_ERecusadaSemReabrirOForward()
+    {
+        using var h = new Harness();
+        using var cts = new CancellationTokenSource();
+        var verifiedFirst = false;
+        h.FailUndoPuts = true;
+        h.OnCall = line =>
+        {
+            if (!verifiedFirst && line.Contains("settings get", StringComparison.Ordinal)
+                && line.EndsWith("window_animation_scale", StringComparison.Ordinal))
+            {
+                verifiedFirst = true;
+                cts.Cancel();
+            }
+        };
+        var recipe = RecipeLoader.Load(TwoSettingsManifest);
+
+        var cancelled = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true), ct: cts.Token);
+        Assert.Equal(RecipeRunStatus.Interrupted, cancelled.Status);
+
+        h.FailUndoPuts = false;
+        h.Probe.AlwaysPresent = true;
+        var resumed = await h.Engine.RunAsync(recipe,
+            h.Request with { ResumeRunId = cancelled.RunId }, new Confirmer(_ => true));
+
+        Assert.Equal(RecipeRunStatus.Interrupted, resumed.Status);
+        Assert.Contains("usa o Desfazer", resumed.Error);
+        // Nenhuma escrita forward nova: o passo desfeito não pode reexecutar neste caminho.
+        Assert.Equal(1, h.Calls.Count(c => c.Contains("settings put", StringComparison.Ordinal)
+            && c.EndsWith("window_animation_scale 0", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task CancelamentoAntesDeArrancar_GravaNotLaunchedEmVezDeIncerto()
+    {
+        using var h = new Harness();
+        using var cts = new CancellationTokenSource();
+        var recipe = RecipeLoader.Load(ConfirmSecondStepManifest);
+        var confirmer = new Confirmer(_ =>
+        {
+            cts.Cancel();
+            return true;
+        });
+
+        var result = await h.Engine.RunAsync(recipe, h.Request, confirmer, ct: cts.Token);
+
+        Assert.Equal(RecipeRunStatus.Cancelled, result.Status);
+        var steps = h.Journal.GetSteps(result.RunId)
+            .Where(step => step.StepIndex == 1).ToList();
+        Assert.Equal("not-launched", steps[^1].Status);
+        // O passo reversível foi desfeito; o que nunca arrancou não gerou undo nenhum.
+        Assert.Equal("1", h.Settings["window_animation_scale"]);
+        Assert.Equal(0, h.Calls.Count(c => c.Contains("transition_animation_scale", StringComparison.Ordinal)
+            && c.Contains("put", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task VerificacaoSobreescritaPorPassoPosterior_NaoBloqueiaRetoma()
+    {
+        using var h = new Harness();
+        h.Gate.ThrowOnComplete = true;
+        var recipe = RecipeLoader.Load(SameKeyTwiceManifest);
+
+        var failed = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+        Assert.Equal(RecipeRunStatus.Failed, failed.Status);
+        Assert.Equal("1", h.Settings["window_animation_scale"]);
+
+        h.Gate.ThrowOnComplete = false;
+        var resumed = await h.Engine.RunAsync(recipe,
+            h.Request with { ResumeRunId = failed.RunId }, new Confirmer(_ => true));
+
+        // O passo 1 verificava 0, mas o passo 2 escreveu 1 de propósito: só o estado
+        // efetivo interessa e a retoma liquida sem reler a pós-condição substituída.
+        Assert.Equal(RecipeRunStatus.Completed, resumed.Status);
+    }
+
+    [Fact]
+    public async Task ConfirmacaoRecusadaNaRetoma_DesfazPorqueNadaNaFronteiraExecutou()
+    {
+        using var h = new Harness();
+        h.Probe.Responses.Enqueue(true);
+        h.Probe.Responses.Enqueue(true);
+        h.Probe.Responses.Enqueue(false);
+        var recipe = RecipeLoader.Load(TwoSettingsDestructiveManifest);
+
+        var interrupted = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+        Assert.Equal(RecipeRunStatus.Interrupted, interrupted.Status);
+
+        h.Probe.AlwaysPresent = true;
+        var resumed = await h.Engine.RunAsync(recipe,
+            h.Request with { ResumeRunId = interrupted.RunId }, new Confirmer(_ => false));
+
+        // O uninstall nunca arrancou: sem marcador de travessia a recusa na fronteira
+        // desfaz as escritas reversíveis como numa execução nova.
+        Assert.Equal(RecipeRunStatus.Cancelled, resumed.Status);
+        Assert.Equal("1", h.Settings["window_animation_scale"]);
+        Assert.Equal("1", h.Settings["transition_animation_scale"]);
+        Assert.Equal(0, h.Calls.Count(c => c.Contains("pm uninstall", StringComparison.Ordinal)));
+    }
+
+    private const string ConfirmSecondStepManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.engine.confirmsecond",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "window_animation_scale", "value": "0" },
+          "label": "maint.act.animoff",
+          "undo": {
+            "action": "android.settings.put",
+            "params": { "namespace": "global", "key": "window_animation_scale", "value": "1" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "transition_animation_scale", "value": "0" },
+          "label": "maint.act.animrestore",
+          "confirmKey": "maint.confirm",
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "confirmations": ["maint.confirm"],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 30
+    }
+    """;
+
+    private const string SameKeyTwiceManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.engine.samekey",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "window_animation_scale", "value": "0" },
+          "label": "maint.act.animoff",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "window_animation_scale" },
+            "expect": { "op": "equals", "value": "0" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "window_animation_scale", "value": "1" },
+          "label": "maint.act.animrestore",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "window_animation_scale" },
+            "expect": { "op": "equals", "value": "1" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "confirmations": [],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 30
+    }
+    """;
+
     private const string WarnThenSettingsManifest = """
     {
       "schemaVersion": 1,

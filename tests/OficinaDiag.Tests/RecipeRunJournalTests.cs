@@ -36,6 +36,27 @@ public sealed class RecipeRunJournalTests
         }
     }
 
+    [Fact]
+    public async Task LockDoAparelho_TemTetoDeEsperaEmVezDeRetryInfinito()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-journal-lock-");
+        var budget = RecipeRunJournal.LockWaitBudget;
+        try
+        {
+            RecipeRunJournal.LockWaitBudget = TimeSpan.FromMilliseconds(300);
+            var journal = new RecipeRunJournal(Path.Combine(dir.FullName, "recipe-runs.jsonl"));
+            using var first = await journal.AcquireDeviceLockAsync(new string('b', 64));
+
+            await Assert.ThrowsAsync<IOException>(() =>
+                journal.AcquireDeviceLockAsync(new string('b', 64)));
+        }
+        finally
+        {
+            RecipeRunJournal.LockWaitBudget = budget;
+            try { dir.Delete(true); } catch { }
+        }
+    }
+
     private const string MinimalManifest = """
     {
       "schemaVersion": 1,

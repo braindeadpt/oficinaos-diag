@@ -104,6 +104,58 @@ public sealed class RecipeLoaderTests
     }
 
     [Fact]
+    public void NumeroNaoFinito_RecusaAManifesto()
+    {
+        foreach (var swap in new[]
+        {
+            ("\"default\": \"2\"", "\"default\": \"NaN\""),
+            ("\"min\": 0", "\"min\": 1e999"),
+            ("\"max\": 10", "\"max\": 1e999"),
+            ("\"default\": \"2\"", "\"default\": \"1e999\""),
+        })
+        {
+            var json = NumberInputManifest.Replace(swap.Item1, swap.Item2);
+            Assert.Throws<RecipeValidationException>(() => RecipeLoader.Load(json));
+        }
+    }
+
+    private const string NumberInputManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.loader.number",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [
+        {
+          "id": "nivel",
+          "type": "number",
+          "required": false,
+          "label": "maint.apps",
+          "default": "2",
+          "min": 0,
+          "max": 10
+        }
+      ],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "low_power", "value": "1" },
+          "label": "maint.act.saver",
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "confirmations": [],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 30
+    }
+    """;
+
+    [Fact]
     public void AcaoDesconhecida_RecusaAManifesto()
     {
         var json = ValidManifest.Replace("android.settings.put", "android.shell.livre");

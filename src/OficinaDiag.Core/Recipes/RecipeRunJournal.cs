@@ -194,27 +194,46 @@ public sealed class RecipeRunJournal
     /// Serializa execução/retoma/desfazer do mesmo aparelho também entre processos.
     /// O ficheiro .lock não guarda dados do aparelho; o nome deriva do deviceKey.
     /// </summary>
+    /// <summary>
+    /// Exclusão mútua por aparelho. Só a violação de partilha é contenção
+    /// transitória — um erro de permissões é permanente e esperar escondia o
+    /// problema para sempre; há um teto total para a espera voltar com erro.
+    /// </summary>
     public async Task<IDisposable> AcquireDeviceLockAsync(string deviceKey, CancellationToken ct = default)
     {
         var dir = Path.Combine(Path.GetDirectoryName(_file)!, "recipe-locks");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, deviceKey + ".lock");
+        var deadline = DateTime.UtcNow + LockWaitBudget;
         while (true)
         {
             try
             {
                 return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException)
-            {
-                await Task.Delay(100, ct).ConfigureAwait(false);
-            }
-            catch (UnauthorizedAccessException)
+            catch (IOException) when (DateTime.UtcNow < deadline)
             {
                 await Task.Delay(100, ct).ConfigureAwait(false);
             }
         }
     }
+
+    /// <summary>Teto da espera pelo lock do aparelho — transparência em vez de espera infinita.</summary>
+    internal static TimeSpan LockWaitBudget { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Marcador duradouro da travessia do ponto sem retorno — escrito depois
+    /// da confirmação e antes do primeiro dispatch na fronteira.</summary>
+    public void MarkPointOfNoReturn(string runId) => AppendMarker(runId, "pnr");
+
+    /// <summary>Marcador de início de rollback — a partir daqui a execução é só de recuperação.</summary>
+    public void MarkRollbackStarted(string runId) => AppendMarker(runId, "rollback");
+
+    private void AppendMarker(string runId, string type) =>
+        Append(new JournalLine { Type = type, At = DateTimeOffset.UtcNow, RunId = runId });
+
+    /// <summary>Verdade se o marcador existe para esta execução.</summary>
+    public bool HasMarker(string runId, string type) => ReadLines()
+        .Any(l => l.Type == type && l.RunId == runId);
 
     public static bool IsTerminal(string? status) =>
         status is "completed" or "completed-with-warnings" or "reverted" or "aborted";
