@@ -242,8 +242,7 @@ public sealed class RecipeEngine
                     crossedPointOfNoReturn || HasCrossedPointOfNoReturn(recipe, prepared, runId), progress).ConfigureAwait(false);
             }
 
-            if (runtime.Step.When is not null && runtime.Step.When.IsCapture &&
-                !EvaluateCondition(runtime.Step.When, prepared.Inputs, captures))
+            if (runtime.Step.When.Any(c => c.IsCapture && !EvaluateCondition(c, prepared.Inputs, captures)))
             {
                 SetResult(results, resultIndex, RecipeStepRunStatus.Skipped, 0, runtime.Step.Undo is not null, "condição não cumprida");
                 _journal.Step(runId, recipe, runtime.DisplayIndex, runtime.Step.Action, "skipped");
@@ -606,6 +605,16 @@ public sealed class RecipeEngine
                 continue;
             }
 
+            // O expect do passo olha para o stdout da PRÓPRIA ação — comandos
+            // como `pm clear` saem com código 0 e stdout vazio na falha, por
+            // isso o sucesso exige a confirmação textual declarada.
+            if (runtime.Step.Expect is not null &&
+                !EvaluateExpectation(runtime.Step.Expect, result.StandardOutput ?? ""))
+            {
+                detail = "saída sem a confirmação esperada";
+                continue;
+            }
+
             if (runtime.Step.Verify is not null)
             {
                 try
@@ -635,13 +644,26 @@ public sealed class RecipeEngine
             var outputLines = (result.StandardOutput ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
             foreach (var capture in runtime.Step.Captures)
             {
-                if (capture.Value >= outputLines.Length)
+                string? value = null;
+                if (capture.Value.Line is { } line)
+                {
+                    if (line < outputLines.Length)
+                        value = outputLines[line].Trim();
+                }
+                else if (capture.Value.Contains is { } needle)
+                {
+                    value = outputLines
+                        .Where(l => l.Contains(needle, StringComparison.Ordinal))
+                        .Select(l => l.Trim())
+                        .FirstOrDefault();
+                }
+                if (value is null)
                 {
                     detail = "captura sem linha: " + capture.Key;
                     captureFailed = true;
                     break;
                 }
-                captured[capture.Key] = outputLines[capture.Value].Trim();
+                captured[capture.Key] = value;
             }
             if (captureFailed) continue;
             return new StepOutcome(true, false, attempt, null, captured);
@@ -1006,10 +1028,22 @@ public sealed class RecipeEngine
                 RecipeInputType.File => ValidateFileInput(spec, raw),
                 RecipeInputType.Number => ValidateNumberInput(spec, raw),
                 RecipeInputType.Choice => ValidateChoiceInput(spec, raw),
+                RecipeInputType.Boolean => ValidateBooleanInput(spec, raw),
                 _ => throw new RecipeValidationException("tipo de input desconhecido"),
             };
         }
         return result;
+    }
+
+    private static object ValidateBooleanInput(RecipeInput spec, object? raw)
+    {
+        var value = raw switch
+        {
+            bool b => b,
+            string s when s is "true" or "false" => s == "true",
+            _ => (bool?)null,
+        };
+        return value ?? throw new RecipeValidationException("input booleano inválido: " + spec.Id);
     }
 
     private static object ValidateTextInput(RecipeInput spec, object? raw)
@@ -1087,8 +1121,7 @@ public sealed class RecipeEngine
         for (var manifestIndex = 0; manifestIndex < recipe.Steps.Count; manifestIndex++)
         {
             var step = recipe.Steps[manifestIndex];
-            if (step.When is not null && step.When.IsInput &&
-                !EvaluateCondition(step.When, inputs, new Dictionary<string, string>()))
+            if (step.When.Any(c => c.IsInput && !EvaluateCondition(c, inputs, new Dictionary<string, string>())))
                 continue;
 
             if (step.ForeachInput is null)
@@ -1111,6 +1144,8 @@ public sealed class RecipeEngine
         IReadOnlyDictionary<string, object?> inputs,
         IReadOnlyDictionary<string, string> captures)
     {
+        if (condition.Exists)
+            return condition.IsCapture && captures.ContainsKey(condition.Name);
         string? actual = null;
         if (condition.IsInput && inputs.TryGetValue(condition.Name, out var input))
             actual = InputToString(input);
