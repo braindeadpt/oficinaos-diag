@@ -4,7 +4,7 @@ namespace OficinaDiag.Recipes;
 
 public enum RecipePrecheckStatus { Ok, Warning, Blocked }
 
-public enum RecipeStepRunStatus { Pending, Running, Ok, Warning, Failed, Skipped, Reverted }
+public enum RecipeStepRunStatus { Pending, Running, Ok, Warning, Failed, Skipped, Reverted, Interrupted }
 
 public enum RecipeRunStatus
 {

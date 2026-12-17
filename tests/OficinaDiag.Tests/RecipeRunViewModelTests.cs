@@ -175,6 +175,34 @@ public sealed class RecipeRunViewModelTests
     }
 
     [Fact]
+    public async Task Retoma_PassoInterrompidoNaoEFalha()
+    {
+        using var harness = new Harness();
+        var recipe = EmbeddedRecipes.LoadMaintenance();
+        var deviceKey = RecipeDeviceKey.Compute(recipe.Product ?? recipe.Id, "SERIAL1", "modelo-teste");
+        harness.Journal.Start("run-interrompido", recipe, deviceKey,
+            new Dictionary<string, object?>(), "plano-interrompido");
+        // passo 1 concluído, passo 2 gravado como «started» — a execução parou a meio
+        // dele e ninguém sabe se terminou: mostrá-lo como «falhou» induziria em erro
+        harness.Journal.Step("run-interrompido", recipe, 0, "android.df-data", "ok", null, null, null);
+        harness.Journal.Step("run-interrompido", recipe, 1, "android.read-meminfo", "started", null, null, null);
+
+        var vm = NewVm(harness, recipe);
+        await vm.InitializeAsync();
+        var deadline = Environment.TickCount64 + 5000;
+        while (vm.StepRows.Count == 0 && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+
+        Assert.Equal(RecipeRunViewState.ResumeOffer, vm.State);
+        var rowOk = Assert.Single(vm.StepRows, r => r.DisplayIndex == 0);
+        Assert.Equal(RecipeStepRunStatus.Ok, rowOk.Status);
+        var rowStarted = Assert.Single(vm.StepRows, r => r.DisplayIndex == 1);
+        Assert.Equal(RecipeStepRunStatus.Interrupted, rowStarted.Status);
+        Assert.NotEqual(RecipeStepRunStatus.Failed, rowStarted.Status);
+        Assert.Equal(L10n.T("recipe.step.interrupted"), rowStarted.StatusText);
+    }
+
+    [Fact]
     public async Task PassoDestrutivo_PedeConfirmacaoENaoCorreSeRecusado()
     {
         using var harness = new Harness();

@@ -165,6 +165,7 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
         RecipeStepRunStatus.Warning => L10n.T("status.warn"),
         RecipeStepRunStatus.Failed => L10n.T("status.fail"),
         RecipeStepRunStatus.Skipped => L10n.T("status.skipped"),
+        RecipeStepRunStatus.Interrupted => L10n.T("recipe.step.interrupted"),
         _ => L10n.T("recipe.step.reverted"),
     };
 
@@ -506,6 +507,9 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
                         "warning" => RecipeStepRunStatus.Warning,
                         "skipped" => RecipeStepRunStatus.Skipped,
                         "reverted" => RecipeStepRunStatus.Reverted,
+                        // o passo que estava a meio quando a execução parou — mostrá-lo
+                        // como «falhou» induziria o técnico em erro: não se sabe se terminou
+                        "started" => RecipeStepRunStatus.Interrupted,
                         _ => RecipeStepRunStatus.Failed,
                     };
                 StepRows.Add(row);
