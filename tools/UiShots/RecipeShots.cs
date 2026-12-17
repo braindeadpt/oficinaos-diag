@@ -28,7 +28,10 @@ internal static partial class Program
       "product": null,
       "platforms": ["android"],
       "profiles": [],
-      "inputs": [],
+      "inputs": [
+        { "id": "packages", "type": "choice", "multiple": true, "required": false,
+          "hidden": true, "label": "maint.act.clearcache" }
+      ],
       "prechecks": [],
       "steps": [
         {
@@ -40,9 +43,10 @@ internal static partial class Program
         },
         {
           "action": "android.uninstall",
-          "params": { "package": "com.demo" },
+          "params": { "package": "{item}" },
           "label": "apps.btn.uninstall",
           "confirmKey": "recipe.confirm.destructive",
+          "foreach": "packages",
           "onFail": "stop",
           "timeoutMs": 8000
         }
@@ -85,7 +89,8 @@ internal static partial class Program
 
         // Confirmação destrutiva — receita de teste: o overlay aparece dentro
         // da própria janela, com o botão a dizer a ação.
-        Capturar(() => NovaJanelaReceita(RecipeLoader.Load(ManifestoDestrutivo), out _, out _),
+        Capturar(() => NovaJanelaReceita(RecipeLoader.Load(ManifestoDestrutivo), out _, out _,
+                presets: new Dictionary<string, object?> { ["packages"] = new List<string> { "com.exemplo.app" } }),
             Path.Combine(destino, $"recipe-confirm-{tema}.png"), 640, 680,
             ajustar: w =>
             {
@@ -171,7 +176,8 @@ internal static partial class Program
         NovaJanelaReceita(EmbeddedRecipes.LoadMaintenance(), out aparelho, out journal, bloquearEscritas);
 
     private static RecipeRunWindow NovaJanelaReceita(
-        Recipe recipe, out AparelhoReceita aparelho, out RecipeRunJournal journal, bool bloquearEscritas = false)
+        Recipe recipe, out AparelhoReceita aparelho, out RecipeRunJournal journal, bool bloquearEscritas = false,
+        IReadOnlyDictionary<string, object?>? presets = null)
     {
         aparelho = new AparelhoReceita { BloquearEscritas = bloquearEscritas };
         journal = JournalNovo();
@@ -182,7 +188,7 @@ internal static partial class Program
             TargetSerial = SerialReceita,
             Model = "Samsung Galaxy S21",
             Platform = RecipePlatform.Android,
-        }, execFactory: () => exec);
+        }, presets, execFactory: () => exec);
     }
 
     /// <summary>Retoma: uma execução começada e nunca terminada, com passos já gravados.</summary>

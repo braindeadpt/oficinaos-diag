@@ -64,7 +64,8 @@ public sealed record RecipeConfirmationRequest(
     string LabelKey,
     string? ExplainKey,
     DeviceRisk Risk,
-    bool CanUndo);
+    bool CanUndo,
+    string? Item = null);
 
 /// <summary>Sondagem mínima para garantir que o alvo físico não mudou entre passos.</summary>
 public interface IRecipeDeviceProbe

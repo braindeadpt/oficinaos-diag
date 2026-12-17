@@ -40,6 +40,38 @@ public sealed class RecipeRunViewModelTests
     }
     """;
 
+    private const string DestructiveItemManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.vm.destructive.item",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [
+        { "id": "packages", "type": "choice", "multiple": true, "required": false,
+          "hidden": true, "label": "maint.act.clearcache" }
+      ],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.uninstall",
+          "params": { "package": "{item}" },
+          "label": "maint.act.clearcache",
+          "confirmKey": "recipe.confirm.destructive",
+          "foreach": "packages",
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "pointOfNoReturn": 0,
+      "confirmations": ["recipe.confirm.destructive"],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 15
+    }
+    """;
+
     [Fact]
     public async Task Manutencao_InputsParaPlanoParaFim()
     {
@@ -169,8 +201,86 @@ public sealed class RecipeRunViewModelTests
         try { await run; } catch (OperationCanceledException) { }
     }
 
-    private static RecipeRunViewModel NewVm(Harness harness, Recipe recipe, FakeUi? ui = null) =>
-        new(recipe, harness.Engine, harness.Journal, harness.Request, ui ?? new FakeUi());
+    [Fact]
+    public async Task FimDaManutencao_MostraAntesDepoisComDelta()
+    {
+        using var harness = new Harness();
+        var vm = NewVm(harness, EmbeddedRecipes.LoadMaintenance());
+        await vm.InitializeAsync();
+        foreach (var row in vm.InputRows)
+            if (row.IsBoolean) row.BoolValue = false;
+        vm.InputRows.First(r => r.Id == "trim").BoolValue = true;
+        await vm.ContinueFromInputsAsync();
+
+        await vm.StartAsync();
+        var deadline = Environment.TickCount64 + 5000;
+        while (vm.State != RecipeRunViewState.End && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+
+        Assert.Equal(RecipeRunViewState.End, vm.State);
+        Assert.True(vm.Result!.Success, vm.Result.Error);
+        // o antes→depois que a janela antiga mostrava: «rótulo: antes → depois (delta)»
+        Assert.True(vm.HasEndDeltas);
+        var ram = Assert.Single(vm.EndDeltaLines, l => l.StartsWith("RAM disponível:", StringComparison.Ordinal));
+        Assert.Contains("→", ram);
+        Assert.Contains("(", ram);
+        // o aparelho falso mede 1200000 kB antes e 1500000 kB depois — o delta é real
+        Assert.DoesNotContain("(+0", ram);
+    }
+
+    [Fact]
+    public async Task ConfirmacaoDestrutiva_NomeiaOAlvo()
+    {
+        using var harness = new Harness();
+        var presets = new Dictionary<string, object?> { ["packages"] = new List<string> { "com.exemplo.app" } };
+        var vm = NewVm(harness, RecipeLoader.Load(DestructiveItemManifest), presets: presets);
+        await vm.InitializeAsync();
+        Assert.Equal(RecipeRunViewState.Plan, vm.State);
+
+        var run = vm.StartAsync();
+        var deadline = Environment.TickCount64 + 5000;
+        while (!vm.HasPendingConfirmation && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+        Assert.True(vm.HasPendingConfirmation);
+
+        // título e botão levam a ação + o item — nunca a ação sozinha
+        Assert.EndsWith(" com.exemplo.app", vm.PendingConfirmation!.Label);
+        // irreversibilidade uma só vez: o texto da confirmação já a diz,
+        // a linha «não pode desfazer-se» não se repete debaixo
+        Assert.Null(vm.PendingConfirmation.CanUndoText);
+
+        vm.ResolveConfirmation(false);
+        while (vm.State != RecipeRunViewState.End && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+        await run;
+    }
+
+    [Fact]
+    public async Task Retoma_MostraPassosConcluidosEFecharExplicaGuarda()
+    {
+        using var harness = new Harness();
+        var recipe = EmbeddedRecipes.LoadMaintenance();
+        var deviceKey = RecipeDeviceKey.Compute(recipe.Product ?? recipe.Id, "SERIAL1", "modelo-teste");
+        var inputs = new Dictionary<string, object?> { ["trim"] = true };
+        harness.Journal.Start("run-interrompido", recipe, deviceKey, inputs, "plano-x");
+        harness.Journal.Step("run-interrompido", recipe, 1, "android.settings.put", "ok");
+
+        var vm = NewVm(harness, recipe);
+        await vm.InitializeAsync();
+
+        Assert.Equal(RecipeRunViewState.ResumeOffer, vm.State);
+        // os passos concluídos veem-se por baixo do aviso
+        Assert.True(vm.ShowSteps);
+        Assert.NotEmpty(vm.StepRows);
+        Assert.Contains(vm.StepRows, r => r.Status == RecipeStepRunStatus.Ok);
+        // fechar não perde nada — o texto diz que a execução fica guardada
+        Assert.Contains("guardada", vm.ResumeText);
+    }
+
+    private static RecipeRunViewModel NewVm(Harness harness, Recipe recipe, FakeUi? ui = null,
+        IReadOnlyDictionary<string, object?>? presets = null) =>
+        new(recipe, harness.Engine, harness.Journal, harness.Request, ui ?? new FakeUi(),
+            presetInputs: presets);
 
     private sealed class FakeUi : IRecipeRunUi
     {

@@ -182,7 +182,9 @@ public sealed class RecipeConfirmationRow
     public RecipeConfirmationRow(RecipeConfirmationRequest request)
     {
         Text = L10n.T(request.ConfirmationKey);
-        Label = L10n.T(request.LabelKey);
+        // A confirmação diz o alvo concreto: ação + item («Desinstalar com.exemplo.app»),
+        // nunca a ação sozinha — a decisão é sobre ESTE passo neste aparelho.
+        Label = L10n.T(request.LabelKey) + (request.Item is null ? "" : " " + request.Item);
         Explain = request.ExplainKey is null ? null : L10n.T(request.ExplainKey);
         IsDestructive = request.Risk == DeviceRisk.Destrutivo;
         CanUndo = request.CanUndo;
@@ -194,7 +196,9 @@ public sealed class RecipeConfirmationRow
     public bool IsDestructive { get; }
     public bool CanUndo { get; }
 
-    public string CanUndoText => L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
+    /// <summary>Só quando pode desfazer-se — quando não pode, o texto da
+    /// confirmação já o diz e repetir era ruído na decisão.</summary>
+    public string? CanUndoText => CanUndo ? L10n.T("recipe.undo.yes") : null;
 }
 
 /// <summary>

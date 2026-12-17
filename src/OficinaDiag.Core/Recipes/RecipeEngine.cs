@@ -299,7 +299,7 @@ public sealed class RecipeEngine
                     confirmed = await confirmer.ConfirmAsync(new RecipeConfirmationRequest(
                         runId, recipe, runtime.ManifestIndex, runtime.Step.Action, confirmationKey,
                         runtime.Step.LabelKey, runtime.Step.ExplainKey, definition.Risk,
-                        undoCommand is not null), ct).ConfigureAwait(false);
+                        undoCommand is not null, runtime.Item), ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
