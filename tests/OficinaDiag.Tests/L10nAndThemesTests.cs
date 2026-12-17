@@ -7,13 +7,24 @@ using Xunit;
 namespace OficinaDiag.Tests;
 
 /// <summary>
-/// B-15: uma chave só em PT aparece em português a quem trabalha em EN; um
-/// `x:Key` só num tema deixa um `DynamicResource` a resolver para nada (fundo
-/// transparente, brush cinzenta). Ambos os erros passam a quebrar aqui.
+/// DG-UX1: uma chave só em PT apareceria em português a quem trabalha noutra
+/// língua; um x:Key só num tema deixa um DynamicResource por resolver. Ambos
+/// os erros passam a quebrar aqui, tal como hex fora dos dicionários de tema.
 /// </summary>
 public sealed class L10nAndThemesTests
 {
     private static readonly Regex Placeholder = new(@"\{(\d+)\}", RegexOptions.Compiled);
+    private static readonly Regex HexColor = new("#[0-9A-Fa-f]{3}(?:[0-9A-Fa-f]{3})?(?:[0-9A-Fa-f]{2})?\\b", RegexOptions.Compiled);
+    private static readonly Regex UppercaseWord = new(@"[^\W\d_]{2,}", RegexOptions.Compiled);
+    private static readonly Regex ResourceReference = new(@"\{(?:DynamicResource|StaticResource) ([^},]+)", RegexOptions.Compiled);
+    private static readonly Regex XamlKey = new("x:Key=\"([^\"]+)\"", RegexOptions.Compiled);
+    private static readonly HashSet<string> Acronyms = new(StringComparer.Ordinal)
+    {
+        "ADB", "AI", "ANR", "ANRs", "API", "APK", "CPU", "DFU", "EDL", "GDPR", "GPS", "GPU",
+        "HTML", "HTTPS", "HTTP", "IA", "IMEI", "IMSI", "IP", "IVA", "JSON", "LAN", "LCD", "LLM",
+        "MAC", "MDM", "MMS", "NFC", "NIF", "OEM", "OLED", "OS", "OTP", "PC", "PDF", "QR", "RAM",
+        "RGPD", "ROM", "SIM", "SMS", "SoC", "SSD", "SSL", "TCP", "TLS", "UI", "URL", "USB", "VAT",
+    };
 
     private static Dictionary<string, Dictionary<string, string>> Dicts()
     {
@@ -23,14 +34,16 @@ public sealed class L10nAndThemesTests
     }
 
     [Fact]
-    public void PtEEnTemExatamenteAsMesmasChaves()
+    public void PtEnEsFrTemExatamenteAsMesmasChaves()
     {
         var d = Dicts();
         var pt = d["pt"].Keys.ToHashSet(StringComparer.Ordinal);
-        var en = d["en"].Keys.ToHashSet(StringComparer.Ordinal);
-
-        Assert.Empty(pt.Except(en));
-        Assert.Empty(en.Except(pt));
+        foreach (var lang in new[] { "en", "es", "fr" })
+        {
+            var keys = d[lang].Keys.ToHashSet(StringComparer.Ordinal);
+            Assert.Empty(pt.Except(keys).Select(k => $"falta em {lang}: {k}"));
+            Assert.Empty(keys.Except(pt).Select(k => $"extra em {lang}: {k}"));
+        }
     }
 
     [Fact]
@@ -39,18 +52,71 @@ public sealed class L10nAndThemesTests
         var d = Dicts();
         foreach (var (key, pt) in d["pt"])
         {
-            var en = d["en"][key];
             var ptIdx = Placeholder.Matches(pt).Select(m => int.Parse(m.Groups[1].Value)).Distinct().Order().ToList();
-            var enIdx = Placeholder.Matches(en).Select(m => int.Parse(m.Groups[1].Value)).Distinct().Order().ToList();
-            Assert.Equal(ptIdx, enIdx);
-            if (ptIdx.Count == 0) continue;
+            foreach (var lang in new[] { "en", "es", "fr" })
+            {
+                var text = d[lang][key];
+                var idx = Placeholder.Matches(text).Select(m => int.Parse(m.Groups[1].Value)).Distinct().Order().ToList();
+                Assert.True(ptIdx.SequenceEqual(idx), $"{lang}:{key}: {string.Join(',', idx)} != {string.Join(',', ptIdx)}");
+                if (ptIdx.Count == 0) continue;
 
-            // Argumentos dummy cobrem o índice máximo: um {2} sem {1} rebentava
-            // em runtime com FormatException.
-            var args = Enumerable.Range(0, ptIdx.Max() + 1).Select(i => (object?)$"v{i}").ToArray();
-            Assert.NotNull(string.Format(CultureInfo.InvariantCulture, pt, args));
-            Assert.NotNull(string.Format(CultureInfo.InvariantCulture, en, args));
+                // Argumentos dummy cobrem o índice máximo: um {2} sem {1} rebentava
+                // em runtime com FormatException.
+                var args = Enumerable.Range(0, ptIdx.Max() + 1).Select(i => (object?)$"v{i}").ToArray();
+                Assert.NotNull(string.Format(CultureInfo.InvariantCulture, text, args));
+            }
         }
+    }
+
+    [Fact]
+    public void CopyNaoUsaCapsLockNemPontosMediosComoSeparadores()
+    {
+        foreach (var (lang, dict) in Dicts())
+        foreach (var (key, value) in dict)
+        {
+            Assert.DoesNotContain('·', value);
+            Assert.False(value.StartsWith("> ", StringComparison.Ordinal), $"{lang}:{key} começa com prompt ASCII");
+            var caps = UppercaseWord.Matches(value)
+                .Select(m => m.Value)
+                .Where(w => w.Length >= 2 && w.ToUpperInvariant() == w)
+                .Where(w => !Acronyms.Contains(w) && w != new string(w[0], w.Length))
+                .ToList();
+            Assert.Empty(caps.Select(w => $"{lang}:{key}:{w}"));
+        }
+    }
+
+    [Fact]
+    public void CopyGeradaPeloCoreNaoUsaPontosMediosComoSeparadores()
+    {
+        var offenders = new List<string>();
+        foreach (var root in new[] { "OficinaDiag.Core", "OficinaDiag" })
+        {
+            var dir = Path.Combine(RepoRoot(), "src", root);
+            foreach (var file in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
+            {
+                var normalized = file.Replace(Path.DirectorySeparatorChar, '/');
+                if (normalized.Contains("/bin/") || normalized.Contains("/obj/")) continue;
+                if (!normalized.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                    && !normalized.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)
+                    && !normalized.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var lines = File.ReadLines(file);
+                var lineNumber = 0;
+                foreach (var line in lines)
+                {
+                    lineNumber++;
+                    var trimmed = line.TrimStart();
+                    // Comentários podem citar formato antigo; a regra é para copy visível.
+                    if (trimmed.StartsWith("//", StringComparison.Ordinal)
+                        || trimmed.StartsWith("<!--", StringComparison.Ordinal)
+                        || trimmed.StartsWith("*", StringComparison.Ordinal))
+                        continue;
+                    if (line.Contains('·'))
+                        offenders.Add($"{root}/{Path.GetFileName(file)}:{lineNumber}");
+                }
+            }
+        }
+        Assert.Empty(offenders);
     }
 
     [Fact]
@@ -61,8 +127,8 @@ public sealed class L10nAndThemesTests
         {
             ["pt"] = ("número de série", "até 90 dias", "a loja com o código"),
             ["en"] = ("serial number", "up to 90 days", "the shop with code"),
-            ["es"] = ("número de serie", "hasta 90 días", "la tienda con el código"),
-            ["fr"] = ("numéro de série", "jusqu'à 90 jours", "la boutique avec le code"),
+            ["es"] = ("número de serie", "hasta 90 días", "el taller con el código"),
+            ["fr"] = ("numéro de série", "jusqu'à 90 jours", "l'atelier avec le code"),
         };
         foreach (var (lang, esperadoEm) in esperado)
         {
@@ -79,7 +145,40 @@ public sealed class L10nAndThemesTests
     }
 
     [Fact]
-    public void OsTresTemasDefinemOsMesmosXKey()
+    public void PseudoLocaleXXEsticaTextoEPreservaPlaceholders()
+    {
+        var anterior = L10n.Current;
+        try
+        {
+            L10n.Set("pt");
+            var pt = L10n.T("status.unauthorized");
+            L10n.Set("xx");
+            var xx = L10n.T("status.unauthorized");
+            Assert.Contains("{0}", xx);
+            Assert.StartsWith("⟦", xx);
+            Assert.EndsWith("⟧", xx);
+            Assert.True(xx.Length >= pt.Length * 1.3, $"xx curto demais: {xx.Length} vs {pt.Length}");
+        }
+        finally { L10n.Set(anterior); }
+    }
+
+    [Fact]
+    public void BtnESectionNaoTemChromeTerminal()
+    {
+        var anterior = L10n.Current;
+        try
+        {
+            L10n.Set("pt");
+            Assert.Equal(L10n.T("btn.scan"), L10n.Btn("btn.scan"));
+            Assert.Equal(L10n.T("results.header"), L10n.Section("results.header"));
+            Assert.DoesNotContain("[", L10n.Btn("btn.scan"));
+            Assert.DoesNotContain("──", L10n.Section("results.header"));
+        }
+        finally { L10n.Set(anterior); }
+    }
+
+    [Fact]
+    public void ClaroEEscuroDefinemOsMesmosXKeyETemasAntigosSairam()
     {
         var themes = Path.Combine(RepoRoot(), "src", "OficinaDiag", "Themes");
         var ns = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -91,15 +190,115 @@ public sealed class L10nAndThemesTests
                 .Select(k => k!)
                 .ToHashSet(StringComparer.Ordinal);
 
-        var terminal = Keys(Path.Combine(themes, "Terminal.xaml"));
-        var fluent = Keys(Path.Combine(themes, "Fluent.xaml"));
-        var win95 = Keys(Path.Combine(themes, "Win95.xaml"));
+        var claro = Keys(Path.Combine(themes, "Claro.xaml"));
+        var escuro = Keys(Path.Combine(themes, "Escuro.xaml"));
 
-        Assert.NotEmpty(terminal);
-        Assert.Empty(terminal.Except(fluent));
-        Assert.Empty(fluent.Except(terminal));
-        Assert.Empty(terminal.Except(win95));
-        Assert.Empty(win95.Except(terminal));
+        Assert.NotEmpty(claro);
+        Assert.Empty(claro.Except(escuro));
+        Assert.Empty(escuro.Except(claro));
+        Assert.False(File.Exists(Path.Combine(themes, "Terminal.xaml")));
+        Assert.False(File.Exists(Path.Combine(themes, "Win95.xaml")));
+        Assert.False(File.Exists(Path.Combine(themes, "Fluent.xaml")));
+    }
+
+    [Fact]
+    public void NaoHaHexForaDosTemas()
+    {
+        var dir = Path.Combine(RepoRoot(), "src", "OficinaDiag");
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(dir, "*.xaml", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
+                || file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                || file.Contains($"{Path.DirectorySeparatorChar}Themes{Path.DirectorySeparatorChar}"))
+                continue;
+            var match = HexColor.Match(File.ReadAllText(file));
+            if (match.Success) offenders.Add($"{Path.GetFileName(file)}:{match.Value}");
+        }
+        Assert.Empty(offenders);
+    }
+
+
+
+    [Fact]
+    public void TodasAsReferenciasDeRecursoTemDono()
+    {
+        var dir = Path.Combine(RepoRoot(), "src", "OficinaDiag");
+        var shared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(dir, "*.xaml", SearchOption.AllDirectories))
+        {
+            var normalized = file.Replace(Path.DirectorySeparatorChar, '/');
+            if (!normalized.Contains("/Themes/") && !normalized.Contains("/Assets/")) continue;
+            foreach (Match match in XamlKey.Matches(File.ReadAllText(file)))
+                shared.Add(match.Groups[1].Value);
+        }
+
+        var offenders = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(dir, "*.xaml", SearchOption.AllDirectories))
+        {
+            var normalized = file.Replace(Path.DirectorySeparatorChar, '/');
+            if (normalized.Contains("/bin/") || normalized.Contains("/obj/")) continue;
+            var text = File.ReadAllText(file);
+            var local = XamlKey.Matches(text).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+            foreach (Match match in ResourceReference.Matches(text))
+            {
+                var key = match.Groups[1].Value;
+                if (!shared.Contains(key) && !local.Contains(key))
+                    offenders.Add($"{Path.GetFileName(file)}:{key}");
+            }
+        }
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void TextosSemanticosTemContrasteAaNosDoisTemas()
+    {
+        var themes = Path.Combine(RepoRoot(), "src", "OficinaDiag", "Themes");
+        var ns = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var foregrounds = new[]
+        {
+            "FgBrush", "DimBrush", "BodyDimBrush", "AccentTextBrush",
+            "WarningTextBrush", "FailBrush", "SuccessTextBrush",
+        };
+        var backgrounds = new[] { "BgBrush", "PanelBrush", "HeaderBgBrush", "DetailPanelBrush" };
+
+        foreach (var theme in new[] { "Claro", "Escuro" })
+        {
+            var colors = XDocument.Load(Path.Combine(themes, theme + ".xaml")).Descendants()
+                .Where(e => e.Name.LocalName == "SolidColorBrush")
+                .Select(e => (Key: e.Attribute(ns + "Key")?.Value, Color: e.Attribute("Color")?.Value))
+                .Where(x => x.Key is not null && x.Color is { Length: 7 })
+                .ToDictionary(x => x.Key!, x => x.Color!, StringComparer.Ordinal);
+            foreach (var fg in foregrounds)
+            foreach (var bg in backgrounds)
+            {
+                var ratio = ContrastRatio(colors[fg], colors[bg]);
+                Assert.True(ratio >= 4.5, $"{theme}: {fg}/{bg} = {ratio:0.00}:1");
+            }
+            Assert.True(ContrastRatio(colors["FocusBrush"], colors["BgBrush"]) >= 3.0, theme + ": Focus/Bg");
+            Assert.True(ContrastRatio(colors["FocusBrush"], colors["PanelBrush"]) >= 3.0, theme + ": Focus/Panel");
+            Assert.True(ContrastRatio(colors["OnAccentBrush"], colors["AccentActionBrush"]) >= 4.5, theme + ": OnAccent/AccentAction");
+            Assert.True(ContrastRatio(colors["OnAccentBrush"], colors["PassBrush"]) >= 4.5, theme + ": OnAccent/Pass");
+            Assert.True(ContrastRatio(colors["MarkerTextBrush"], colors["MarkerBrush"]) >= 4.5, theme + ": MarkerText/Marker");
+        }
+    }
+
+    private static double ContrastRatio(string first, string second)
+    {
+        var a = RelativeLuminance(first);
+        var b = RelativeLuminance(second);
+        if (a < b) (a, b) = (b, a);
+        return (a + 0.05) / (b + 0.05);
+    }
+
+    private static double RelativeLuminance(string hex)
+    {
+        double Channel(int offset)
+        {
+            var c = Convert.ToInt32(hex.Substring(offset, 2), 16) / 255.0;
+            return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(1) + 0.7152 * Channel(3) + 0.0722 * Channel(5);
     }
 
     /// <summary>Sobe do bin/ do teste até à raiz do repositório.</summary>

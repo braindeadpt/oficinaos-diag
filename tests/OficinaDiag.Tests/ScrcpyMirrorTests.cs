@@ -71,8 +71,8 @@ public sealed class ScrcpyMirrorTests : IDisposable
     [Fact]
     public void BuildArguments_TituloViraArgumentoUnicoSemAspasInternas()
     {
-        var args = ScrcpyMirror.BuildArguments("ABC123", "OFICINA-OS // DIAG — \"ABC123\"");
-        Assert.Equal("-s ABC123 --window-title=\"OFICINA-OS // DIAG — ABC123\"", args);
+        var args = ScrcpyMirror.BuildArguments("ABC123", "OficinaOS Diag — \"ABC123\"");
+        Assert.Equal("-s ABC123 --window-title=\"OficinaOS Diag — ABC123\"", args);
     }
 
     [Fact]

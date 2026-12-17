@@ -18,8 +18,11 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using OficinaDiag;
 using OficinaDiag.Cloud;
+using OficinaDiag.Components;
 using OficinaDiag.Devices;
 using OficinaDiag.History;
+using OficinaDiag.Profiles;
+using OficinaDiag.Zones;
 using OficinaDiag.Log;
 using QRCoder;
 
@@ -65,7 +68,7 @@ internal static partial class Program
     private static void Marcar(string onde)
     {
         _marcador = onde;
-        Console.WriteLine($"  · {onde}");
+        Console.WriteLine($"  - {onde}");
     }
 
     [DllImport("user32.dll")]
@@ -147,7 +150,7 @@ internal static partial class Program
         DiagConfig.RedirectTo(Path.Combine(destino, "config"));
 
         // O log da rede vai para o artefacto antes de o `App` escrever a
-        // primeira linha («> oficinaos-diag arrancou», no `OnStartup`).
+        // primeira linha (`log.appstart`, no `OnStartup`).
         var logUi = Path.Combine(destino, "diag.log");
         AppLog.RedirectTo(logUi);
 
@@ -241,14 +244,18 @@ internal static partial class Program
             ThemeManager.Apply(tema);
             Console.WriteLine($"== tema {tema} ==");
 
-            // 1000x740 cabe na work area do runner (1024x768): o MainWindow
-            // encolhe-se à work area no OnLoaded, e forçar depois do Show não
-            // refazia o layout — só recortava a imagem.
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{tema}.png"), 1000, 740);
+            // A área injectada simula um monitor de 1280×800 mesmo num runner
+            // mais pequeno: a captura pedida é determinística e não depende da
+            // resolução física do agente do CI.
+            var areaPrincipal = new OficinaDiag.Ui.AreaEcra(0, 0, 1280, 800);
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal);
             // 700x480 é o MinWidth/MinHeight: é onde o header estoura, se estourar.
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{tema}-min.png"), 700, 480);
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal);
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
-                Path.Combine(destino, $"resultados-{tema}.png"), 1100, 700);
+                Path.Combine(destino, $"resultados-{tema}.png"), 1100, 700,
+                areaEcra: areaPrincipal);
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}.png"), 420, 640);
             Capturar(() => new ChecklistDialog(relatorio),
@@ -277,8 +284,8 @@ internal static partial class Program
                 Path.Combine(destino, $"opcoes-{tema}-400.png"), 420, 640,
                 workArea: 400, acoes: ["SaveBtn", "CancelBtn"]);
 
-            // Os três diálogos que só eram capturados no terminal: abrir em cada
-            // tema é o que o T-06 pede («abrem nos três temas»).
+            // Os três diálogos que só eram capturados num tema: abrir em cada
+            // tema — a remoção dos temas antigos não pode deixar diálogos sem captura.
             Capturar(() => new InsuranceDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"seguradora-{tema}.png"), 480, 640);
             Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567"),
@@ -347,9 +354,10 @@ internal static partial class Program
             // ecrã curto: força o scroll das Opções (o que o SizeToContent escondia)
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}-curta.png"), 420, 560, LimitarScroll);
-            Capturar(() => PainelEmJanela(new BenchPanel("Pixel 8 · android",
+            Capturar(() => PainelEmJanela(new BenchPanel("Pixel 8 (Android)",
                     () => Task.FromResult<LiveTelemetry?>(null))),
                 Path.Combine(destino, $"bench-{tema}.png"), 920, 620);
+            CapturasComponentes(destino, tema);
             // as quatro etapas do pipeline: captura da MainWindow em cada uma
             foreach (var (botao, nome) in new[]
             {
@@ -357,7 +365,8 @@ internal static partial class Program
                 ("StageVerificarButton", "verificar"),
                 ("StageEntregarButton", "entregar"),
             })
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{nome}-{tema}.png"), 1000, 740,
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{nome}-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
                 ajustar: w =>
                 {
                     // RaiseEvent não move o foco — um clique de rato moveria.
@@ -375,7 +384,7 @@ internal static partial class Program
 
         // O dropdown é um Popup — outra janela, fora do visual tree — por isso
         // nunca apareceu nas capturas. Aqui abre-se e dirige-se por teclado.
-        foreach (var tema in new[] { ThemeManager.Terminal, ThemeManager.Win95 })
+        foreach (var tema in new[] { ThemeManager.Claro, ThemeManager.Escuro })
         {
             ThemeManager.Apply(tema);
             Console.WriteLine($"== combo por teclado ({tema}) ==");
@@ -386,7 +395,7 @@ internal static partial class Program
         // já no tema; o T-06 pede a troca a quente.
         ProvarTrocaTema(destino, relatorio);
 
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         Marcar("ScopeView sem Pen por frame");
         ProvarPensDoScope(destino);
         Marcar("fecho a meio do pairing");
@@ -408,12 +417,10 @@ internal static partial class Program
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
         ProvarFalhaPeloHandlerDeProducao(destino);
-        Marcar("barra de scroll do Win95");
-        ProvarBarraDeScroll(destino);
         Marcar("diálogos e capturas finais");
 
-        ThemeManager.Apply(ThemeManager.Terminal);
-        Console.WriteLine("== diálogos (tema terminal) ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        Console.WriteLine("== diálogos (tema claro) ==");
         // envio/token/seguro são capturados dentro do ciclo dos temas.
         Capturar(() => new InsuranceDialog(DiagConfig.Load()),
             Path.Combine(destino, "seguradora-614.png"), 480, 640,
@@ -470,7 +477,7 @@ internal static partial class Program
     private static void ProvarPensDoScope(string destino)
     {
         Console.WriteLine("== ScopeView: nenhuma Pen por frame ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
 
         var scope = new ScopeView();
         for (var i = 0; i < 40; i++)
@@ -533,7 +540,7 @@ internal static partial class Program
     private static void ProvarFechoAPairar()
     {
         Console.WriteLine("== fechar as Opções a meio do pairing ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
 
         var servidor = new ServidorPendurado();
         var config = DiagConfig.Load();
@@ -734,6 +741,207 @@ internal static partial class Program
         Background = (Brush)Application.Current.FindResource("BgBrush"),
     };
 
+    /// <summary>
+    /// Componente DG-UX1 num palco com margem do fundo do tema. Sem este palco
+    /// o controlo estica sobre a janela toda e o PanelBrush/HeaderBrush tapa o
+    /// BgBrush — a captura media o cartão, mas não a integração no tema.
+    /// </summary>
+    private static Window ComponenteEmJanela(FrameworkElement componente)
+    {
+        componente.VerticalAlignment = VerticalAlignment.Top;
+        return new Window
+        {
+            Content = new Border
+            {
+                Background = (Brush)Application.Current.FindResource("BgBrush"),
+                Padding = new Thickness(16),
+                Child = componente,
+            },
+            Background = (Brush)Application.Current.FindResource("BgBrush"),
+        };
+    }
+
+    /// <summary>
+    /// Cenas dos componentes DG-UX1, em cada tema e com dados fictícios. São
+    /// componentes isolados de propósito: o redesenho dos ecrãs entra nas
+    /// fases seguintes, mas a fundação visual já fica coberta por baseline.
+    /// </summary>
+    private static void CapturasComponentes(string destino, string tema)
+    {
+        Capturar(() => ComponenteEmJanela(new PhoneMap
+            {
+                Markers = new PhoneMapMarker[]
+                {
+                    new(DeviceZone.Screen, 1, "Ecrã, canto inferior direito", X: 0.86, Y: 0.91),
+                    new(DeviceZone.Interior, 2, "Processador (interior)"),
+                },
+            }), Path.Combine(destino, $"componente-phonemap-{tema}.png"), 290, 650);
+
+        foreach (var familia in new[] { "notch", "iphone" })
+        {
+            Capturar(() => ComponenteEmJanela(new PhoneMap
+                {
+                    DeviceFamily = familia,
+                    Markers = new PhoneMapMarker[]
+                    {
+                        new(DeviceZone.Screen, 1, "Ecrã, canto inferior direito", X: 0.86, Y: 0.91),
+                    },
+                }), Path.Combine(destino, $"componente-phonemap-{familia}-{tema}.png"), 290, 650);
+        }
+
+        Capturar(() => ComponenteEmJanela(new PhoneMap
+            {
+                ShowBack = true,
+                DeviceFamily = "notch",
+                Markers = new PhoneMapMarker[]
+                {
+                    new(DeviceZone.Cameras, 1, "Lente traseira riscada"),
+                    new(DeviceZone.Back, 2, "Capa traseira com defeito"),
+                },
+            }), Path.Combine(destino, $"componente-phonemap-traseira-{tema}.png"), 290, 650);
+
+        Capturar(() => ComponenteEmJanela(new VerdictHeader
+            {
+                FunctionalGrade = "B",
+                FunctionalProvisional = true,
+                AspectGrade = "—",
+                AspectProvisional = true,
+                Headline = "Está a funcionar bem, com dois avisos",
+                Subtitle = "14 de 15 testes feitos. Falta a gaveta do SIM, por isso a nota ainda pode mudar.",
+            }), Path.Combine(destino, $"componente-verdictheader-{tema}.png"), 700, 220);
+
+        Capturar(() => ComponenteEmJanela(new StatusRow
+            {
+                Status = "warn",
+                Title = "Bateria gasta",
+                Summary = "A carga real está em 74% do original.",
+                Detail = "A carga aguenta menos tempo do que quando era nova. Se chegar ao fim do dia sem problemas, pode continuar a usar; se desligar cedo ou inchar, substitua.",
+                MarkerNumber = 1,
+                IsExpanded = true,
+            }), Path.Combine(destino, $"componente-statusrow-{tema}.png"), 650, 220);
+
+        Capturar(() => ComponenteEmJanela(new StatusGrid
+            {
+                ItemsSource = new StatusRowData[]
+                {
+                    new("fail", "Ecrã", "2 pontos que não acendem, no canto inferior direito. Não afetam o uso; notam-se em fundo branco.",
+                        "Teste de píxeis feito a 10:43 em 5 cores. Píxeis afetados: 2 (x 1012–1013, y 2240). Recomendado: mostrar ao cliente e anotar na ficha. Troca de ecrã só se o cliente o pedir.", MarkerNumber: 1),
+                    new("warn", "Temperatura", "Está a aquecer mais do que o normal parado (41 °C; o habitual é até 38 °C). Pode ser uma aplicação a trabalhar em segundo plano.", MarkerNumber: 2),
+                    new("pass", "Bateria a 94 %", "Aguenta quase como nova"),
+                    new("pass", "Carregamento", "Porta e cabo a funcionar"),
+                    new("pass", "Toque", "Todo o ecrã responde"),
+                    new("pass", "Câmaras e som", "Frente, traseira, altifalante"),
+                    new("pass", "Espaço livre", "74 de 128 GB livres"),
+                    new("skipped", "Gaveta do SIM", "", ShowTestAction: true),
+                },
+            }), Path.Combine(destino, $"componente-statusgrid-{tema}.png"), 920, 430);
+
+        Capturar(() => ComponenteEmJanela(new TechDetails
+            {
+                DetailsText = "test.touch = fail — 2 zonas sem resposta" + Environment.NewLine +
+                    "battery.capacity = 74%" + Environment.NewLine + "scan.duration = 41 s",
+                IsOpen = true,
+            }), Path.Combine(destino, $"componente-techdetails-{tema}.png"), 560, 190);
+
+        Capturar(() => ComponenteEmJanela(new Border
+            {
+                Background = (Brush)Application.Current.FindResource("PanelBrush"),
+                BorderBrush = (Brush)Application.Current.FindResource("LineBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(14, 10, 14, 10),
+                Child = new ReversibleChip(),
+            }), Path.Combine(destino, $"componente-reversiblechip-{tema}.png"), 340, 160);
+
+        Capturar(() => ComponenteEmJanela(new OfferCard
+            {
+                Title = "Porque está a aquecer?",
+                Description = "A análise com IA vê o que está a correr no telemóvel e explica a causa em linguagem simples.",
+                PriceText = "Grátis durante a promoção",
+                IsPromotionalPrice = true,
+                ActionText = "Analisar com IA",
+            }), Path.Combine(destino, $"componente-offercard-{tema}.png"), 780, 180);
+
+        Capturar(() => ComponenteEmJanela(new AppHeader
+            {
+                CurrentProfile = UserProfile.Balcao,
+            }), Path.Combine(destino, $"componente-appheader-{tema}.png"), 860, 170);
+
+        Capturar(() => ComponenteEmJanela(new DeviceNav
+            {
+                DeviceName = "Galaxy S21",
+                DeviceStatus = "ligado há 6 min",
+                CurrentTab = "estado",
+            }), Path.Combine(destino, $"componente-devicenav-{tema}.png"), 860, 170);
+
+        // O pseudo-locale estica as strings ~35% e é capturado também — é a
+        // prova visual de clipping/overflow sem fingir ser uma língua real.
+        var idioma = L10n.Current;
+        try
+        {
+            L10n.Set("xx");
+            Capturar(() => ComponenteEmJanela(new AppHeader
+                {
+                    CurrentProfile = UserProfile.Tecnico,
+                }), Path.Combine(destino, $"componente-appheader-xx-{tema}.png"), 860, 170);
+            Capturar(() => ComponenteEmJanela(new StatusRow
+                {
+                    Status = "skipped",
+                    Title = "Câmara frontal",
+                    Summary = "Ainda não foi testada.",
+                    ShowTestAction = true,
+                }), Path.Combine(destino, $"componente-statusrow-xx-{tema}.png"), 560, 170);
+            Capturar(() => ComponenteEmJanela(new VerdictHeader
+                {
+                    FunctionalGrade = "B",
+                    FunctionalProvisional = true,
+                    AspectGrade = "—",
+                    AspectProvisional = true,
+                    Headline = "Está a funcionar bem, com dois avisos",
+                    Subtitle = "14 de 15 testes feitos. Falta a gaveta do SIM, por isso a nota ainda pode mudar.",
+                }), Path.Combine(destino, $"componente-verdictheader-xx-{tema}.png"), 700, 220);
+            Capturar(() => ComponenteEmJanela(new StatusGrid
+                {
+                    ItemsSource = new StatusRowData[]
+                    {
+                        new("warn", "Temperatura", "Está a aquecer mais do que o normal parado.", MarkerNumber: 1),
+                        new("pass", "Bateria a 94 %", "Aguenta quase como nova"),
+                        new("pass", "Carregamento", "Porta e cabo a funcionar"),
+                        new("pass", "Toque", "Todo o ecrã responde"),
+                        new("skipped", "Gaveta do SIM", "", ShowTestAction: true),
+                    },
+                }), Path.Combine(destino, $"componente-statusgrid-xx-{tema}.png"), 920, 430);
+            Capturar(() => ComponenteEmJanela(new TechDetails
+                {
+                    DetailsText = "test.touch = fail — 2 zonas sem resposta",
+                    IsOpen = true,
+                }), Path.Combine(destino, $"componente-techdetails-xx-{tema}.png"), 560, 190);
+            Capturar(() => ComponenteEmJanela(new Border
+                {
+                    Background = (Brush)Application.Current.FindResource("PanelBrush"),
+                    BorderBrush = (Brush)Application.Current.FindResource("LineBrush"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(14, 10, 14, 10),
+                    Child = new ReversibleChip(),
+                }), Path.Combine(destino, $"componente-reversiblechip-xx-{tema}.png"), 340, 160);
+            Capturar(() => ComponenteEmJanela(new OfferCard
+                {
+                    Title = "Porque está a aquecer?",
+                    Description = "A análise com IA vê o que está a correr no telemóvel e explica a causa em linguagem simples.",
+                    PriceText = "Grátis durante a promoção",
+                    IsPromotionalPrice = true,
+                }), Path.Combine(destino, $"componente-offercard-xx-{tema}.png"), 780, 180);
+            Capturar(() => ComponenteEmJanela(new DeviceNav
+                {
+                    DeviceName = "Galaxy S21",
+                    DeviceStatus = "ligado há 6 min",
+                    CurrentTab = "estado",
+                }), Path.Combine(destino, $"componente-devicenav-xx-{tema}.png"), 860, 170);
+        }
+        finally { L10n.Set(idioma); }
+    }
+
     private static T ForaDoEcra<T>(T janela) where T : Window
     {
         janela.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -816,12 +1024,12 @@ internal static partial class Program
     private static void ProvarDoisTelemoveis()
     {
         Console.WriteLine("== dois telemóveis no seletor (sem hardware) ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
 
-        var primeiro = new DetectedDevice(DeviceKind.Android, "AAA111", "Pixel 8 · android", "ready");
-        var segundo = new DetectedDevice(DeviceKind.Android, "BBB222", "Galaxy S23 · android", "ready");
-        var porAutorizar = new DetectedDevice(DeviceKind.Ios, "CCC333", "iPhone 14 · ios", "unauthorized");
+        var primeiro = new DetectedDevice(DeviceKind.Android, "AAA111", "Pixel 8 (Android)", "ready");
+        var segundo = new DetectedDevice(DeviceKind.Android, "BBB222", "Galaxy S23 (Android)", "ready");
+        var porAutorizar = new DetectedDevice(DeviceKind.Ios, "CCC333", "iPhone 14 (iOS)", "unauthorized");
 
         var janela = new MainWindow();
         Abrir(janela);
@@ -895,7 +1103,7 @@ internal static partial class Program
     private static void ProvarFalhaRepetida(string destino)
     {
         Console.WriteLine("== falha repetida na mesma ação ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
 
         var logProva = Path.Combine(destino, "diag-falhas.log");
@@ -967,7 +1175,7 @@ internal static partial class Program
     private static void ProvarFalhaPeloHandlerDeProducao(string destino)
     {
         Console.WriteLine("== falha repetida pelo handler do App ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
 
         if (Application.Current.MainWindow is not MainWindow janela)
@@ -1056,7 +1264,7 @@ internal static partial class Program
     private static void ProvarDpi()
     {
         Console.WriteLine("== a janela cabe na área útil a 100/125/150% ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
         try
         {
@@ -1176,7 +1384,7 @@ internal static partial class Program
     private static void ProvarCommits()
     {
         Console.WriteLine("== commits dos diálogos (dentro do modal) ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
 
         // 1. Checklist: marcar e APLICAR grava no relatório.
@@ -1213,7 +1421,7 @@ internal static partial class Program
         Verificar("commit: a retenção foi lida do combo (90 por omissão)",
             config.HistoryRetentionDays == 90);
         L10n.Set("pt");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
 
         // 3. Fechar sem guardar: o preview volta atrás e o config não muda.
         var config2 = DiagConfig.Load();
@@ -1328,7 +1536,7 @@ internal static partial class Program
     private static void ProvarAvisoDeAtualizacao()
     {
         Console.WriteLine("== aviso de reinício depois da atualização ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
 
         var janela = new MainWindow();
@@ -1394,7 +1602,7 @@ internal static partial class Program
     private static void ProvarInstalacaoDaAtualizacao(string destino)
     {
         Console.WriteLine("== instalação da atualização: download, checksum e staging ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
 
         const string tag = "v9.9.9";
         var actual = new Version(0, 1, 0);
@@ -2126,7 +2334,7 @@ internal static partial class Program
     private static void ProvarBotoes(string destino)
     {
         Console.WriteLine("== botões do MainWindow (sem diálogo nativo nem rede) ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
 
         var janela = new MainWindow();
@@ -2295,208 +2503,6 @@ internal static partial class Program
         alvo.GetType().GetField(campo, BindingFlags.NonPublic | BindingFlags.Instance)!
             .SetValue(alvo, valor);
 
-    /// <summary>
-    /// A barra de scroll do tema Win95: setas visíveis e zonas de página que se
-    /// distinguem do corpo. Ficou «pendente de decisão de design» desde o T-11
-    /// e não precisa de hardware nenhum — precisa de um template que a desenhe
-    /// e de alguém que olhe para ela.
-    /// </summary>
-    private static void ProvarBarraDeScroll(string destino)
-    {
-        Console.WriteLine("== barra de scroll do Win95 ==");
-        ThemeManager.Apply(ThemeManager.Win95);
-        L10n.Set("pt");
-
-        var janela = ForaDoEcra(new SettingsDialog(DiagConfig.Load()));
-        janela.Width = 420;
-        janela.Height = 640;
-        janela.Show();
-        try
-        {
-            if (Primeiro<ScrollViewer>(janela) is not { } sv)
-            {
-                Verificar("setas: as Opções têm um ScrollViewer", false);
-                return;
-            }
-            sv.MaxHeight = 200; // sem isto a barra não aparece: o conteúdo cabe
-            janela.UpdateLayout();
-            Respirar();
-
-            var barra = Descendentes<ScrollBar>(sv)
-                .FirstOrDefault(b => b.Orientation == Orientation.Vertical && b.IsVisible);
-            if (barra is null)
-            {
-                Verificar("setas: a barra vertical apareceu", false);
-                return;
-            }
-
-            var botoes = Descendentes<RepeatButton>(barra).ToList();
-            var setas = botoes.Where(b => ReferenceEquals(b.Command, ScrollBar.LineUpCommand)
-                                       || ReferenceEquals(b.Command, ScrollBar.LineDownCommand)).ToList();
-            Verificar($"setas: uma seta para cima e outra para baixo ({setas.Count})", setas.Count == 2);
-            Verificar("setas: as duas setas têm glifo",
-                setas.Count == 2 && setas.All(b => Descendentes<System.Windows.Shapes.Path>(b).Any(p =>
-                    p.Data is { } d && d.Bounds.Width > 1 && d.Bounds.Height > 1)));
-
-            var zonas = botoes.Where(b => ReferenceEquals(b.Command, ScrollBar.PageUpCommand)
-                                       || ReferenceEquals(b.Command, ScrollBar.PageDownCommand)).ToList();
-            var corTrack = Cor(barra.Background);
-            var corZona = zonas.Count == 2
-                ? Cor(Descendentes<Border>(zonas[0]).FirstOrDefault()?.Background)
-                : null;
-            Verificar($"setas: a zona de página distingue-se do track ({corZona} vs {corTrack})",
-                zonas.Count == 2 && corZona is not null && corTrack is not null && corZona != corTrack);
-            Verificar("setas: a zona de página é o cinza claro do 95",
-                corZona == (Color)ColorConverter.ConvertFromString("#DFDFDF"));
-            Verificar("setas: o polegar existe",
-                Descendentes<Thumb>(barra).Any(t => t.IsVisible && t.ActualHeight > 1));
-
-            // A captura é da janela inteira e não da barra isolada: o
-            // `RenderTargetBitmap` de um elemento só da barra saiu cinzento
-            // (os filhos não foram pintados) e uma «prova visual» vazia é pior
-            // que nenhuma. E mede-se: o glifo é escuro e tem de estar no PNG.
-            var raiz = (FrameworkElement)VisualTreeHelper.GetChild(janela, 0);
-            janela.UpdateLayout();
-            Respirar();
-            var png = Path.Combine(destino, "scrollbar-win95.png");
-            var (w, h) = Gravar(raiz, png);
-            Console.WriteLine($"  scrollbar-win95.png {w}x{h}");
-            var area = barra.TransformToAncestor(raiz).TransformBounds(
-                new Rect(0, 0, barra.ActualWidth, barra.ActualHeight));
-            var escuros = ContarEscuros(png, new Int32Rect(
-                (int)Math.Floor(area.X), (int)Math.Floor(area.Y),
-                (int)Math.Ceiling(area.Width), (int)Math.Ceiling(area.Height)));
-            Verificar($"setas: a captura mostra os glifos ({escuros} px escuros na barra)",
-                escuros >= 20);
-        }
-        finally
-        {
-            Fechar(janela);
-            ThemeManager.Apply(ThemeManager.Terminal);
-        }
-
-        ProvarBarraHorizontal(destino);
-    }
-
-    /// <summary>
-    /// A barra **horizontal** do Win95 — a única peça do tema sem prova. Um
-    /// `ScrollViewer` largo mostra-a; mede-se o que a distingue de um
-    /// `ScrollBar` por omissão: duas setas com glifo (esquerda/direita), a zona
-    /// de página em `#DFDFDF` contra o track, o polegar e os glifos no PNG.
-    /// </summary>
-    private static void ProvarBarraHorizontal(string destino)
-    {
-        Console.WriteLine("== barra de scroll horizontal do Win95 ==");
-        ThemeManager.Apply(ThemeManager.Win95);
-
-        Brush Tema(string chave, Brush recuo) =>
-            Application.Current.TryFindResource(chave) as Brush ?? recuo;
-
-        var janela = ForaDoEcra(new Window
-        {
-            Width = 360,
-            Height = 200,
-            Background = Tema("BgBrush", Brushes.Gray),
-            Content = new ScrollViewer
-            {
-                Width = 300,
-                Height = 120,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = new Border
-                {
-                    Width = 2000,
-                    Height = 40,
-                    Background = Tema("PanelBrush", Brushes.White),
-                    Child = new TextBlock
-                    {
-                        Text = "conteúdo largo — a barra horizontal só aparece quando não cabe",
-                        Margin = new Thickness(6, 8, 6, 0),
-                        Foreground = Tema("FgBrush", Brushes.Black),
-                    },
-                },
-            },
-        });
-        janela.Show();
-        try
-        {
-            janela.UpdateLayout();
-            Respirar();
-            var sv = Descendentes<ScrollViewer>(janela).FirstOrDefault();
-            var barra = sv is null ? null : Descendentes<ScrollBar>(sv)
-                .FirstOrDefault(b => b.Orientation == Orientation.Horizontal && b.IsVisible);
-            Verificar("setas-h: a barra horizontal apareceu", barra is not null);
-            if (barra is null) return;
-
-            var botoes = Descendentes<RepeatButton>(barra).ToList();
-            var setas = botoes.Where(b => ReferenceEquals(b.Command, ScrollBar.LineLeftCommand)
-                                       || ReferenceEquals(b.Command, ScrollBar.LineRightCommand)).ToList();
-            Verificar($"setas-h: uma seta à esquerda e outra à direita ({setas.Count})", setas.Count == 2);
-            Verificar("setas-h: as duas setas têm glifo",
-                setas.Count == 2 && setas.All(b => Descendentes<System.Windows.Shapes.Path>(b).Any(p =>
-                    p.Data is { } d && d.Bounds.Width > 1 && d.Bounds.Height > 1)));
-
-            var zonas = botoes.Where(b => ReferenceEquals(b.Command, ScrollBar.PageLeftCommand)
-                                       || ReferenceEquals(b.Command, ScrollBar.PageRightCommand)).ToList();
-            var corTrack = Cor(barra.Background);
-            var corZona = zonas.Count == 2
-                ? Cor(Descendentes<Border>(zonas[0]).FirstOrDefault()?.Background)
-                : null;
-            Verificar($"setas-h: a zona de página distingue-se do track ({corZona} vs {corTrack})",
-                zonas.Count == 2 && corZona is not null && corTrack is not null && corZona != corTrack);
-            Verificar("setas-h: a zona de página é o cinza claro do 95",
-                corZona == (Color)ColorConverter.ConvertFromString("#DFDFDF"));
-            Verificar($"setas-h: o polegar existe ({Descendentes<Thumb>(barra).Count(t => t.IsVisible)})",
-                Descendentes<Thumb>(barra).Any(t => t.IsVisible && t.ActualWidth > 1));
-
-            var raiz = (FrameworkElement)VisualTreeHelper.GetChild(janela, 0);
-            janela.UpdateLayout();
-            Respirar();
-            var png = Path.Combine(destino, "scrollbar-win95-h.png");
-            var (w, h) = Gravar(raiz, png);
-            Console.WriteLine($"  scrollbar-win95-h.png {w}x{h}");
-            var area = barra.TransformToAncestor(raiz).TransformBounds(
-                new Rect(0, 0, barra.ActualWidth, barra.ActualHeight));
-            var escuros = ContarEscuros(png, new Int32Rect(
-                (int)Math.Floor(area.X), (int)Math.Floor(area.Y),
-                (int)Math.Ceiling(area.Width), (int)Math.Ceiling(area.Height)));
-            Verificar($"setas-h: a captura mostra os glifos ({escuros} px escuros na barra)",
-                escuros >= 20);
-        }
-        finally
-        {
-            Fechar(janela);
-            ThemeManager.Apply(ThemeManager.Terminal);
-        }
-    }
-
-    /// <summary>
-    /// Quantos pixels do PNG são escuros dentro do retângulo indicado. Serve
-    /// para a captura ser prova e não decoração: um glifo preto num fundo
-    /// `#C0C0C0` conta, um render vazio conta zero.
-    /// </summary>
-    private static int ContarEscuros(string png, Int32Rect area, int limite = 96)
-    {
-        using var fs = File.OpenRead(png);
-        var decodificador = new PngBitmapDecoder(fs,
-            BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-        var bgra = new FormatConvertedBitmap(decodificador.Frames[0], PixelFormats.Bgra32, null, 0);
-        var stride = bgra.PixelWidth * 4;
-        var pixels = new byte[stride * bgra.PixelHeight];
-        bgra.CopyPixels(pixels, stride, 0);
-
-        var escuros = 0;
-        var fimY = Math.Min(bgra.PixelHeight, area.Y + area.Height);
-        var fimX = Math.Min(bgra.PixelWidth, area.X + area.Width);
-        for (var y = Math.Max(0, area.Y); y < fimY; y++)
-        for (var x = Math.Max(0, area.X); x < fimX; x++)
-        {
-            var i = y * stride + x * 4;
-            if (pixels[i] + pixels[i + 1] + pixels[i + 2] < limite * 3) escuros++;
-        }
-        return escuros;
-    }
-
     /// <summary>As três vias do `App` que transformam uma exceção numa linha de log.</summary>
     private static readonly string[] ViasEngolidas = ["! UI:", "! background:", "! fatal:"];
 
@@ -2558,7 +2564,7 @@ internal static partial class Program
     private static void ProvarCliques()
     {
         Console.WriteLine("== cliques nos botões dos cinco diálogos ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
 
         // 1. Checklist: os três botões de uma linha e a alternância de cada um.
@@ -2616,16 +2622,19 @@ internal static partial class Program
                     Clicar(portugues) && L10n.Current == "pt");
             else Verificar("clique: opções tem o botão 'Português'", false);
 
-            if (opcoes.FindName("ThemeFluent") is RadioButton fluente)
+            if (opcoes.FindName("ThemeEscuro") is RadioButton escuro)
                 Verificar("clique: opções muda o tema a quente",
-                    Clicar(fluente) && ThemeManager.Current == ThemeManager.Fluent);
-            else Verificar("clique: opções tem o botão do tema Fluent", false);
+                    Clicar(escuro) && ThemeManager.Current == ThemeManager.Escuro);
+            else Verificar("clique: opções tem o botão do tema escuro", false);
+            Verificar("clique: idioma e tema são grupos independentes",
+                (opcoes.FindName("LangPt") as RadioButton)?.IsChecked == true
+                && (opcoes.FindName("ThemeEscuro") as RadioButton)?.IsChecked == true);
         }
         finally
         {
             Fechar(opcoes);
             L10n.Set("pt");
-            ThemeManager.Apply(ThemeManager.Terminal);
+            ThemeManager.Apply(ThemeManager.Claro);
         }
 
         // 3–5. Os três que validam campos: seguro/envio mostram o erro na
@@ -2693,7 +2702,7 @@ internal static partial class Program
             finally { Fechar(dialogo); }
         }
 
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
     }
 
     /// <summary>
@@ -2704,13 +2713,13 @@ internal static partial class Program
     private static void ProvarAvisoDaBancada()
     {
         Console.WriteLine("== aviso ao fechar a bancada a meio da sessão ==");
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
 
         // A bancada é um painel embutido na etapa — embrulha-se numa janela
         // vazia só para a prova, e o fecho negocia-se pelo RequestClose:
         // «Não» mantém a sessão, «Sim» dispara o CloseRequested que o host
         // usaria para desmontar o painel.
-        var painel = new BenchPanel("Pixel 8 · android",
+        var painel = new BenchPanel("Pixel 8 (Android)",
             () => Task.FromResult<LiveTelemetry?>(null));
         var janela = PainelEmJanela(painel);
         janela.Width = 920;
@@ -2829,7 +2838,7 @@ internal static partial class Program
     {
         Console.WriteLine("== troca de tema com a janela aberta ==");
 
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
         var janela = ForaDoEcra(ComRelatorio(new MainWindow(), relatorio));
         janela.Width = 1000;
         janela.Height = 700;
@@ -2853,10 +2862,10 @@ internal static partial class Program
             var textoAntes = Cor(itemAntes?.Foreground);
             var chaveAntes = (itemAntes?.DataContext as ResultRow)?.Key;
 
-            Gravar(raiz, Path.Combine(destino, "troca-terminal.png"));
-            Console.WriteLine("  troca-terminal.png");
+            Gravar(raiz, Path.Combine(destino, "troca-claro.png"));
+            Console.WriteLine("  troca-claro.png");
 
-            ThemeManager.Apply(ThemeManager.Win95);
+            ThemeManager.Apply(ThemeManager.Escuro);
             Respirar();
             raiz.UpdateLayout();
             Respirar();
@@ -2868,7 +2877,7 @@ internal static partial class Program
             var textoDepois = Cor(itemDepois?.Foreground);
             var chaveDepois = (itemDepois?.DataContext as ResultRow)?.Key;
 
-            Verificar($"troca: fundo muda (terminal {fundoAntes} → win95 {fundoDepois})",
+            Verificar($"troca: fundo muda (claro {fundoAntes} → escuro {fundoDepois})",
                 fundoAntes is not null && fundoDepois is not null && fundoAntes != fundoDepois);
             Verificar("troca: janela já aberta apanha o BgBrush novo",
                 Cor(janela.Background) is { } fundoJanela && fundoJanela == fundoDepois);
@@ -2877,8 +2886,8 @@ internal static partial class Program
             Verificar($"troca: ResultsList mantém a mesma linha ('{chaveAntes}' → '{chaveDepois}')",
                 chaveAntes is not null && chaveAntes == chaveDepois);
 
-            Gravar(raiz, Path.Combine(destino, "troca-win95.png"));
-            Console.WriteLine("  troca-win95.png");
+            Gravar(raiz, Path.Combine(destino, "troca-escuro.png"));
+            Console.WriteLine("  troca-escuro.png");
         }
         finally { janela.Close(); }
 
@@ -2894,7 +2903,7 @@ internal static partial class Program
 
         foreach (var (nome, criar) in dialogos)
         {
-            ThemeManager.Apply(ThemeManager.Terminal);
+            ThemeManager.Apply(ThemeManager.Claro);
             var dialogo = ForaDoEcra(criar());
             dialogo.Show();
             Respirar();
@@ -2903,7 +2912,7 @@ internal static partial class Program
                 dialogo.UpdateLayout();
                 var antes = Cor(dialogo.Background);
 
-                ThemeManager.Apply(ThemeManager.Fluent);
+                ThemeManager.Apply(ThemeManager.Escuro);
                 Respirar();
                 dialogo.UpdateLayout();
 
@@ -2915,14 +2924,14 @@ internal static partial class Program
                 if (nome == "opcoes" && VisualTreeHelper.GetChildrenCount(dialogo) > 0
                     && VisualTreeHelper.GetChild(dialogo, 0) is FrameworkElement raizDialogo)
                 {
-                    Gravar(raizDialogo, Path.Combine(destino, "troca-opcoes-fluent.png"));
-                    Console.WriteLine("  troca-opcoes-fluent.png");
+                    Gravar(raizDialogo, Path.Combine(destino, "troca-opcoes-escuro.png"));
+                    Console.WriteLine("  troca-opcoes-escuro.png");
                 }
             }
             finally { dialogo.Close(); }
         }
 
-        ThemeManager.Apply(ThemeManager.Terminal);
+        ThemeManager.Apply(ThemeManager.Claro);
     }
 
     /// <summary>
@@ -3093,14 +3102,14 @@ internal static partial class Program
         // Todas as capturas passam por aqui, por isso é aqui que se verifica
         // que não estão vazias: um `RenderTargetBitmap` de um elemento sem
         // filhos pintados dá um PNG de uma só cor, que ninguém abre e que
-        // «prova» tudo — foi o que aconteceu à barra do Win95 em 2026-11-15.
+        // «prova» tudo — foi o que aconteceu a uma captura de barra de scroll em 2026-11-15.
         ConferirCaptura(ficheiro, bmp.PixelWidth, bmp.PixelHeight, esperadoLargura, esperadoAltura,
             fundoDoTema);
         return (bmp.PixelWidth, bmp.PixelHeight);
     }
 
     /// <summary>
-    /// Cada PNG verifica-se a si mesmo, e não só a barra do Win95: o que
+    /// Cada PNG verifica-se a si mesmo: o que
     /// distingue uma janela desenhada de um retângulo de fundo é o tamanho
     /// pedido, a variedade de cores e a cor do tema lá dentro. Um
     /// `RenderTargetBitmap` sem os filhos pintados dá um PNG de uma cor —
@@ -3161,9 +3170,12 @@ internal static partial class Program
             // limitada pela work area, menos a moldura) e que não seja uma
             // tira: um render cortado ou de 1 px não passa, e a altura só tem
             // chão.
+            var larguraDaArea = OficinaDiag.Ui.WindowFit.AreaForcada is { } areaForcada
+                ? areaForcada.Width
+                : SystemParameters.WorkArea.Width;
             var dimensao = esperadoLargura is not { } el
-                           || (w >= Math.Min(el, SystemParameters.WorkArea.Width) - 40
-                               && w <= Math.Min(el, SystemParameters.WorkArea.Width) + 2
+                           || (w >= Math.Min(el, larguraDaArea) - 40
+                               && w <= Math.Min(el, larguraDaArea) + 2
                                && h >= 120);
             var esperado = esperadoLargura is { } l && esperadoAltura is { } a
                 ? $" (pedido {l:0}x{a:0})"
@@ -3403,9 +3415,11 @@ internal static partial class Program
 
     private static void Capturar(Func<Window> criar, string ficheiro, double largura, double altura,
         Action<Window>? ajustar = null, double? workArea = null, string[]? acoes = null,
-        bool fundoDoTema = true)
+        bool fundoDoTema = true, OficinaDiag.Ui.AreaEcra? areaEcra = null)
     {
         Window? janela = null;
+        var areaAnterior = OficinaDiag.Ui.WindowFit.AreaForcada;
+        if (areaEcra is { } area) OficinaDiag.Ui.WindowFit.AreaForcada = area;
         try
         {
             janela = criar();
@@ -3482,6 +3496,7 @@ internal static partial class Program
         }
         finally
         {
+            OficinaDiag.Ui.WindowFit.AreaForcada = areaAnterior;
             try { janela?.Close(); } catch { }
         }
     }

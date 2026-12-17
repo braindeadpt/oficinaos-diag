@@ -22,7 +22,7 @@ public class ReportMergeTests
         r.Set("usb.stability", "warn", "2 desconexão(ões)");
         // Perfil de desempenho — medição manual como a bancada, tem de
         // sobreviver ao re-scan para o antes/depois continuar comparável.
-        r.Set("perf.session", "info", "168 amostras · 336s");
+        r.Set("perf.session", "info", "168 amostras, 336s");
         r.Set("perf.thermal", "info", "SoC pico 52.1°C");
         r.Set("perf.usb", "pass", "ligação estável");
         // Produzidos pelo scan/derivados — NÃO podem ser arrastados

@@ -124,7 +124,7 @@ public sealed partial class ChecklistDialog : Window
     {
         var (ok, fail, na) = _row[key];
         var s = _state.GetValueOrDefault(key);
-        var pass = (Brush)Application.Current.FindResource("PassBrush");
+        var pass = (Brush)Application.Current.FindResource("SuccessTextBrush");
         var warn = (Brush)Application.Current.FindResource("WarnBrush");
         var dim = (Brush)Application.Current.FindResource("DimBrush");
         var fg = (Brush)Application.Current.FindResource("FgBrush");

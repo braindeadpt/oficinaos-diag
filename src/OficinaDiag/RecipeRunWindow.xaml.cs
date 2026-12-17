@@ -127,11 +127,11 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
     /// <summary>Os botões certos para cada estado — o XAML não os esconde sozinho.</summary>
     private void UpdateButtons()
     {
-        void Set(Button btn, bool visible, string? textKey = null, bool enabled = true, bool terminalText = false)
+        void Set(Button btn, bool visible, string? textKey = null, bool enabled = true)
         {
             btn.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             if (!visible || textKey is null) return;
-            btn.Content = terminalText ? L10n.T(textKey) : L10n.Btn(textKey);
+            btn.Content = L10n.Btn(textKey);
             btn.IsEnabled = enabled;
         }
 
@@ -150,7 +150,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
                 break;
             case RecipeRunViewState.Running:
                 PrimaryBtn.Visibility = Visibility.Visible;
-                PrimaryBtn.Content = L10n.UseTerminalChrome ? $"[ {_vm.StopText} ]" : _vm.StopText;
+                PrimaryBtn.Content = _vm.StopText;
                 PrimaryBtn.IsEnabled = true;
                 Set(SecondaryBtn, false);
                 Set(CancelBtn, false);
@@ -175,7 +175,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         if (pending is null) return;
         // Destrutivo: o botão diz a ação («Desinstalar», nunca «OK»).
         ConfirmYesBtn.Content = pending.IsDestructive
-            ? L10n.UseTerminalChrome ? $"[ {pending.Label} ]" : pending.Label
+            ? pending.Label
             : L10n.Btn("recipe.confirm.yes.destructive");
     }
 

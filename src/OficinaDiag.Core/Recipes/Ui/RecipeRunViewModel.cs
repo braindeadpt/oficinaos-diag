@@ -127,10 +127,10 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
     public DeviceRisk Risk { get; }
     public bool CanUndo { get; }
 
-    /// <summary>Símbolo de risco — texto simples, lê-se nos três temas.</summary>
+    /// <summary>Símbolo de risco — texto simples, lê-se nos dois temas.</summary>
     public string RiskGlyph => Risk switch
     {
-        DeviceRisk.Leitura => "·",
+        DeviceRisk.Leitura => "",
         DeviceRisk.Reversivel => "↺",
         _ => "⚠",
     };
@@ -141,8 +141,8 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
     public string UndoText => Risk == DeviceRisk.Leitura ? ""
         : L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
 
-    /// <summary>A nota na mesma linha do rótulo — o «·» separa sem nova linha.</summary>
-    public string UndoInline => UndoText is "" or null ? "" : "   ·  " + UndoText;
+    /// <summary>A nota na mesma linha do rótulo, separada sem abrir nova linha.</summary>
+    public string UndoInline => UndoText is "" or null ? "" : "   —  " + UndoText;
 
     /// <summary>A faixa «ponto sem retorno» aparece imediatamente acima deste passo.</summary>
     public bool ShowPnrBand { get; set; }
@@ -256,7 +256,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
 
         Title = L10n.T(recipe.TitleKey);
         Summary = L10n.T(recipe.SummaryKey);
-        DeviceLine = baseRequest.Model + " · " + Redactor.MaskValue(baseRequest.TargetSerial);
+        DeviceLine = baseRequest.Model + " — " + Redactor.MaskValue(baseRequest.TargetSerial);
         EstimatedLine = L10n.F("recipe.estimated", recipe.EstimatedSeconds);
         foreach (var input in recipe.Inputs.Where(i => !i.Hidden))
         {
@@ -715,7 +715,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         if (!double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || v == 0)
             return "";
         var improved = d.Direction == "up-good" ? !decreased : decreased;
-        return " · " + L10n.T(improved ? "recipe.end.improved" : "recipe.end.worsened");
+        return " — " + L10n.T(improved ? "recipe.end.improved" : "recipe.end.worsened");
     }
 
     private static int Count(RecipeRunResult result, RecipeStepRunStatus status) =>

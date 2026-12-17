@@ -202,6 +202,6 @@ public partial class MainWindow : Window
         if (t.Volts is { } v) parts.Add($"{v:0.00}V");
         if (t.TempC is { } c) parts.Add($"{c:0.#}°C");
         if (t.Percent is { } p) parts.Add($"batt {p}%");
-        return string.Join(" · ", parts);
+        return string.Join(" — ", parts);
     }
 }

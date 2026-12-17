@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         if (info is null) return;
         _update = info;
         var label = L10n.F("btn.update", info.Tag);
-        UpdateButton.Content = ThemeManager.IsTerminal ? $"[ {label} ]" : label;
+        UpdateButton.Content = label;
         UpdateButton.Visibility = Visibility.Visible;
         Log(L10n.F("log.update.avail", info.Tag));
     }
@@ -89,7 +89,7 @@ public partial class MainWindow : Window
             var current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version
                 ?? new Version(0, 0, 0);
             var (ok, msg) = await Baixar(_update, current);
-            Log(ok ? $"> {msg}" : L10n.F("log.update.fail", msg));
+            Log(ok ? $"{msg}" : L10n.F("log.update.fail", msg));
             if (ok)
             {
                 // A verificação antes do download não chega: o técnico pode ter

@@ -1,0 +1,86 @@
+<UserControl x:Class="OficinaDiag.Components.PhoneMap"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="250">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OficinaDiag;component/Assets/Devices/PhoneGeometries.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Canvas x:Name="MapHost" Width="228" Height="440" HorizontalAlignment="Center">
+            <Path Data="{StaticResource PhoneVolumeUpGeometry}" Fill="{DynamicResource DeviceBodyBrush}"/>
+            <Path Data="{StaticResource PhoneVolumeDownGeometry}" Fill="{DynamicResource DeviceBodyBrush}"/>
+            <Path Data="{StaticResource PhonePowerGeometry}" Fill="{DynamicResource DeviceBodyBrush}"/>
+            <Path x:Name="BodyPath" Data="{StaticResource HolePunchBodyGeometry}"
+                  Fill="{DynamicResource DeviceBodyBrush}" Stroke="{DynamicResource LineBrush}" StrokeThickness="1.5"/>
+            <Path Data="{StaticResource PhoneBodyHighlightGeometry}" Fill="Transparent"
+                  Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.5" Opacity="0.14"/>
+            <Path Data="{StaticResource PhoneInnerBevelGeometry}" Fill="Transparent"
+                  Stroke="{DynamicResource DeviceScreenBrush}" StrokeThickness="1" Opacity="0.12"/>
+            <Path Data="{StaticResource PhoneLeftSheenGeometry}" Fill="Transparent"
+                  Stroke="{DynamicResource OnAccentBrush}" StrokeThickness="1.4" Opacity="0.12"/>
+            <Path Data="{StaticResource PhoneRightShadeGeometry}" Fill="Transparent"
+                  Stroke="{DynamicResource DeviceScreenBrush}" StrokeThickness="1.5" Opacity="0.16"/>
+
+            <Canvas x:Name="FrontDetails">
+                <Path Data="{StaticResource PhoneScreenGeometry}" Fill="{DynamicResource DeviceScreenBrush}"
+                      Stroke="{DynamicResource FaintBrush}" StrokeThickness="1"/>
+                <Path Data="{StaticResource PhoneGlassReflectionGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="0.07"/>
+                <Path Data="{StaticResource PhoneGlassReflectionSoftGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="0.045"/>
+                <Path Data="{StaticResource PhoneEarpieceGeometry}" Fill="{DynamicResource DeviceScreenBrush}" Opacity="0.45"/>
+                <Path x:Name="FrontCameraPath" Data="{StaticResource HolePunchCameraGeometry}"
+                      Fill="{DynamicResource DeviceBodyBrush}"/>
+                <Path x:Name="FrontCameraLensPath" Data="{StaticResource HolePunchCameraGlintGeometry}"
+                      Fill="{DynamicResource OnAccentBrush}" Opacity="0.25"/>
+                <Path Data="{StaticResource PhonePortGeometry}" Fill="{DynamicResource DeviceScreenBrush}" Opacity="0.35"/>
+                <Path Data="{StaticResource PhonePortContactGeometry}" Fill="{DynamicResource DeviceContactBrush}" Opacity="0.9"/>
+            </Canvas>
+
+            <Canvas x:Name="BackDetails" Visibility="Collapsed">
+                <Path Data="{StaticResource PhoneScreenGeometry}" Fill="{DynamicResource DeviceBackSurfaceBrush}"
+                      Stroke="{DynamicResource FaintBrush}" StrokeThickness="1"/>
+                <Path Data="{StaticResource PhoneBackCameraModuleGeometry}" Fill="{DynamicResource DeviceBodyBrush}"
+                      Stroke="{DynamicResource DeviceLensRingBrush}" StrokeThickness="1.2"/>
+                <Path Data="{StaticResource PhoneBackCameraLensTopGeometry}" Fill="{DynamicResource DeviceLensBrush}"
+                      Stroke="{DynamicResource DeviceLensRingBrush}" StrokeThickness="1.5"/>
+                <Path Data="{StaticResource PhoneBackCameraLensMiddleGeometry}" Fill="{DynamicResource DeviceLensBrush}"
+                      Stroke="{DynamicResource DeviceLensRingBrush}" StrokeThickness="1.5"/>
+                <Path Data="{StaticResource PhoneBackCameraLensBottomGeometry}" Fill="{DynamicResource DeviceLensBrush}"
+                      Stroke="{DynamicResource DeviceLensRingBrush}" StrokeThickness="1.5"/>
+                <Path Data="{StaticResource PhoneBackCameraLensTopInnerGeometry}" Fill="{DynamicResource DeviceBackSurfaceBrush}" Opacity="0.75"/>
+                <Path Data="{StaticResource PhoneBackCameraLensMiddleInnerGeometry}" Fill="{DynamicResource DeviceBackSurfaceBrush}" Opacity="0.75"/>
+                <Path Data="{StaticResource PhoneBackCameraLensBottomInnerGeometry}" Fill="{DynamicResource DeviceBackSurfaceBrush}" Opacity="0.75"/>
+                <Path Data="{StaticResource PhoneBackCameraLensGlintGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="0.35"/>
+                <Path Data="{StaticResource PhoneBackCameraFlashGeometry}" Fill="{DynamicResource DeviceFlashBrush}" Opacity="0.9"/>
+                <Path Data="{StaticResource PhonePortGeometry}" Fill="{DynamicResource DeviceScreenBrush}" Opacity="0.35"/>
+            </Canvas>
+
+            <Canvas x:Name="MarkerLayer"/>
+        </Canvas>
+
+        <ItemsControl x:Name="Legend" Grid.Row="1" Margin="0,14,0,0" HorizontalAlignment="Center">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Border Width="20" Height="20" CornerRadius="5"
+                                Background="{DynamicResource MarkerBrush}">
+                            <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MarkerTextBrush}"/>
+                        </Border>
+                        <TextBlock Text="{Binding Label}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                   FontSize="13" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
+</UserControl>

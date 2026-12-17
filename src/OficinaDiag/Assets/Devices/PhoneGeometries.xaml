@@ -1,0 +1,72 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Vetores das famílias de telemóvel do redesenho. Não levam cor: o
+         PhoneMap aplica os tokens claro/escuro. As silhuetas são curvas
+         (arcos/cúbicas) para guardar espessura, brilho de vidro e bevel sem
+         depender de retângulos montados em código. Coordenadas: 220×440. -->
+
+    <!-- Corpos por família: a variante muda o raio e a proporção do canto. -->
+    <PathGeometry x:Key="HolePunchBodyGeometry"
+        Figures="M 38,0 H182 A38,38 0 0 1 220,38 V402 A38,38 0 0 1 182,440 H38 A38,38 0 0 1 0,402 V38 A38,38 0 0 1 38,0 Z"/>
+    <PathGeometry x:Key="NotchBodyGeometry"
+        Figures="M 34,0 H186 A34,34 0 0 1 220,34 V406 A34,34 0 0 1 186,440 H34 A34,34 0 0 1 0,406 V34 A34,34 0 0 1 34,0 Z"/>
+    <PathGeometry x:Key="IPhoneBodyGeometry"
+        Figures="M 42,0 H178 A42,42 0 0 1 220,42 V398 A42,42 0 0 1 178,440 H42 A42,42 0 0 1 0,398 V42 A42,42 0 0 1 42,0 Z"/>
+
+    <!-- Bevel e brilho do vidro: traços largos mas subtis, governados pelo tema. -->
+    <PathGeometry x:Key="PhoneBodyHighlightGeometry"
+        Figures="M 38.5,1 H181.5 A37,37 0 0 1 219,38.5 V401.5 A37,37 0 0 1 181.5,439 H38.5 A37,37 0 0 1 1,401.5 V38.5 A37,37 0 0 1 38.5,1 Z"/>
+    <PathGeometry x:Key="PhoneInnerBevelGeometry"
+        Figures="M 41,4 H179 A35,35 0 0 1 216,41 V399 A35,35 0 0 1 179,436 H41 A35,35 0 0 1 4,399 V41 A35,35 0 0 1 41,4 Z"/>
+    <PathGeometry x:Key="PhoneLeftSheenGeometry"
+        Figures="M 18,48 C 9,122 8,292 18,390"/>
+    <PathGeometry x:Key="PhoneRightShadeGeometry"
+        Figures="M 202,52 C 211,128 212,286 202,386"/>
+
+    <!-- Ecrã encaixado no corpo, com reflexos curvos em vez de um painel liso. -->
+    <PathGeometry x:Key="PhoneScreenGeometry"
+        Figures="M 39,9 H181 A30,30 0 0 1 211,39 V401 A30,30 0 0 1 181,431 H39 A30,30 0 0 1 9,401 V39 A30,30 0 0 1 39,9 Z"/>
+    <PathGeometry x:Key="PhoneGlassReflectionGeometry"
+        Figures="M 28,31 C 73,14 124,13 190,32 L190,82 C128,58 73,63 28,112 Z"/>
+    <PathGeometry x:Key="PhoneGlassReflectionSoftGeometry"
+        Figures="M 22,126 C 74,78 139,70 197,91 L197,116 C137,93 79,102 22,157 Z"/>
+
+    <!-- Peças físicas da frente: altifalante, porta e contacto. -->
+    <PathGeometry x:Key="PhoneEarpieceGeometry"
+        Figures="M 93,4 H127 A1.8,1.8 0 0 1 127,5.8 H93 A1.8,1.8 0 0 1 93,4 Z"/>
+    <PathGeometry x:Key="PhonePortGeometry"
+        Figures="M 97.2,435.4 H122.8 A1.4,1.4 0 0 1 122.8,438 H97.2 A1.4,1.4 0 0 1 97.2,435.4 Z"/>
+    <PathGeometry x:Key="PhonePortContactGeometry"
+        Figures="M 104,436 H116 A0.7,0.7 0 0 1 116,437.2 H104 A0.7,0.7 0 0 1 104,436 Z"/>
+
+    <!-- Botões laterais com espessura própria; ficam atrás do corpo. -->
+    <PathGeometry x:Key="PhoneVolumeUpGeometry"
+        Figures="M -1,92 H0.8 A2,2 0 0 1 2,94 V124 A2,2 0 0 1 0.8,126 H-1 A2,2 0 0 1 -3,124 V94 A2,2 0 0 1 -1,92 Z"/>
+    <PathGeometry x:Key="PhoneVolumeDownGeometry"
+        Figures="M -1,134 H0.8 A2,2 0 0 1 2,136 V166 A2,2 0 0 1 0.8,168 H-1 A2,2 0 0 1 -3,166 V136 A2,2 0 0 1 -1,134 Z"/>
+    <PathGeometry x:Key="PhonePowerGeometry"
+        Figures="M 219.2,118 H221 A2,2 0 0 1 223,120 V164 A2,2 0 0 1 221,166 H219.2 A2,2 0 0 1 218,164 V120 A2,2 0 0 1 219.2,118 Z"/>
+
+    <!-- Câmaras frontais por família. O notch é uma reentrância curva; o
+         iPhone usa uma ilha flutuante; o furo é uma lente centrada. -->
+    <EllipseGeometry x:Key="HolePunchCameraGeometry" Center="110,25" RadiusX="6.5" RadiusY="6.5"/>
+    <EllipseGeometry x:Key="HolePunchCameraGlintGeometry" Center="111.5,23.5" RadiusX="1.6" RadiusY="1.6"/>
+    <PathGeometry x:Key="NotchCameraGeometry"
+        Figures="M 68,0 H152 C152,13 143,21 130,21 H90 C77,21 68,13 68,0 Z"/>
+    <PathGeometry x:Key="IPhoneCameraGeometry"
+        Figures="M 86,5 H134 A8,8 0 0 1 134,21 H86 A8,8 0 0 1 86,5 Z"/>
+    <EllipseGeometry x:Key="NotchCameraLensGeometry" Center="110,11" RadiusX="3" RadiusY="3"/>
+    <EllipseGeometry x:Key="IPhoneCameraLensGeometry" Center="110,13" RadiusX="3" RadiusY="3"/>
+
+    <!-- Traseira: módulo moldado, três lentes, centros e reflexos. -->
+    <PathGeometry x:Key="PhoneBackCameraModuleGeometry"
+        Figures="M 38,24 H75 A14,14 0 0 1 89,38 V126 A14,14 0 0 1 75,140 H38 A14,14 0 0 1 24,126 V38 A14,14 0 0 1 38,24 Z"/>
+    <EllipseGeometry x:Key="PhoneBackCameraLensTopGeometry" Center="56,48" RadiusX="13" RadiusY="13"/>
+    <EllipseGeometry x:Key="PhoneBackCameraLensMiddleGeometry" Center="56,82" RadiusX="13" RadiusY="13"/>
+    <EllipseGeometry x:Key="PhoneBackCameraLensBottomGeometry" Center="56,116" RadiusX="13" RadiusY="13"/>
+    <EllipseGeometry x:Key="PhoneBackCameraLensTopInnerGeometry" Center="56,48" RadiusX="5.8" RadiusY="5.8"/>
+    <EllipseGeometry x:Key="PhoneBackCameraLensMiddleInnerGeometry" Center="56,82" RadiusX="5.8" RadiusY="5.8"/>
+    <EllipseGeometry x:Key="PhoneBackCameraLensBottomInnerGeometry" Center="56,116" RadiusX="5.8" RadiusY="5.8"/>
+    <EllipseGeometry x:Key="PhoneBackCameraLensGlintGeometry" Center="59,44.5" RadiusX="1.8" RadiusY="1.8"/>
+    <EllipseGeometry x:Key="PhoneBackCameraFlashGeometry" Center="101,45" RadiusX="5" RadiusY="5"/>
+</ResourceDictionary>

@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       mutantes_ui:
-        description: "Provar os 15 mutantes de UI no Windows (~45 min)"
+        description: "Provar os mutantes de UI no Windows (~45 min)"
         type: boolean
         default: false
       mutantes_filtro:
@@ -136,7 +136,7 @@ jobs:
       # Depois do plano: se as capturas falharem, o plano já está verificado e
       # o erro do render fica isolado. `always()` publica o que existir mesmo
       # com um passo anterior vermelho — uma imagem a menos é melhor que zero.
-      - name: Capturas da UI (3 temas + combo por teclado)
+      - name: Capturas da UI (claro/escuro + componentes)
         if: runner.os == 'Windows'
         run: dotnet run --project tools/UiShots/UiShots.csproj -c Release -- out-store/ui-shots --baselines tools/UiShots/baselines
 
@@ -197,7 +197,7 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      # `--uishots` acrescenta os 15 da UI aos 4 de suite; a janela só existe
+      # `--uishots` acrescenta os da UI aos de suite; a janela só existe
       # no Windows e o script recusa correr os de UI noutro sistema.
       # Com filtro, o job serve para triagem de um mutante (~4 min em vez de
       # ~45): é a diferença entre investigar e não investigar.

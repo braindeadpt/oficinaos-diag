@@ -78,7 +78,7 @@ public sealed class PowerSessionResult
         {
             // Cruz célula vs SoC: quem aqueceu diz se o calor vem da bateria
             // ou do processador — distingue defeito de peça de throttling.
-            var v = $"célula {br:+0.#;-0.#;0} °C · SoC {sr:+0.#;-0.#;0} °C";
+            var v = $"célula {br:+0.#;-0.#;0} °C, SoC {sr:+0.#;-0.#;0} °C";
             if (br - sr >= 3)
                 r.Set("power.thermal", "warn", v,
                     "a célula aqueceu mais que o processador — a bateria está a trabalhar, não é só o ecrã");
@@ -103,10 +103,10 @@ public sealed class PowerSessionResult
         // contava para a coverage do Grader e uma bancada vazia ganhava
         // grau A sem ter medido seja o que for.
         r.Set("power.session", SampleCount == 0 ? "skipped" : "info",
-            $"{SampleCount} amostras · {DurationSec}s",
+            $"{SampleCount} amostras, {DurationSec}s",
             SampleCount == 0
                 ? "bancada inconclusiva — repete a sessão"
-                : "sessão SCAN+ — base · carga de ecrã · recuperação");
+                : "sessão SCAN+ — base, carga de ecrã e recuperação");
     }
 }
 

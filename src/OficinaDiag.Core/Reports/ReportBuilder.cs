@@ -227,49 +227,36 @@ public static class ReportBuilder
 
     /// <summary>
     /// CSS do relatório por tema da app — o documento entregue ao cliente sai
-    /// no look que a loja escolheu em Opções (terminal=retro, win95=clássico
-    /// claro, fluent=moderno). As regras cobrem os dois renderers (local+IA):
-    /// o que cada um não usa é inócuo.
+    /// no mesmo design único da app (claro/escuro). Preferências legadas e
+    /// valores desconhecidos caem no claro: é a variante segura para impressão.
     /// </summary>
     private static string CssFor(string? theme) => theme switch
     {
-        "win95" => """
-        body{background:#fff;color:#000;font-family:Tahoma,'MS Sans Serif',sans-serif;max-width:760px;margin:2em auto;padding:0 1em}
-        h1{border-bottom:2px ridge #808080;padding-bottom:.4em;color:#000080;font-size:1.4em}
-        h2,h3{color:#000080;font-size:1em;margin-top:1.6em}
-        .meta{color:#404040;font-size:.85em;margin-bottom:2em}
-        table{width:100%;border-collapse:collapse}
-        td,th{border:2px ridge #c0c0c0;padding:.4em .7em;text-align:left;font-size:.9em}
-        th{background:#c0c0c0}
-        .pass{color:#008000}.warn{color:#808000}.fail{color:#800000}.info{color:#404040}.skipped{color:#808080}
+        "escuro" => """
+        body{background:#0C1528;color:#E8EEF8;font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;max-width:760px;margin:2em auto;padding:0 1em}
+        h1{border-bottom:2px solid #8AB0FF;padding-bottom:.4em;font-size:1.5em}
+        h2,h3{color:#8AB0FF;font-size:1.05em;margin-top:1.6em}
+        .meta{color:#A3B1C8;font-size:.85em;margin-bottom:2em}
+        table{width:100%;border-collapse:collapse;background:#14213B}
+        td,th{border:1px solid #26365A;padding:.45em .7em;text-align:left;font-size:.9em}
+        th{background:#1B2D55}
+        .pass{color:#6FD8A6}.warn{color:#F0A24A}.fail{color:#F06A70}.info{color:#A3B1C8}.skipped{color:#65769A}
         li{margin:.3em 0}
-        .footer{margin-top:3em;font-size:.75em;color:#808080}
-        """,
-        "fluent" => """
-        body{background:#f6f7f9;color:#1f2328;font-family:'Segoe UI',system-ui,sans-serif;max-width:760px;margin:2em auto;padding:0 1em}
-        h1{border-bottom:2px solid #0f6cbd;padding-bottom:.4em;font-size:1.5em}
-        h2,h3{color:#0f6cbd;font-size:1.05em;margin-top:1.6em}
-        .meta{color:#5b6169;font-size:.85em;margin-bottom:2em}
-        table{width:100%;border-collapse:collapse;background:#fff}
-        td,th{border:1px solid #d9dde3;padding:.45em .7em;text-align:left;font-size:.9em}
-        th{background:#eef1f5}
-        .pass{color:#107c10}.warn{color:#946500}.fail{color:#c42b1c}.info{color:#5b6169}.skipped{color:#9aa0a6}
-        li{margin:.3em 0}
-        .footer{margin-top:3em;font-size:.75em;color:#8a9199}
-        @media print{body{background:#fff}}
+        .footer{margin-top:3em;font-size:.75em;color:#A3B1C8}
+        @media print{body{background:#fff;color:#000}.meta,.footer,h2,h3{color:#555}table{background:#fff}th{background:#eee}.pass,.info{color:#000}.warn{color:#a60}.fail{color:#c00}}
         """,
         _ => """
-        body{background:#0a0f0a;color:#33ff33;font-family:'Cascadia Mono',Consolas,monospace;max-width:760px;margin:2em auto;padding:0 1em}
-        h1{border-bottom:1px solid #33ff33;padding-bottom:.4em}
-        h2,h3{color:#7fd77f;font-size:1em;margin-top:1.6em}
-        .meta{color:#7fd77f;font-size:.85em;margin-bottom:2em}
-        table{width:100%;border-collapse:collapse}
-        td,th{border:1px solid #1d4a1d;padding:.4em .7em;text-align:left;font-size:.9em}
-        th{background:#0d1f0d}
-        .pass{color:#33ff33}.warn{color:#ffd23f}.fail{color:#ff5555}.info{color:#7fd77f}.skipped{color:#666}
+        body{background:#F3F3F3;color:#0E1B33;font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;max-width:760px;margin:2em auto;padding:0 1em}
+        h1{border-bottom:2px solid #1F56D6;padding-bottom:.4em;font-size:1.5em}
+        h2,h3{color:#1F56D6;font-size:1.05em;margin-top:1.6em}
+        .meta{color:#4E5D75;font-size:.85em;margin-bottom:2em}
+        table{width:100%;border-collapse:collapse;background:#fff}
+        td,th{border:1px solid #D5DDEA;padding:.45em .7em;text-align:left;font-size:.9em}
+        th{background:#E6EEFF}
+        .pass{color:#157A52}.warn{color:#A65A00}.fail{color:#C0262D}.info{color:#4E5D75}.skipped{color:#65769A}
         li{margin:.3em 0}
-        .footer{margin-top:3em;font-size:.75em;color:#4a7a4a}
-        @media print{body{background:#fff;color:#000}.meta,.footer,h2,h3{color:#555}th{background:#eee}.pass,.info{color:#000}.warn{color:#a60}.fail{color:#c00}}
+        .footer{margin-top:3em;font-size:.75em;color:#4E5D75}
+        @media print{body{background:#fff}}
         """,
     };
 
@@ -391,23 +378,23 @@ public static class ReportBuilder
         </style></head><body>
         """);
 
-        sb.AppendLine("<h1>OFICINA-OS // DIAG</h1>");
+        sb.AppendLine("<h1>OficinaOS Diag</h1>");
         sb.AppendLine($"<div class=\"meta\">{System.Net.WebUtility.HtmlEncode(r.Device.Brand)} " +
-            $"{System.Net.WebUtility.HtmlEncode(r.Device.Model)} · {System.Net.WebUtility.HtmlEncode(r.Device.Os)} " +
-            $"{System.Net.WebUtility.HtmlEncode(r.Device.OsVersion)} · s/n {System.Net.WebUtility.HtmlEncode(r.Device.Serial)}<br>" +
-            $"recolhido {r.CollectedAt:dd-MM-yyyy HH:mm} UTC · tool v{r.ToolVersion}</div>");
+            $"{System.Net.WebUtility.HtmlEncode(r.Device.Model)} — {System.Net.WebUtility.HtmlEncode(r.Device.Os)} " +
+            $"{System.Net.WebUtility.HtmlEncode(r.Device.OsVersion)} — s/n {System.Net.WebUtility.HtmlEncode(r.Device.Serial)}<br>" +
+            $"recolhido {r.CollectedAt:dd-MM-yyyy HH:mm} UTC — tool v{r.ToolVersion}</div>");
 
         // Bloco de grau + veredicto no topo — a frase de fecho que a loja lê primeiro.
         if (r.Results.TryGetValue("grade.overall", out var g))
         {
             var gradeClass = g.Status == "fail" ? "fail" : g.Status == "warn" ? "warn" : "pass";
             sb.AppendLine($"<div style=\"border:2px solid;padding:.8em;margin-bottom:1.5em\" class=\"{gradeClass}\">" +
-                $"<b style=\"font-size:1.6em\">GRAU {System.Net.WebUtility.HtmlEncode(g.Value)}</b><br>" +
+                $"<b style=\"font-size:1.6em\">Grau {System.Net.WebUtility.HtmlEncode(g.Value)}</b><br>" +
                 $"{System.Net.WebUtility.HtmlEncode(g.Detail ?? "")}</div>");
         }
 
         // Health score 0–100 — marketing/UX complementar ao grau; o detalhe
-        // traz o breakdown por categoria ("Saudável — bateria 92 · …").
+        // traz o breakdown por categoria ("Saudável — bateria 92, …").
         if (r.Results.TryGetValue("health.score", out var hs) && hs.Status != "skipped")
         {
             var healthClass = hs.Status == "fail" ? "fail" : hs.Status == "warn" ? "warn" : "pass";
@@ -436,13 +423,13 @@ public static class ReportBuilder
         AppendService(sb, r);
         AppendMaintenance(sb, r);
         if (!string.IsNullOrWhiteSpace(r.LogsText))
-            sb.AppendLine($"<h1 style=\"font-size:1em\">LOGS DE CRASH/PANIC</h1>" +
+            sb.AppendLine($"<h1 style=\"font-size:1em\">Logs de crash/panic</h1>" +
                 $"<pre style=\"font-size:.75em;white-space:pre-wrap;max-height:300px;overflow:auto\">" +
                 $"{System.Net.WebUtility.HtmlEncode(r.LogsText)}</pre>");
         if (!string.IsNullOrWhiteSpace(r.Notes))
-            sb.AppendLine($"<h1 style=\"font-size:1em\">NOTAS</h1><p>{System.Net.WebUtility.HtmlEncode(r.Notes)}</p>");
+            sb.AppendLine($"<h1 style=\"font-size:1em\">Notas</h1><p>{System.Net.WebUtility.HtmlEncode(r.Notes)}</p>");
         AppendPhotos(sb, r);
-        sb.AppendLine("<div class=\"footer\">oficinaos-diag · open source (MIT) · relatório gerado localmente</div></body></html>");
+        sb.AppendLine("<div class=\"footer\">OficinaOS Diag — open source (MIT) — relatório gerado localmente</div></body></html>");
         return ReportIntegrity.Marcar(sb.ToString());
     }
 
@@ -503,11 +490,11 @@ public static class ReportBuilder
         <title>OficinaDiag — relatório IA</title><style>
         {{CssFor(theme)}}
         </style></head><body>
-        <h1>OFICINA-OS // RELATÓRIO IA</h1>
-        <div class="meta">{{System.Net.WebUtility.HtmlEncode(r.Device.Brand)}} {{System.Net.WebUtility.HtmlEncode(r.Device.Model)}} · {{System.Net.WebUtility.HtmlEncode(r.Device.Os)}} {{System.Net.WebUtility.HtmlEncode(r.Device.OsVersion)}} · s/n {{System.Net.WebUtility.HtmlEncode(r.Device.Serial)}}<br>
-        gerado {{r.CollectedAt:dd-MM-yyyy HH:mm}} UTC · tool v{{r.ToolVersion}} · via OficinaOS Cloud</div>
+        <h1>OficinaOS Diag — Relatório IA</h1>
+        <div class="meta">{{System.Net.WebUtility.HtmlEncode(r.Device.Brand)}} {{System.Net.WebUtility.HtmlEncode(r.Device.Model)}} — {{System.Net.WebUtility.HtmlEncode(r.Device.Os)}} {{System.Net.WebUtility.HtmlEncode(r.Device.OsVersion)}} — s/n {{System.Net.WebUtility.HtmlEncode(r.Device.Serial)}}<br>
+        gerado {{r.CollectedAt:dd-MM-yyyy HH:mm}} UTC — tool v{{r.ToolVersion}} — via OficinaOS Cloud</div>
         {{body}}
-        <div class="footer">oficinaos-diag · relatório gerado por IA — valida sempre com inspeção física</div></body></html>
+        <div class="footer">OficinaOS Diag — relatório gerado por IA — valida sempre com inspeção física</div></body></html>
         """;
     }
 
@@ -684,13 +671,13 @@ public static class ReportBuilder
         """);
 
         sb.AppendLine("<h1>Relatório do equipamento</h1>");
-        sb.AppendLine($"<div class=\"meta\">{e(r.Device.Brand)} {e(model)} · " +
-            $"s/n {e(r.Device.Serial)} · inspecionado {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
+        sb.AppendLine($"<div class=\"meta\">{e(r.Device.Brand)} {e(model)} — " +
+            $"s/n {e(r.Device.Serial)} — inspecionado {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
 
         if (grade is not null)
         {
             var cls = $"grade-{SafeCssToken(grade.Value, "d")}";
-            sb.AppendLine($"<div class=\"grade {cls}\"><span class=\"letter\">GRAU {e(grade.Value)}</span>" +
+            sb.AppendLine($"<div class=\"grade {cls}\"><span class=\"letter\">Grau {e(grade.Value)}</span>" +
                 $"<div class=\"verdict\">{e(grade.Detail)}</div></div>");
         }
 
@@ -754,7 +741,7 @@ public static class ReportBuilder
                 sb.AppendLine($"<p class=\"note\">{ilegiveis} foto(s) do levantamento não puderam ser incluídas — o ficheiro não estava legível.</p>");
         }
 
-        sb.AppendLine("<div class=\"footer\">Inspeção realizada por oficinaos-diag na data indicada. " +
+        sb.AppendLine("<div class=\"footer\">Inspeção realizada por OficinaOS Diag na data indicada. " +
             "Este documento descreve o estado observado do equipamento — não substitui garantia " +
             "nem certificação oficial.</div></body></html>");
         return ReportIntegrity.Marcar(sb.ToString());
@@ -779,7 +766,7 @@ public static class ReportBuilder
         var model = string.IsNullOrWhiteSpace(r.Device.MarketingName)
             ? r.Device.Model
             : $"{r.Device.MarketingName} ({r.Device.Model})";
-        var shopLine = string.Join(" · ", new[]
+        var shopLine = string.Join(" — ", new[]
         {
             f.ShopNif is null ? null : $"NIF {f.ShopNif}",
             f.ShopAddress,
@@ -819,7 +806,7 @@ public static class ReportBuilder
         sb.AppendLine($"<div class=\"shop\"><h1>{e(f.ShopName)}</h1>" +
             (string.IsNullOrWhiteSpace(shopLine) ? "" : $"<div class=\"contact\">{e(shopLine)}</div>") +
             "</div>");
-        sb.AppendLine($"<div class=\"doctitle\"><h2>RELATÓRIO TÉCNICO DE AVARIA</h2>" +
+        sb.AppendLine($"<div class=\"doctitle\"><h2>Relatório técnico de avaria</h2>" +
             $"<span class=\"ref\">{e(docRef)}</span></div>");
         sb.AppendLine("<div class=\"subtitle\">Documento emitido a pedido do segurado para efeitos de participação de sinistro.</div>");
 
@@ -877,7 +864,7 @@ public static class ReportBuilder
             "</div>");
 
         sb.AppendLine("<div class=\"legal\">Relatório gerado a partir de verificações técnicas automatizadas " +
-            "(oficinaos-diag) complementadas por inspeção do técnico responsável. Descreve o estado " +
+            "(OficinaOS Diag) complementadas por inspeção do técnico responsável. Descreve o estado " +
             "do equipamento observado à data da inspeção.</div>");
         sb.AppendLine("</body></html>");
         return ReportIntegrity.Marcar(sb.ToString());

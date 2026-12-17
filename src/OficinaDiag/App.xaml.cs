@@ -36,10 +36,10 @@ public partial class App : Application
 
         // tema + idioma antes de qualquer janela — DynamicResource resolve no load
         var cfg = Cloud.DiagConfig.Load();
-        ThemeManager.Apply(cfg.Theme ?? ThemeManager.Fluent);
+        ThemeManager.Apply(cfg.Theme ?? ThemeManager.System);
         L10n.Set(cfg.Language ?? L10n.AutoDetect());
 
-        Log.AppLog.Write("> oficinaos-diag arrancou");
+        Log.AppLog.Write(L10n.T("log.appstart"));
 
         DispatcherUnhandledException += (_, args) =>
         {

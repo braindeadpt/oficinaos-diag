@@ -116,7 +116,7 @@ public static class BugreportCrashes
         if (c.KernelPanics > 0) parts.Add($"{c.KernelPanics} panics de kernel");
         if (c.AppCrashes > 0) parts.Add($"{c.AppCrashes} crashes de apps");
         if (c.Anrs > 0) parts.Add($"{c.Anrs} ANRs");
-        return string.Join(" · ", parts);
+        return string.Join(", ", parts);
     }
 
     /// <summary>

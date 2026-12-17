@@ -49,8 +49,10 @@ public sealed class DiagConfig
         ?? DefaultCloudUrl;
 
     // Preferências de UI — escolhidas no diálogo Opções.
-    public string? Language { get; set; }  // "pt" | "en" — null = auto (idioma do Windows)
-    public string? Theme { get; set; }     // "terminal" | "win95" | "fluent"
+    public string? Language { get; set; }  // "pt" | "en" | "es" | "fr" — null = auto (idioma do Windows)
+    public string? Theme { get; set; }     // "system" | "claro" | "escuro"; legado "fluent" = seguir o Windows
+    /// <summary>Perfil de utilização — particular | balcao | tecnico; null = primeira utilização.</summary>
+    public string? Profile { get; set; }
 
     // Token Pro (relatórios IA) — nunca em claro no disco: guardamos a versão
     // cifrada com DPAPI (âmbito CurrentUser). Sem ele, o AI pede o token à vez.
@@ -138,6 +140,11 @@ public sealed class DiagConfig
                 // URL inválido não pode partir o arranque — volta ao default.
                 if (!TryValidateCloudUrl(cfg.CloudUrl, out _))
                     cfg.CloudUrl = DefaultCloudUrl;
+                // Temas retirados no redesenho DG-UX: uma preferência antiga
+                // terminal/win95 passa a "fluent" sem erro. O ThemeManager trata
+                // fluent como o alias legado do design único em modo sistema.
+                if (cfg.Theme is "terminal" or "win95")
+                    cfg.Theme = "fluent";
                 // Token guardado antes dos scopes ("full" da loja) — demasiado
                 // poder para um PC de bancada. Apaga-se e pede emparelhamento;
                 // o código XXXX-YYYY emite um token "diag" de privilégio mínimo.

@@ -11,6 +11,7 @@
             <Setter Property="Margin" Value="0,10,0,3"/>
         </Style>
         <Style TargetType="PasswordBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
@@ -18,6 +19,7 @@
             <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
         </Style>
         <Style TargetType="TextBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
@@ -25,6 +27,7 @@
             <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
         </Style>
         <Style TargetType="CheckBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
             <Setter Property="Margin" Value="0,10,0,0"/>
         </Style>

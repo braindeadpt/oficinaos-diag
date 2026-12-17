@@ -40,7 +40,7 @@ public partial class MainWindow : Window
             // "Ficou em fila" não é um falhanço para o técnico: o relatório sai
             // quando a rede voltar, e não deve aparecer com um "!" à frente.
             Log(ok || msg == L10n.T("cloud.send.queued")
-                ? $"> {msg}"
+                ? $"{msg}"
                 : L10n.F("log.send.fail", msg));
             if (!ok) _ = DrenarFilaAsync();
         }
@@ -81,7 +81,7 @@ public partial class MainWindow : Window
             LogButton.IsEnabled = false;
             Log(L10n.T("log.log.sending"));
             var (ok, msg) = await _cloud.SendLogAsync(tail, _report?.ToolVersion ?? "0.1.0", hint);
-            Log(ok ? $"> {msg}" : L10n.F("log.log.fail", msg));
+            Log(ok ? $"{msg}" : L10n.F("log.log.fail", msg));
         }
         catch (Exception ex) { Log(L10n.F("log.log.fail", ex.Message)); }
         finally { LogButton.IsEnabled = true; }
@@ -100,7 +100,7 @@ public partial class MainWindow : Window
         // o diálogo valida antes de guardar — aqui é sempre um URI parseable
         if (Cloud.DiagConfig.TryValidateCloudUrl(_config.CloudUrl, out var uri))
             _cloud.BaseUri = new Uri(uri.ToString().TrimEnd('/') + "/");
-        Log($"> cloud: {_config.CloudUrl}");
+        Log($"cloud: {_config.CloudUrl}");
     }
 
     private async void Ai_Click(object sender, RoutedEventArgs e) =>

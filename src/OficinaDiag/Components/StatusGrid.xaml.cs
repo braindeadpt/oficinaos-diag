@@ -1,0 +1,201 @@
+using System.Collections;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace OficinaDiag.Components;
+
+/// <summary>Dados de uma linha do StatusGrid — a UI decide a apresentação pelo Status.</summary>
+public sealed record StatusRowData(
+    string Status,
+    string Title,
+    string Summary,
+    string Detail = "",
+    bool ShowTestAction = false,
+    int? MarkerNumber = null);
+
+/// <summary>
+/// As camadas de estado do redesenho: problemas em linhas expansíveis primeiro;
+/// o que está bem e o que falta testar depois, numa grelha compacta de três colunas.
+/// </summary>
+public partial class StatusGrid : System.Windows.Controls.UserControl
+{
+    public static readonly DependencyProperty ItemsSourceProperty =
+        DependencyProperty.Register(nameof(ItemsSource), typeof(IEnumerable), typeof(StatusGrid),
+            new PropertyMetadata(null, OnItemsChanged));
+
+    public StatusGrid()
+    {
+        InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            L10n.Changed -= Render;
+            L10n.Changed += Render;
+            Render();
+        };
+        Unloaded += (_, _) => L10n.Changed -= Render;
+    }
+
+    public event EventHandler<StatusRowData>? TestRequested;
+
+    public IEnumerable? ItemsSource
+    {
+        get => (IEnumerable?)GetValue(ItemsSourceProperty);
+        set => SetValue(ItemsSourceProperty, value);
+    }
+
+    private static void OnItemsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((StatusGrid)d).Render();
+
+    private void Render()
+    {
+        AttentionHeader.Text = L10n.T("status.group.attention");
+        OkHeader.Text = L10n.T("status.group.ok");
+        AttentionList.Children.Clear();
+        CompactGrid.Children.Clear();
+        CompactGrid.RowDefinitions.Clear();
+
+        var items = ItemsSource?.Cast<StatusRowData>().ToList() ?? [];
+        var attention = items.Where(i => i.Status is "warn" or "fail").ToList();
+        var compact = items.Where(i => i.Status is not ("warn" or "fail"))
+            .OrderBy(i => i.Status == "pass" ? 0 : 1)
+            .ToList();
+
+        for (var i = 0; i < attention.Count; i++)
+        {
+            var item = attention[i];
+            if (i > 0)
+            {
+                var separator = new Border { Height = 1 };
+                separator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+                AttentionList.Children.Add(separator);
+            }
+            var row = new StatusRow
+            {
+                Status = item.Status,
+                Title = item.Title,
+                Summary = item.Summary,
+                Detail = item.Detail,
+                ShowTestAction = item.ShowTestAction,
+                MarkerNumber = item.MarkerNumber,
+                OuterBorder = false,
+                IsExpanded = i == 0 && !string.IsNullOrWhiteSpace(item.Detail),
+            };
+            row.TestRequested += (_, _) => TestRequested?.Invoke(this, item);
+            AttentionList.Children.Add(row);
+        }
+
+        for (var i = 0; i < compact.Count; i++)
+        {
+            var rowIndex = i / 3;
+            while (CompactGrid.RowDefinitions.Count <= rowIndex)
+                CompactGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var element = CompactItem(compact[i]);
+            Grid.SetRow(element, rowIndex);
+            Grid.SetColumn(element, i % 3);
+            CompactGrid.Children.Add(element);
+        }
+
+        AttentionHeader.Visibility = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AttentionBox.Visibility = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OkHeader.Visibility = compact.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OkHeader.Margin = new Thickness(0, attention.Count > 0 ? 15 : 0, 0, 7);
+
+        AutomationProperties.SetName(AttentionList, L10n.T("status.group.attention"));
+        AutomationProperties.SetName(CompactGrid, L10n.T("status.group.ok"));
+    }
+
+    private FrameworkElement CompactItem(StatusRowData item)
+    {
+        var root = new Grid { Margin = new Thickness(0, 0, 18, 11) };
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var icon = CompactIcon(item.Status);
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        icon.Margin = new Thickness(0, 1, 0, 0);
+        root.Children.Add(icon);
+
+        var text = new StackPanel();
+        var title = new TextBlock
+        {
+            Text = item.Title,
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
+        text.Children.Add(title);
+
+        var detail = new TextBlock
+        {
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 1, 0, 0),
+        };
+        detail.SetResourceReference(TextBlock.ForegroundProperty, "BodyDimBrush");
+        var (labelKey, brushKey) = item.Status switch
+        {
+            "pass" => ("status.pass", "SuccessTextBrush"),
+            "skipped" => ("status.skipped", "DimBrush"),
+            _ => ("status.info", "DimBrush"),
+        };
+        var label = new Run(L10n.T(labelKey));
+        label.SetResourceReference(Run.ForegroundProperty, brushKey);
+        detail.Inlines.Add(label);
+        if (!string.IsNullOrWhiteSpace(item.Summary)) detail.Inlines.Add(new Run(" — " + item.Summary));
+        if (item.ShowTestAction)
+        {
+            if (string.IsNullOrWhiteSpace(item.Summary)) detail.Inlines.Add(new Run(" — "));
+            else detail.Inlines.Add(new Run(" "));
+            var run = new Run(L10n.T("status.testnow"));
+            run.SetResourceReference(Run.ForegroundProperty, "AccentTextBrush");
+            var link = new Hyperlink(run);
+            link.Click += (_, _) => TestRequested?.Invoke(this, item);
+            detail.Inlines.Add(link);
+        }
+        text.Children.Add(detail);
+
+        Grid.SetColumn(text, 1);
+        root.Children.Add(text);
+        AutomationProperties.SetName(root, $"{item.Title}: {L10n.T(labelKey)}. {item.Summary}");
+        return root;
+    }
+
+    private FrameworkElement CompactIcon(string status)
+    {
+        if (status == "pass")
+        {
+            var check = new Path
+            {
+                Data = Geometry.Parse("M 4.2,8.4 L 7,11.2 L 12,4.8"),
+                StrokeThickness = 1.8,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+            };
+            check.SetResourceReference(Shape.StrokeProperty, "OnAccentBrush");
+            var circle = new Border
+            {
+                Width = 16,
+                Height = 16,
+                CornerRadius = new CornerRadius(8),
+                Child = check,
+            };
+            circle.SetResourceReference(Border.BackgroundProperty, "PassBrush");
+            return circle;
+        }
+
+        var dotted = new Grid { Width = 17, Height = 17 };
+        var ellipse = new Ellipse
+        {
+            StrokeThickness = 1.3,
+            StrokeDashArray = new DoubleCollection { 1.4, 1.4 },
+        };
+        ellipse.SetResourceReference(Shape.StrokeProperty, "DimBrush");
+        dotted.Children.Add(ellipse);
+        return dotted;
+    }
+}

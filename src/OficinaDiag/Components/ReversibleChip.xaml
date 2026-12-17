@@ -1,0 +1,12 @@
+<UserControl x:Class="OficinaDiag.Components.ReversibleChip"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Path Width="15" Height="15" Stretch="Uniform" Fill="Transparent"
+              Stroke="{DynamicResource SuccessTextBrush}" StrokeThickness="1.8"
+              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+              Data="M5 3 L2 6 L5 9 M2 6 H9.5 A4 4 0 0 1 9.5 14 H7"/>
+        <TextBlock x:Name="Label" VerticalAlignment="Center" Margin="6,0,0,0" FontSize="13"
+                   FontWeight="SemiBold" Foreground="{DynamicResource SuccessTextBrush}" TextWrapping="Wrap"/>
+    </StackPanel>
+</UserControl>

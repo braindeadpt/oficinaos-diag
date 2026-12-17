@@ -68,12 +68,12 @@ public static class LabelPrinter
         });
         text.Children.Add(new TextBlock
         {
-            Text = $"GRAU {grade}", FontSize = 26, FontWeight = FontWeights.Bold,
+            Text = $"Grau {grade}", FontSize = 26, FontWeight = FontWeights.Bold,
             Foreground = Brushes.Black, Margin = new Thickness(0, 6, 0, 0),
         });
         text.Children.Add(new TextBlock
         {
-            Text = $"oficinaos-diag · {r.CollectedAt:dd-MM-yyyy}",
+            Text = $"OficinaOS Diag — {r.CollectedAt:dd-MM-yyyy}",
             FontSize = 9, Foreground = Brushes.DimGray, Margin = new Thickness(0, 4, 0, 0),
         });
 

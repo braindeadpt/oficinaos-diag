@@ -259,7 +259,7 @@ public sealed partial class ServiceDialog : Window
     {
         var (ok, fail, na) = _row[checkKey];
         var s = _state.GetValueOrDefault(checkKey);
-        var pass = (Brush)Application.Current.FindResource("PassBrush");
+        var pass = (Brush)Application.Current.FindResource("SuccessTextBrush");
         var warn = (Brush)Application.Current.FindResource("WarnBrush");
         var dim = (Brush)Application.Current.FindResource("DimBrush");
         var fg = (Brush)Application.Current.FindResource("FgBrush");

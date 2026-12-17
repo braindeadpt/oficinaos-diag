@@ -69,7 +69,7 @@ public sealed class HealthScoreTests
         Set(r, "security.bootloader", "warn", "orange");
         Set(r, "security.warranty", "fail", "Knox queimado (0x1)");
         Set(r, "logs.panics", "warn", "2");
-        Set(r, "logs.crashes", "warn", "1 app crashes · 4 ANRs · 9 de sistema");
+        Set(r, "logs.crashes", "warn", "1 app crashes, 4 ANRs, 9 de sistema");
         Set(r, "logs.thermal", "warn", "thermalmonitord");
         Set(r, "test.touch", "fail", "12/60 zonas");
         Set(r, "sensor.speaker", "fail", "tom NÃO ouvido");
@@ -159,7 +159,7 @@ public sealed class HealthScoreTests
         Set(r, "device.activation", "pass", "Activated");
         Set(r, "device.sim", "info", "kCTSIMSupportSIMStatusReady");
         Set(r, "logs.panics", "pass", "0");
-        Set(r, "logs.crashes", "info", "2 apps · 1 jetsam");
+        Set(r, "logs.crashes", "info", "2 apps, 1 jetsam");
 
         var res = HealthScore.Compute(r);
         Assert.NotNull(res.Score);
@@ -233,11 +233,11 @@ public sealed class HealthScoreTests
         // penalizar aqui era descontar o software do cliente à saúde do
         // aparelho. Só warn (falhas de sistema repetidas) entra.
         var r = Report();
-        Set(r, "logs.crashes", "info", "3 app crashes · 0 ANRs · 0 de sistema");
+        Set(r, "logs.crashes", "info", "3 app crashes, 0 ANRs, 0 de sistema");
         var res = HealthScore.Compute(r);
         Assert.Null(res.Score); // nada mais medido → sem score
 
-        Set(r, "logs.crashes", "warn", "0 app crashes · 0 ANRs · 9 de sistema");
+        Set(r, "logs.crashes", "warn", "0 app crashes, 0 ANRs, 9 de sistema");
         var res2 = HealthScore.Compute(r);
         Assert.Equal(50, res2.Categories.Single(c => c.Key == "stability").Score);
     }
