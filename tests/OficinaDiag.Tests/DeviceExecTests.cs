@@ -430,6 +430,17 @@ public sealed class DeviceExecTests
     }
 
     [Fact]
+    public void Push_NaoFazParteDaApiPublicaAteExistirWorkflowDeTransferencia()
+    {
+        var method = typeof(AdbCommands).GetMethod("Push",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        Assert.NotNull(method);
+        Assert.False(method!.IsPublic);
+        Assert.True(method.IsAssembly);
+    }
+
+    [Fact]
     public void IosUninstall_NaoFazParteDaApiPublicaDeComandos()
     {
         var method = typeof(IosCommands).GetMethod("InstallerUninstall",

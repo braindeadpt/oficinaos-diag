@@ -322,7 +322,7 @@ public static class AdbCommands
             Audit(("component", component)));
     }
 
-    public static DeviceCommand Push(string localPath, string remotePath)
+    internal static DeviceCommand Push(string localPath, string remotePath)
     {
         localPath = DeviceValidation.RequireLocalPath(localPath);
         remotePath = DeviceValidation.RequireRemoteTmpPath(remotePath);
