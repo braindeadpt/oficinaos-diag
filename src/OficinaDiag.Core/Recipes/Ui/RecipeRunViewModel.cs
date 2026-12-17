@@ -708,20 +708,26 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
 
     private void OnEngineEvent(RecipeEvent ev)
     {
-        UpdateStopText();
-        if (ev.DisplayIndex is not { } index) return;
-        var row = StepRows.FirstOrDefault(r => r.DisplayIndex == index);
-        if (row is null) return;
-        row.Status = ev.Kind switch
+        if (ev.DisplayIndex is { } index)
         {
-            RecipeEventKind.StepStarted => RecipeStepRunStatus.Running,
-            RecipeEventKind.StepOk => RecipeStepRunStatus.Ok,
-            RecipeEventKind.StepWarning => RecipeStepRunStatus.Warning,
-            RecipeEventKind.StepFailed => RecipeStepRunStatus.Failed,
-            RecipeEventKind.StepReverted => RecipeStepRunStatus.Reverted,
-            _ => row.Status,
-        };
-        if (ev.Detail is not null) row.Detail = ev.Detail;
+            var row = StepRows.FirstOrDefault(r => r.DisplayIndex == index);
+            if (row is not null)
+            {
+                row.Status = ev.Kind switch
+                {
+                    RecipeEventKind.StepStarted => RecipeStepRunStatus.Running,
+                    RecipeEventKind.StepOk => RecipeStepRunStatus.Ok,
+                    RecipeEventKind.StepWarning => RecipeStepRunStatus.Warning,
+                    RecipeEventKind.StepFailed => RecipeStepRunStatus.Failed,
+                    RecipeEventKind.StepReverted => RecipeStepRunStatus.Reverted,
+                    _ => row.Status,
+                };
+                if (ev.Detail is not null) row.Detail = ev.Detail;
+            }
+        }
+        // depois da linha — o texto do Parar lê o estado atualizado do passo,
+        // não o do evento anterior
+        UpdateStopText();
     }
 
     /// <summary>Parar a execução — antes do ponto sem retorno o motor desfaz sozinho.</summary>

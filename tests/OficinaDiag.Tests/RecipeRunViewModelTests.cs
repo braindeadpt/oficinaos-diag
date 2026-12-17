@@ -335,7 +335,15 @@ public sealed class RecipeRunViewModelTests
         while (harness.ReadStarted == 0 && Environment.TickCount64 < deadline)
             await Task.Delay(20);
         Assert.Equal(1, harness.ReadStarted);
-        Assert.Equal(L10n.T("recipe.stop"), vm.StopText);
+        // a entrega dos eventos do motor e assincrona — a prova espera a
+        // convergencia em vez de assumir a ordem de chegada
+        var convergiu = false;
+        while (Environment.TickCount64 < deadline)
+        {
+            if (vm.StopText == L10n.T("recipe.stop")) { convergiu = true; break; }
+            await Task.Delay(20);
+        }
+        Assert.True(convergiu, "o texto devia convergir para «Parar» depois do PNR");
 
         harness.ReleaseReads();
         try { await run; } catch (OperationCanceledException) { }
