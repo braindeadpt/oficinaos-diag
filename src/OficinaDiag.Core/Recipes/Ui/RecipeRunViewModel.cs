@@ -42,6 +42,9 @@ public sealed class RecipeInputRow : INotifyPropertyChanged
         Options = [];
     }
 
+    /// <summary>Ids crus das escolhas, paralelos a <see cref="Options"/> — o motor compara ids, não textos.</summary>
+    public List<string> ChoiceValues { get; } = [];
+
     public RecipeInput Input { get; }
     public string Id => Input.Id;
     public string Label => Input.LabelKey is null ? Input.Id : L10n.T(Input.LabelKey);
@@ -79,9 +82,20 @@ public sealed class RecipeInputRow : INotifyPropertyChanged
     public object? CurrentValue()
     {
         if (IsBoolean) return BoolValue;
-        if (IsMultiChoice) return SelectedOptions.ToList();
-        if (Input.Type == RecipeInputType.Number)
-            return string.IsNullOrWhiteSpace(TextValue) ? null : TextValue;
+        // Escolhas: o utilizador vê o texto localizado mas o motor compara o
+        // id cru do manifesto («on», nunca «ligar»). Opções dinâmicas vêm já
+        // cruas do aparelho, por isso o mapa cai no próprio texto.
+        if (IsSingleChoice)
+        {
+            var index = Options.IndexOf(TextValue);
+            if (index < 0) return null;
+            return index < ChoiceValues.Count ? ChoiceValues[index] : TextValue;
+        }
+        if (IsMultiChoice)
+            return SelectedOptions
+                .Select(text => Options.IndexOf(text) is { } i && i >= 0 && i < ChoiceValues.Count
+                    ? ChoiceValues[i] : text)
+                .ToList();
         return string.IsNullOrWhiteSpace(TextValue) ? null : TextValue;
     }
 
@@ -234,7 +248,10 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             var row = new RecipeInputRow(input);
             if (input.Type == RecipeInputType.Choice && input.Choices.Count > 0)
                 foreach (var choice in input.Choices)
+                {
                     row.Options.Add(ChoiceText(input, choice));
+                    row.ChoiceValues.Add(choice);
+                }
             InputRows.Add(row);
         }
     }

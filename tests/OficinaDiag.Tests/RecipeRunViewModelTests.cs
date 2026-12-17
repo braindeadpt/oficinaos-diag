@@ -73,6 +73,25 @@ public sealed class RecipeRunViewModelTests
     }
 
     [Fact]
+    public async Task EscolhaLocalizada_EnviaIdCruAoMotor()
+    {
+        using var harness = new Harness();
+        var vm = NewVm(harness, EmbeddedRecipes.LoadMaintenance());
+        await vm.InitializeAsync();
+
+        var saver = vm.InputRows.First(r => r.Id == "saver");
+        // «ligar» em pt — o motor tem de receber o id «on», nunca o texto localizado
+        saver.TextValue = saver.Options[1];
+        Assert.Equal("on", saver.CurrentValue());
+
+        var packages = vm.InputRows.First(r => r.Id == "packages");
+        // opções dinâmicas vêm cruas do aparelho — passam como estão
+        packages.Options.Add("com.alpha");
+        packages.SelectedOptions.Add("com.alpha");
+        Assert.Equal(["com.alpha"], Assert.IsType<List<string?>>(packages.CurrentValue(), exactMatch: false));
+    }
+
+    [Fact]
     public async Task ExecucaoIncompleta_AbreEmRetoma()
     {
         using var harness = new Harness();
