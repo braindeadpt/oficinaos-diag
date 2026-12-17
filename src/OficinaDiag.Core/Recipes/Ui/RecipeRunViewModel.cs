@@ -141,6 +141,9 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
     public string UndoText => Risk == DeviceRisk.Leitura ? ""
         : L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
 
+    /// <summary>A nota na mesma linha do rótulo — o «·» separa sem nova linha.</summary>
+    public string UndoInline => UndoText is "" or null ? "" : "   ·  " + UndoText;
+
     /// <summary>A faixa «ponto sem retorno» aparece imediatamente acima deste passo.</summary>
     public bool ShowPnrBand { get; set; }
 

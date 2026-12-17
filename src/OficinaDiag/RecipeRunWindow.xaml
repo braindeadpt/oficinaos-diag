@@ -35,7 +35,8 @@
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
                         Margin="0,14,0,0">
                 <Button x:Name="LogBtn" Click="Log_Click" Margin="0,0,10,0"/>
-                <Button x:Name="PrimaryBtn" IsDefault="True" Click="Primary_Click"/>
+                <Button x:Name="PrimaryBtn" IsDefault="True" Click="Primary_Click"
+                        Style="{DynamicResource TermStageButton}" Tag="ativo"/>
                 <Button x:Name="SecondaryBtn" Click="Secondary_Click" Margin="10,0,0,0"/>
                 <Button x:Name="CancelBtn" IsCancel="True" Click="Cancel_Click" Margin="10,0,0,0"/>
             </StackPanel>
@@ -125,21 +126,25 @@
                                                 <ColumnDefinition Width="34"/>
                                                 <ColumnDefinition Width="20"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="92"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Grid.Column="0" FontFamily="{DynamicResource MonoFont}" FontSize="12"
                                                        Text="{Binding DisplayIndex, StringFormat='{}{0:00}.'}" VerticalAlignment="Top"/>
                                             <TextBlock Grid.Column="1" Text="{Binding RiskGlyph}" VerticalAlignment="Top"
                                                        FontSize="13" Foreground="{DynamicResource FgBrush}"/>
                                             <StackPanel Grid.Column="2">
-                                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource FgBrush}"
-                                                           TextWrapping="Wrap" Margin="0"/>
+                                                <!-- a nota de desfazer vai na própria linha do rótulo —
+                                                     em baixo ficava colada ao passo seguinte e lia-se
+                                                     como sendo do passo errado -->
+                                                <TextBlock TextWrapping="Wrap" Margin="0" Foreground="{DynamicResource FgBrush}">
+                                                    <Run Text="{Binding Label, Mode=OneWay}"/><Run Text="{Binding UndoInline, Mode=OneWay}" FontSize="10"
+                                                                                      Foreground="{DynamicResource DimBrush}"/>
+                                                </TextBlock>
                                                 <TextBlock Text="{Binding Detail}" FontSize="11" TextWrapping="Wrap" Margin="0"/>
                                             </StackPanel>
                                             <TextBlock Grid.Column="3" FontSize="11" VerticalAlignment="Top"
                                                        Text="{Binding StatusText}" Margin="8,0,0,0"/>
                                         </Grid>
-                                        <TextBlock Text="{Binding UndoText}" FontSize="10" Margin="54,0,0,4"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

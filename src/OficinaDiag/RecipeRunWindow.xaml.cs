@@ -109,7 +109,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
     {
         Title = _vm.Title;
         LogBtn.Content = L10n.Btn("recipe.viewlog");
-        CancelBtn.Content = L10n.Btn("btn.cancel");
+        CancelBtn.Content = L10n.Btn("recipe.confirm.no");
         ConfirmNoBtn.Content = L10n.Btn("recipe.confirm.no");
         UpdateButtons();
     }
@@ -141,12 +141,12 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             case RecipeRunViewState.Inputs:
                 Set(PrimaryBtn, true, "recipe.continue");
                 Set(SecondaryBtn, false);
-                Set(CancelBtn, true, "btn.cancel");
+                Set(CancelBtn, true, "recipe.confirm.no");
                 break;
             case RecipeRunViewState.Plan:
                 Set(PrimaryBtn, true, "recipe.start", _vm.CanStart);
                 Set(SecondaryBtn, false);
-                Set(CancelBtn, true, "btn.cancel");
+                Set(CancelBtn, true, "recipe.confirm.no");
                 break;
             case RecipeRunViewState.Running:
                 PrimaryBtn.Visibility = Visibility.Visible;
