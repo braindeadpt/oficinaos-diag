@@ -45,4 +45,9 @@
     <Content Include="Data\models.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- receitas grátis embutidas: a confiança é a do próprio binário, sem assinatura -->
+  <ItemGroup>
+    <EmbeddedResource Include="Recipes\Embedded\*.json" />
+  </ItemGroup>
+
 </Project>

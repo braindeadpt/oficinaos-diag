@@ -989,7 +989,32 @@ public sealed class RecipeEngine
         ValidateRequest(recipe, request);
         var inputs = NormalizeInputs(recipe, request.Inputs);
         var steps = ExpandSteps(recipe, inputs);
+        ValidateInputTemplatesResolvable(steps, inputs);
         return new PreparedRecipe(inputs, steps);
+    }
+
+    /// <summary>
+    /// Um `{input:…}` sem valor só falhava a meio da execução, depois de
+    /// passos já escritos. Templates de input são todos conhecíveis no plano
+    /// — os de captura é que não, esses dependem do aparelho.
+    /// </summary>
+    private static void ValidateInputTemplatesResolvable(
+        IReadOnlyList<RuntimeStep> steps, IReadOnlyDictionary<string, object?> inputs)
+    {
+        foreach (var step in steps)
+        {
+            foreach (var kv in step.Step.Params)
+            {
+                if (kv.Value.ValueKind != JsonValueKind.String) continue;
+                foreach (Match match in InputToken.Matches(kv.Value.GetString()!))
+                {
+                    var name = match.Groups[1].Value;
+                    if (!inputs.TryGetValue(name, out var value) || value is null)
+                        throw new RecipeValidationException(
+                            $"passo {step.ManifestIndex}: template «{{input:{name}}}» sem valor — falta o input");
+                }
+            }
+        }
     }
 
     private static void ValidateRequest(Recipe recipe, RecipeRunRequest request)

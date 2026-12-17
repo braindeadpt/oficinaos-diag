@@ -41,6 +41,54 @@ public sealed class RecipeRunViewModelTests
     """;
 
     [Fact]
+    public async Task Manutencao_InputsParaPlanoParaFim()
+    {
+        using var harness = new Harness();
+        var vm = NewVm(harness, EmbeddedRecipes.LoadMaintenance());
+
+        await vm.InitializeAsync();
+        Assert.Equal(RecipeRunViewState.Inputs, vm.State);
+        Assert.NotEmpty(vm.InputRows);
+
+        foreach (var row in vm.InputRows)
+        {
+            if (row.IsBoolean) row.BoolValue = false;
+        }
+        vm.InputRows.First(r => r.Id == "trim").BoolValue = true;
+
+        await vm.ContinueFromInputsAsync();
+        Assert.Equal(RecipeRunViewState.Plan, vm.State);
+        Assert.NotEmpty(vm.StepRows);
+        Assert.True(vm.CanStart);
+
+        await vm.StartAsync();
+        var deadline = Environment.TickCount64 + 5000;
+        while (vm.State != RecipeRunViewState.End && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+
+        Assert.Equal(RecipeRunViewState.End, vm.State);
+        Assert.NotNull(vm.Result);
+        Assert.True(vm.Result!.Success, vm.Result.Error);
+        Assert.Contains(vm.StepRows, r => r.Status == RecipeStepRunStatus.Ok);
+    }
+
+    [Fact]
+    public async Task ExecucaoIncompleta_AbreEmRetoma()
+    {
+        using var harness = new Harness();
+        var recipe = EmbeddedRecipes.LoadMaintenance();
+        var deviceKey = RecipeDeviceKey.Compute(recipe.Product ?? recipe.Id, "SERIAL1", "modelo-teste");
+        harness.Journal.Start("run-antigo", recipe, deviceKey,
+            new Dictionary<string, object?>(), "plano-antigo");
+
+        var vm = NewVm(harness, recipe);
+        await vm.InitializeAsync();
+
+        Assert.Equal(RecipeRunViewState.ResumeOffer, vm.State);
+        Assert.NotNull(vm.ResumeText);
+    }
+
+    [Fact]
     public async Task PassoDestrutivo_PedeConfirmacaoENaoCorreSeRecusado()
     {
         using var harness = new Harness();
