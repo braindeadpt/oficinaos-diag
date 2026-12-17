@@ -221,7 +221,16 @@ public sealed class AndroidMaintenance
         {
             "window_animation_scale", "transition_animation_scale", "animator_duration_scale",
         };
-        var values = new[] { previous?.Window, previous?.Transition, previous?.Animator };
+        if (previous is null)
+            return new MaintenanceActionResult
+            {
+                Key = target == 0.0 ? "animations-off" : "animations-set",
+                LabelPt = target == 0.0 ? "Animações do sistema a 0" : "Escalas de animação alteradas",
+                Status = "skipped",
+                Detail = "estado anterior das animações desconhecido — nenhuma escala foi alterada",
+            };
+
+        var values = new[] { previous.Window, previous.Transition, previous.Animator };
         var before = string.Join(" · ", keys.Select((k, i) =>
             $"{ShortScaleName(k)} {ScaleText(values[i])}"));
 
@@ -230,17 +239,12 @@ public sealed class AndroidMaintenance
         {
             var cmd = AdbCommands.SettingsPut("global", keys[i],
                 target.ToString("0.##", CultureInfo.InvariantCulture));
-            DeviceAction? undo = null;
-            if (previous is not null)
-            {
-                // A ação inversa usa o valor lido no "antes"; chave confirmada
-                // como nunca escrita volta ao default do sistema por delete.
-                var undoCommand = values[i] is { } previousValue
-                    ? AdbCommands.SettingsPut("global", keys[i],
-                        previousValue.ToString("0.##", CultureInfo.InvariantCulture))
-                    : AdbCommands.SettingsDelete("global", keys[i]);
-                undo = Action(undoCommand);
-            }
+            // A ação inversa usa o valor lido no "antes"; chave confirmada
+            // como nunca escrita volta ao default do sistema por delete.
+            var undoCommand = values[i] is { } previousValue
+                ? AdbCommands.SettingsPut("global", keys[i], ScaleSettingValue(previousValue))
+                : AdbCommands.SettingsDelete("global", keys[i]);
+            var undo = Action(undoCommand);
             var output = await RunAsync(Action(cmd, undo));
             if (!IsSuccess(output)) failures.Add($"{ShortScaleName(keys[i])} ({FailureText(output)})");
         }
@@ -257,6 +261,10 @@ public sealed class AndroidMaintenance
         };
     }
 
+    /// <summary>Valor de setting sem perda de precisão — o restauro tem de devolver exatamente o que foi lido.</summary>
+    private static string ScaleSettingValue(double value) =>
+        value.ToString("R", CultureInfo.InvariantCulture);
+
     /// <summary>Repõe as escalas guardadas; chave nunca escrita volta a `settings delete`.</summary>
     private async Task<MaintenanceActionResult> RestoreAnimationsAsync(AnimationScales restore)
     {
@@ -270,7 +278,7 @@ public sealed class AndroidMaintenance
         {
             // null = a chave nunca tinha sido escrita → delete repõe o default do sistema.
             var cmd = values[i] is { } v
-                ? AdbCommands.SettingsPut("global", keys[i], v.ToString("0.##", CultureInfo.InvariantCulture))
+                ? AdbCommands.SettingsPut("global", keys[i], ScaleSettingValue(v))
                 : AdbCommands.SettingsDelete("global", keys[i]);
             var output = await RunAsync(Action(cmd));
             if (!IsSuccess(output)) failures.Add($"{ShortScaleName(keys[i])} ({FailureText(output)})");
