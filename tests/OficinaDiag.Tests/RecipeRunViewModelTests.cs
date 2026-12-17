@@ -292,6 +292,36 @@ public sealed class RecipeRunViewModelTests
     }
 
     [Fact]
+    public async Task FimDaManutencao_NuncaMostraDirecaoInterna()
+    {
+        using var harness = new Harness();
+        var vm = NewVm(harness, EmbeddedRecipes.LoadMaintenance());
+        await vm.InitializeAsync();
+        foreach (var row in vm.InputRows)
+            if (row.IsBoolean) row.BoolValue = false;
+        vm.InputRows.First(r => r.Id == "trim").BoolValue = true;
+        await vm.ContinueFromInputsAsync();
+
+        await vm.StartAsync();
+        var deadline = Environment.TickCount64 + 5000;
+        while (vm.State != RecipeRunViewState.End && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+
+        Assert.Equal(RecipeRunViewState.End, vm.State);
+        Assert.True(vm.HasEndDeltas);
+        // auditoria T3: nenhum nome de código no ecrã — a direção interna
+        // («up-good»/«down-good») traduz-se para palavras ou omite-se
+        foreach (var line in vm.EndDeltaLines)
+        {
+            Assert.DoesNotContain("-good", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("-bad", line, StringComparison.Ordinal);
+        }
+        // e a tradução existe mesmo: a RAM do aparelho falso sobe — «melhorou»
+        var ram = Assert.Single(vm.EndDeltaLines, l => l.StartsWith("RAM disponível:", StringComparison.Ordinal));
+        Assert.Contains(L10n.T("recipe.end.improved"), ram);
+    }
+
+    [Fact]
     public async Task ConfirmacaoDestrutiva_NomeiaOAlvo()
     {
         using var harness = new Harness();

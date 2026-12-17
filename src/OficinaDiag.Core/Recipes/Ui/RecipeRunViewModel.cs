@@ -695,9 +695,27 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         {
             var delta = d.Delta is null ? "—" : d.Delta;
             EndDeltaLines.Add($"{d.LabelPt}: {(d.Before ?? "—")} → {(d.After ?? "—")} ({delta})" +
-                (d.Direction == "neutral" ? "" : $" · {d.Direction}"));
+                DirectionSuffix(d));
         }
         OnChanged(nameof(HasEndDeltas));
+    }
+
+    /// <summary>
+    /// A direção interna («up-good»/«down-good») nunca aparece no ecrã — traduz-se
+    /// para a palavra que o técnico entende, e só quando a variação medida mexeu
+    /// mesmo nesse sentido. A mesma regra de sinal do relatório HTML.
+    /// </summary>
+    private static string DirectionSuffix(MetricDelta d)
+    {
+        if (d.Delta is null || d.Direction == "neutral") return "";
+        var decreased = d.Delta.StartsWith('-');
+        var num = d.Delta.TrimStart('+', '-');
+        var space = num.IndexOf(' ');
+        if (space >= 0) num = num[..space];
+        if (!double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || v == 0)
+            return "";
+        var improved = d.Direction == "up-good" ? !decreased : decreased;
+        return " · " + L10n.T(improved ? "recipe.end.improved" : "recipe.end.worsened");
     }
 
     private static int Count(RecipeRunResult result, RecipeStepRunStatus status) =>
