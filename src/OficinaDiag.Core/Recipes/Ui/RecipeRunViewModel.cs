@@ -293,8 +293,9 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
 
     public string InputsHint => L10n.T("recipe.inputs.hint");
 
-    /// <summary>Plano, execução e fim partilham a lista de passos.</summary>
-    public bool ShowSteps => State is RecipeRunViewState.Plan or RecipeRunViewState.Running or RecipeRunViewState.End;
+    /// <summary>Plano, execução, fim e retoma partilham a lista de passos.</summary>
+    public bool ShowSteps => State is RecipeRunViewState.Plan or RecipeRunViewState.Running
+        or RecipeRunViewState.End or RecipeRunViewState.ResumeOffer;
 
     public bool IsInputs => State == RecipeRunViewState.Inputs;
     public bool IsPlan => State == RecipeRunViewState.Plan;
@@ -412,10 +413,18 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         _incomplete = _journal.FindIncomplete(_recipe.Id, deviceKey);
         if (_incomplete is not null)
         {
-            ResumeText = L10n.F("recipe.resume.info",
+            var resumeText = L10n.F("recipe.resume.info",
                 _incomplete.StartedAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture),
-                _incomplete.CompletedSteps);
-            State = RecipeRunViewState.ResumeOffer;
+                _incomplete.CompletedSteps) + "\n" + L10n.T("recipe.resume.keeps");
+            await BuildResumeRowsAsync(_incomplete, ct).ConfigureAwait(false);
+            // Transição no contexto da UI como as outras: atribuída diretamente
+            // aqui corria na threadpool (o await anterior tem ConfigureAwait(false))
+            // e os eventos perdiam-se antes de chegar à janela.
+            await PostAsync(() =>
+            {
+                ResumeText = resumeText;
+                State = RecipeRunViewState.ResumeOffer;
+            }).ConfigureAwait(false);
             return;
         }
 
@@ -455,6 +464,62 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             OperatingSystem.IsWindows() ? "adb.exe" : "adb");
         return File.Exists(local) ? local : "adb";
     }
+
+    /// <summary>
+    /// As linhas da retoma: o plano reconstrói-se dos inputs gravados no journal
+    /// (a expansão é determinística) e cada passo mostra o estado em que ficou —
+    /// o operador vê o que já correu antes de decidir retomar ou desfazer.
+    /// </summary>
+    private async Task BuildResumeRowsAsync(RecipeIncompleteRun incomplete, CancellationToken ct)
+    {
+        var start = _journal.GetStart(incomplete.RunId);
+        if (start is null) return;
+        var request = _baseRequest with { Inputs = start.Inputs.ToDictionary(
+            kv => kv.Key, kv => UnwrapJson(kv.Value), StringComparer.Ordinal) };
+        RecipePlan plan;
+        try
+        {
+            plan = await Task.Run(() => _engine.PlanAsync(_recipe, request, ct), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return; // sem plano a lista fica vazia — a retoma em si continua possível
+        }
+        var states = new Dictionary<int, string>();
+        foreach (var step in _journal.GetSteps(incomplete.RunId))
+            states[step.StepIndex] = step.Status; // a última linha de cada passo é a que conta
+        await PostAsync(() =>
+        {
+            StepRows.Clear();
+            foreach (var step in plan.Steps)
+            {
+                var label = L10n.T(step.LabelKey);
+                if (step.Item is not null) label += " — " + step.Item;
+                var row = new RecipeStepRow(step.DisplayIndex, label, step.Item, step.Risk, step.CanUndo);
+                if (states.TryGetValue(step.DisplayIndex, out var status))
+                    row.Status = status switch
+                    {
+                        "ok" => RecipeStepRunStatus.Ok,
+                        "warning" => RecipeStepRunStatus.Warning,
+                        "skipped" => RecipeStepRunStatus.Skipped,
+                        "reverted" => RecipeStepRunStatus.Reverted,
+                        _ => RecipeStepRunStatus.Failed,
+                    };
+                StepRows.Add(row);
+            }
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Os inputs gravados no journal são JsonElement — de volta a CLR para o plano.</summary>
+    private static object? UnwrapJson(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Number => value.TryGetInt64(out var l) ? l : value.GetDouble(),
+        JsonValueKind.Array => value.EnumerateArray().Select(UnwrapJson).ToList(),
+        _ => null,
+    };
 
     /// <summary>Continuar do estado de inputs: valida, expande e mostra o plano.</summary>
     public async Task ContinueFromInputsAsync(CancellationToken ct = default)
@@ -581,7 +646,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             _incomplete = incomplete;
             ResumeText = L10n.F("recipe.resume.info",
                 incomplete.StartedAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture),
-                incomplete.CompletedSteps);
+                incomplete.CompletedSteps) + "\n" + L10n.T("recipe.resume.keeps");
             State = RecipeRunViewState.ResumeOffer;
             return;
         }

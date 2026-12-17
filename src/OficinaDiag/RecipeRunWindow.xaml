@@ -43,7 +43,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <!-- inputs -->
-                    <StackPanel Visibility="{Binding IsInputs, Converter={StaticResource BoolToVis}}">
+                    <StackPanel x:Name="InputsPanel" Visibility="{Binding IsInputs, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{Binding InputsHint}" TextWrapping="Wrap"/>
                         <ItemsControl ItemsSource="{Binding InputRows}" Margin="0,6,0,0">
                             <ItemsControl.ItemTemplate>

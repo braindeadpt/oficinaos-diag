@@ -130,6 +130,12 @@ internal static partial class Program
                 var vm = VmDe(w);
                 Verificar($"recipe-retoma-{tema}: abre na retoma",
                     Esperar(() => vm.State == RecipeRunViewState.ResumeOffer, 5000));
+                Verificar($"recipe-retoma-{tema}: os passos concluídos aparecem",
+                    Esperar(() => vm.StepRows.Any(r => r.Status == RecipeStepRunStatus.Ok), 5000));
+                var painel = ((RecipeRunWindow)w).FindName("InputsPanel") as System.Windows.FrameworkElement;
+                Verificar($"recipe-retoma-{tema}: os inputs estão escondidos na retoma",
+                    Esperar(() => painel?.Visibility == Visibility.Collapsed, 5000));
+
             });
     }
 
