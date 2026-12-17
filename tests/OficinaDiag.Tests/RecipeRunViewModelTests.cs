@@ -72,6 +72,41 @@ public sealed class RecipeRunViewModelTests
     }
     """;
 
+    private const string PnrDepoisManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.vm.pnrdepois",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.uninstall",
+          "params": { "package": "com.demo" },
+          "label": "maint.act.animoff",
+          "confirmKey": "recipe.confirm.destructive",
+          "onFail": "stop",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.getprop",
+          "params": { "property": "ro.teste.lento" },
+          "label": "maint.snap.uptime",
+          "onFail": "warn",
+          "timeoutMs": 8000
+        }
+      ],
+      "pointOfNoReturn": 0,
+      "confirmations": ["recipe.confirm.destructive"],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 15
+    }
+    """;
+
     [Fact]
     public async Task Manutencao_InputsParaPlanoParaFim()
     {
@@ -277,6 +312,35 @@ public sealed class RecipeRunViewModelTests
         Assert.Contains("guardada", vm.ResumeText);
     }
 
+    [Fact]
+    public async Task PararDepoisDoPontoSemRetorno_ESoParar()
+    {
+        using var harness = new Harness();
+        harness.BlockWrites = true;
+        harness.BlockReads = true;
+        var vm = NewVm(harness, RecipeLoader.Load(PnrDepoisManifest));
+        await vm.InitializeAsync();
+        Assert.Equal(RecipeRunViewState.Plan, vm.State);
+        // antes do ponto sem retorno: parar desfaz o que foi feito
+        Assert.Equal(L10n.T("recipe.stop.undo"), vm.StopText);
+
+        var run = vm.StartAsync();
+        var deadline = Environment.TickCount64 + 8000;
+        while (!vm.HasPendingConfirmation && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+        vm.ResolveConfirmation(true);
+        harness.ReleaseWrites(); // o destrutivo completa — PNR atravessado
+        // a execucao continua na leitura bloqueada — ja nao ha reversao
+        // automatica: o botao e so «Parar»
+        while (harness.ReadStarted == 0 && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+        Assert.Equal(1, harness.ReadStarted);
+        Assert.Equal(L10n.T("recipe.stop"), vm.StopText);
+
+        harness.ReleaseReads();
+        try { await run; } catch (OperationCanceledException) { }
+    }
+
     private static RecipeRunViewModel NewVm(Harness harness, Recipe recipe, FakeUi? ui = null,
         IReadOnlyDictionary<string, object?>? presets = null) =>
         new(recipe, harness.Engine, harness.Journal, harness.Request, ui ?? new FakeUi(),
@@ -302,6 +366,8 @@ public sealed class RecipeRunViewModelTests
         private readonly SemaphoreSlim _writeGate = new(0, 1);
         private int _writeStarted;
         private int _memReads;
+        private readonly SemaphoreSlim _readGate = new(0, 1);
+        private int _readStarted;
 
         public Harness()
         {
@@ -326,6 +392,9 @@ public sealed class RecipeRunViewModelTests
         public List<string> Calls { get; } = [];
         public bool BlockWrites { get; set; }
         public int WriteStarted => _writeStarted;
+        public bool BlockReads { get; set; }
+        public int ReadStarted => _readStarted;
+        public void ReleaseReads() => _readGate.Release();
 
         public void ReleaseWrites() => _writeGate.Release();
 
@@ -338,6 +407,11 @@ public sealed class RecipeRunViewModelTests
             {
                 Interlocked.Increment(ref _writeStarted);
                 _writeGate.Wait(ct);
+            }
+            if (BlockReads && line.Contains("ro.teste.lento", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _readStarted);
+                _readGate.Wait(ct);
             }
             string stdout = "";
             if (line.Contains("window_animation_scale; settings get", StringComparison.Ordinal))
