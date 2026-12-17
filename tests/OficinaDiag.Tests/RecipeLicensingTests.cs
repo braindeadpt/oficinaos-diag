@@ -29,18 +29,34 @@ public sealed class RecipeLicensingTests
     }
 
     [Fact]
-    public void DeviceKey_EHmacSha256DoSerialEModeloComSalDoProduto()
+    public void DeviceKey_VetorFixoDaCloud_NaoRecomputado()
     {
-        var expected = Hmac("oficinaos.install.coruja.v1", "SERIALTESTE1\nPixelTeste");
-
+        // Vetor fixo partilhado com a Cloud: se isto falhar, a fórmula mudou e
+        // as reinstalações grátis e o suporte deixam de reconhecer aparelhos.
+        // É literal de propósito — recomputar o HMAC no teste esconderia a regressão.
         var actual = RecipeDeviceKey.Compute("coruja", "SERIALTESTE1", "PixelTeste");
 
-        Assert.Equal(expected, actual);
+        Assert.Equal("ec558b90e8573bad9ef32d39a87f540ed70173055beb05a0c8c91fb24ea3bb6a", actual);
         Assert.Equal(64, actual.Length);
         Assert.Equal(actual, actual.ToLowerInvariant());
         Assert.NotEqual(actual, RecipeDeviceKey.Compute("tvlauncher", "SERIALTESTE1", "PixelTeste"));
         Assert.NotEqual(actual, RecipeDeviceKey.Compute("coruja", "SERIALTESTE2", "PixelTeste"));
         Assert.NotEqual(actual, RecipeDeviceKey.Compute("coruja", "SERIALTESTE1", "OutroModelo"));
+    }
+
+    [Fact]
+    public void DeviceKey_SalCongeladoEPinDoFormato()
+    {
+        // O sal é «oficinaos.install.<produto>.v1» com o produto em minúsculas —
+        // congelado porque a Cloud usa a mesma fórmula para reinstalações grátis
+        // e suporte. Este pin fixa o formato e a normalização: mexer no sal, na
+        // versão ou no casing falha aqui.
+        Assert.Equal(
+            Hmac("oficinaos.install.tvlauncher.v1", "SERIALTESTE1\nPixelTeste"),
+            RecipeDeviceKey.Compute("tvlauncher", "SERIALTESTE1", "PixelTeste"));
+        Assert.Equal(
+            RecipeDeviceKey.Compute("coruja", "SERIALTESTE1", "PixelTeste"),
+            RecipeDeviceKey.Compute("  CORUJA ", "SERIALTESTE1", "PixelTeste"));
     }
 
     private static string Hmac(string salt, string message)

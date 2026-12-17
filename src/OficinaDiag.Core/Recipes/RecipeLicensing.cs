@@ -54,6 +54,11 @@ public sealed class FreeLicenseGate : ILicenseGate
 /// HMAC-SHA256(chave = sal público do produto, mensagem = serial + "\n" + modelo),
 /// hex minúsculas. O sal é público por desenho: a privacidade vem de não ser
 /// reversível sem enumerar seriais, e a contagem é apenas estável por produto.
+///
+/// CONGELADO: o sal «oficinaos.install.<produto>.v1» nunca pode mudar —
+/// a Cloud usa a mesma fórmula para as reinstalações grátis e o suporte, por
+/// isso qualquer alteração quebrava a reconciliação de instalações já vendidas.
+/// Os vetores literais em RecipeLicensingTests falham se alguém mexer nisto.
 /// </summary>
 public static class RecipeDeviceKey
 {
