@@ -1,0 +1,651 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using OficinaDiag.Devices.Exec;
+using OficinaDiag.Security;
+
+namespace OficinaDiag.Recipes.Ui;
+
+/// <summary>Estados da janela de execução de uma receita.</summary>
+public enum RecipeRunViewState
+{
+    Inputs,
+    Plan,
+    Running,
+    End,
+    ResumeOffer,
+}
+
+/// <summary>Diálogos que só a janela pode mostrar — o ViewModel nunca conhece WPF.</summary>
+public interface IRecipeRunUi
+{
+    /// <summary>Fechar a meio da execução: true = o utilizador confirma parar (e desfazer, se antes do ponto).</summary>
+    Task<bool> ConfirmStopWhileRunningAsync(bool beforePointOfNoReturn);
+
+    /// <summary>Abre a pasta do registo de auditoria.</summary>
+    void OpenAuditLog();
+}
+
+/// <summary>Uma linha de input editável no estado «Inputs».</summary>
+public sealed class RecipeInputRow : INotifyPropertyChanged
+{
+    private bool _boolValue;
+    private string _textValue = "";
+    private string? _error;
+
+    public RecipeInputRow(RecipeInput input)
+    {
+        Input = input;
+        _boolValue = input.DefaultValue == "true";
+        _textValue = input.DefaultValue ?? "";
+        Options = [];
+    }
+
+    public RecipeInput Input { get; }
+    public string Id => Input.Id;
+    public string Label => Input.LabelKey is null ? Input.Id : L10n.T(Input.LabelKey);
+
+    public bool IsBoolean => Input.Type == RecipeInputType.Boolean;
+    public bool IsSingleChoice => Input.Type == RecipeInputType.Choice && !Input.Multiple;
+    public bool IsMultiChoice => Input.Type == RecipeInputType.Choice && Input.Multiple;
+    public bool IsTextLike => Input.Type is RecipeInputType.Text or RecipeInputType.Number or RecipeInputType.File;
+
+    public bool BoolValue
+    {
+        get => _boolValue;
+        set { _boolValue = value; OnChanged(); }
+    }
+
+    public string TextValue
+    {
+        get => _textValue;
+        set { _textValue = value; OnChanged(); }
+    }
+
+    /// <summary>Opções de escolha — estáticas do manifesto ou lidas do aparelho (optionsFrom).</summary>
+    public ObservableCollection<string> Options { get; }
+
+    /// <summary>Seleções da escolha múltipla — a janela mantém sincronizado.</summary>
+    public ObservableCollection<string> SelectedOptions { get; } = [];
+
+    public string? Error
+    {
+        get => _error;
+        set { _error = value; OnChanged(); }
+    }
+
+    /// <summary>Valor tipado para o pedido de execução; null quando ainda não há valor válido.</summary>
+    public object? CurrentValue()
+    {
+        if (IsBoolean) return BoolValue;
+        if (IsMultiChoice) return SelectedOptions.ToList();
+        if (Input.Type == RecipeInputType.Number)
+            return string.IsNullOrWhiteSpace(TextValue) ? null : TextValue;
+        return string.IsNullOrWhiteSpace(TextValue) ? null : TextValue;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>Uma linha de passo no plano/execução — risco, estado e se pode desfazer.</summary>
+public sealed class RecipeStepRow : INotifyPropertyChanged
+{
+    private RecipeStepRunStatus _status = RecipeStepRunStatus.Pending;
+    private string? _detail;
+
+    public RecipeStepRow(int displayIndex, string label, string? item, DeviceRisk risk, bool canUndo)
+    {
+        DisplayIndex = displayIndex;
+        Label = label;
+        Item = item;
+        Risk = risk;
+        CanUndo = canUndo;
+    }
+
+    public int DisplayIndex { get; }
+    public string Label { get; }
+    public string? Item { get; }
+    public DeviceRisk Risk { get; }
+    public bool CanUndo { get; }
+
+    /// <summary>Símbolo de risco — texto simples, lê-se nos três temas.</summary>
+    public string RiskGlyph => Risk switch
+    {
+        DeviceRisk.Leitura => "·",
+        DeviceRisk.Reversivel => "↺",
+        _ => "⚠",
+    };
+
+    public bool IsDestructive => Risk == DeviceRisk.Destrutivo;
+
+    public string UndoText => L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
+
+    /// <summary>A faixa «ponto sem retorno» aparece imediatamente acima deste passo.</summary>
+    public bool ShowPnrBand { get; set; }
+
+    public string PnrBandText => L10n.T("recipe.pnr");
+
+    public RecipeStepRunStatus Status
+    {
+        get => _status;
+        set { _status = value; OnChanged(); OnChanged(nameof(IsRunning)); OnChanged(nameof(StatusText)); }
+    }
+
+    public bool IsRunning => Status == RecipeStepRunStatus.Running;
+
+    public string StatusText => Status switch
+    {
+        RecipeStepRunStatus.Pending => L10n.T("recipe.step.pending"),
+        RecipeStepRunStatus.Running => L10n.T("recipe.step.running"),
+        RecipeStepRunStatus.Ok => L10n.T("status.pass"),
+        RecipeStepRunStatus.Warning => L10n.T("status.warn"),
+        RecipeStepRunStatus.Failed => L10n.T("status.fail"),
+        RecipeStepRunStatus.Skipped => L10n.T("status.skipped"),
+        _ => L10n.T("recipe.step.reverted"),
+    };
+
+    public string? Detail
+    {
+        get => _detail;
+        set { _detail = value; OnChanged(); }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+/// <summary>Confirmação pendente apresentada na própria janela (nunca um «OK» genérico).</summary>
+public sealed class RecipeConfirmationRow
+{
+    public RecipeConfirmationRow(RecipeConfirmationRequest request)
+    {
+        Text = L10n.T(request.ConfirmationKey);
+        Label = L10n.T(request.LabelKey);
+        Explain = request.ExplainKey is null ? null : L10n.T(request.ExplainKey);
+        IsDestructive = request.Risk == DeviceRisk.Destrutivo;
+        CanUndo = request.CanUndo;
+    }
+
+    public string Text { get; }
+    public string Label { get; }
+    public string? Explain { get; }
+    public bool IsDestructive { get; }
+    public bool CanUndo { get; }
+
+    public string CanUndoText => L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
+}
+
+/// <summary>
+/// ViewModel da janela de execução de receitas — a primeira peça MVVM da app.
+/// Não conhece WPF: a janela liga-se por binding e implementa <see cref="IRecipeRunUi"/>.
+/// O motor corre em background; os eventos chegam ao contexto de sincronização
+/// capturado na construção (o Dispatcher da janela em produção, inline nos testes).
+/// </summary>
+public sealed class RecipeRunViewModel : INotifyPropertyChanged
+{
+    private readonly Recipe _recipe;
+    private readonly RecipeEngine _engine;
+    private readonly RecipeRunJournal _journal;
+    private readonly RecipeRunRequest _baseRequest;
+    private readonly IReadOnlyDictionary<string, object?> _presetInputs;
+    private readonly IRecipeRunUi _ui;
+    private readonly Func<DeviceExec> _execFactory;
+    private readonly SynchronizationContext? _sync;
+    private CancellationTokenSource? _runCts;
+
+    private RecipeRunViewState _state;
+    private string? _errorText;
+    private string? _endSummary;
+    private string? _resumeText;
+    private int? _pointOfNoReturnIndex;
+    private bool _canRevert;
+    private RecipeConfirmationRow? _pendingConfirmation;
+    private TaskCompletionSource<bool>? _confirmationTcs;
+    private RecipeIncompleteRun? _incomplete;
+
+    public RecipeRunViewModel(
+        Recipe recipe,
+        RecipeEngine engine,
+        RecipeRunJournal journal,
+        RecipeRunRequest baseRequest,
+        IRecipeRunUi ui,
+        IReadOnlyDictionary<string, object?>? presetInputs = null,
+        Func<DeviceExec>? execFactory = null)
+    {
+        _recipe = recipe;
+        _engine = engine;
+        _journal = journal;
+        _baseRequest = baseRequest;
+        _ui = ui;
+        _execFactory = execFactory ?? (() => new DeviceExec(FindAdbPath()));
+        _presetInputs = presetInputs ?? new Dictionary<string, object?>(StringComparer.Ordinal);
+        _sync = SynchronizationContext.Current;
+
+        Title = L10n.T(recipe.TitleKey);
+        Summary = L10n.T(recipe.SummaryKey);
+        DeviceLine = baseRequest.Model + " · " + Redactor.MaskValue(baseRequest.TargetSerial);
+        EstimatedLine = L10n.F("recipe.estimated", recipe.EstimatedSeconds);
+        foreach (var input in recipe.Inputs.Where(i => !i.Hidden))
+        {
+            var row = new RecipeInputRow(input);
+            if (input.Type == RecipeInputType.Choice && input.Choices.Count > 0)
+                foreach (var choice in input.Choices)
+                    row.Options.Add(ChoiceText(input, choice));
+            InputRows.Add(row);
+        }
+    }
+
+    public string Title { get; }
+    public string Summary { get; }
+    public string DeviceLine { get; }
+    public string EstimatedLine { get; }
+
+    public ObservableCollection<RecipeInputRow> InputRows { get; } = [];
+    public ObservableCollection<RecipeStepRow> StepRows { get; } = [];
+    public ObservableCollection<string> PrecheckRows { get; } = [];
+
+    public RecipeRunViewState State
+    {
+        get => _state;
+        private set { _state = value; OnChanged(); OnChanged(nameof(IsInputs)); OnChanged(nameof(IsPlan));
+            OnChanged(nameof(IsRunning)); OnChanged(nameof(IsEnd)); OnChanged(nameof(IsResumeOffer));
+            OnChanged(nameof(ShowSteps)); }
+    }
+
+    public string InputsHint => L10n.T("recipe.inputs.hint");
+
+    /// <summary>Plano, execução e fim partilham a lista de passos.</summary>
+    public bool ShowSteps => State is RecipeRunViewState.Plan or RecipeRunViewState.Running or RecipeRunViewState.End;
+
+    public bool IsInputs => State == RecipeRunViewState.Inputs;
+    public bool IsPlan => State == RecipeRunViewState.Plan;
+    public bool IsRunning => State == RecipeRunViewState.Running;
+    public bool IsEnd => State == RecipeRunViewState.End;
+    public bool IsResumeOffer => State == RecipeRunViewState.ResumeOffer;
+
+    public string? ErrorText
+    {
+        get => _errorText;
+        private set { _errorText = value; OnChanged(); OnChanged(nameof(HasError)); }
+    }
+
+    public bool HasError => ErrorText is not null;
+
+    public string? EndSummary
+    {
+        get => _endSummary;
+        private set { _endSummary = value; OnChanged(); }
+    }
+
+    public string? ResumeText
+    {
+        get => _resumeText;
+        private set { _resumeText = value; OnChanged(); }
+    }
+
+    public int? PointOfNoReturnIndex
+    {
+        get => _pointOfNoReturnIndex;
+        private set { _pointOfNoReturnIndex = value; OnChanged(); }
+    }
+
+    private bool _canStart = true;
+
+    /// <summary>Falso quando uma pré-verificação bloqueia — o Começar fica desligado.</summary>
+    public bool CanStart
+    {
+        get => _canStart;
+        private set { _canStart = value; OnChanged(); }
+    }
+
+    public bool CanRevert
+    {
+        get => _canRevert;
+        private set { _canRevert = value; OnChanged(); }
+    }
+
+    private string _stopText = L10n.T("recipe.stop");
+
+    /// <summary>«Parar e desfazer» antes do ponto sem retorno; «Parar» depois.</summary>
+    public string StopText
+    {
+        get => _stopText;
+        private set { _stopText = value; OnChanged(); }
+    }
+
+    public RecipeConfirmationRow? PendingConfirmation
+    {
+        get => _pendingConfirmation;
+        private set { _pendingConfirmation = value; OnChanged(); OnChanged(nameof(HasPendingConfirmation)); }
+    }
+
+    public bool HasPendingConfirmation => PendingConfirmation is not null;
+
+    /// <summary>Resultado da última execução — o hospedeiro usa-o para o relatório.</summary>
+    public RecipeRunResult? Result { get; private set; }
+
+    /// <summary>Verdade depois de um Desfazer completo — o relatório já não representa o aparelho.</summary>
+    public bool WasReverted { get; private set; }
+
+    /// <summary>Texto localizado de uma opção — as choices da manutenção têm chave própria (maint.saver.*).</summary>
+    private static string ChoiceText(RecipeInput input, string choice)
+    {
+        var key = $"{input.LabelKey}.{choice}";
+        var text = L10n.T(key);
+        return text == key ? choice : text;
+    }
+
+    private void Post(Action action)
+    {
+        if (_sync is null) action();
+        else _sync.Post(_ => action(), null);
+    }
+
+    // ── fluxo ─────────────────────────────────────────────────────────
+
+    /// <summary>Entrada da janela: retoma pendente, inputs ou direto ao plano.</summary>
+    public async Task InitializeAsync(CancellationToken ct = default)
+    {
+        var deviceKey = RecipeDeviceKey.Compute(_recipe.Product ?? _recipe.Id,
+            _baseRequest.TargetSerial, _baseRequest.Model);
+        _incomplete = _journal.FindIncomplete(_recipe.Id, deviceKey);
+        if (_incomplete is not null)
+        {
+            ResumeText = L10n.F("recipe.resume.info",
+                _incomplete.StartedAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture),
+                _incomplete.CompletedSteps);
+            State = RecipeRunViewState.ResumeOffer;
+            return;
+        }
+
+        if (InputRows.Count > 0)
+        {
+            State = RecipeRunViewState.Inputs;
+            await LoadDynamicOptionsAsync(ct).ConfigureAwait(false);
+            return;
+        }
+
+        await BuildPlanAsync(ct).ConfigureAwait(false);
+    }
+
+    private async Task LoadDynamicOptionsAsync(CancellationToken ct)
+    {
+        foreach (var row in InputRows.Where(r => r.Input.OptionsFrom is not null))
+        {
+            try
+            {
+                var exec = _execFactory();
+                var options = await Task.Run(() => RecipeOptionsLoader.LoadAsync(
+                    row.Input.OptionsFrom!, exec, _baseRequest.TargetSerial, ct), ct).ConfigureAwait(false);
+                Post(() =>
+                {
+                    row.Options.Clear();
+                    foreach (var option in options) row.Options.Add(option);
+                });
+            }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    /// <summary>adb junto à app — o mesmo caminho que o MainWindow usa.</summary>
+    internal static string FindAdbPath()
+    {
+        var local = Path.Combine(AppContext.BaseDirectory, "tools", "platform-tools",
+            OperatingSystem.IsWindows() ? "adb.exe" : "adb");
+        return File.Exists(local) ? local : "adb";
+    }
+
+    /// <summary>Continuar do estado de inputs: valida, expande e mostra o plano.</summary>
+    public async Task ContinueFromInputsAsync(CancellationToken ct = default)
+    {
+        ErrorText = null;
+        foreach (var row in InputRows) row.Error = null;
+        try
+        {
+            await BuildPlanAsync(ct).ConfigureAwait(false);
+        }
+        catch (RecipeValidationException ex)
+        {
+            ErrorText = ex.Message;
+        }
+    }
+
+    private IReadOnlyDictionary<string, object?> CollectInputs()
+    {
+        var inputs = new Dictionary<string, object?>(_presetInputs, StringComparer.Ordinal);
+        foreach (var row in InputRows)
+        {
+            var value = row.CurrentValue();
+            if (value is not null) inputs[row.Id] = value;
+        }
+        return inputs;
+    }
+
+    private async Task BuildPlanAsync(CancellationToken ct)
+    {
+        var request = _baseRequest with { Inputs = CollectInputs() };
+        RecipePlan plan;
+        try
+        {
+            plan = await Task.Run(() => _engine.PlanAsync(_recipe, request, ct), ct).ConfigureAwait(false);
+        }
+        catch (RecipeValidationException)
+        {
+            throw;
+        }
+        Post(() =>
+        {
+            StepRows.Clear();
+            foreach (var step in plan.Steps)
+            {
+                var label = L10n.T(step.LabelKey);
+                if (step.Item is not null) label += " — " + step.Item;
+                StepRows.Add(new RecipeStepRow(step.DisplayIndex, label, step.Item, step.Risk, step.CanUndo));
+            }
+            PrecheckRows.Clear();
+            foreach (var precheck in plan.Prechecks)
+            {
+                var status = precheck.Status switch
+                {
+                    RecipePrecheckStatus.Ok => "OK",
+                    RecipePrecheckStatus.Warning => L10n.T("status.warn"),
+                    _ => L10n.T("status.fail"),
+                };
+                PrecheckRows.Add($"{status} — {L10n.T(precheck.LabelKey)}");
+            }
+            PointOfNoReturnIndex = plan.PointOfNoReturnDisplayIndex;
+            if (plan.PointOfNoReturnDisplayIndex is { } pnr)
+                foreach (var row in StepRows.Where(r => r.DisplayIndex == pnr))
+                    row.ShowPnrBand = true;
+            UpdateStopText();
+            CanStart = !plan.Blocked;
+            ErrorText = plan.Blocked ? L10n.T("recipe.blocked") : null;
+            State = RecipeRunViewState.Plan;
+        });
+    }
+
+    /// <summary>Começar a execução a partir do plano confirmado.</summary>
+    public Task StartAsync(CancellationToken ct = default) => RunCoreAsync(null, ct);
+
+    /// <summary>Retomar a execução incompleta que a janela ofereceu.</summary>
+    public Task ResumeAsync(CancellationToken ct = default) =>
+        RunCoreAsync(_incomplete?.RunId, ct);
+
+    private async Task RunCoreAsync(string? resumeRunId, CancellationToken ct)
+    {
+        ErrorText = null;
+        State = RecipeRunViewState.Running;
+        UpdateStopText();
+        _runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var request = _baseRequest with { Inputs = CollectInputs(), ResumeRunId = resumeRunId };
+        var progress = new Progress<RecipeEvent>(OnEngineEvent);
+
+        RecipeRunResult result;
+        try
+        {
+            result = await Task.Run(
+                () => _engine.RunAsync(_recipe, request, new ViewModelConfirmer(this), progress, _runCts.Token),
+                _runCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Post(() =>
+            {
+                ErrorText = ex.Message;
+                State = RecipeRunViewState.End;
+            });
+            return;
+        }
+
+        Post(() => ApplyResult(result));
+    }
+
+    private void ApplyResult(RecipeRunResult result)
+    {
+        Result = result;
+        foreach (var step in result.Steps)
+        {
+            var row = StepRows.FirstOrDefault(r => r.DisplayIndex == step.DisplayIndex);
+            if (row is null) continue;
+            row.Status = step.Status;
+            row.Detail = step.Detail;
+        }
+
+        if (result.Status == RecipeRunStatus.RequiresResumeDecision && result.IncompleteRun is { } incomplete)
+        {
+            _incomplete = incomplete;
+            ResumeText = L10n.F("recipe.resume.info",
+                incomplete.StartedAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture),
+                incomplete.CompletedSteps);
+            State = RecipeRunViewState.ResumeOffer;
+            return;
+        }
+
+        CanRevert = result.Steps.Any(s => s.Status == RecipeStepRunStatus.Ok && s.CanUndo);
+        EndSummary = result.Status switch
+        {
+            RecipeRunStatus.Completed => L10n.F("recipe.end.done", Count(result, RecipeStepRunStatus.Ok)),
+            RecipeRunStatus.CompletedWithWarnings => L10n.F("recipe.end.warnings",
+                Count(result, RecipeStepRunStatus.Ok), Count(result, RecipeStepRunStatus.Warning)),
+            RecipeRunStatus.Cancelled => L10n.T("recipe.end.cancelled"),
+            RecipeRunStatus.Interrupted => L10n.T("recipe.end.interrupted"),
+            _ => L10n.F("recipe.end.failed", result.Error ?? ""),
+        };
+        if (result.ManualRevertKey is not null)
+            EndSummary += "\n" + L10n.T(result.ManualRevertKey);
+        if (result.Error is not null && result.Status != RecipeRunStatus.Failed)
+            EndSummary += "\n" + result.Error;
+        State = RecipeRunViewState.End;
+    }
+
+    private static int Count(RecipeRunResult result, RecipeStepRunStatus status) =>
+        result.Steps.Count(s => s.Status == status);
+
+    private bool IsBeforePointOfNoReturn() =>
+        PointOfNoReturnIndex is null ||
+        StepRows.All(r => r.DisplayIndex < PointOfNoReturnIndex || r.Status != RecipeStepRunStatus.Ok);
+
+    private void UpdateStopText() =>
+        StopText = L10n.T(IsBeforePointOfNoReturn() ? "recipe.stop.undo" : "recipe.stop");
+
+    private void OnEngineEvent(RecipeEvent ev)
+    {
+        UpdateStopText();
+        if (ev.DisplayIndex is not { } index) return;
+        var row = StepRows.FirstOrDefault(r => r.DisplayIndex == index);
+        if (row is null) return;
+        row.Status = ev.Kind switch
+        {
+            RecipeEventKind.StepStarted => RecipeStepRunStatus.Running,
+            RecipeEventKind.StepOk => RecipeStepRunStatus.Ok,
+            RecipeEventKind.StepWarning => RecipeStepRunStatus.Warning,
+            RecipeEventKind.StepFailed => RecipeStepRunStatus.Failed,
+            RecipeEventKind.StepReverted => RecipeStepRunStatus.Reverted,
+            _ => row.Status,
+        };
+        if (ev.Detail is not null) row.Detail = ev.Detail;
+    }
+
+    /// <summary>Parar a execução — antes do ponto sem retorno o motor desfaz sozinho.</summary>
+    public void Stop() => _runCts?.Cancel();
+
+    /// <summary>Desfazer o que a execução terminada escreveu, em ordem inversa.</summary>
+    public async Task RevertAsync(CancellationToken ct = default)
+    {
+        var runId = Result?.RunId ?? _incomplete?.RunId;
+        if (runId is null) return;
+        ErrorText = null;
+        try
+        {
+            var revert = await Task.Run(() => _engine.RevertAsync(
+                runId, _baseRequest.TargetSerial, _baseRequest.Model,
+                artifactResolver: _baseRequest.ArtifactResolver, ct: ct), ct).ConfigureAwait(false);
+            Post(() =>
+            {
+                if (revert.Error is null)
+                {
+                    foreach (var row in StepRows)
+                        if (row.Status == RecipeStepRunStatus.Ok && row.CanUndo)
+                            row.Status = RecipeStepRunStatus.Reverted;
+                    CanRevert = false;
+                    WasReverted = true;
+                    EndSummary = L10n.T("recipe.end.reverted");
+                    State = RecipeRunViewState.End;
+                }
+                else ErrorText = revert.Error;
+            });
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Ver o registo — abre a pasta do audit log.</summary>
+    public void OpenLog() => _ui.OpenAuditLog();
+
+    /// <summary>
+    /// Pedido de fecho da janela. A meio da execução vale como Parar, com
+    /// confirmação — o utilizador escolhe, nunca se fecha sem resposta.
+    /// </summary>
+    public async Task<bool> ConfirmCloseAsync()
+    {
+        if (State != RecipeRunViewState.Running) return true;
+        if (!await _ui.ConfirmStopWhileRunningAsync(IsBeforePointOfNoReturn()).ConfigureAwait(false))
+            return false;
+        Stop();
+        return true;
+    }
+
+    // ── confirmação de passos ─────────────────────────────────────────
+
+    private sealed class ViewModelConfirmer(RecipeRunViewModel vm) : IRecipeConfirmer
+    {
+        public async Task<bool> ConfirmAsync(RecipeConfirmationRequest request, CancellationToken ct = default)
+        {
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            vm._confirmationTcs = tcs;
+            var row = new RecipeConfirmationRow(request);
+            vm.Post(() => vm.PendingConfirmation = row);
+            await using (ct.Register(() => tcs.TrySetResult(false)).ConfigureAwait(false))
+            {
+                var answer = await tcs.Task.ConfigureAwait(false);
+                vm.Post(() => vm.PendingConfirmation = null);
+                return answer;
+            }
+        }
+    }
+
+    /// <summary>Resposta da janela à confirmação pendente.</summary>
+    public void ResolveConfirmation(bool confirmed) =>
+        _confirmationTcs?.TrySetResult(confirmed);
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}

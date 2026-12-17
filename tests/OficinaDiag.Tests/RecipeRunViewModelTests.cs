@@ -1,0 +1,185 @@
+using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
+using OficinaDiag.Recipes;
+using OficinaDiag.Recipes.Ui;
+using Xunit;
+
+namespace OficinaDiag.Tests;
+
+/// <summary>
+/// A primeira peça MVVM da app (DG-2b bloco 5): os estados da janela e as
+/// transições provam-se sem WPF — o ViewModel é framework-free de propósito.
+/// </summary>
+public sealed class RecipeRunViewModelTests
+{
+    private const string DestructiveManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.vm.destructive",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.uninstall",
+          "params": { "package": "com.demo" },
+          "label": "maint.act.animoff",
+          "confirmKey": "recipe.confirm.destructive",
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "pointOfNoReturn": 0,
+      "confirmations": ["recipe.confirm.destructive"],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 15
+    }
+    """;
+
+    [Fact]
+    public async Task PassoDestrutivo_PedeConfirmacaoENaoCorreSeRecusado()
+    {
+        using var harness = new Harness();
+        var vm = NewVm(harness, RecipeLoader.Load(DestructiveManifest));
+        await vm.InitializeAsync();
+        Assert.Equal(RecipeRunViewState.Plan, vm.State);
+
+        var run = vm.StartAsync();
+        var deadline = Environment.TickCount64 + 5000;
+        while (!vm.HasPendingConfirmation && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+        Assert.True(vm.HasPendingConfirmation);
+        Assert.True(vm.PendingConfirmation!.IsDestructive);
+
+        vm.ResolveConfirmation(false);
+        while (vm.State != RecipeRunViewState.End && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+        await run;
+
+        // recusado — o settings put nunca saiu para o aparelho
+        Assert.DoesNotContain(harness.Calls, c => c.Contains("pm uninstall", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task FecharEmPlano_NaoPedeConfirmacao()
+    {
+        using var harness = new Harness();
+        var vm = NewVm(harness, RecipeLoader.Load(DestructiveManifest));
+        await vm.InitializeAsync();
+        Assert.Equal(RecipeRunViewState.Plan, vm.State);
+        Assert.True(await vm.ConfirmCloseAsync());
+    }
+
+    [Fact]
+    public async Task FecharACorrer_PerguntaAoUtilizador()
+    {
+        using var harness = new Harness();
+        harness.BlockWrites = true;
+        var ui = new FakeUi();
+        var vm = NewVm(harness, RecipeLoader.Load(DestructiveManifest), ui);
+        await vm.InitializeAsync();
+        var run = vm.StartAsync();
+        var deadline = Environment.TickCount64 + 5000;
+        while (!vm.HasPendingConfirmation && Environment.TickCount64 < deadline)
+            await Task.Delay(20);
+        // confirma o passo — fica a correr dentro do write bloqueado
+        vm.ResolveConfirmation(true);
+        while (vm.State != RecipeRunViewState.Running || harness.WriteStarted == 0)
+        {
+            if (Environment.TickCount64 >= deadline) break;
+            await Task.Delay(20);
+        }
+
+        ui.AnswerStop = false;
+        Assert.False(await vm.ConfirmCloseAsync());
+        ui.AnswerStop = true;
+        Assert.True(await vm.ConfirmCloseAsync());
+        harness.ReleaseWrites();
+        try { await run; } catch (OperationCanceledException) { }
+    }
+
+    private static RecipeRunViewModel NewVm(Harness harness, Recipe recipe, FakeUi? ui = null) =>
+        new(recipe, harness.Engine, harness.Journal, harness.Request, ui ?? new FakeUi());
+
+    private sealed class FakeUi : IRecipeRunUi
+    {
+        public bool AnswerStop { get; set; } = true;
+        public int StopQuestions { get; private set; }
+
+        public Task<bool> ConfirmStopWhileRunningAsync(bool beforePointOfNoReturn)
+        {
+            StopQuestions++;
+            return Task.FromResult(AnswerStop);
+        }
+
+        public void OpenAuditLog() { }
+    }
+
+    private sealed class Harness : IDisposable
+    {
+        private readonly DirectoryInfo _dir;
+        private readonly SemaphoreSlim _writeGate = new(0, 1);
+        private int _writeStarted;
+
+        public Harness()
+        {
+            _dir = Directory.CreateTempSubdirectory("oficinadiag-vm-");
+            var adb = Path.Combine(_dir.FullName, "adb.exe");
+            File.WriteAllText(adb, "fake");
+            Journal = new RecipeRunJournal(Path.Combine(_dir.FullName, "recipe-runs.jsonl"));
+            Exec = new DeviceExec(adb, null, Runner);
+            Engine = new RecipeEngine(Exec, journal: Journal, probe: new Probe());
+            Request = new RecipeRunRequest
+            {
+                TargetSerial = "SERIAL1",
+                Model = "modelo-teste",
+                Platform = RecipePlatform.Android,
+            };
+        }
+
+        public DeviceExec Exec { get; }
+        public RecipeEngine Engine { get; }
+        public RecipeRunJournal Journal { get; }
+        public RecipeRunRequest Request { get; }
+        public List<string> Calls { get; } = [];
+        public bool BlockWrites { get; set; }
+        public int WriteStarted => _writeStarted;
+
+        public void ReleaseWrites() => _writeGate.Release();
+
+        private ToolProcessResult Runner(string exe, IReadOnlyList<string> args, int timeoutMs,
+            CancellationToken ct, System.Text.Encoding? encoding)
+        {
+            var line = string.Join(' ', args);
+            Calls.Add(line);
+            if (BlockWrites && line.Contains("pm uninstall", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _writeStarted);
+                _writeGate.Wait(ct);
+            }
+            string stdout = "";
+            if (line.Contains("window_animation_scale; settings get", StringComparison.Ordinal))
+                stdout = "1.0\n1.0\n1.0\n0\n";
+            else if (line.Contains("pm list packages", StringComparison.Ordinal))
+                stdout = "package:com.alpha\npackage:com.beta\n";
+            else if (line.Contains("cat /proc/meminfo", StringComparison.Ordinal))
+                stdout = "MemAvailable: 1500000 kB\n";
+            return new ToolProcessResult(stdout, "", 0, false, false, true);
+        }
+
+        public void Dispose()
+        {
+            try { _dir.Delete(true); } catch { }
+        }
+    }
+
+    private sealed class Probe : IRecipeDeviceProbe
+    {
+        public Task<string?> GetPresentTargetAsync(string expectedTarget, CancellationToken ct = default) =>
+            Task.FromResult<string?>(expectedTarget);
+    }
+}

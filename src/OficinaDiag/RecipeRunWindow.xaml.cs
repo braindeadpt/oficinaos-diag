@@ -1,0 +1,244 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using OficinaDiag.Recipes;
+using OficinaDiag.Recipes.Ui;
+
+namespace OficinaDiag;
+
+/// <summary>
+/// Janela genérica de execução de receitas — a primeira peça MVVM da app.
+/// Toda a lógica vive no <see cref="RecipeRunViewModel"/> (Core, testável);
+/// aqui ficam só os botões por estado, o overlay de confirmação e os diálogos
+/// que precisam de uma janela real.
+/// </summary>
+public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
+{
+    private readonly RecipeRunViewModel _vm;
+    private readonly string _auditDir;
+    private bool _forceClose;
+
+    /// <summary>
+    /// A janela constrói o próprio ViewModel — é ela que implementa os diálogos
+    /// (<see cref="IRecipeRunUi"/>), por isso não podia recebê-lo já feito.
+    /// </summary>
+    public RecipeRunWindow(
+        Recipe recipe,
+        RecipeEngine engine,
+        RecipeRunJournal journal,
+        RecipeRunRequest baseRequest,
+        IReadOnlyDictionary<string, object?>? presetInputs = null,
+        Func<Devices.Exec.DeviceExec>? execFactory = null)
+    {
+        InitializeComponent();
+        _auditDir = Path.GetDirectoryName(journal.FilePath) ?? ".";
+        _vm = new RecipeRunViewModel(recipe, engine, journal, baseRequest, this, presetInputs, execFactory);
+        DataContext = _vm;
+
+        ApplyStrings();
+        UpdateButtons();
+        L10n.Changed += ApplyStrings;
+        _vm.PropertyChanged += Vm_PropertyChanged;
+        Closed += (_, _) =>
+        {
+            L10n.Changed -= ApplyStrings;
+            _vm.PropertyChanged -= Vm_PropertyChanged;
+        };
+
+        Loaded += (_, _) =>
+        {
+            var wa = SystemParameters.WorkArea;
+            MaxWidth = Math.Min(MaxWidth, wa.Width);
+            MaxHeight = Math.Min(MaxHeight, wa.Height);
+            MinWidth = Math.Min(MinWidth, MaxWidth);
+            MinHeight = Math.Min(MinHeight, MaxHeight);
+            if (Width > wa.Width) Width = wa.Width;
+            if (Height > wa.Height) Height = wa.Height;
+            _ = _vm.InitializeAsync();
+        };
+
+        Closing += async (_, e) =>
+        {
+            if (_forceClose) return;
+            e.Cancel = true;
+            if (await _vm.ConfirmCloseAsync())
+            {
+                _forceClose = true;
+                Close();
+            }
+        };
+    }
+
+    /// <summary>O resultado da execução — o hospedeiro lê-o depois do fecho.</summary>
+    public RecipeRunResult? Result => _vm.Result;
+
+    /// <summary>O ViewModel — o UiShots e os testes de integração conduzem a janela por aqui.</summary>
+    public RecipeRunViewModel ViewModel => _vm;
+
+    /// <summary>Verdade quando a execução terminada foi totalmente desfeita na janela.</summary>
+    public bool WasReverted => _vm.WasReverted;
+
+    private void ApplyStrings()
+    {
+        Title = _vm.Title;
+        LogBtn.Content = L10n.Btn("recipe.viewlog");
+        CancelBtn.Content = L10n.Btn("btn.cancel");
+        ConfirmNoBtn.Content = L10n.Btn("recipe.confirm.no");
+        UpdateButtons();
+    }
+
+    private void Vm_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(RecipeRunViewModel.State)
+            or nameof(RecipeRunViewModel.CanStart) or nameof(RecipeRunViewModel.CanRevert)
+            or nameof(RecipeRunViewModel.StopText))
+            UpdateButtons();
+        if (e.PropertyName == nameof(RecipeRunViewModel.PendingConfirmation))
+            UpdateConfirmOverlay();
+    }
+
+    /// <summary>Os botões certos para cada estado — o XAML não os esconde sozinho.</summary>
+    private void UpdateButtons()
+    {
+        void Set(Button btn, bool visible, string? textKey = null, bool enabled = true, bool terminalText = false)
+        {
+            btn.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (!visible || textKey is null) return;
+            btn.Content = terminalText ? L10n.T(textKey) : L10n.Btn(textKey);
+            btn.IsEnabled = enabled;
+        }
+
+        LogBtn.Visibility = _vm.IsEnd ? Visibility.Visible : Visibility.Collapsed;
+        switch (_vm.State)
+        {
+            case RecipeRunViewState.Inputs:
+                Set(PrimaryBtn, true, "recipe.continue");
+                Set(SecondaryBtn, false);
+                Set(CancelBtn, true, "btn.cancel");
+                break;
+            case RecipeRunViewState.Plan:
+                Set(PrimaryBtn, true, "recipe.start", _vm.CanStart);
+                Set(SecondaryBtn, false);
+                Set(CancelBtn, true, "btn.cancel");
+                break;
+            case RecipeRunViewState.Running:
+                PrimaryBtn.Visibility = Visibility.Visible;
+                PrimaryBtn.Content = L10n.UseTerminalChrome ? $"[ {_vm.StopText} ]" : _vm.StopText;
+                PrimaryBtn.IsEnabled = true;
+                Set(SecondaryBtn, false);
+                Set(CancelBtn, false);
+                break;
+            case RecipeRunViewState.End:
+                Set(PrimaryBtn, true, "recipe.close");
+                Set(SecondaryBtn, _vm.CanRevert, "recipe.revert");
+                Set(CancelBtn, false);
+                break;
+            case RecipeRunViewState.ResumeOffer:
+                Set(PrimaryBtn, true, "recipe.resume");
+                Set(SecondaryBtn, true, "recipe.revert");
+                Set(CancelBtn, true, "recipe.close");
+                break;
+        }
+    }
+
+    private void UpdateConfirmOverlay()
+    {
+        var pending = _vm.PendingConfirmation;
+        ConfirmOverlay.Visibility = pending is null ? Visibility.Collapsed : Visibility.Visible;
+        if (pending is null) return;
+        // Destrutivo: o botão diz a ação («Desinstalar», nunca «OK»).
+        ConfirmYesBtn.Content = pending.IsDestructive
+            ? L10n.UseTerminalChrome ? $"[ {pending.Label} ]" : pending.Label
+            : L10n.Btn("recipe.confirm.yes.destructive");
+    }
+
+    // ── botões ──────────────────────────────────────────────────────────
+
+    private async void Primary_Click(object sender, RoutedEventArgs e)
+    {
+        PrimaryBtn.IsEnabled = false;
+        try
+        {
+            switch (_vm.State)
+            {
+                case RecipeRunViewState.Inputs:
+                    await _vm.ContinueFromInputsAsync();
+                    break;
+                case RecipeRunViewState.Plan:
+                    await _vm.StartAsync();
+                    break;
+                case RecipeRunViewState.Running:
+                    _vm.Stop();
+                    break;
+                case RecipeRunViewState.ResumeOffer:
+                    await _vm.ResumeAsync();
+                    break;
+                case RecipeRunViewState.End:
+                    _forceClose = true;
+                    Close();
+                    break;
+            }
+        }
+        finally
+        {
+            UpdateButtons();
+        }
+    }
+
+    private async void Secondary_Click(object sender, RoutedEventArgs e)
+    {
+        SecondaryBtn.IsEnabled = false;
+        try
+        {
+            if (_vm.State is RecipeRunViewState.End or RecipeRunViewState.ResumeOffer)
+                await _vm.RevertAsync();
+        }
+        finally
+        {
+            UpdateButtons();
+        }
+    }
+
+    private async void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        // Em Inputs/Plano cancelar fecha direto; na retoma o «Fechar» também.
+        if (await _vm.ConfirmCloseAsync())
+        {
+            _forceClose = true;
+            Close();
+        }
+    }
+
+    private void ConfirmYes_Click(object sender, RoutedEventArgs e) => _vm.ResolveConfirmation(true);
+    private void ConfirmNo_Click(object sender, RoutedEventArgs e) => _vm.ResolveConfirmation(false);
+
+    private void MultiList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ListBox list || list.Tag is not RecipeInputRow row) return;
+        row.SelectedOptions.Clear();
+        foreach (var item in list.SelectedItems.Cast<string>())
+            row.SelectedOptions.Add(item);
+    }
+
+    private void Log_Click(object sender, RoutedEventArgs e) => OpenAuditLog();
+
+    // ── IRecipeRunUi ────────────────────────────────────────────────────
+
+    public Task<bool> ConfirmStopWhileRunningAsync(bool beforePointOfNoReturn)
+    {
+        var text = L10n.T("recipe.close.running");
+        if (beforePointOfNoReturn)
+            text += "\n" + L10n.T("recipe.end.cancelled");
+        var answer = MessageBox.Show(this, text, L10n.T("recipe.close.title"),
+            MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        return Task.FromResult(answer == MessageBoxResult.Yes);
+    }
+
+    public void OpenAuditLog()
+    {
+        Directory.CreateDirectory(_auditDir);
+        Process.Start(new ProcessStartInfo("explorer.exe", _auditDir) { UseShellExecute = true });
+    }
+}
