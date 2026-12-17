@@ -60,18 +60,38 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         };
 
         // Só se intercepta o fecho a meio da execução — fora isso a janela
-        // fecha direto. O await é genuíno (o MessageBox espera resposta), por
-        // isso o segundo Close já não é reentrante no evento Closing.
-        Closing += async (_, e) =>
+        // fecha direto. A confirmação NÃO pode correr dentro do evento: o
+        // MessageBox é síncrono e bloqueava o Closing a meio, deixando a janela
+        // no estado «a fechar» durante toda a espera — o Close depois da
+        // resposta era reentrante e explodia (InvalidOperationException).
+        Closing += (_, e) =>
         {
             if (_forceClose || _vm.State != Recipes.Ui.RecipeRunViewState.Running) return;
             e.Cancel = true;
+            if (!_confirmandoFecho) _ = FecharAposConfirmacaoAsync();
+        };
+    }
+
+    private bool _confirmandoFecho;
+
+    /// <summary>Fora do evento Closing (o Yield garante-o) pergunta-se ao operador;
+    /// o Close depois do Sim já encontra a janela fora do estado «a fechar».</summary>
+    private async Task FecharAposConfirmacaoAsync()
+    {
+        _confirmandoFecho = true;
+        try
+        {
+            await Task.Yield();
             if (await _vm.ConfirmCloseAsync())
             {
                 _forceClose = true;
                 Close();
             }
-        };
+        }
+        finally
+        {
+            _confirmandoFecho = false;
+        }
     }
 
     /// <summary>O resultado da execução — o hospedeiro lê-o depois do fecho.</summary>
