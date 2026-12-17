@@ -449,11 +449,11 @@ public static class AdbCommands
 
         var parts = new List<string>();
         if (brightness is not null)
-            parts.Add($"settings put system screen_brightness {Number(brightness, nameof(brightness), 0, 65535)}");
+            parts.Add($"settings put system screen_brightness {Number(brightness, nameof(brightness), 0, int.MaxValue)}");
         if (brightnessMode is not null)
             parts.Add($"settings put system screen_brightness_mode {Number(brightnessMode, nameof(brightnessMode), 0, 1)}");
         if (stayOn is not null)
-            parts.Add($"settings put global stay_on_while_plugged_in {Number(stayOn, nameof(stayOn), 0, 15)}");
+            parts.Add($"settings put global stay_on_while_plugged_in {Number(stayOn, nameof(stayOn), 0, int.MaxValue)}");
         else
             parts.Add("svc power stayon false");
         parts.Add("input keyevent KEYCODE_SLEEP");

@@ -51,12 +51,23 @@ public sealed class AndroidScreenStateTests
     }
 
     [Theory]
-    [InlineData("65536\n0\n7\n")]
-    [InlineData("180\n2\n7\n")]
-    [InlineData("180\n0\n16\n")]
-    public void Parse_ValorForaDoIntervaloÉRejeitadoAntesDoStress(string output)
+    [InlineData("65536\n0\n7\n", "65536", "0", "7")]
+    [InlineData("180\n0\n16\n", "180", "0", "16")]
+    public void Parse_ValoresNumericosCapturadosSaoAceitesParaRestauro(
+        string output, string brightness, string mode, string stayOn)
     {
-        Assert.Throws<ArgumentException>(() => AndroidCollector.ParseScreenState(output));
+        var st = AndroidCollector.ParseScreenState(output);
+
+        Assert.NotNull(st);
+        Assert.Equal(brightness, st!.Brightness);
+        Assert.Equal(mode, st.BrightnessMode);
+        Assert.Equal(stayOn, st.StayOn);
+    }
+
+    [Fact]
+    public void Parse_ModoDeBrilhoForaDoContratoÉRejeitadoAntesDoStress()
+    {
+        Assert.Throws<ArgumentException>(() => AndroidCollector.ParseScreenState("180\n2\n7\n"));
     }
 
     [Fact]
@@ -93,7 +104,8 @@ public sealed class AndroidScreenStateTests
 
         Assert.Contains("settings put global stay_on_while_plugged_in 15", joined);
         Assert.Contains("input keyevent KEYCODE_SLEEP", joined);
-        Assert.Throws<ArgumentException>(() => AdbCommands.RestoreScreenState(null, null, "16"));
+        Assert.Contains("stay_on_while_plugged_in 16",
+            RestoreScript(new AndroidCollector.ScreenState(null, null, "16")));
     }
 
     [Fact]
