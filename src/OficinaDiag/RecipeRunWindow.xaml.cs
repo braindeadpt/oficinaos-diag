@@ -30,11 +30,13 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         RecipeRunJournal journal,
         RecipeRunRequest baseRequest,
         IReadOnlyDictionary<string, object?>? presetInputs = null,
-        Func<Devices.Exec.DeviceExec>? execFactory = null)
+        Func<Devices.Exec.DeviceExec>? execFactory = null,
+        Maintenance.MaintenanceReport? previousMaintenance = null)
     {
         InitializeComponent();
         _auditDir = Path.GetDirectoryName(journal.FilePath) ?? ".";
-        _vm = new RecipeRunViewModel(recipe, engine, journal, baseRequest, this, presetInputs, execFactory);
+        _vm = new RecipeRunViewModel(recipe, engine, journal, baseRequest, this, presetInputs, execFactory,
+            previousMaintenance);
         DataContext = _vm;
 
         ApplyStrings();

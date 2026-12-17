@@ -84,12 +84,24 @@
                                    Foreground="{DynamicResource FgBrush}"/>
                     </Border>
 
-                    <!-- fim: resumo por cima da lista final de passos -->
+                    <!-- fim: resumo por cima da lista final de passos, com o
+                         antes→depois das medições quando a receita as tem -->
                     <Border Visibility="{Binding IsEnd, Converter={StaticResource BoolToVis}}"
                             Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
-                        <TextBlock Text="{Binding EndSummary}" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource FgBrush}" FontSize="13"/>
+                        <StackPanel>
+                            <TextBlock Text="{Binding EndSummary}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource FgBrush}" FontSize="13"/>
+                            <ItemsControl ItemsSource="{Binding EndDeltaLines}" Margin="0,8,0,0"
+                                          Visibility="{Binding HasEndDeltas, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontFamily="{DynamicResource MonoFont}"
+                                                   FontSize="12" Foreground="{DynamicResource FgBrush}" Margin="0,1"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </Border>
 
                     <!-- pré-verificações + passos: plano, a correr e fim partilham a lista -->

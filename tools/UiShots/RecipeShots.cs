@@ -113,6 +113,8 @@ internal static partial class Program
                     Esperar(() => vm.State == RecipeRunViewState.End, 15000));
                 Verificar($"recipe-fim-{tema}: há passos reversíveis por desfazer",
                     vm.CanRevert);
+                Verificar($"recipe-fim-{tema}: o antes→depois aparece no fim",
+                    vm.HasEndDeltas);
             });
 
         // Retoma — journal semeado com uma execução que ficou a meio.

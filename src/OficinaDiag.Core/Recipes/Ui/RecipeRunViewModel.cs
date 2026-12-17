@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Maintenance;
 using OficinaDiag.Security;
 
 namespace OficinaDiag.Recipes.Ui;
@@ -210,6 +212,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
     private readonly IReadOnlyDictionary<string, object?> _presetInputs;
     private readonly IRecipeRunUi _ui;
     private readonly Func<DeviceExec> _execFactory;
+    private readonly MaintenanceReport? _previousMaintenance;
     private readonly SynchronizationContext? _sync;
     private CancellationTokenSource? _runCts;
 
@@ -230,13 +233,15 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         RecipeRunRequest baseRequest,
         IRecipeRunUi ui,
         IReadOnlyDictionary<string, object?>? presetInputs = null,
-        Func<DeviceExec>? execFactory = null)
+        Func<DeviceExec>? execFactory = null,
+        MaintenanceReport? previousMaintenance = null)
     {
         _recipe = recipe;
         _engine = engine;
         _journal = journal;
         _baseRequest = baseRequest;
         _ui = ui;
+        _previousMaintenance = previousMaintenance;
         _execFactory = execFactory ?? (() => new DeviceExec(FindAdbPath()));
         _presetInputs = presetInputs ?? new Dictionary<string, object?>(StringComparer.Ordinal);
         _sync = SynchronizationContext.Current;
@@ -266,6 +271,13 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
     public ObservableCollection<RecipeInputRow> InputRows { get; } = [];
     public ObservableCollection<RecipeStepRow> StepRows { get; } = [];
     public ObservableCollection<string> PrecheckRows { get; } = [];
+
+    /// <summary>Linhas «antes → depois (delta)» no fim de uma manutenção —
+    /// o mesmo formato que a janela antiga mostrava, a partir das capturas do journal.</summary>
+    public ObservableCollection<string> EndDeltaLines { get; } = [];
+
+    /// <summary>Verdade quando há medições antes/depois para mostrar no fim.</summary>
+    public bool HasEndDeltas => EndDeltaLines.Count > 0;
 
     public RecipeRunViewState State
     {
@@ -584,7 +596,32 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             EndSummary += "\n" + L10n.T(result.ManualRevertKey);
         if (result.Error is not null && result.Status != RecipeRunStatus.Failed)
             EndSummary += "\n" + result.Error;
+        BuildEndDeltas(result);
         State = RecipeRunViewState.End;
+    }
+
+    /// <summary>
+    /// O antes→depois do fim da manutenção — a mesma leitura das capturas do
+    /// journal que o hospedeiro grava no relatório, no formato que a janela
+    /// antiga mostrava: «rótulo: antes → depois (delta)». Receitas sem capturas
+    /// de medição não produzem linhas — nada é inventado.
+    /// </summary>
+    private void BuildEndDeltas(RecipeRunResult result)
+    {
+        EndDeltaLines.Clear();
+        if (result.Status is not (RecipeRunStatus.Completed or RecipeRunStatus.CompletedWithWarnings))
+            return;
+        if (!MaintenanceRecipeReport.HasActions(result.Steps)) return;
+
+        var report = MaintenanceRecipeReport.Build(
+            _recipe, _journal, result.RunId, result.Steps, _previousMaintenance);
+        foreach (var d in report.Deltas)
+        {
+            var delta = d.Delta is null ? "—" : d.Delta;
+            EndDeltaLines.Add($"{d.LabelPt}: {(d.Before ?? "—")} → {(d.After ?? "—")} ({delta})" +
+                (d.Direction == "neutral" ? "" : $" · {d.Direction}"));
+        }
+        OnChanged(nameof(HasEndDeltas));
     }
 
     private static int Count(RecipeRunResult result, RecipeStepRunStatus status) =>

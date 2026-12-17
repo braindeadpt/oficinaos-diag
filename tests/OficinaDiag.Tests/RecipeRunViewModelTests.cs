@@ -191,6 +191,7 @@ public sealed class RecipeRunViewModelTests
         private readonly DirectoryInfo _dir;
         private readonly SemaphoreSlim _writeGate = new(0, 1);
         private int _writeStarted;
+        private int _memReads;
 
         public Harness()
         {
@@ -234,7 +235,10 @@ public sealed class RecipeRunViewModelTests
             else if (line.Contains("pm list packages", StringComparison.Ordinal))
                 stdout = "package:com.alpha\npackage:com.beta\n";
             else if (line.Contains("cat /proc/meminfo", StringComparison.Ordinal))
-                stdout = "MemAvailable: 1500000 kB\n";
+                // a primeira leitura é o «antes», as seguintes o «depois» —
+                // valores diferentes provam que o delta mede a execução real
+                stdout = Interlocked.Increment(ref _memReads) == 1
+                    ? "MemAvailable: 1200000 kB\n" : "MemAvailable: 1500000 kB\n";
             return new ToolProcessResult(stdout, "", 0, false, false, true);
         }
 
