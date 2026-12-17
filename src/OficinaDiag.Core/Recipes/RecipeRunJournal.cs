@@ -246,11 +246,34 @@ public sealed class RecipeRunJournal
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            // Um crash a meio de um append deixa uma cauda sem terminar. Se o
+            // próximo append se colar a essa cauda, o leitor descarta as DUAS
+            // linhas — e a perdida pode ser o start que ancora a recuperação.
+            RepararCaudaTruncada();
             File.AppendAllText(_file, JsonSerializer.Serialize(line, JsonOpts) + "\n", Utf8NoBom);
         }
         finally
         {
             try { _writeLock.ReleaseMutex(); } catch { }
+        }
+    }
+
+    /// <summary>Se o ficheiro não acaba em nova linha, a cauda é um append morto
+    /// a meio: isola-se com o terminador para a próxima linha nascer limpa.</summary>
+    private void RepararCaudaTruncada()
+    {
+        try
+        {
+            if (!File.Exists(_file)) return;
+            using var fs = new FileStream(_file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            if (fs.Length == 0) return;
+            fs.Seek(-1, SeekOrigin.End);
+            if (fs.ReadByte() != '\n')
+                fs.WriteByte((byte)'\n');
+        }
+        catch (IOException)
+        {
+            // Se não conseguimos reparar, o append seguinte falha da mesma maneira — nada a fazer aqui.
         }
     }
 

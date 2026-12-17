@@ -57,6 +57,32 @@ public sealed class RecipeRunJournalTests
         }
     }
 
+    [Fact]
+    public void CaudaTruncadaPorCrash_NaoEngoleOAppendSeguinte()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-journal-tail-");
+        try
+        {
+        var file = Path.Combine(dir.FullName, "recipe-runs.jsonl");
+        var journal = new RecipeRunJournal(file);
+        var recipe = RecipeLoader.Load(MinimalManifest);
+        var inputs = new Dictionary<string, object?>();
+
+        journal.Start("run-boa", recipe, new string('a', 64), inputs, "plano");
+        // Simula o crash a meio de um append: JSON incompleto sem terminador.
+        File.AppendAllText(file, "{\"Type\":\"step\",\"RunId\":\"run-boa");
+
+        journal.Start("run-nova", recipe, new string('a', 64), inputs, "plano");
+
+        Assert.NotNull(journal.GetStart("run-boa"));
+        Assert.NotNull(journal.GetStart("run-nova"));
+        }
+        finally
+        {
+            try { dir.Delete(true); } catch { }
+        }
+    }
+
     private const string MinimalManifest = """
     {
       "schemaVersion": 1,
