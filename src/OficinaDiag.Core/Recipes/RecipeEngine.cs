@@ -833,8 +833,12 @@ public sealed class RecipeEngine
                 step.Item,
                 step.Step.ConfirmKey,
                 OnFail = step.Step.OnFail.Kind.ToString(),
-                When = step.Step.When?.ToString(),
+                When = step.Step.When.Select(c => c.ToString()).ToList(),
                 step.Step.RequiresCaptures,
+                step.Step.ForeachInput,
+                Expect = step.Step.Expect?.ToString(),
+                Captures = step.Step.Captures.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .ToDictionary(kv => kv.Key, kv => kv.Value.ToString(), StringComparer.Ordinal),
                 Verify = step.Step.Verify is null ? null : new
                 {
                     step.Step.Verify.Action,
