@@ -370,7 +370,7 @@ public static class AdbCommands
     {
         host = DeviceValidation.RequireHost(host);
         port = DeviceValidation.RequirePort(port);
-        return Cmd("adb.connect", DeviceRisk.Reversivel, ["connect", $"{host}:{port}"],
+        return Cmd("adb.connect", DeviceRisk.Reversivel, ["connect", Endpoint(host, port)],
             Audit(("host", host), ("port", port.ToString())), requiresTarget: false);
     }
 
@@ -380,8 +380,18 @@ public static class AdbCommands
         port = DeviceValidation.RequirePort(port);
         if (!DeviceValidation.IsValidPairingCode(code))
             throw new ArgumentException("Código de pairing inválido — 6 dígitos.", nameof(code));
-        return Cmd("adb.pair", DeviceRisk.Reversivel, ["pair", $"{host}:{port}", code],
+        return Cmd("adb.pair", DeviceRisk.Reversivel, ["pair", Endpoint(host, port), code],
             Audit(("host", host), ("port", port.ToString())), requiresTarget: false);
+    }
+
+    /// <summary>adb exige IPv6 entre parênteses retos para separar o endereço da porta.</summary>
+    private static string Endpoint(string host, int port)
+    {
+        var printableHost = System.Net.IPAddress.TryParse(host, out var ip)
+            && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+            ? $"[{host}]"
+            : host;
+        return $"{printableHost}:{port}";
     }
 
     public static DeviceCommand SetDeviceOwner(string component)

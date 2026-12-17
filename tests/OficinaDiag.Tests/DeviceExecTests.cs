@@ -30,7 +30,9 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.StartServer(), "start-server");
         yield return Case(AdbCommands.FastbootDevices(), "devices");
         yield return Case(AdbCommands.Connect("192.0.2.1", 5555), "connect", "192.0.2.1:5555");
+        yield return Case(AdbCommands.Connect("2001:db8::1", 5555), "connect", "[2001:db8::1]:5555");
         yield return Case(AdbCommands.Pair("192.0.2.1", 37001, "123456"), "pair", "192.0.2.1:37001", "123456");
+        yield return Case(AdbCommands.Pair("2001:db8::1", 37001, "123456"), "pair", "[2001:db8::1]:37001", "123456");
 
         // Leituras já usadas pelos coletores/bancadas.
         yield return Case(AdbCommands.GetProp(), Targeted("shell", "getprop"));
