@@ -8,6 +8,7 @@ using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using OficinaDiag.Devices;
 using OficinaDiag.Maintenance;
+using OficinaDiag.Security;
 using OficinaDiag.Templates;
 
 namespace OficinaDiag.Reports;
@@ -116,7 +117,26 @@ public static class ReportBuilder
             // ignora chaves desconhecidas, por isso versões antigas não quebram.
             maintenance = r.Maintenance,
         };
-        return JsonSerializer.Serialize(payload, JsonOpts);
+        var json = JsonSerializer.Serialize(payload, JsonOpts);
+        // O relatório de IA não precisa de identificar a pessoa nem o cartão:
+        // mantém contexto técnico, mas os identificadores saem mascarados em
+        // todos os campos livres e estruturados do payload.
+        return Redactor.RedactJson(json, CloudSensitiveValues(r), JsonOpts);
+    }
+
+    /// <summary>Valores conhecidos pela estrutura — regex nenhuma distingue serial Android de texto técnico.</summary>
+    private static IEnumerable<string?> CloudSensitiveValues(DeviceReport r)
+    {
+        yield return r.Device.Serial;
+        foreach (var key in new[]
+        {
+            "identity.serial", "identity.imei", "identity.iccid", "battery.serial",
+            "device.wifi", "device.bluetooth", "device.name",
+        })
+        {
+            if (r.Results.TryGetValue(key, out var result))
+                yield return result.Value;
+        }
     }
 
     /// <summary>Payload for cloud POST /intake/:shopCode (customer → shop).</summary>

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
+using OficinaDiag.Devices.Exec;
 using OficinaDiag.Reports;
 
 namespace OficinaDiag;
@@ -94,6 +95,8 @@ public partial class MainWindow : Window
         // Retenção nova aplica-se já: o histórico relido esconde o que passou
         // do limite, sem esperar pelo próximo scan.
         _history.RetentionDays = _config.HistoryRetentionDays;
+        AuditLog.Default.RetentionDays = _config.HistoryRetentionDays;
+        AuditLog.Default.PruneNow();
         // o diálogo valida antes de guardar — aqui é sempre um URI parseable
         if (Cloud.DiagConfig.TryValidateCloudUrl(_config.CloudUrl, out var uri))
             _cloud.BaseUri = new Uri(uri.ToString().TrimEnd('/') + "/");

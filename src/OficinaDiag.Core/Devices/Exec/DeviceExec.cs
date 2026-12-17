@@ -22,7 +22,7 @@ public sealed record DeviceAuditEntry(
     string? RejectReason,
     DeviceAuditUndo? Undo);
 
-/// <summary>Sink interno de auditoria — a implementação durable chega com o AuditLog.</summary>
+/// <summary>Sink interno de auditoria — AuditLog é a implementação durable em produção.</summary>
 public interface IDeviceAuditSink
 {
     void Write(DeviceAuditEntry entry);
@@ -79,12 +79,15 @@ public sealed class DeviceExec
     private readonly IDeviceAuditSink? _audit;
     private readonly ProcessRunner _runner;
 
-    public DeviceExec(string adbPath, IDeviceAuditSink? audit = null)
-        : this(adbPath, audit, null) { }
+    /// <summary>Executor de produção — audita no registo local partilhado.</summary>
+    public DeviceExec(string adbPath) : this(adbPath, AuditLog.Default, null) { }
+
+    /// <summary>Executor com sink explícito (testes ou integração futura).</summary>
+    public DeviceExec(string adbPath, IDeviceAuditSink? audit) : this(adbPath, audit, null) { }
 
     /// <summary>Executor com os caminhos da release atual.</summary>
     public static DeviceExec CreateDefault(IDeviceAuditSink? audit = null) =>
-        new(Path.Combine(AppContext.BaseDirectory, PackagePaths.AdbRelativePath), audit);
+        new(Path.Combine(AppContext.BaseDirectory, PackagePaths.AdbRelativePath), audit ?? AuditLog.Default);
 
     internal DeviceExec(string adbPath, IDeviceAuditSink? audit, ProcessRunner? runner)
     {

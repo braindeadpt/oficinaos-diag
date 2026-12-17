@@ -160,6 +160,67 @@ public class ReportBuilderTests
     }
 
     [Fact]
+    public void CloudJson_MascaraIdentificadoresEmTodosOsCamposLivres()
+    {
+        var r = Sample();
+        r.Device.Serial = "ANDR0ID12345";
+        r.Set("identity.serial", "info", "ANDR0ID12345");
+        r.Set("identity.imei", "info", "490154203237518");
+        r.Set("identity.iccid", "info", "8935300000000000001");
+        r.Set("device.wifi", "info", "AA:BB:CC:DD:EE:FF");
+        r.Set("battery.serial", "info", "BAT12345XYZ");
+        r.LogsText = "panic maria@example.com +351 900 000 001";
+        r.Notes = "cliente ligou de +351 900 000 001";
+
+        var json = ReportBuilder.ToCloudJson(r);
+
+        foreach (var raw in new[]
+        {
+            "ANDR0ID12345", "490154203237518", "8935300000000000001",
+            "AA:BB:CC:DD:EE:FF", "BAT12345XYZ", "maria@example.com", "+351 900 000 001",
+        })
+            Assert.DoesNotContain(raw, json);
+
+        using var doc = JsonDocument.Parse(json);
+        var results = doc.RootElement.GetProperty("results");
+        Assert.Equal("49•••••••••7518",
+            results.GetProperty("identity.imei").GetProperty("Value").GetString());
+        Assert.Equal("AA••••••EEFF",
+            results.GetProperty("device.wifi").GetProperty("Value").GetString());
+        Assert.Equal("info", results.GetProperty("identity.imei").GetProperty("Status").GetString());
+        Assert.Equal("Android", doc.RootElement.GetProperty("device").GetProperty("os").GetString());
+        var logs = doc.RootElement.GetProperty("logs").GetString()!;
+        var notes = doc.RootElement.GetProperty("notes").GetString()!;
+        Assert.Contains("panic", logs);
+        Assert.Contains("ma", logs);
+        Assert.Contains(".com", logs);
+        Assert.Contains("cliente ligou de", notes);
+        Assert.Contains("+3", notes);
+        Assert.Contains(" 001", notes);
+    }
+
+    [Fact]
+    public void CloudJson_PreservaModelosTecnicosSemAbrirMaoDosSeriaisConhecidos()
+    {
+        var r = Sample();
+        r.Device.Model = "iPhone14,2";
+        r.Device.Serial = "ANDR0ID12345";
+        r.Set("identity.model", "info", "M2012K11AG");
+        r.Set("identity.fingerprint", "info",
+            "samsung/o1sxxx/o1s:14/UP1A.231005.007/S991BXXU9EWL1:user/release-keys");
+        r.Set("identity.serial", "info", "ANDR0ID12345");
+
+        using var doc = JsonDocument.Parse(ReportBuilder.ToCloudJson(r));
+
+        Assert.Equal("iPhone14,2", doc.RootElement.GetProperty("device").GetProperty("model").GetString());
+        Assert.Equal("M2012K11AG",
+            doc.RootElement.GetProperty("results").GetProperty("identity.model").GetProperty("Value").GetString());
+        Assert.Equal("samsung/o1sxxx/o1s:14/UP1A.231005.007/S991BXXU9EWL1:user/release-keys",
+            doc.RootElement.GetProperty("results").GetProperty("identity.fingerprint").GetProperty("Value").GetString());
+        Assert.DoesNotContain("ANDR0ID12345", doc.RootElement.GetRawText());
+    }
+
+    [Fact]
     public void CloudJsonPurposeOverride_SemGravarNoRelatorio()
     {
         var r = Sample();
