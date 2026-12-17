@@ -1,0 +1,423 @@
+using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
+using OficinaDiag.Recipes;
+using Xunit;
+
+namespace OficinaDiag.Tests;
+
+/// <summary>
+/// Prova o motor sem adb nem telefone: o runner falso é uma pequena máquina de
+/// estado Android, o journal é ficheiro temporário e o probe decide quando o
+/// aparelho desaparece. Os testes visam as garantias de segurança, não o stdout.
+/// </summary>
+public sealed class RecipeEngineTests
+{
+    private const string Serial = "SERIALTESTE1";
+    private const string Model = "PixelTeste";
+
+    [Fact]
+    public async Task PassoDestrutivoSemConfirmacao_NaoCorreEDesfazEmOrdemInversa()
+    {
+        using var h = new Harness();
+        var recipe = RecipeLoader.Load(TwoSettingsDestructiveManifest);
+
+        var result = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => false));
+
+        Assert.Equal(RecipeRunStatus.Cancelled, result.Status);
+        Assert.DoesNotContain(h.Calls, c => c.Contains("pm uninstall", StringComparison.Ordinal));
+        var writes = h.Calls.Where(c => c.Contains("settings put", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, writes.Count);
+        Assert.EndsWith("window_animation_scale 0", writes[0]);
+        Assert.EndsWith("transition_animation_scale 0", writes[1]);
+        Assert.EndsWith("transition_animation_scale 1", writes[2]);
+        Assert.EndsWith("window_animation_scale 1", writes[3]);
+        Assert.Contains("abort", h.Gate.Events);
+    }
+
+    [Fact]
+    public async Task CancelamentoAntesDoPontoSemRetorno_ReverteAutomaticamente()
+    {
+        using var h = new Harness();
+        using var cts = new CancellationTokenSource();
+        var verifiedFirst = false;
+        h.OnCall = line =>
+        {
+            if (!verifiedFirst && line.Contains("settings get", StringComparison.Ordinal)
+                && line.EndsWith("window_animation_scale", StringComparison.Ordinal))
+            {
+                verifiedFirst = true;
+                cts.Cancel();
+            }
+        };
+        var recipe = RecipeLoader.Load(TwoSettingsManifest);
+
+        var result = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true), ct: cts.Token);
+
+        Assert.Equal(RecipeRunStatus.Cancelled, result.Status);
+        var writes = h.Calls.Where(c => c.Contains("settings put", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, writes.Count);
+        Assert.EndsWith("window_animation_scale 0", writes[0]);
+        Assert.EndsWith("window_animation_scale 1", writes[1]);
+        Assert.Equal("1", h.Settings["window_animation_scale"]);
+        Assert.Contains("abort", h.Gate.Events);
+    }
+
+    [Fact]
+    public async Task ClaimFalhado_NaoDeixaCorrerNadaDepoisDoPontoSemRetorno()
+    {
+        using var h = new Harness();
+        h.Gate.ThrowOnClaim = true;
+        var recipe = RecipeLoader.Load(TwoSettingsDestructiveManifest);
+
+        var result = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+
+        Assert.Equal(RecipeRunStatus.Failed, result.Status);
+        Assert.DoesNotContain(h.Calls, c => c.Contains("pm uninstall", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Calls, c => c.Contains("settings put", StringComparison.Ordinal));
+        Assert.DoesNotContain("complete", h.Gate.Events);
+    }
+
+    [Fact]
+    public async Task AparelhoTrocadoAMeio_ParaERetomaPeloJournalQuandoOMesmoVolta()
+    {
+        using var h = new Harness();
+        h.Probe.Responses.Enqueue(true);
+        h.Probe.Responses.Enqueue(false);
+        var recipe = RecipeLoader.Load(TwoSettingsManifest);
+
+        var interrupted = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+
+        Assert.Equal(RecipeRunStatus.Interrupted, interrupted.Status);
+        Assert.Equal(1, h.Calls.Count(c => c.Contains("settings put", StringComparison.Ordinal)));
+        Assert.NotNull(h.Journal.FindIncomplete(recipe.Id, h.DeviceKey));
+
+        h.Probe.AlwaysPresent = true;
+        var resumed = await h.Engine.RunAsync(recipe,
+            h.Request with { ResumeRunId = interrupted.RunId }, new Confirmer(_ => true));
+
+        Assert.Equal(RecipeRunStatus.Completed, resumed.Status);
+        Assert.Equal(interrupted.RunId, resumed.RunId);
+        var writes = h.Calls.Where(c => c.Contains("settings put", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, writes.Count);
+        Assert.EndsWith("window_animation_scale 0", writes[0]);
+        Assert.EndsWith("transition_animation_scale 0", writes[1]);
+        Assert.Null(h.Journal.FindIncomplete(recipe.Id, h.DeviceKey));
+    }
+
+    [Fact]
+    public async Task ClaimEDescomplete_TemOrdemCertaEmVoltaDaVerificacaoFinal()
+    {
+        using var h = new Harness();
+        var recipe = RecipeLoader.Load(TwoSettingsDestructiveManifest);
+
+        var result = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+
+        Assert.Equal(RecipeRunStatus.Completed, result.Status);
+        var claim = h.Order.IndexOf("claim");
+        var uninstall = h.Order.IndexOf("uninstall");
+        var verify = h.Order.IndexOf("verify-final");
+        var complete = h.Order.IndexOf("complete");
+        Assert.True(claim >= 0 && uninstall > claim && verify > uninstall && complete > verify,
+            string.Join(",", h.Order));
+    }
+
+    [Fact]
+    public async Task PassosAuditados_TemRunRecipeVersaoIndiceDeviceKeyEUndo()
+    {
+        using var h = new Harness();
+        var recipe = RecipeLoader.Load(TwoSettingsManifest);
+
+        var result = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+
+        Assert.True(result.Success);
+        Assert.Equal(2, h.AuditEntries.Count);
+        var first = h.AuditEntries[0];
+        Assert.Equal(result.RunId, first.Recipe!.RunId);
+        Assert.Equal(recipe.Id, first.Recipe.RecipeId);
+        Assert.Equal(recipe.Version, first.Recipe.RecipeVersion);
+        Assert.Equal(0, first.Recipe.StepIndex);
+        Assert.Equal(h.DeviceKey, first.Recipe.DeviceKey);
+        Assert.Equal("android.settings.put", first.Recipe.StepAction);
+        Assert.Equal("android.settings.put", first.Undo!.CommandId);
+        Assert.Equal("1", first.Undo.Arguments["value"]);
+        Assert.Equal(64, first.Recipe.DeviceKey.Length);
+        Assert.DoesNotContain(Serial, first.Recipe.DeviceKey, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RevertAsync_DesfazPassosConcluidosEmOrdemInversa()
+    {
+        using var h = new Harness();
+        var recipe = RecipeLoader.Load(TwoSettingsManifest);
+        var run = await h.Engine.RunAsync(recipe, h.Request, new Confirmer(_ => true));
+        Assert.True(run.Success);
+        h.Calls.Clear();
+
+        var revert = await h.Engine.RevertAsync(run.RunId, Serial);
+
+        Assert.True(revert.Success, revert.Error);
+        var writes = h.Calls.Where(c => c.Contains("settings put", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, writes.Count);
+        Assert.EndsWith("transition_animation_scale 1", writes[0]);
+        Assert.EndsWith("window_animation_scale 1", writes[1]);
+        Assert.Equal(2, revert.Reverted.Count);
+        Assert.Empty(revert.ManualSteps);
+    }
+
+    [Fact]
+    public async Task InputDesconhecido_ERecusadoAntesDeQualquerEscrita()
+    {
+        using var h = new Harness();
+        var recipe = RecipeLoader.Load(TwoSettingsManifest);
+        var request = h.Request with
+        {
+            Inputs = new Dictionary<string, object?> { ["desconhecido"] = "x" },
+        };
+
+        await Assert.ThrowsAsync<RecipeValidationException>(() =>
+            h.Engine.RunAsync(recipe, request, new Confirmer(_ => true)));
+        Assert.Empty(h.Calls);
+    }
+
+    private const string TwoSettingsManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.engine.settings",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "window_animation_scale", "value": "0" },
+          "label": "maint.act.animoff",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "window_animation_scale" },
+            "expect": { "op": "equals", "value": "0" }
+          },
+          "undo": {
+            "action": "android.settings.put",
+            "params": { "namespace": "global", "key": "window_animation_scale", "value": "1" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "transition_animation_scale", "value": "0" },
+          "label": "maint.act.animrestore",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "transition_animation_scale" },
+            "expect": { "op": "equals", "value": "0" }
+          },
+          "undo": {
+            "action": "android.settings.put",
+            "params": { "namespace": "global", "key": "transition_animation_scale", "value": "1" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "confirmations": [],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 30
+    }
+    """;
+
+    private const string TwoSettingsDestructiveManifest = """
+    {
+      "schemaVersion": 1,
+      "id": "test.engine.destructive",
+      "version": "1.0.0",
+      "product": null,
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "window_animation_scale", "value": "0" },
+          "label": "maint.act.animoff",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "window_animation_scale" },
+            "expect": { "op": "equals", "value": "0" }
+          },
+          "undo": {
+            "action": "android.settings.put",
+            "params": { "namespace": "global", "key": "window_animation_scale", "value": "1" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.settings.put",
+          "params": { "namespace": "global", "key": "transition_animation_scale", "value": "0" },
+          "label": "maint.act.animrestore",
+          "verify": {
+            "action": "android.settings.get",
+            "params": { "namespace": "global", "key": "transition_animation_scale" },
+            "expect": { "op": "equals", "value": "0" }
+          },
+          "undo": {
+            "action": "android.settings.put",
+            "params": { "namespace": "global", "key": "transition_animation_scale", "value": "1" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        },
+        {
+          "action": "android.uninstall",
+          "params": { "package": "com.exemplo.app", "keepData": true },
+          "label": "maint.act.clearcache",
+          "confirmKey": "maint.confirm",
+          "verify": {
+            "action": "android.dumpsys.package",
+            "params": { "package": "com.exemplo.app" },
+            "expect": { "op": "equals", "value": "" }
+          },
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "confirmations": ["maint.confirm"],
+      "pointOfNoReturn": 2,
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 30
+    }
+    """;
+
+    private sealed class Harness : IDisposable
+    {
+        private readonly DirectoryInfo _dir;
+
+        public Harness()
+        {
+            _dir = Directory.CreateTempSubdirectory("oficinadiag-recipe-engine-");
+            var adb = Path.Combine(_dir.FullName, "adb.exe");
+            File.WriteAllText(adb, "fake");
+            Journal = new RecipeRunJournal(Path.Combine(_dir.FullName, "recipe-runs.jsonl"));
+            Probe = new Probe();
+            Gate = new Gate(Order);
+            Exec = new DeviceExec(adb, new Sink(AuditEntries), Runner);
+            Engine = new RecipeEngine(Exec, Gate, Journal, Probe);
+            Settings["window_animation_scale"] = "1";
+            Settings["transition_animation_scale"] = "1";
+            Request = new RecipeRunRequest
+            {
+                TargetSerial = Serial,
+                Model = Model,
+                Platform = RecipePlatform.Android,
+            };
+            DeviceKey = RecipeDeviceKey.Compute("test.engine.settings", Serial, Model);
+        }
+
+        public DeviceExec Exec { get; }
+        public RecipeEngine Engine { get; }
+        public RecipeRunJournal Journal { get; }
+        public Probe Probe { get; }
+        public Gate Gate { get; }
+        public RecipeRunRequest Request { get; }
+        public Dictionary<string, string> Settings { get; } = new(StringComparer.Ordinal);
+        public List<string> Calls { get; } = [];
+        public List<string> Order { get; } = [];
+        public List<DeviceAuditEntry> AuditEntries { get; } = [];
+        public Action<string>? OnCall { get; set; }
+        public string DeviceKey { get; }
+
+        private ToolProcessResult Runner(string exe, IReadOnlyList<string> args, int timeoutMs,
+            CancellationToken ct, System.Text.Encoding? encoding)
+        {
+            var line = string.Join(' ', args);
+            Calls.Add(line);
+            OnCall?.Invoke(line);
+            string stdout = "";
+            if (line.Contains("settings get", StringComparison.Ordinal))
+            {
+                stdout = Settings.GetValueOrDefault(args[^1], "");
+            }
+            else if (line.Contains("settings put", StringComparison.Ordinal))
+            {
+                Settings[args[^2]] = args[^1];
+            }
+            else if (line.Contains("pm uninstall", StringComparison.Ordinal))
+            {
+                stdout = "Success";
+                Order.Add("uninstall");
+            }
+            else if (line.Contains("dumpsys package", StringComparison.Ordinal))
+            {
+                Order.Add("verify-final");
+            }
+            else if (line.Contains("getprop", StringComparison.Ordinal))
+            {
+                stdout = "28";
+            }
+            return new ToolProcessResult(stdout, "", 0, false, false, true);
+        }
+
+        public void Dispose()
+        {
+            try { _dir.Delete(true); } catch { }
+        }
+    }
+
+    private sealed class Probe : IRecipeDeviceProbe
+    {
+        public Queue<bool> Responses { get; } = new();
+        public bool AlwaysPresent { get; set; }
+
+        public Task<string?> GetPresentTargetAsync(string expectedTarget, CancellationToken ct = default)
+        {
+            var present = AlwaysPresent || (Responses.Count > 0 ? Responses.Dequeue() : true);
+            return Task.FromResult(present ? expectedTarget : null);
+        }
+    }
+
+    private sealed class Gate(List<string> order) : ILicenseGate
+    {
+        public List<string> Events { get; } = [];
+        public bool ThrowOnClaim { get; set; }
+
+        public Task<LicenseClaim> ClaimAsync(Recipe recipe, string deviceKey, CancellationToken ct = default)
+        {
+            Events.Add("claim");
+            order.Add("claim");
+            if (ThrowOnClaim) throw new InvalidOperationException("sem créditos");
+            return Task.FromResult(new LicenseClaim("install-teste", null, []));
+        }
+
+        public Task CompleteAsync(LicenseClaim claim, CancellationToken ct = default)
+        {
+            Events.Add("complete");
+            order.Add("complete");
+            return Task.CompletedTask;
+        }
+
+        public Task AbortAsync(LicenseClaim claim, CancellationToken ct = default)
+        {
+            Events.Add("abort");
+            order.Add("abort");
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class Confirmer(Func<RecipeConfirmationRequest, bool> confirm) : IRecipeConfirmer
+    {
+        public Task<bool> ConfirmAsync(RecipeConfirmationRequest request, CancellationToken ct = default) =>
+            Task.FromResult(confirm(request));
+    }
+
+    private sealed class Sink(List<DeviceAuditEntry> entries) : IDeviceAuditSink
+    {
+        public void Write(DeviceAuditEntry entry) => entries.Add(entry);
+    }
+}

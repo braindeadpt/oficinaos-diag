@@ -97,6 +97,15 @@ public sealed class AuditLog : IDeviceAuditSink
                 command = entry.Undo.CommandId,
                 arguments = MaskArguments(entry.Undo.Arguments, sensitive),
             },
+            recipe = entry.Recipe is null ? null : new
+            {
+                runId = entry.Recipe.RunId,
+                recipeId = entry.Recipe.RecipeId,
+                recipeVersion = entry.Recipe.RecipeVersion,
+                stepIndex = entry.Recipe.StepIndex,
+                deviceKey = entry.Recipe.DeviceKey,
+                action = entry.Recipe.StepAction,
+            },
         };
         return JsonSerializer.Serialize(payload, JsonOpts);
     }
