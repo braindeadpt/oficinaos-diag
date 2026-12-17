@@ -49,7 +49,7 @@ public static class IosCommands
             Audit(("keys", string.Join(",", safeKeys))));
     }
 
-    public static DeviceCommand CrashReportCopy(string localDirectory)
+    internal static DeviceCommand CrashReportCopy(string localDirectory)
     {
         localDirectory = DeviceValidation.RequireLocalPath(localDirectory);
         return new DeviceCommand(

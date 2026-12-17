@@ -189,7 +189,7 @@ public static class AdbCommands
                 ? "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
                 : "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME");
 
-    public static DeviceCommand Bugreport(string localPath)
+    internal static DeviceCommand Bugreport(string localPath)
     {
         localPath = DeviceValidation.RequireLocalPath(localPath);
         return Cmd("android.bugreport", DeviceRisk.Leitura, ["bugreport", localPath],

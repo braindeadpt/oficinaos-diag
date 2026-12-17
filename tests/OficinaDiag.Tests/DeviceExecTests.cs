@@ -414,6 +414,22 @@ public sealed class DeviceExecTests
     }
 
     [Fact]
+    public void ExportacoesRawDeRelatoriosNaoFazemParteDaApiPublicaDeComandos()
+    {
+        var bugreport = typeof(AdbCommands).GetMethod("Bugreport",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        var crashCopy = typeof(IosCommands).GetMethod("CrashReportCopy",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+        Assert.NotNull(bugreport);
+        Assert.False(bugreport!.IsPublic);
+        Assert.True(bugreport.IsAssembly);
+        Assert.NotNull(crashCopy);
+        Assert.False(crashCopy!.IsPublic);
+        Assert.True(crashCopy.IsAssembly);
+    }
+
+    [Fact]
     public void IosUninstall_NaoFazParteDaApiPublicaDeComandos()
     {
         var method = typeof(IosCommands).GetMethod("InstallerUninstall",
