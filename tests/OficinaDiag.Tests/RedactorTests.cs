@@ -88,6 +88,16 @@ public sealed class RedactorTests
     }
 
     [Fact]
+    public void RedactText_NaoComeDataEspacadaAoMascararTelefones()
+    {
+        var redacted = Redactor.RedactText("contactos 912345678 923 456 789 2026 12 16")!;
+
+        Assert.DoesNotContain("912345678", redacted);
+        Assert.DoesNotContain("923 456 789", redacted);
+        Assert.Contains("2026 12 16", redacted);
+    }
+
+    [Fact]
     public void RedactText_MascaraSerialMistoRotuladoMesmoComPoucosDigitos()
     {
         var redacted = Redactor.RedactText("serial Abcdefgh12; S/N aG12345678; modelo iPhone14,2")!;

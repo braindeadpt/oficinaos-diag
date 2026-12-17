@@ -172,18 +172,19 @@ public static class Redactor
     private static string MaskPhone(string candidate)
     {
         var parts = candidate.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (IsPhoneCandidate(candidate) && !parts.Any(IsDatePart)) return MaskValue(candidate);
-        return MaskPhonePieces(candidate, parts);
+        var dateParts = DateParts(parts);
+        if (IsPhoneCandidate(candidate) && !dateParts.Any()) return MaskValue(candidate);
+        return MaskPhonePieces(candidate, parts, dateParts);
     }
 
     /// <summary>
     /// Num match composto, mascara os segmentos que são telefones e devolve o
     /// resto intacto — uma data no fim não pode desproteger os contactos antes dela.
     /// </summary>
-    private static string MaskPhonePieces(string candidate, string[] parts)
+    private static string MaskPhonePieces(string candidate, string[] parts, bool[] dateParts)
     {
         if (parts.Length < 2) return candidate;
-        var spans = ChoosePhoneSpans(parts);
+        var spans = ChoosePhoneSpans(parts, dateParts);
         if (spans.Count == 0) return candidate;
 
         var output = new List<string>();
@@ -199,19 +200,19 @@ public static class Redactor
     }
 
     /// <summary>Escolhe segmentos disjuntos maximizando os dígitos protegidos; cada peça continua limitada a 15 dígitos.</summary>
-    private static List<(int Start, int End)> ChoosePhoneSpans(string[] parts)
+    private static List<(int Start, int End)> ChoosePhoneSpans(string[] parts, bool[] dateParts)
     {
         var bestScore = new int[parts.Length + 1];
         var bestEnd = new int[parts.Length + 1];
         for (var start = parts.Length - 1; start >= 0; start--)
         {
             bestScore[start] = bestScore[start + 1];
-            if (IsDatePart(parts[start])) continue;
+            if (dateParts[start]) continue;
 
             var digits = 0;
             for (var end = start + 1; end <= parts.Length; end++)
             {
-                if (IsDatePart(parts[end - 1])) break;
+                if (dateParts[end - 1]) break;
                 digits += parts[end - 1].Count(char.IsDigit);
                 if (digits > 15) break;
                 var piece = string.Join(' ', parts[start..end]);
@@ -241,6 +242,41 @@ public static class Redactor
 
     private static bool IsDatePart(string part) =>
         DateLike.IsMatch(part) || DateTimePrefix.IsMatch(part);
+
+    /// <summary>Marca tokens de datas ISO/PT mesmo quando a data usa espaços em vez de hífenes.</summary>
+    private static bool[] DateParts(string[] parts)
+    {
+        var flags = parts.Select(IsDatePart).ToArray();
+        for (var i = 0; i + 2 < parts.Length; i++)
+        {
+            if (!IsSpacedDateTriple(parts[i], parts[i + 1], parts[i + 2])) continue;
+            flags[i] = flags[i + 1] = flags[i + 2] = true;
+        }
+        return flags;
+    }
+
+    private static bool IsSpacedDateTriple(string a, string b, string c)
+    {
+        if (!a.All(char.IsDigit) || !b.All(char.IsDigit) || !c.All(char.IsDigit)) return false;
+        int year, month, day;
+        if (a.Length == 4 && b.Length == 2 && c.Length == 2)
+        {
+            year = int.Parse(a);
+            month = int.Parse(b);
+            day = int.Parse(c);
+        }
+        else if (a.Length == 2 && b.Length == 2 && c.Length == 4)
+        {
+            day = int.Parse(a);
+            month = int.Parse(b);
+            year = int.Parse(c);
+        }
+        else return false;
+        return year is >= 1900 and <= 2100
+            && month is >= 1 and <= 12
+            && day >= 1
+            && day <= DateTime.DaysInMonth(year, month);
+    }
 
     /// <summary>Mixed-case/minúsculas com metade ou mais dígitos parecem serial; modelos com dígitos só no fim ficam técnicos.</summary>
     private static bool IsLikelyFreeSerial(string candidate)
