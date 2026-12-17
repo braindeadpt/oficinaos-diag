@@ -358,10 +358,32 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         return text == key ? choice : text;
     }
 
+    /// <summary>Eventos de progresso — fire-and-forget, a UI atualiza quando puder.</summary>
     private void Post(Action action)
     {
         if (_sync is null) action();
         else _sync.Post(_ => action(), null);
+    }
+
+    /// <summary>
+    /// Transições de estado — awaited: quem chama <c>InitializeAsync</c>/<c>StartAsync</c>
+    /// tem de ver o estado final quando o await retoma. Em testes o xunit tem o seu
+    /// próprio contexto e um Post solto corria depois da asserção — corrida pura.
+    /// </summary>
+    private Task PostAsync(Action action)
+    {
+        if (_sync is null)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _sync.Post(_ =>
+        {
+            try { action(); tcs.SetResult(); }
+            catch (Exception ex) { tcs.SetException(ex); }
+        }, null);
+        return tcs.Task;
     }
 
     // ── fluxo ─────────────────────────────────────────────────────────
@@ -456,7 +478,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         {
             throw;
         }
-        Post(() =>
+        await PostAsync(() =>
         {
             StepRows.Clear();
             foreach (var step in plan.Steps)
@@ -484,7 +506,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             CanStart = !plan.Blocked;
             ErrorText = plan.Blocked ? L10n.T("recipe.blocked") : null;
             State = RecipeRunViewState.Plan;
-        });
+        }).ConfigureAwait(false);
     }
 
     /// <summary>Começar a execução a partir do plano confirmado.</summary>
@@ -516,15 +538,15 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            Post(() =>
+            await PostAsync(() =>
             {
                 ErrorText = ex.Message;
                 State = RecipeRunViewState.End;
-            });
+            }).ConfigureAwait(false);
             return;
         }
 
-        Post(() => ApplyResult(result));
+        await PostAsync(() => ApplyResult(result)).ConfigureAwait(false);
     }
 
     private void ApplyResult(RecipeRunResult result)
@@ -607,7 +629,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             var revert = await Task.Run(() => _engine.RevertAsync(
                 runId, _baseRequest.TargetSerial, _baseRequest.Model,
                 artifactResolver: _baseRequest.ArtifactResolver, ct: ct), ct).ConfigureAwait(false);
-            Post(() =>
+            await PostAsync(() =>
             {
                 if (revert.Error is null)
                 {
@@ -620,7 +642,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
                     State = RecipeRunViewState.End;
                 }
                 else ErrorText = revert.Error;
-            });
+            }).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
     }
