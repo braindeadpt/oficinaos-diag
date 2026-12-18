@@ -20,10 +20,11 @@ public static class SignedRecipeLoader
 {
     /// <summary>
     /// Chave pública EC P-256 (SubjectPublicKeyInfo, base64) do catálogo de
-    /// receitas. Fica vazia até o dono gerar a chave offline com
-    /// tools/generate-catalog-key.ps1 — vazia, recusa todos os envelopes.
+    /// receitas, gerada offline pelo dono — não é segredo. A privada nunca
+    /// sai da posse dele; se a constante ficar vazia, recusa todos os envelopes.
     /// </summary>
-    internal const string CatalogSigningPublicKey = "";
+    internal const string CatalogSigningPublicKey =
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOTgCEEopwnoRiilXTwBL3g36gZXwkbaYF2O9iL3k0LJzMYk7mv2L0UTZM7AB4IOcW2/FwAsUBgVXsI6hiFSIZA==";
 
     /// <summary>Costura de teste, no mesmo padrão do UpdateChecker; produção usa a constante.</summary>
     internal static string ActiveCatalogSigningPublicKey = CatalogSigningPublicKey;
