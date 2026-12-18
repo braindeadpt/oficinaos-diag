@@ -114,9 +114,12 @@ public sealed partial class ChecklistView : UserControl
             Cursor = Cursors.Hand,
         };
         root.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        // Etiquetas na largura natural, botões na que sobra: numa coluna Auto
+        // o WrapPanel media-se com largura infinita — nunca quebrava e à
+        // largura mínima comia as etiquetas todas e cortava o «Não se aplica».
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
         title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
@@ -126,7 +129,11 @@ public sealed partial class ChecklistView : UserControl
         labels.Children.Add(hint);
         grid.Children.Add(labels);
 
-        var buttons = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        var buttons = new WrapPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
         var good = MarkButton("chk.ok");
         var defect = MarkButton("chk.fail");
         var notSeen = MarkButton("chk.na");
