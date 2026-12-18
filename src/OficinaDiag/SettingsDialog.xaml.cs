@@ -208,6 +208,7 @@ public partial class SettingsDialog : Window
             : ThemeManager.Claro;
         _config.HistoryRetentionDays = SelectedRetention();
         if (token is not null) _config.SetShopToken(token, "diag");
+        if (shop is not null) _config.PairedShopName = shop;
 
         // O aviso de emparelhamento abre ANTES de fechar: depois de
         // DialogResult = true a janela já não é dona de um MessageBox (o

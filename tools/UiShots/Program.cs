@@ -21,7 +21,9 @@ using OficinaDiag.Cloud;
 using OficinaDiag.Components;
 using OficinaDiag.Devices;
 using OficinaDiag.History;
+using OficinaDiag.Presentation;
 using OficinaDiag.Profiles;
+using OficinaDiag.Views;
 using OficinaDiag.Zones;
 using OficinaDiag.Log;
 using QRCoder;
@@ -168,6 +170,13 @@ internal static partial class Program
         // capturas conforme o GitHub respondia, e os baselines ficavam ao sabor
         // do minuto do run. As provas de update injetam `_update` à mão.
         UpdateChecker.VerificarAtualizacao = false;
+        // Os aparelhos sintéticos das provas são «ready»: sem isto o scan
+        // automático do Início disparava dentro do harness e o consentimento
+        // do bugreport (MessageBox modal) pendurava o run — foi o que o
+        // vigia apanhou em «dois telemóveis no seletor». Em produção a flag
+        // fica sempre ligada; aqui o scan continua a ser clicado à mão.
+        typeof(MainWindow).GetField("_autoScanAoLigar", BindingFlags.NonPublic | BindingFlags.Static)!
+            .SetValue(null, false);
         var app = new OficinaDiag.App();
         // O `App` deixa o WPF fechar quando a última janela sai; aqui há janelas
         // a abrir e a fechar todo o tempo e o fim é explícito.
@@ -254,8 +263,21 @@ internal static partial class Program
             Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal);
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
-                Path.Combine(destino, $"resultados-{tema}.png"), 1100, 700,
+                Path.Combine(destino, $"estado-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal);
+            // Largura mínima: a coluna do mapa passa para cima em vez de
+            // empurrar o conteúdo para fora — o wrap das maquetas.
+            Capturar(() => ComRelatorio(new MainWindow(), relatorio),
+                Path.Combine(destino, $"estado-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal);
+            Capturar(() => JanelaCliente(relatorio),
+                Path.Combine(destino, $"cliente-{tema}.png"), 1280, 800,
+                ajustar: w =>
+                {
+                    w.WindowState = WindowState.Normal;
+                    w.Width = 1280;
+                    w.Height = 800;
+                });
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}.png"), 420, 640);
             Capturar(() => new ChecklistDialog(relatorio),
@@ -358,6 +380,7 @@ internal static partial class Program
                     () => Task.FromResult<LiveTelemetry?>(null))),
                 Path.Combine(destino, $"bench-{tema}.png"), 920, 620);
             CapturasComponentes(destino, tema);
+            CapturasEcrasXx(destino, tema, relatorio, areaPrincipal);
             // as quatro etapas do pipeline: captura da MainWindow em cada uma
             foreach (var (botao, nome) in new[]
             {
@@ -938,6 +961,49 @@ internal static partial class Program
                     DeviceStatus = "ligado há 6 min",
                     CurrentTab = "estado",
                 }), Path.Combine(destino, $"componente-devicenav-xx-{tema}.png"), 860, 170);
+        }
+        finally { L10n.Set(idioma); }
+    }
+
+    /// <summary>
+    /// A janela do cliente construída como na app: relatório → apresentação
+    /// de loja → lista branca do cliente, com o nome fictício da loja das
+    /// maquetas. Nasce maximizada por defeito; a captura repõe o tamanho
+    /// pedido no `ajustar`.
+    /// </summary>
+    private static Window JanelaCliente(DeviceReport relatorio)
+    {
+        var estado = DeviceStatePresenter.Build(relatorio);
+        var cliente = DeviceStatePresenter.BuildCustomer(estado, "Loja Centro");
+        var janela = new CustomerWindow();
+        janela.SetPresentation(cliente, "holepunch");
+        return janela;
+    }
+
+    /// <summary>
+    /// Pseudo-locale dos três ecrãs completos DG-UX2 — a prova de clipping
+    /// com strings ~35% maiores nos ecrãs a sério, não só nos componentes.
+    /// </summary>
+    private static void CapturasEcrasXx(string destino, string tema, DeviceReport relatorio,
+        OficinaDiag.Ui.AreaEcra areaPrincipal)
+    {
+        var idioma = L10n.Current;
+        try
+        {
+            L10n.Set("xx");
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"inicio-xx-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal);
+            Capturar(() => ComRelatorio(new MainWindow(), relatorio),
+                Path.Combine(destino, $"estado-xx-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal);
+            Capturar(() => JanelaCliente(relatorio),
+                Path.Combine(destino, $"cliente-xx-{tema}.png"), 1280, 800,
+                ajustar: w =>
+                {
+                    w.WindowState = WindowState.Normal;
+                    w.Width = 1280;
+                    w.Height = 800;
+                });
         }
         finally { L10n.Set(idioma); }
     }
@@ -2411,9 +2477,9 @@ internal static partial class Program
             var r = Comparar(comHistorico);
             Verificar($"botões: COMPARAR abriu a janela com o scan anterior ({r.Scans} scan(s))",
                 r.Clicou && r.Abriu && r.Scans == 1);
-            Verificar($"botões: COMPARAR lista as seis chaves do diff ({r.Linhas})", r.Linhas == 6);
-            Verificar($"botões: COMPARAR mostra 78% [warn] → 94% [pass] ('{r.Antes}' → '{r.Agora}')",
-                r.Antes == "78% [warn]" && r.Agora == "94% [pass]");
+            Verificar($"botões: COMPARAR lista as nove chaves do diff ({r.Linhas})", r.Linhas == 9);
+            Verificar($"botões: COMPARAR mostra 78% [warn] → 87% [pass] ('{r.Antes}' → '{r.Agora}')",
+                r.Antes == "78% [warn]" && r.Agora == "87% [pass]");
             Verificar($"botões: COMPARAR marca o que não existia antes ('{r.SemAntes}')",
                 r.SemAntes == "—");
         }
@@ -2432,7 +2498,7 @@ internal static partial class Program
             Verificar($"botões: a etiqueta leva o serial do relatório ({textos.Count} texto(s))",
                 textos.Any(t => t.Contains("3B1F0A2C9D")));
             Verificar("botões: a etiqueta leva o modelo",
-                textos.Any(t => t.Contains("Pixel 8")));
+                textos.Any(t => t.Contains("Galaxy S21")));
         }
         finally { Fechar(moldura); }
     }
@@ -2461,9 +2527,9 @@ internal static partial class Program
             var lista = (((ItemsControl)cmp.FindName("DiffList")).ItemsSource
                 as IEnumerable<DiffRow>)?.ToList() ?? [];
             r.Linhas = lista.Count;
-            r.Antes = lista.FirstOrDefault(x => x.Key == "battery.health")?.Before;
-            r.Agora = lista.FirstOrDefault(x => x.Key == "battery.health")?.Now;
-            r.SemAntes = lista.FirstOrDefault(x => x.Key == "screen.deadpixels")?.Before;
+            r.Antes = lista.FirstOrDefault(x => x.Key == "battery.capacity")?.Before;
+            r.Agora = lista.FirstOrDefault(x => x.Key == "battery.capacity")?.Now;
+            r.SemAntes = lista.FirstOrDefault(x => x.Key == "test.touch")?.Before;
         };
         relogio.Start();
         try
@@ -2818,20 +2884,20 @@ internal static partial class Program
     /// <summary>Cor sólida de um brush (null se for gradiente ou nulo).</summary>
     private static Color? Cor(Brush? brush) => brush is SolidColorBrush s ? s.Color : null;
 
-    /// <summary>
-    /// O primeiro texto de uma linha de resultado: salta os cabeçalhos de
-    /// categoria (DataContext de grupo) e o chip de estado (FontSize 11), que
-    /// não são o corpo do item.
-    /// </summary>
-    private static TextBlock? PrimeiroTextoDeResultado(ItemsControl lista) =>
-        Descendentes<TextBlock>(lista).FirstOrDefault(tb =>
-            tb.DataContext is ResultRow &&
-            tb.FontSize > 11.5 &&
-            tb.FontWeight == FontWeights.Normal);
+    /// <summary>O primeiro título visível de uma StatusRow do ecrã Estado.</summary>
+    private static TextBlock? PrimeiroTituloDeEstado(FrameworkElement ecra)
+    {
+        foreach (var row in Descendentes<StatusRow>(ecra))
+        {
+            if (row.FindName("TitleText") is TextBlock titulo && titulo.IsVisible)
+                return titulo;
+        }
+        return null;
+    }
 
     /// <summary>
     /// Troca de tema com a janela **já aberta**: prova que os DynamicResource
-    /// chegam à ResultsList e aos cinco diálogos sem os reabrir. Antes só se
+    /// chegam ao ecrã Estado e aos cinco diálogos sem os reabrir. Antes só se
     /// sabia que abrem já no tema — o T-06 pede a troca a quente.
     /// </summary>
     private static void ProvarTrocaTema(string destino, DeviceReport relatorio)
@@ -2853,14 +2919,16 @@ internal static partial class Program
             Respirar();
 
             var fundoAntes = Cor(Application.Current.TryFindResource("BgBrush") as Brush);
-            // A lista é reconstruída na troca de tema (RefreshResults), por isso o
-            // TextBlock tem de ser buscado de novo — segurar a referência antiga
-            // media um elemento já fora da árvore e dava um falso negativo.
-            var itemAntes = janela.FindName("ResultsList") is ItemsControl lista
-                ? PrimeiroTextoDeResultado(lista)
-                : null;
+            // A lista técnica (ResultsList) vive no painel ① legado, que o
+            // redesenho nunca mostra — a prova da repintura mede agora a
+            // StatusRow do ecrã Estado, que é o que o utilizador vê. As
+            // linhas são reconstruídas na troca de tema (RefreshResults),
+            // por isso o TextBlock tem de ser buscado de novo — segurar a
+            // referência antiga media um elemento já fora da árvore.
+            var ecraEstado = janela.FindName("StateScreen") as FrameworkElement;
+            var itemAntes = ecraEstado is null ? null : PrimeiroTituloDeEstado(ecraEstado);
             var textoAntes = Cor(itemAntes?.Foreground);
-            var chaveAntes = (itemAntes?.DataContext as ResultRow)?.Key;
+            var chaveAntes = itemAntes?.Text;
 
             Gravar(raiz, Path.Combine(destino, "troca-claro.png"));
             Console.WriteLine("  troca-claro.png");
@@ -2871,20 +2939,18 @@ internal static partial class Program
             Respirar();
 
             var fundoDepois = Cor(Application.Current.TryFindResource("BgBrush") as Brush);
-            var itemDepois = janela.FindName("ResultsList") is ItemsControl listaDepois
-                ? PrimeiroTextoDeResultado(listaDepois)
-                : null;
+            var itemDepois = ecraEstado is null ? null : PrimeiroTituloDeEstado(ecraEstado);
             var textoDepois = Cor(itemDepois?.Foreground);
-            var chaveDepois = (itemDepois?.DataContext as ResultRow)?.Key;
+            var chaveDepois = itemDepois?.Text;
 
             Verificar($"troca: fundo muda (claro {fundoAntes} → escuro {fundoDepois})",
                 fundoAntes is not null && fundoDepois is not null && fundoAntes != fundoDepois);
             Verificar("troca: janela já aberta apanha o BgBrush novo",
                 Cor(janela.Background) is { } fundoJanela && fundoJanela == fundoDepois);
-            Verificar($"troca: ResultsList repinta sem reabrir ({textoAntes} → {textoDepois})",
+            Verificar($"troca: o Estado repinta sem reabrir ({textoAntes} → {textoDepois})",
                 textoAntes is not null && textoDepois is not null && textoAntes != textoDepois);
-            Verificar($"troca: ResultsList mantém a mesma linha ('{chaveAntes}' → '{chaveDepois}')",
-                chaveAntes is not null && chaveAntes == chaveDepois);
+            Verificar($"troca: o Estado mantém a mesma linha ('{chaveAntes}' → '{chaveDepois}')",
+                !string.IsNullOrEmpty(chaveAntes) && chaveAntes == chaveDepois);
 
             Gravar(raiz, Path.Combine(destino, "troca-escuro.png"));
             Console.WriteLine("  troca-escuro.png");
@@ -3334,16 +3400,19 @@ internal static partial class Program
             Platform = "android",
             Device =
             {
-                Brand = "Google", Model = "Pixel 8", MarketingName = "Pixel 8",
+                Brand = "Samsung", Model = "SM-G991B", MarketingName = "Galaxy S21",
                 Os = "Android", OsVersion = "14", Serial = "3B1F0A2C9D",
             },
         };
-        r.Set("battery.health", "pass", "94%", "capacidade estimada");
+        r.Set("battery.capacity", "pass", "87%", "capacidade estimada");
         r.Set("battery.serial", "pass", "0x9c3a", "série da célula");
-        r.Set("thermal.soc", "warn", "41,2 °C", "acima do esperado em repouso");
-        r.Set("screen.deadpixels", "fail", "2", "dois pixéis mortos no canto inferior");
-        r.Set("checklist.sim", "skipped", "não testado", "gaveta SIM");
-        r.Set("usb.negotiated", "info", "5V / 1.5A", "cabo do banco");
+        r.Set("power.charge", "pass", "sim", "porta e cabo a carregar");
+        r.Set("perf.thermal", "warn", "41,2 °C", "acima do esperado em repouso");
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito não responde ao toque");
+        r.Set("checklist.sim_tray", "skipped", "não testado", "gaveta SIM");
+        r.Set("device.wifi", "pass", "sim", "Wi-Fi responde");
+        r.Set("device.bluetooth", "pass", "sim", "Bluetooth responde");
+        r.Set("storage", "info", "74 GB livres de 128 GB", "espaço livre");
         return r;
     }
 
@@ -3355,10 +3424,10 @@ internal static partial class Program
             CollectedAt = DateTimeOffset.UtcNow.AddDays(-21),
             Device = { Brand = "Google", Model = "Pixel 8", Serial = "3B1F0A2C9D" },
         };
-        r.Set("battery.health", "warn", "78%", "capacidade estimada");
+        r.Set("battery.capacity", "warn", "78%", "capacidade estimada");
         r.Set("battery.serial", "pass", "0x11b4", "série da célula");
-        r.Set("thermal.soc", "pass", "36,0 °C", "em repouso");
-        r.Set("checklist.sim", "skipped", "não testado", "gaveta SIM");
+        r.Set("perf.thermal", "pass", "36,0 °C", "em repouso");
+        r.Set("checklist.sim_tray", "skipped", "não testado", "gaveta SIM");
         return r;
     }
 

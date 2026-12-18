@@ -14,6 +14,7 @@ public partial class MainWindow
         BusyText.Text = text;
         BusyCancelButton.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
         BusyBar.Visibility = Visibility.Visible;
+        HomeScreen.SetOperation(true, text);
         DeviceSelector.IsEnabled = false;
 
         foreach (var b in BusyBlockedButtons()) b.IsEnabled = false;
@@ -23,6 +24,7 @@ public partial class MainWindow
     {
         if (BusyBar.Visibility != Visibility.Visible) return;
         BusyBar.Visibility = Visibility.Collapsed;
+        HomeScreen.SetOperation(false, "");
         BusyText.Text = "";
         BusyCancelButton.Visibility = Visibility.Collapsed;
         _opCts?.Dispose();

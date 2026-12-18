@@ -13,7 +13,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Button x:Name="HeaderButton" Padding="0" Background="Transparent" BorderThickness="0"
-                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                    Panel.ZIndex="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                     Click="Header_Click">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">

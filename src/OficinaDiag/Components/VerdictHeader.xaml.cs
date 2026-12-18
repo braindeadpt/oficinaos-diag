@@ -24,6 +24,9 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
     public static readonly DependencyProperty SubtitleProperty =
         DependencyProperty.Register(nameof(Subtitle), typeof(string), typeof(VerdictHeader),
             new PropertyMetadata("", OnContentChanged));
+    public static readonly DependencyProperty ShowAspectActionProperty =
+        DependencyProperty.Register(nameof(ShowAspectAction), typeof(bool), typeof(VerdictHeader),
+            new PropertyMetadata(false, OnContentChanged));
 
     public VerdictHeader()
     {
@@ -73,6 +76,16 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
         set => SetValue(SubtitleProperty, value);
     }
 
+    /// <summary>Mostra a continuação inline do subtítulo com a ligação do checklist.</summary>
+    public bool ShowAspectAction
+    {
+        get => (bool)GetValue(ShowAspectActionProperty);
+        set => SetValue(ShowAspectActionProperty, value);
+    }
+
+    /// <summary>A ligação «fazer o checklist físico» dentro do subtítulo foi seguida.</summary>
+    public event EventHandler? AspectActionRequested;
+
     private static void OnContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((VerdictHeader)d).UpdateText();
 
@@ -85,7 +98,24 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
         FunctionHint.Text = FunctionalProvisional ? L10n.T("verdict.provisional.short") : "";
         AspectHint.Text = AspectProvisional ? L10n.T("verdict.aspect.missing") : "";
         HeadlineText.Text = Headline;
-        SubtitleText.Text = Subtitle;
+        // O aspeto pendente continua o subtítulo com a ligação viva da
+        // maqueta — «… avaliado: fazer o checklist físico (2 min).» — em vez
+        // de um botão solto por baixo do carimbo.
+        SubtitleText.Inlines.Clear();
+        SubtitleText.Inlines.Add(new System.Windows.Documents.Run(Subtitle));
+        if (ShowAspectAction)
+        {
+            SubtitleText.Inlines.Add(new System.Windows.Documents.Run(
+                " " + L10n.T("state.subtitle.aspect") + " "));
+            var link = new System.Windows.Documents.Hyperlink(
+                new System.Windows.Documents.Run(L10n.T("state.action.checklist")))
+            {
+                Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("AccentTextBrush"),
+            };
+            link.Click += (_, _) => AspectActionRequested?.Invoke(this, EventArgs.Empty);
+            SubtitleText.Inlines.Add(link);
+            SubtitleText.Inlines.Add(new System.Windows.Documents.Run(L10n.T("state.subtitle.aspecttail")));
+        }
         AutomationProperties.SetName(this,
             $"{Headline}. {L10n.T("verdict.function")} {FunctionalGrade}; {L10n.T("verdict.aspect")} {AspectGrade}. {Subtitle}");
     }

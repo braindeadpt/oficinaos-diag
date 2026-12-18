@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using OficinaDiag.Cloud;
 using OficinaDiag.Grading;
 using OficinaDiag.Profiles;
@@ -114,6 +115,11 @@ public sealed class DGUXFoundationTests
     [InlineData("device.sim", DeviceZone.Sim)]
     [InlineData("device.telephony", DeviceZone.Sim)]
     [InlineData("battery.capacity", DeviceZone.Interior)]
+    [InlineData("battery.swap", DeviceZone.Interior)]
+    [InlineData("device.wifi", DeviceZone.Interior)]
+    [InlineData("device.bluetooth", DeviceZone.Interior)]
+    [InlineData("storage.wear", DeviceZone.Interior)]
+    [InlineData("display", DeviceZone.Screen)]
     [InlineData("test.gps", DeviceZone.Interior)]
     [InlineData("sensor.accel", DeviceZone.Interior)]
     public void ZoneMapMapeiaTestesNasZonasDoRedesenho(string key, DeviceZone zone) =>
@@ -128,6 +134,76 @@ public sealed class DGUXFoundationTests
     {
         foreach (var zone in ZoneMap.AllZones)
             Assert.StartsWith("zone.", ZoneMap.L10nKey(zone));
+    }
+
+    [Fact]
+    public void ChavesFisicasProduzidasTemZonaOuExcecaoExplicita()
+    {
+        var semZonaSemExcecao = ProducedResultKeys()
+            .Where(key => ZoneMap.ForTest(key) is null)
+            .Where(key => !ExcecaoSemZona(key))
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(semZonaSemExcecao.Count == 0,
+            "chaves produzidas sem zona nem exceção explícita: " + string.Join(", ", semZonaSemExcecao));
+    }
+
+    [Fact]
+    public void ChavesInventadasNaFundacaoNaoSaoProduzidasPeloMotor()
+    {
+        var produced = ProducedResultKeys().ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain("screen.deadpixels", produced);
+        Assert.DoesNotContain("thermal.soc", produced);
+        Assert.Null(ZoneMap.ForTest("screen.deadpixels"));
+        Assert.Null(ZoneMap.ForTest("thermal.soc"));
+    }
+
+    private static bool ExcecaoSemZona(string key) =>
+        key.StartsWith("identity.", StringComparison.Ordinal)
+        || key.StartsWith("security.", StringComparison.Ordinal)
+        || key is "scan" or "os.version" or "health.score" or "grade.overall" or "suggest.parts"
+            or "device.activation" or "power.session" or "perf.session" or "perf.workload"
+            or "logs.crashes" or "logs.bugreport";
+
+    private static readonly Regex ResultSetKey = new(
+        "\\.Set\\(\\s*\\$?\"([a-z0-9_.-]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex PerfCheckKey = new(
+        "PerfCheck\\(\\s*\"([a-z0-9_.-]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static IEnumerable<string> ProducedResultKeys()
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var dir in new[] { "OficinaDiag.Core", "OficinaDiag" })
+        {
+            var root = Path.Combine(RepoRoot(), "src", dir);
+            foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+            {
+                var normalized = file.Replace(Path.DirectorySeparatorChar, '/');
+                if (normalized.Contains("/bin/") || normalized.Contains("/obj/")) continue;
+                var text = File.ReadAllText(file);
+                foreach (Match match in ResultSetKey.Matches(text)) keys.Add(match.Groups[1].Value);
+                foreach (Match match in PerfCheckKey.Matches(text)) keys.Add(match.Groups[1].Value);
+            }
+        }
+
+        // TestResultMapper expande sensor.{key} a partir dos nomes do payload;
+        // estas são as chaves concretas do contrato atual.
+        foreach (var key in new[]
+        {
+            "sensor.accel", "sensor.gyro", "sensor.orient", "sensor.light",
+            "sensor.earpiece", "sensor.mic",
+        })
+            keys.Add(key);
+        return keys;
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "OficinaDiag.sln")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("raiz do repositório");
     }
 }
 

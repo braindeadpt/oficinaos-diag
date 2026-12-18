@@ -32,6 +32,10 @@ public partial class PhoneMap : UserControl
         DependencyProperty.Register(nameof(Markers), typeof(IEnumerable), typeof(PhoneMap),
             new PropertyMetadata(null, OnVisualChanged));
 
+    public static readonly DependencyProperty ShowLegendProperty =
+        DependencyProperty.Register(nameof(ShowLegend), typeof(bool), typeof(PhoneMap),
+            new PropertyMetadata(true, OnVisualChanged));
+
     public PhoneMap()
     {
         InitializeComponent();
@@ -62,6 +66,12 @@ public partial class PhoneMap : UserControl
         set => SetValue(MarkersProperty, value);
     }
 
+    public bool ShowLegend
+    {
+        get => (bool)GetValue(ShowLegendProperty);
+        set => SetValue(ShowLegendProperty, value);
+    }
+
     private static void OnVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((PhoneMap)d).Render();
 
@@ -70,6 +80,7 @@ public partial class PhoneMap : UserControl
         if (MarkerLayer is null) return;
         AutomationProperties.SetName(this, L10n.T("component.phonemap.name"));
         Legend.ItemsSource = Markers;
+        Legend.Visibility = ShowLegend ? Visibility.Visible : Visibility.Collapsed;
 
         var family = DeviceFamily?.ToLowerInvariant() switch
         {

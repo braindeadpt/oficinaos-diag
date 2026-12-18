@@ -1,0 +1,160 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using OficinaDiag.Components;
+using OficinaDiag.Presentation;
+
+namespace OficinaDiag.Views;
+
+/// <summary>Ecrã Estado do redesenho — as três camadas sobre os resultados reais do scan.</summary>
+public partial class StateView : UserControl
+{
+    public StateView()
+    {
+        InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            L10n.Changed -= ApplyStrings;
+            L10n.Changed += ApplyStrings;
+            ApplyStrings();
+        };
+        Unloaded += (_, _) => L10n.Changed -= ApplyStrings;
+        Statuses.TestRequested += (_, item) => TestRequested?.Invoke(this, item);
+        Verdict.AspectActionRequested += (_, _) => ChecklistRequested?.Invoke(this, EventArgs.Empty);
+        AiOffer.ActionRequested += (_, _) => AiRequested?.Invoke(this, EventArgs.Empty);
+        LogDetails.Opened += (_, _) => LogRefreshRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    public event EventHandler? RepairRequested;
+    public event EventHandler? SaveRequested;
+    public event EventHandler? AiRequested;
+    public event EventHandler? ChecklistRequested;
+    public event EventHandler<StatusRowData>? TestRequested;
+    public event EventHandler? LogRefreshRequested;
+
+
+    private void State_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
+
+    private void ApplyResponsiveLayout()
+    {
+        var narrow = ActualWidth > 0 && ActualWidth < 820;
+        ContentLayout.ColumnDefinitions.Clear();
+        ContentLayout.RowDefinitions.Clear();
+        if (narrow)
+        {
+            ContentLayout.ColumnDefinitions.Add(new ColumnDefinition());
+            ContentLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            ContentLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            // O veredicto e as ações são o que interessa num ecrã estreito:
+            // vêm primeiro e o mapa passa para baixo — ao contrário, o
+            // telemóvel ocupava o primeiro ecrã inteiro antes do veredicto.
+            Grid.SetRow(DetailPanel, 0);
+            Grid.SetColumn(DetailPanel, 0);
+            Grid.SetRow(MapPanel, 1);
+            Grid.SetColumn(MapPanel, 0);
+            MapPanel.Margin = new Thickness(0, 18, 0, 0);
+        }
+        else
+        {
+            ContentLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            ContentLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+            ContentLayout.ColumnDefinitions.Add(new ColumnDefinition());
+            ContentLayout.RowDefinitions.Add(new RowDefinition());
+            Grid.SetRow(MapPanel, 0);
+            Grid.SetColumn(MapPanel, 0);
+            Grid.SetRow(DetailPanel, 0);
+            Grid.SetColumn(DetailPanel, 2);
+            MapPanel.Margin = new Thickness(0);
+        }
+    }
+
+    private void ApplyStrings()
+    {
+        RepairButton.Content = L10n.T("state.action.repair");
+        SaveButton.Content = L10n.T("state.action.save");
+        AutomationProperties.SetName(RepairButton, L10n.T("state.action.repair"));
+        AutomationProperties.SetName(SaveButton, L10n.T("state.action.save"));
+    }
+
+    public bool LogIsOpen => LogDetails.IsOpen;
+
+    public void SetLogText(string logText) => LogDetails.DetailsText = logText;
+
+    /// <summary>Preenche o ecrã a partir do view-model já reduzido a linguagem simples.</summary>
+    public void SetState(DeviceStatePresentation state, string logText, string operatorName,
+        string appVersion, string deviceFamily, bool technicianMode)
+    {
+        Verdict.FunctionalGrade = state.FunctionalGrade.Letter;
+        Verdict.AspectGrade = state.AspectGrade.Letter;
+        Verdict.FunctionalProvisional = state.FunctionalGrade.Provisional;
+        Verdict.AspectProvisional = state.AspectGrade.Provisional;
+        Verdict.Headline = state.Headline;
+        Verdict.Subtitle = state.Subtitle;
+        Verdict.ShowAspectAction = state.AspectGrade.Provisional;
+
+        Map.DeviceFamily = deviceFamily;
+        Map.Markers = state.Markers
+            .Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label))
+            .ToList();
+        FactsList.ItemsSource = state.Facts;
+
+        var attention = state.Items
+            .Where(i => i.Status is "warn" or "fail" && i.Zone is not null)
+            .ToList();
+        Statuses.ItemsSource = state.Items.Select(item =>
+        {
+            var attentionIndex = attention.FindIndex(x => ReferenceEquals(x, item));
+            int? marker = attentionIndex >= 0 && attentionIndex < state.Markers.Count
+                ? state.Markers[attentionIndex].Number
+                : null;
+            return new StatusRowData(
+                item.Status,
+                item.Title,
+                item.Summary,
+                item.Detail,
+                item.CanTest,
+                marker,
+                item.Key);
+        }).ToList();
+
+        if (state.AiOfferTitle is null)
+        {
+            AiOffer.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            AiOffer.Visibility = Visibility.Visible;
+            AiOffer.Title = state.AiOfferTitle;
+            AiOffer.Description = state.AiOfferDescription ?? "";
+            // TODO preço — a Cloud ainda não devolve o estado de trial/entitlement;
+            // até lá a decisão aprovada manda mostrar o texto genérico da promoção.
+            AiOffer.PriceText = L10n.T("state.ai.promo");
+            AiOffer.IsPromotionalPrice = true;
+            AiOffer.ActionText = L10n.T("state.ai.action");
+        }
+
+        TechnicalDetails.Title = L10n.T("state.action.technical");
+        TechnicalDetails.DetailsText = string.Join(Environment.NewLine, state.TechnicalLines);
+        TechnicalDetails.IsOpen = technicianMode;
+        LogDetails.Title = L10n.T("home.techlog");
+        LogDetails.DetailsText = logText;
+        LogDetails.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
+        LogDetails.IsOpen = false;
+
+        ReportIdText.Text = L10n.F("state.footer.report", state.ReportId);
+        OperatorText.Text = string.IsNullOrWhiteSpace(operatorName)
+            ? ""
+            : L10n.F("state.footer.operator", operatorName);
+        OperatorText.Visibility = string.IsNullOrWhiteSpace(operatorName) ? Visibility.Collapsed : Visibility.Visible;
+        DateText.Text = state.CollectedAt.LocalDateTime.ToString("dd/MM/yyyy HH:mm", CultureInfo.CurrentCulture);
+        VersionText.Text = L10n.F("state.footer.version", appVersion);
+    }
+
+    private void Repair_Click(object sender, RoutedEventArgs e) =>
+        RepairRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Save_Click(object sender, RoutedEventArgs e) =>
+        SaveRequested?.Invoke(this, EventArgs.Empty);
+
+}

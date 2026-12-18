@@ -18,48 +18,59 @@ public static class ZoneMap
         DeviceZone.Interior,
     ];
 
-    public static DeviceZone? ForTest(string key) => key switch
+    public static DeviceZone? ForTest(string key)
     {
-        // Ecrã e toque.
-        "test.screen" or "test.touch" or "test.edges" or "test.touchrate"
-            or "test.brightness" or "sensor.multitouch" or "screen.deadpixels"
-            or "screen.specs" or "checklist.screen_visual"
-            => DeviceZone.Screen,
+        var direct = key switch
+        {
+            // Ecrã e toque.
+            "test.screen" or "test.touch" or "test.edges" or "test.touchrate"
+                or "test.brightness" or "sensor.multitouch"
+                or "screen.specs" or "display" or "checklist.screen_visual"
+                => DeviceZone.Screen,
 
-        // Traseira e estrutura exterior.
-        "checklist.backglass" or "checklist.frame"
-            => DeviceZone.Back,
+            // Traseira e estrutura exterior.
+            "checklist.backglass" or "checklist.frame"
+                => DeviceZone.Back,
 
-        // Câmaras.
-        "test.camera_front" or "test.camera_back" or "checklist.cameras"
-            => DeviceZone.Cameras,
+            // Câmaras.
+            "test.camera_front" or "test.camera_back" or "checklist.cameras"
+                => DeviceZone.Cameras,
 
-        // Botões físicos.
-        "checklist.buttons"
-            => DeviceZone.Buttons,
+            // Botões físicos.
+            "checklist.buttons"
+                => DeviceZone.Buttons,
 
-        // Porta de carga/dados — folga, pinos e quedas de ligação.
-        "checklist.charge_port" or "power.charge" or "usb.stability" or "perf.usb"
-            => DeviceZone.Port,
+            // Porta de carga/dados — folga, pinos e quedas de ligação.
+            "checklist.charge_port" or "power.charge" or "usb.stability" or "perf.usb"
+                => DeviceZone.Port,
 
-        // SIM e rede celular.
-        "checklist.sim_tray" or "device.sim" or "device.telephony" or "device.baseband"
-            => DeviceZone.Sim,
+            // SIM e rede celular.
+            "checklist.sim_tray" or "device.sim" or "device.telephony" or "device.baseband"
+                => DeviceZone.Sim,
 
-        // Interior: bateria, temperatura, áudio, vibração, placa e sensores.
-        "battery.capacity" or "battery.health" or "battery.cycles"
-            or "battery.temperature" or "battery.temp" or "power.temp"
-            or "power.resistance" or "power.thermal" or "thermal.soc"
-            or "perf.thermal" or "perf.throttle" or "logs.panics"
-            or "logs.thermal" or "sensor.speaker" or "sensor.earpiece"
-            or "sensor.mic" or "sensor.vibrate"
-            or "checklist.speaker" or "checklist.earpiece" or "checklist.mic"
-            or "checklist.biometrics" or "checklist.liquid" or "test.gpu" or "test.gps"
-            or "sensor.accel" or "sensor.gyro" or "sensor.orient" or "sensor.light"
-            => DeviceZone.Interior,
+            // Interior: bateria, temperatura, áudio, vibração, placa e sensores.
+            "device.wifi" or "device.bluetooth" or "power.temp"
+                or "power.resistance" or "power.thermal"
+                or "perf.battery" or "perf.current" or "perf.thermal" or "perf.throttle"
+                or "logs.panics" or "logs.thermal" or "sensor.speaker" or "sensor.earpiece"
+                or "sensor.mic" or "sensor.vibrate"
+                or "checklist.speaker" or "checklist.earpiece" or "checklist.mic"
+                or "checklist.biometrics" or "checklist.liquid" or "test.gpu" or "test.gps"
+                or "sensor.accel" or "sensor.gyro" or "sensor.orient" or "sensor.light"
+                or "memory" or "sensors" or "storage" or "storage.wear"
+                => DeviceZone.Interior,
 
-        _ => null,
-    };
+            _ => (DeviceZone?)null,
+        };
+        if (direct is not null) return direct;
+
+        // Todas as leituras battery.* pertencem fisicamente à célula/placa de
+        // alimentação — inclusive série, fabrico e a troca detetada pelo histórico.
+        // O fallback evita que uma métrica nova da bateria nasça sem zona.
+        if (key.StartsWith("battery.", StringComparison.Ordinal)) return DeviceZone.Interior;
+        if (key.StartsWith("storage.", StringComparison.Ordinal)) return DeviceZone.Interior;
+        return null;
+    }
 
     /// <summary>Chave L10n curta da zona — a UI traduz, o Core não compõe frases.</summary>
     public static string L10nKey(DeviceZone zone) => zone switch

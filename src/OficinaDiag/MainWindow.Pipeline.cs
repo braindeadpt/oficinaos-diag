@@ -17,10 +17,18 @@ public partial class MainWindow : Window
 
     private PipelineStage _stage = PipelineStage.Diagnosticar;
 
-    private void StageDiag_Click(object sender, RoutedEventArgs e) => SelectStage(PipelineStage.Diagnosticar);
-    private void StageReparar_Click(object sender, RoutedEventArgs e) => SelectStage(PipelineStage.Reparar);
-    private void StageVerificar_Click(object sender, RoutedEventArgs e) => SelectStage(PipelineStage.Verificar);
-    private void StageEntregar_Click(object sender, RoutedEventArgs e) => SelectStage(PipelineStage.Entregar);
+    private void StageDiag_Click(object sender, RoutedEventArgs e)
+    {
+        // No redesenho, voltar à etapa de diagnóstico significa voltar ao
+        // Início/Estado. O painel técnico continua disponível dentro dos
+        // detalhes e as restantes etapas antigas ficam acessíveis pela nav.
+        SelectStage(PipelineStage.Diagnosticar);
+        ShowRedesign();
+    }
+
+    private void StageReparar_Click(object sender, RoutedEventArgs e) => ShowLegacyStage(PipelineStage.Reparar);
+    private void StageVerificar_Click(object sender, RoutedEventArgs e) => ShowLegacyStage(PipelineStage.Verificar);
+    private void StageEntregar_Click(object sender, RoutedEventArgs e) => ShowLegacyStage(PipelineStage.Entregar);
 
     /// <summary>Troca a etapa visível — os toggles são exclusivos à mão.</summary>
     private void SelectStage(PipelineStage stage)
@@ -75,7 +83,7 @@ public partial class MainWindow : Window
         // Se a etapa atual deixou de existir para este modo, cai na válida.
         if ((!diag && _stage == PipelineStage.Diagnosticar)
             || (!verificar && _stage == PipelineStage.Verificar))
-            SelectStage(PipelineStage.Reparar);
+            ShowLegacyStage(PipelineStage.Reparar);
     }
 
     // ── painel interativo embutido (Bench/Perf) ─────────────────────

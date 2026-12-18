@@ -15,7 +15,8 @@ public sealed record StatusRowData(
     string Summary,
     string Detail = "",
     bool ShowTestAction = false,
-    int? MarkerNumber = null);
+    int? MarkerNumber = null,
+    string? Key = null);
 
 /// <summary>
 /// As camadas de estado do redesenho: problemas em linhas expansíveis primeiro;
@@ -146,11 +147,10 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
         var label = new Run(L10n.T(labelKey));
         label.SetResourceReference(Run.ForegroundProperty, brushKey);
         detail.Inlines.Add(label);
-        if (!string.IsNullOrWhiteSpace(item.Summary)) detail.Inlines.Add(new Run(" — " + item.Summary));
+        if (!string.IsNullOrWhiteSpace(item.Summary)) detail.Inlines.Add(new Run(", " + item.Summary));
         if (item.ShowTestAction)
         {
-            if (string.IsNullOrWhiteSpace(item.Summary)) detail.Inlines.Add(new Run(" — "));
-            else detail.Inlines.Add(new Run(" "));
+            detail.Inlines.Add(new Run(" — "));
             var run = new Run(L10n.T("status.testnow"));
             run.SetResourceReference(Run.ForegroundProperty, "AccentTextBrush");
             var link = new Hyperlink(run);

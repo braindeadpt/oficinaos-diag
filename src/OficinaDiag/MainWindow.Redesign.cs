@@ -1,0 +1,312 @@
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using OficinaDiag.Components;
+using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
+using OficinaDiag.Profiles;
+using OficinaDiag.Views;
+
+namespace OficinaDiag;
+
+/// <summary>
+/// Integração do shell DG-UX2 com o pipeline legado. O shell novo fica por
+/// cima; os painéis antigos continuam a existir para as fases ainda não
+/// redesenhadas e para as ações técnicas já provadas.
+/// </summary>
+public partial class MainWindow : Window
+{
+    private UserProfile _profile = UserProfile.Balcao;
+    private DeviceStatePresentation? _statePresentation;
+    private DateTimeOffset? _deviceConnectedSince;
+    private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
+    // Costura do harness: ligar aparelhos sintéticos não pode abrir o prompt
+    // de consentimento do scan. Em produção fica sempre true.
+    private static bool _autoScanAoLigar = true;
+
+    private void InitializeRedesign()
+    {
+        _profile = ProfileStore.Load(_config) ?? UserProfile.Balcao;
+        RedesignHeader.CurrentProfile = _profile;
+        RedesignHeader.SettingsRequested += (_, _) =>
+        {
+            Config_Click(ConfigButton, new RoutedEventArgs());
+            UpdateHomeFooter();
+        };
+        RedesignHeader.ProfileRequested += (_, profile) =>
+        {
+            _profile = profile;
+            RedesignHeader.CurrentProfile = profile;
+            ProfileStore.Save(_config, profile);
+            RefreshResults();
+        };
+        RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
+        RedesignNav.TabRequested += (_, tab) =>
+        {
+            if (tab == "estado") { ShowRedesign(); return; }
+            if (tab is "resolver" or "instalar") ShowLegacyStage(PipelineStage.Reparar, tab);
+            else if (tab == "entregar") ShowLegacyStage(PipelineStage.Entregar, tab);
+            // Instalar ainda cai no painel técnico onde já vive o gestor de
+            // apps; o ecrã redesenhado desse fluxo é DG-UX4.
+        };
+        HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
+        HomeScreen.CancelOperationRequested += (_, _) => _opCts?.Cancel();
+        StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
+        StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
+        StateScreen.AiRequested += (_, _) => Ai_Click(AiButton, new RoutedEventArgs());
+        StateScreen.ChecklistRequested += (_, _) => Checklist_Click(ChecklistButton, new RoutedEventArgs());
+        StateScreen.LogRefreshRequested += (_, _) => StateScreen.SetLogText(Console.Text);
+        StateScreen.TestRequested += (_, item) =>
+        {
+            if (item.Key?.StartsWith("checklist.", StringComparison.Ordinal) == true)
+                Checklist_Click(ChecklistButton, new RoutedEventArgs());
+            else
+                Test_Click(TestButton, new RoutedEventArgs());
+        };
+        UpdateHomeFooter();
+        _ = VerifyToolsForHomeAsync();
+        ShowRedesign();
+    }
+
+    /// <summary>
+    /// Verificação real das ferramentas empacotadas. Não finge um download:
+    /// cada passo da barra é uma verificação concreta e o resultado final é
+    /// «prontas» ou a lista do que falta.
+    /// </summary>
+    private async Task VerifyToolsForHomeAsync()
+    {
+        var missing = new List<string>();
+        HomeScreen.SetToolProgress(15, L10n.T("home.tools.preparing"));
+        await Task.Yield();
+        if (!File.Exists(_adbPath)) missing.Add("adb");
+        HomeScreen.SetToolProgress(55, L10n.T("home.tools.preparing"));
+        await Task.Yield();
+        if (IosToolPath("idevicediagnostics.exe") is null || IosToolPath("ideviceinstaller.exe") is null)
+            missing.Add("libimobiledevice");
+        HomeScreen.SetToolProgress(100, L10n.T("home.tools.preparing"));
+        await Task.Yield();
+        if (missing.Count == 0) HomeScreen.SetToolReady();
+        else HomeScreen.SetToolMissing(string.Join(", ", missing));
+    }
+
+    private static string? IosToolPath(string name)
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var exe = Path.Combine(baseDir, name);
+        if (File.Exists(exe)) return exe;
+        exe = Path.Combine(baseDir, "runtimes", "win-x64", "native", name);
+        return File.Exists(exe) ? exe : null;
+    }
+
+    private void UpdateHomeFooter()
+    {
+        var paired = _config.GetShopToken() is not null;
+        var today = _history.All().Count(r => r.CollectedAt.LocalDateTime.Date == DateTime.Today);
+        var shop = _config.PairedShopName ?? _config.ShopName;
+        HomeScreen.SetShop(paired, shop, today);
+    }
+
+    private void ShowRedesign()
+    {
+        RedesignShell.Visibility = Visibility.Visible;
+        LegacyShell.Visibility = Visibility.Collapsed;
+        UpdateRedesignReport();
+    }
+
+    private void ShowLegacyStage(PipelineStage stage, string? redesignTab = null)
+    {
+        if (redesignTab is not null) RedesignNav.CurrentTab = redesignTab;
+        SelectStage(stage);
+        RedesignShell.Visibility = Visibility.Collapsed;
+        LegacyShell.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Mostra Início até haver relatório; depois mostra o Estado do relatório atual.</summary>
+    private void UpdateRedesignReport()
+    {
+        RedesignHeader.ShowClientAvailable = _report is not null;
+        if (_report is null)
+        {
+            _statePresentation = null;
+            HomeScreen.Visibility = Visibility.Visible;
+            StateScreen.Visibility = Visibility.Collapsed;
+            RedesignNav.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _statePresentation = DeviceStatePresenter.Build(_report);
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+        var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
+        StateScreen.SetState(_statePresentation, Console.Text, Environment.UserName, version,
+            family, _profile == UserProfile.Tecnico);
+        RedesignNav.DeviceName = _statePresentation.DeviceName;
+        RedesignNav.DeviceStatus = ConnectedText();
+        RedesignNav.CurrentTab = "estado";
+        RedesignNav.Visibility = Visibility.Visible;
+        HomeScreen.Visibility = Visibility.Collapsed;
+        StateScreen.Visibility = Visibility.Visible;
+    }
+
+    private string ConnectedText()
+    {
+        if (_current is null || _deviceConnectedSince is not { } since) return "";
+        var minutes = Math.Max(0, (int)(DateTimeOffset.Now - since).TotalMinutes);
+        return minutes == 0 ? L10n.T("state.connected.now") : L10n.F("state.connected.min", minutes);
+    }
+
+    private void MaybeQueueAutoScan(DetectedDevice device)
+    {
+        // O Início promete — e a maqueta depende — que ligar o cabo chega.
+        // Uma tentativa por aparelho/sessão evita ciclar scans se o técnico
+        // recusar o consentimento do bugreport ou se a recolha falhar.
+        if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible) return;
+        if (device.State != "ready" || _busy) return;
+        if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
+        if (!_autoScanAttempted.Add(device.Id)) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_current?.Id == device.Id && !_busy && RedesignShell.Visibility == Visibility.Visible)
+                Scan_Click(ScanButton, new RoutedEventArgs());
+        }, DispatcherPriority.Background);
+    }
+
+    private void ShowCustomerMode()
+    {
+        if (_statePresentation is null)
+        {
+            Log(L10n.T("log.noreport"));
+            return;
+        }
+        var shop = _config.PairedShopName ?? _config.ShopName ?? "";
+        var customer = DeviceStatePresenter.BuildCustomer(_statePresentation, shop);
+        var family = _report?.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) == true
+            ? "iphone" : "holepunch";
+        var window = new CustomerWindow { Owner = this };
+        window.SetPresentation(customer, family);
+        PositionOnSecondMonitorIfPresent(window);
+        window.Show();
+        window.Focus();
+    }
+
+    /// <summary>
+    /// Posiciona a janela no primeiro monitor que não é o do técnico. Se só
+    /// houver um monitor, não toca em nada e ela abre maximizada aí mesmo.
+    /// A posição é feita antes do maximize; em multi-DPI usa a escala da
+    /// janela principal, que é a única conversão disponível antes do handle.
+    /// </summary>
+    private void PositionOnSecondMonitorIfPresent(Window window)
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            var monitors = MonitorRects();
+            if (monitors.Count < 2) return;
+            var source = PresentationSource.FromVisual(this);
+            var toDevice = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+            var fromDevice = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+            var centerX = (int)((Left + Width / 2) * toDevice);
+            var centerY = (int)((Top + Height / 2) * toDevice);
+            NativeRect? found = null;
+            foreach (var monitor in monitors)
+            {
+                if (centerX >= monitor.Left && centerX < monitor.Right
+                    && centerY >= monitor.Top && centerY < monitor.Bottom)
+                    continue;
+                found = monitor;
+                break;
+            }
+            if (found is not { } other || other.Right <= other.Left) return;
+            window.WindowState = WindowState.Normal;
+            window.Left = other.Left * fromDevice + 10;
+            window.Top = other.Top * fromDevice + 10;
+            window.Width = Math.Min(1000, (other.Right - other.Left) * fromDevice - 20);
+            window.Height = Math.Min(700, (other.Bottom - other.Top) * fromDevice - 20);
+            window.Loaded += (_, _) => window.WindowState = WindowState.Maximized;
+        }
+        catch { /* multi-monitor é best-effort; um monitor continua a funcionar */ }
+    }
+
+    private sealed record NativeRect(int Left, int Top, int Right, int Bottom);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RectNativoMonitor { public int Left, Top, Right, Bottom; }
+
+    private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref RectNativoMonitor rect, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
+
+    private static List<NativeRect> MonitorRects()
+    {
+        var rects = new List<NativeRect>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr _, IntPtr _2, ref RectNativoMonitor rect, IntPtr _3) =>
+        {
+            rects.Add(new NativeRect(rect.Left, rect.Top, rect.Right, rect.Bottom));
+            return true;
+        }, IntPtr.Zero);
+        return rects;
+    }
+
+    private void ShowTodayDialog()
+    {
+        var today = _history.All()
+            .Where(r => r.CollectedAt.LocalDateTime.Date == DateTime.Today)
+            .OrderByDescending(r => r.CollectedAt)
+            .ToList();
+        var window = new Window
+        {
+            Owner = this,
+            Title = L10n.T("home.today.title"),
+            Width = 430,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (System.Windows.Media.Brush)Application.Current.FindResource("BgBrush"),
+        };
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = L10n.T("home.today.title"),
+            FontSize = 18,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 12),
+        });
+        if (today.Count == 0)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = L10n.T("home.today.empty"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 14),
+            });
+        }
+        else
+        {
+            foreach (var report in today)
+            {
+                var name = report.Device.MarketingName
+                    ?? string.Join(' ', new[] { report.Device.Brand, report.Device.Model }
+                        .Where(p => !string.IsNullOrWhiteSpace(p)));
+                if (string.IsNullOrWhiteSpace(name)) name = L10n.T("state.device.unknown");
+                panel.Children.Add(new TextBlock
+                {
+                    Text = $"{report.CollectedAt.LocalDateTime:HH:mm}   {name}",
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 8),
+                });
+            }
+        }
+        var close = new Button
+        {
+            Content = L10n.T("home.today.close"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Style = (Style)Application.Current.FindResource("TermButton"),
+        };
+        close.Click += (_, _) => window.Close();
+        panel.Children.Add(close);
+        window.Content = panel;
+        window.ShowDialog();
+    }
+}

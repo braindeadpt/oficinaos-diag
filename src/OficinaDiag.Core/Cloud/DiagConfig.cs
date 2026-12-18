@@ -74,6 +74,9 @@ public sealed class DiagConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public bool LegacyTokenWiped { get; private set; }
 
+    /// <summary>Nome devolvido pela Cloud no emparelhamento — só para apresentação local.</summary>
+    public string? PairedShopName { get; set; }
+
     // Identidade da loja — carimbo do relatório para seguradora.
     // Guardada localmente; pedida na 1ª emissão e pré-preenchida depois.
     public string? ShopName { get; set; }
