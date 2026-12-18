@@ -1,0 +1,114 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows;
+using OficinaDiag.Install;
+
+namespace OficinaDiag;
+
+/// <summary>
+/// «Experimente agora» — recolhe as quatro provas físicas da Coruja antes do
+/// complete da licença. O resultado por omissão é «Não testei»: fechar a janela
+/// nunca inventa sucesso nem impede a liquidação da instalação.
+/// </summary>
+public sealed partial class CorujaTryNowDialog : Window
+{
+    private readonly List<ProofRow> _rows = [];
+
+    public CorujaTryNowDialog()
+    {
+        InitializeComponent();
+        Title = L10n.T("coruja.try.title");
+        TitleText.Text = L10n.T("coruja.try.title");
+        IntroText.Text = L10n.T("coruja.try.intro");
+        DoneButton.Content = L10n.Btn("coruja.try.done");
+
+        foreach (var proof in CorujaCompat.ProofIds)
+            _rows.Add(new ProofRow(proof));
+        ProofItems.ItemsSource = _rows;
+    }
+
+    public IReadOnlyDictionary<string, CorujaProofAnswer> Answers()
+    {
+        var result = new Dictionary<string, CorujaProofAnswer>(StringComparer.Ordinal);
+        foreach (var row in _rows)
+        {
+            var outcome = row.Failed ? CorujaProofOutcome.NaoFuncionou
+                : row.Worked ? CorujaProofOutcome.Funcionou
+                : CorujaProofOutcome.NaoTestei;
+            var motive = outcome == CorujaProofOutcome.NaoFuncionou && row.MotiveIndex >= 0
+                ? CorujaCompat.Motivos[Math.Min(row.MotiveIndex, CorujaCompat.Motivos.Count - 1)]
+                : null;
+            result[row.ProofId] = new CorujaProofAnswer(outcome, motive);
+        }
+        return result;
+    }
+
+    private void Done_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = true;
+        Close();
+    }
+
+    private sealed class ProofRow : INotifyPropertyChanged
+    {
+        private bool _worked;
+        private bool _failed = true;
+        private bool _untested;
+        private int _motiveIndex = CorujaCompat.Motivos.Count - 1;
+
+        public ProofRow(string proofId)
+        {
+            ProofId = proofId;
+            GroupName = "prova_" + proofId;
+            Title = L10n.T("coruja.try.proof." + proofId + ".title");
+            Instructions = L10n.T("coruja.try.proof." + proofId + ".how");
+            WorkedText = L10n.T("coruja.try.worked");
+            FailedText = L10n.T("coruja.try.failed");
+            UntestedText = L10n.T("coruja.try.untested");
+            MotiveLabel = L10n.T("coruja.try.motive");
+            MotiveTexts = CorujaCompat.Motivos.Select(m => L10n.T("coruja.try.motive." + m)).ToList();
+            // Por omissão: não testei. Isto evita enviar «não funcionou» só porque
+            // a primeira opção visual ficaria marcada.
+            Failed = false;
+            Untested = true;
+        }
+
+        public string ProofId { get; }
+        public string GroupName { get; }
+        public string Title { get; }
+        public string Instructions { get; }
+        public string WorkedText { get; }
+        public string FailedText { get; }
+        public string UntestedText { get; }
+        public string MotiveLabel { get; }
+        public List<string> MotiveTexts { get; }
+
+        public bool Worked
+        {
+            get => _worked;
+            set { _worked = value; OnChanged(); }
+        }
+
+        public bool Failed
+        {
+            get => _failed;
+            set { _failed = value; OnChanged(); }
+        }
+
+        public bool Untested
+        {
+            get => _untested;
+            set { _untested = value; OnChanged(); }
+        }
+
+        public int MotiveIndex
+        {
+            get => _motiveIndex;
+            set { _motiveIndex = value; OnChanged(); }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private void OnChanged([CallerMemberName] string? name = null) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+}

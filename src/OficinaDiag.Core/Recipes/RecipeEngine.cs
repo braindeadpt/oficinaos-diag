@@ -108,9 +108,14 @@ public sealed class RecipeEngine
             }
             if (request.Inputs.Count == 0 && journalStart.Inputs.Count > 0)
             {
+                // Inputs sensíveis nunca estão no journal (vão redigidos): ressuscitá-los
+                // usava o literal «[redacted]» como valor real — em falta é a verdade.
+                var sensitiveIds = recipe.Inputs.Where(i => i.Sensitive).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
                 effectiveRequest = request with
                 {
-                    Inputs = journalStart.Inputs.ToDictionary(kv => kv.Key, kv => (object?)kv.Value, StringComparer.Ordinal),
+                    Inputs = journalStart.Inputs
+                        .Where(kv => !sensitiveIds.Contains(kv.Key))
+                        .ToDictionary(kv => kv.Key, kv => (object?)kv.Value, StringComparer.Ordinal),
                 };
             }
         }
@@ -133,7 +138,15 @@ public sealed class RecipeEngine
         }
 
         if (!resuming)
-            _journal.Start(runId, recipe, deviceKey, prepared.Inputs, planFingerprint);
+        {
+            var journaledInputs = prepared.Inputs.ToDictionary(
+                kv => kv.Key,
+                kv => recipe.Inputs.FirstOrDefault(i => i.Id == kv.Key)?.Sensitive == true
+                    ? (object?)"[redacted]"
+                    : kv.Value,
+                StringComparer.Ordinal);
+            _journal.Start(runId, recipe, deviceKey, journaledInputs, planFingerprint);
+        }
 
         LicenseClaim claim;
         try
@@ -263,14 +276,20 @@ public sealed class RecipeEngine
                 }
             }
 
-            DeviceCommand command;
+            var definition = _registry.Require(runtime.Step.Action);
+            DeviceCommand? command = null;
             DeviceCommand? undoCommand = null;
             IReadOnlyDictionary<string, JsonElement>? undoParams = null;
+            IReadOnlyDictionary<string, JsonElement>? substitutedParams = null;
+            RecipeActionContext? actionContext = null;
             try
             {
-                var substituted = SubstituteParams(runtime.Step.Params, prepared.Inputs, captures, runtime.Item);
-                command = await BuildCommandAsync(runtime.Step.Action, substituted,
-                    claim.Artifacts, effectiveRequest.ArtifactResolver, ct).ConfigureAwait(false);
+                substitutedParams = SubstituteParams(runtime.Step.Params, prepared.Inputs, captures, runtime.Item);
+                actionContext = CreateActionContext(recipe, effectiveRequest, claim.Artifacts,
+                    runId, deviceKey, runtime, confirmer);
+                if (!definition.IsComposite)
+                    command = await BuildCommandAsync(runtime.Step.Action, substitutedParams,
+                        claim.Artifacts, effectiveRequest.ArtifactResolver, ct).ConfigureAwait(false);
                 if (runtime.Step.Undo is not null)
                 {
                     undoParams = SubstituteParams(runtime.Step.Undo.Params, prepared.Inputs, captures, runtime.Item);
@@ -287,8 +306,9 @@ public sealed class RecipeEngine
                     "passo inválido antes de escrever: " + ex.Message, ManualRevertKey: recipe.Revert.ManualTextKey);
             }
 
-            var definition = _registry.Require(runtime.Step.Action);
-            if (runtime.Step.ConfirmKey is not null || definition.Risk == DeviceRisk.Destrutivo)
+            var compositeConfirmsItself = definition is CompositeRecipeActionDefinition { HandlesOwnConfirmation: true };
+            if (!compositeConfirmsItself &&
+                (runtime.Step.ConfirmKey is not null || definition.Risk == DeviceRisk.Destrutivo))
             {
                 var confirmationKey = runtime.Step.ConfirmKey ?? "recipe.confirm.destructive";
                 progress?.Report(new RecipeEvent(RecipeEventKind.ConfirmationRequested, runId,
@@ -326,7 +346,8 @@ public sealed class RecipeEngine
                 runtime.Step.Undo?.Action, undoParams);
 
             var outcome = await ExecuteStepWithRetriesAsync(
-                recipe, effectiveRequest, runtime, command, prepared.Inputs, captures, claim.Artifacts,
+                recipe, effectiveRequest, runtime, command, definition, substitutedParams!, actionContext!,
+                prepared.Inputs, captures, claim.Artifacts,
                 runId, deviceKey, undoCommand, ct).ConfigureAwait(false);
 
             if (outcome.Cancelled)
@@ -574,7 +595,10 @@ public sealed class RecipeEngine
         Recipe recipe,
         RecipeRunRequest request,
         RuntimeStep runtime,
-        DeviceCommand command,
+        DeviceCommand? command,
+        RecipeActionDefinition definition,
+        IReadOnlyDictionary<string, JsonElement> actionParams,
+        RecipeActionContext actionContext,
         IReadOnlyDictionary<string, object?> inputs,
         IReadOnlyDictionary<string, string> captures,
         IReadOnlyList<RecipeArtifactEntry> artifacts,
@@ -592,8 +616,17 @@ public sealed class RecipeEngine
             var auditUndo = undoCommand is null ? null : new DeviceAuditUndo(undoCommand.Id, undoCommand.AuditArguments);
             var audit = new RecipeAuditContext(runId, recipe.Id, recipe.Version,
                 runtime.DisplayIndex, deviceKey, runtime.Step.Action);
-            var result = await _exec.ExecuteAsync(request.TargetSerial, command,
-                runtime.Step.TimeoutMs, ct, auditUndo, audit).ConfigureAwait(false);
+            DeviceExecResult result;
+            if (definition.IsComposite)
+            {
+                result = await definition.ExecuteCompositeAsync(request.TargetSerial,
+                    actionParams, actionContext, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                result = await _exec.ExecuteAsync(request.TargetSerial, command!,
+                    runtime.Step.TimeoutMs, ct, auditUndo, audit).ConfigureAwait(false);
+            }
             if (result.Cancelled)
                 // Só a primeira tentativa cancelada antes de arrancar prova que nada
                 // aconteceu: chegar à tentativa N>1 significa que a N-1 correu no aparelho.
@@ -823,7 +856,11 @@ public sealed class RecipeEngine
             recipe.Id,
             recipe.Version,
             Inputs = prepared.Inputs.OrderBy(kv => kv.Key, StringComparer.Ordinal)
-                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+                .ToDictionary(kv => kv.Key,
+                    kv => recipe.Inputs.FirstOrDefault(i => i.Id == kv.Key)?.Sensitive == true
+                        ? "[redacted]"
+                        : kv.Value,
+                    StringComparer.Ordinal),
             recipe.PointOfNoReturn,
             Steps = prepared.Steps.Select(step => new
             {
@@ -966,6 +1003,39 @@ public sealed class RecipeEngine
         progress?.Report(new RecipeEvent(RecipeEventKind.DeviceMismatch, runId,
             runtime?.ManifestIndex, runtime?.DisplayIndex, runtime?.Step.Action));
         return false;
+    }
+
+    private RecipeActionContext CreateActionContext(
+        Recipe recipe,
+        RecipeRunRequest request,
+        IReadOnlyList<RecipeArtifactEntry> artifacts,
+        string runId,
+        string deviceKey,
+        RuntimeStep runtime,
+        IRecipeConfirmer confirmer)
+    {
+        return new RecipeActionContext(async (artifactId, resolveCt) =>
+        {
+            var entry = artifacts.FirstOrDefault(a => a.Id == artifactId);
+            if (entry is null)
+                throw new RecipeValidationException("artefacto não autorizado no claim: " + artifactId);
+            if (request.ArtifactResolver is null)
+                throw new RecipeValidationException("não existe ArtifactStore para resolver " + artifactId);
+            return await request.ArtifactResolver.ResolveAsync(entry, resolveCt).ConfigureAwait(false);
+        })
+        {
+            ExecuteCommand = (command, timeoutMs, token) =>
+            {
+                var audit = new RecipeAuditContext(runId, recipe.Id, recipe.Version,
+                    runtime.DisplayIndex, deviceKey, runtime.Step.Action);
+                return _exec.ExecuteAsync(request.TargetSerial, command, timeoutMs, token, recipe: audit);
+            },
+            Confirmer = confirmer,
+            RunId = runId,
+            Recipe = recipe,
+            StepIndex = runtime.ManifestIndex,
+            ActionId = runtime.Step.Action,
+        };
     }
 
     private async Task<DeviceCommand> BuildCommandAsync(

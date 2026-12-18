@@ -48,6 +48,9 @@
                            Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
 
                 <StackPanel x:Name="BulletsPanel" Margin="0,16,0,0"/>
+                <TextBlock x:Name="CompatCloudLine" Margin="0,2,0,0" FontSize="13" LineHeight="19"
+                           Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"
+                           Visibility="Collapsed"/>
 
                 <Border Margin="0,18,0,0" Padding="18,16" CornerRadius="8"
                         Background="{DynamicResource PanelBrush}"

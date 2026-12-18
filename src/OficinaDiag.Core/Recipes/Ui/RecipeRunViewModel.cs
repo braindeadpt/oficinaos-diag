@@ -55,6 +55,8 @@ public sealed class RecipeInputRow : INotifyPropertyChanged
     public bool IsSingleChoice => Input.Type == RecipeInputType.Choice && !Input.Multiple;
     public bool IsMultiChoice => Input.Type == RecipeInputType.Choice && Input.Multiple;
     public bool IsTextLike => Input.Type is RecipeInputType.Text or RecipeInputType.Number or RecipeInputType.File;
+    public bool IsSensitive => Input.Sensitive;
+    public bool IsNotSensitive => !Input.Sensitive;
 
     public bool BoolValue
     {
@@ -112,17 +114,22 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
     private RecipeStepRunStatus _status = RecipeStepRunStatus.Pending;
     private string? _detail;
 
-    public RecipeStepRow(int displayIndex, string label, string? item, DeviceRisk risk, bool canUndo)
+    public RecipeStepRow(int displayIndex, string label, string? item, DeviceRisk risk, bool canUndo,
+        string? actionId = null, string? labelKey = null)
     {
         DisplayIndex = displayIndex;
         Label = label;
         Item = item;
         Risk = risk;
         CanUndo = canUndo;
+        ActionId = actionId;
+        LabelKey = labelKey;
     }
 
     public int DisplayIndex { get; }
     public string Label { get; }
+    public string? ActionId { get; }
+    public string? LabelKey { get; }
     public string? Item { get; }
     public DeviceRisk Risk { get; }
     public bool CanUndo { get; }
@@ -185,7 +192,7 @@ public sealed class RecipeConfirmationRow
 {
     public RecipeConfirmationRow(RecipeConfirmationRequest request)
     {
-        Text = L10n.T(request.ConfirmationKey);
+        Text = request.CustomText ?? L10n.T(request.ConfirmationKey);
         // A confirmação diz o alvo concreto: ação + item («Desinstalar com.exemplo.app»),
         // nunca a ação sozinha — a decisão é sobre ESTE passo neste aparelho.
         Label = L10n.T(request.LabelKey) + (request.Item is null ? "" : " " + request.Item);
@@ -499,7 +506,8 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             {
                 var label = L10n.T(step.LabelKey);
                 if (step.Item is not null) label += " — " + step.Item;
-                var row = new RecipeStepRow(step.DisplayIndex, label, step.Item, step.Risk, step.CanUndo);
+                var row = new RecipeStepRow(step.DisplayIndex, label, step.Item, step.Risk, step.CanUndo,
+                    step.ActionId, step.LabelKey);
                 if (states.TryGetValue(step.DisplayIndex, out var status))
                     row.Status = status switch
                     {
@@ -573,7 +581,8 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             {
                 var label = L10n.T(step.LabelKey);
                 if (step.Item is not null) label += " — " + step.Item;
-                StepRows.Add(new RecipeStepRow(step.DisplayIndex, label, step.Item, step.Risk, step.CanUndo));
+                StepRows.Add(new RecipeStepRow(step.DisplayIndex, label, step.Item, step.Risk, step.CanUndo,
+                    step.ActionId, step.LabelKey));
             }
             PrecheckRows.Clear();
             foreach (var precheck in plan.Prechecks)

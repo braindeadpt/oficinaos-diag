@@ -239,6 +239,12 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
     private void ConfirmYes_Click(object sender, RoutedEventArgs e) => _vm.ResolveConfirmation(true);
     private void ConfirmNo_Click(object sender, RoutedEventArgs e) => _vm.ResolveConfirmation(false);
 
+    private void SensitivePassword_Changed(object sender, RoutedEventArgs e)
+    {
+        if (sender is PasswordBox { Tag: RecipeInputRow row } box)
+            row.TextValue = box.Password;
+    }
+
     private void MultiList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is not ListBox list || list.Tag is not RecipeInputRow row) return;

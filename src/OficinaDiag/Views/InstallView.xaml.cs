@@ -52,7 +52,9 @@ public partial class InstallView : UserControl
         VoucherNote.Text = L10n.T("install.voucher.note");
         VoucherError.Text = L10n.T("install.voucher.invalid");
         InstallButton.Content = L10n.T("install.primary");
-        InstallHint.Text = L10n.T("install.primary.hint");
+        // A instalação real não é uma operação de «2 minutos»: o texto antigo
+        // ficava ao lado de um botão que não correspondia ao trabalho real.
+        InstallHint.Visibility = Visibility.Collapsed;
 
         BuildSteps();
 
@@ -204,7 +206,13 @@ public partial class InstallView : UserControl
         InstallRequested?.Invoke(this, voucher);
     }
 
-    /// <summary>Resultado do instalador — nesta fase sempre «Disponível em breve».</summary>
+    public void ShowCompatLine(string? text)
+    {
+        CompatCloudLine.Text = text ?? "";
+        CompatCloudLine.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Mostra um erro/estado visível da instalação.</summary>
     public void ShowInstallResult(string messageKey)
     {
         InstallResult.Text = L10n.T(messageKey);

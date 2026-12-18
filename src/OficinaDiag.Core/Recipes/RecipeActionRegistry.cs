@@ -29,7 +29,19 @@ public sealed record RecipeParamSpec(string Name, RecipeParamType Type, bool Req
 
 /// <summary>Contexto runtime mínimo das fábricas — o `install` só conhece artefactos por este resolver.</summary>
 public sealed record RecipeActionContext(
-    Func<string, CancellationToken, Task<string>>? ResolveArtifact = null);
+    Func<string, CancellationToken, Task<string>>? ResolveArtifact = null)
+{
+    /// <summary>Execução de comandos tipados no alvo — só as ações compostas a usam.</summary>
+    public Func<Devices.Exec.DeviceCommand, int, CancellationToken, Task<Devices.Exec.DeviceExecResult>>? ExecuteCommand { get; init; }
+
+    /// <summary>Confirmação explícita do operador, com a mesma fronteira do motor.</summary>
+    public IRecipeConfirmer? Confirmer { get; init; }
+
+    public string RunId { get; init; } = "";
+    public Recipe? Recipe { get; init; }
+    public int StepIndex { get; init; }
+    public string ActionId { get; init; } = "";
+}
 
 /// <summary>Definição de uma ação do catálogo: id estável, risco e fábrica tipada do DG-1.</summary>
 public class RecipeActionDefinition
@@ -75,14 +87,25 @@ public class RecipeActionDefinition
         _validateCombination?.Invoke(values);
     }
 
+    public virtual bool IsComposite => false;
+
     public async Task<DeviceCommand> CreateAsync(
         IReadOnlyDictionary<string, JsonElement> values,
         RecipeActionContext context,
         CancellationToken ct)
     {
+        if (IsComposite)
+            throw new RecipeValidationException($"{Id}: ação composta não produz um comando único");
         ValidateParams(values, allowTemplates: false);
         return await _factory(values, context, ct);
     }
+
+    public virtual Task<Devices.Exec.DeviceExecResult> ExecuteCompositeAsync(
+        string targetSerial,
+        IReadOnlyDictionary<string, JsonElement> values,
+        RecipeActionContext context,
+        CancellationToken ct) =>
+        throw new RecipeValidationException($"{Id}: não é uma ação composta");
 
     private static void ValidateValue(RecipeParamSpec spec, JsonElement value, bool allowTemplates)
     {
@@ -144,6 +167,44 @@ public class RecipeActionDefinition
         values.TryGetValue(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? value.GetBoolean()
             : fallback;
+}
+
+
+/// <summary>
+/// Ação composta do catálogo: vários comandos tipados DG-1 com parsing no PC.
+/// Continua sem shell livre — cada comando sai das fábricas fechadas de AdbCommands.
+/// </summary>
+internal sealed class CompositeRecipeActionDefinition : RecipeActionDefinition
+{
+    private readonly Func<string, IReadOnlyDictionary<string, JsonElement>, RecipeActionContext, CancellationToken, Task<Devices.Exec.DeviceExecResult>> _handler;
+
+    public CompositeRecipeActionDefinition(
+        string id,
+        DeviceRisk risk,
+        IReadOnlyList<RecipeParamSpec> parameters,
+        Func<string, IReadOnlyDictionary<string, JsonElement>, RecipeActionContext, CancellationToken, Task<Devices.Exec.DeviceExecResult>> handler,
+        bool handlesOwnConfirmation = false)
+        : base(id, risk, parameters,
+            (_, _, _) => throw new RecipeValidationException(id + ": ação composta não produz um comando único"))
+    {
+        _handler = handler;
+        HandlesOwnConfirmation = handlesOwnConfirmation;
+    }
+
+    public override bool IsComposite => true;
+
+    /// <summary>A ação lê o aparelho antes de pedir a confirmação com a lista concreta.</summary>
+    public bool HandlesOwnConfirmation { get; }
+
+    public override async Task<Devices.Exec.DeviceExecResult> ExecuteCompositeAsync(
+        string targetSerial,
+        IReadOnlyDictionary<string, JsonElement> values,
+        RecipeActionContext context,
+        CancellationToken ct)
+    {
+        ValidateParams(values, allowTemplates: false);
+        return await _handler(targetSerial, values, context, ct);
+    }
 }
 
 /// <summary>Fábrica síncrona normal — quase todas as ações são só um comando tipado.</summary>
@@ -314,6 +375,42 @@ public sealed class RecipeActionRegistry
         Add(Sync("android.open-battery-optimization", DeviceRisk.Reversivel, [], _ => AdbCommands.OpenBatteryOptimizationSettings()));
         Add(Sync("android.open-url", DeviceRisk.Reversivel, [P("url", RecipeParamType.Url)],
             v => AdbCommands.OpenUrl(RecipeActionDefinition.String(v, "url"))));
+
+        Add(Sync("android.overlay.enable-three-button", DeviceRisk.Reversivel, [],
+            _ => AdbCommands.EnableThreeButtonOverlay()));
+        Add(Sync("android.locksettings.disable", DeviceRisk.Reversivel, [],
+            _ => AdbCommands.DisableLockSettings()));
+        Add(Sync("android.app-links.disallow", DeviceRisk.Reversivel, [P("package", RecipeParamType.Package)],
+            v => AdbCommands.SetAppLinksAllowed(RecipeActionDefinition.String(v, "package"), false)));
+        Add(Sync("android.notification.allow-dnd", DeviceRisk.Reversivel, [P("package", RecipeParamType.Package)],
+            v => AdbCommands.NotificationAllowDnd(RecipeActionDefinition.String(v, "package"))));
+        Add(Sync("android.deviceidle.whitelist-add", DeviceRisk.Reversivel, [P("package", RecipeParamType.Package)],
+            v => AdbCommands.DeviceIdleWhitelistAdd(RecipeActionDefinition.String(v, "package"))));
+        Add(Sync("android.start-activity", DeviceRisk.Reversivel, [P("component", RecipeParamType.Component)],
+            v => AdbCommands.StartActivity(RecipeActionDefinition.String(v, "component"))));
+        Add(Sync("coruja.time-sync", DeviceRisk.Reversivel, [P("component", RecipeParamType.Component)],
+            v => AdbCommands.BroadcastCorujaTime(
+                RecipeActionDefinition.String(v, "component"), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())));
+
+        Add(new CompositeRecipeActionDefinition("coruja.role.ensure", DeviceRisk.Reversivel,
+            [P("role", RecipeParamType.Role), P("package", RecipeParamType.Package)],
+            CorujaRecipeActions.EnsureRoleAsync));
+        Add(new CompositeRecipeActionDefinition("coruja.cleanup.apply", DeviceRisk.Destrutivo,
+            [P("ownerCreated", RecipeParamType.String), P("model", RecipeParamType.String)],
+            CorujaRecipeActions.ApplyCleanupAsync,
+            handlesOwnConfirmation: true));
+        Add(new CompositeRecipeActionDefinition("coruja.verify-sms", DeviceRisk.Leitura,
+            [P("package", RecipeParamType.Package)],
+            CorujaRecipeActions.VerifySendSmsAsync));
+        Add(new CompositeRecipeActionDefinition("coruja.import-config", DeviceRisk.Reversivel,
+            [P("sourceDir", RecipeParamType.String), P("component", RecipeParamType.Component)],
+            CorujaRecipeActions.ImportConfigAsync));
+        Add(new CompositeRecipeActionDefinition("coruja.configure-cloud", DeviceRisk.Reversivel,
+            [
+                P("url", RecipeParamType.String), P("key", RecipeParamType.String),
+                P("elderId", RecipeParamType.String), P("component", RecipeParamType.Component),
+            ],
+            CorujaRecipeActions.ConfigureCloudAsync));
 
         return new RecipeActionRegistry(actions);
     }

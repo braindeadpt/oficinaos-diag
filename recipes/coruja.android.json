@@ -1,0 +1,537 @@
+{
+  "schemaVersion": 1,
+  "id": "coruja.android",
+  "version": "1.0.0",
+  "product": "coruja",
+  "platforms": [
+    "android"
+  ],
+  "minSdk": 28,
+  "profiles": [
+    "tecnico"
+  ],
+  "inputs": [
+    {
+      "id": "owner_created_estimate",
+      "type": "text",
+      "required": true,
+      "default": "true",
+      "hidden": true
+    },
+    {
+      "id": "modelo_aparelho",
+      "type": "text",
+      "required": true,
+      "hidden": true
+    },
+    {
+      "id": "sdk31plus",
+      "type": "boolean",
+      "required": true,
+      "default": "false",
+      "hidden": true
+    },
+    {
+      "id": "importar_config",
+      "type": "boolean",
+      "required": true,
+      "default": "false",
+      "label": "coruja.input.config.enabled"
+    },
+    {
+      "id": "config_dir",
+      "type": "file",
+      "required": false,
+      "label": "coruja.input.config.dir"
+    },
+    {
+      "id": "limpeza",
+      "type": "boolean",
+      "required": true,
+      "default": "true",
+      "label": "coruja.input.cleanup"
+    },
+    {
+      "id": "nuvem_ativar",
+      "type": "boolean",
+      "required": true,
+      "default": "false",
+      "label": "coruja.input.cloud.enabled"
+    },
+    {
+      "id": "nuvem_url",
+      "type": "text",
+      "required": false,
+      "label": "coruja.input.cloud.url"
+    },
+    {
+      "id": "nuvem_key",
+      "type": "text",
+      "required": false,
+      "label": "coruja.input.cloud.key",
+      "sensitive": true
+    },
+    {
+      "id": "nuvem_elder",
+      "type": "text",
+      "required": false,
+      "label": "coruja.input.cloud.elder"
+    }
+  ],
+  "prechecks": [
+    {
+      "action": "android.getprop",
+      "params": {
+        "property": "ro.build.version.sdk"
+      },
+      "label": "coruja.pre.sdk",
+      "expect": {
+        "op": "numberAtLeast",
+        "value": 28
+      }
+    },
+    {
+      "action": "android.dumpsys.account",
+      "params": {},
+      "label": "coruja.pre.accounts",
+      "expect": {
+        "op": "contains",
+        "value": "Accounts: 0"
+      }
+    },
+    {
+      "action": "android.dumpsys.device-policy",
+      "params": {},
+      "label": "coruja.pre.owner",
+      "blocking": false
+    }
+  ],
+  "steps": [
+    {
+      "action": "android.install",
+      "params": {
+        "artifactId": "coruja-apk"
+      },
+      "label": "coruja.step.install",
+      "verify": {
+        "action": "android.dumpsys.package",
+        "params": {
+          "package": "pt.oficinaos.coruja"
+        },
+        "expect": {
+          "op": "contains",
+          "value": "pt.oficinaos.coruja"
+        }
+      },
+      "onFail": "stop",
+      "timeoutMs": 120000
+    },
+    {
+      "action": "android.set-device-owner",
+      "params": {
+        "component": "pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver"
+      },
+      "label": "coruja.step.owner",
+      "explain": "coruja.explain.owner",
+      "confirmKey": "coruja.confirm.owner",
+      "verify": {
+        "action": "android.dumpsys.device-policy",
+        "params": {},
+        "expect": {
+          "op": "contains",
+          "value": "pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver"
+        }
+      },
+      "onFail": "stop",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "android.overlay.enable-three-button",
+      "params": {},
+      "label": "coruja.step.navbar",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "coruja.role.ensure",
+      "params": {
+        "role": "HOME",
+        "package": "pt.oficinaos.coruja"
+      },
+      "label": "coruja.step.role.home",
+      "onFail": "warn",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "coruja.role.ensure",
+      "params": {
+        "role": "DIALER",
+        "package": "pt.oficinaos.coruja"
+      },
+      "label": "coruja.step.role.dialer",
+      "onFail": "stop",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "coruja.role.ensure",
+      "params": {
+        "role": "CALL_SCREENING",
+        "package": "pt.oficinaos.coruja"
+      },
+      "label": "coruja.step.role.screening",
+      "onFail": "warn",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "coruja.role.ensure",
+      "params": {
+        "role": "BROWSER",
+        "package": "pt.oficinaos.coruja"
+      },
+      "label": "coruja.step.role.browser",
+      "onFail": "warn",
+      "timeoutMs": 30000
+    },
+    {
+      "action": "android.app-links.disallow",
+      "params": {
+        "package": "com.google.android.youtube"
+      },
+      "label": "coruja.step.applinks.youtube",
+      "when": {
+        "input": "sdk31plus",
+        "equals": "true"
+      },
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.app-links.disallow",
+      "params": {
+        "package": "com.google.android.apps.maps"
+      },
+      "label": "coruja.step.applinks.maps",
+      "when": {
+        "input": "sdk31plus",
+        "equals": "true"
+      },
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.app-links.disallow",
+      "params": {
+        "package": "com.google.android.googlequicksearchbox"
+      },
+      "label": "coruja.step.applinks.google",
+      "when": {
+        "input": "sdk31plus",
+        "equals": "true"
+      },
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.appops.set",
+      "params": {
+        "package": "pt.oficinaos.coruja",
+        "op": "WRITE_SETTINGS",
+        "mode": "allow"
+      },
+      "label": "coruja.step.write-settings",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.appops.set",
+      "params": {
+        "package": "pt.oficinaos.coruja",
+        "op": "SCHEDULE_EXACT_ALARM",
+        "mode": "allow"
+      },
+      "label": "coruja.step.exact-alarm",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.notification.allow-dnd",
+      "params": {
+        "package": "pt.oficinaos.coruja"
+      },
+      "label": "coruja.step.dnd",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.deviceidle.whitelist-add",
+      "params": {
+        "package": "pt.oficinaos.coruja"
+      },
+      "label": "coruja.step.battery-whitelist",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.locksettings.disable",
+      "params": {},
+      "label": "coruja.step.locksettings",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.settings.put",
+      "params": {
+        "namespace": "system",
+        "key": "screen_off_timeout",
+        "value": "120000"
+      },
+      "label": "coruja.step.screen-timeout",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.settings.put",
+      "params": {
+        "namespace": "system",
+        "key": "screen_brightness_mode",
+        "value": "0"
+      },
+      "label": "coruja.step.brightness-mode",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.settings.put",
+      "params": {
+        "namespace": "system",
+        "key": "screen_brightness",
+        "value": "185"
+      },
+      "label": "coruja.step.brightness",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.settings.put",
+      "params": {
+        "namespace": "global",
+        "key": "window_animation_scale",
+        "value": "0.5"
+      },
+      "label": "coruja.step.animations",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.settings.put",
+      "params": {
+        "namespace": "global",
+        "key": "transition_animation_scale",
+        "value": "0.5"
+      },
+      "label": "coruja.step.animations",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.settings.put",
+      "params": {
+        "namespace": "global",
+        "key": "animator_duration_scale",
+        "value": "0.5"
+      },
+      "label": "coruja.step.animations",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.settings.put",
+      "params": {
+        "namespace": "global",
+        "key": "airplane_mode_radios",
+        "value": "bluetooth,uwb,wimax"
+      },
+      "label": "coruja.step.airplane-radios",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.settings.put",
+      "params": {
+        "namespace": "secure",
+        "key": "volume_hush_gesture",
+        "value": "0"
+      },
+      "label": "coruja.step.hush",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "coruja.time-sync",
+      "params": {
+        "component": "pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver"
+      },
+      "label": "coruja.step.time-sync",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.appops.set",
+      "params": {
+        "package": "com.motorola.moto",
+        "op": "POST_NOTIFICATION",
+        "mode": "ignore"
+      },
+      "label": "coruja.step.silence",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.appops.set",
+      "params": {
+        "package": "com.motorola.actions",
+        "op": "POST_NOTIFICATION",
+        "mode": "ignore"
+      },
+      "label": "coruja.step.silence",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.appops.set",
+      "params": {
+        "package": "com.motorola.genie",
+        "op": "POST_NOTIFICATION",
+        "mode": "ignore"
+      },
+      "label": "coruja.step.silence",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.appops.set",
+      "params": {
+        "package": "com.google.android.youtube",
+        "op": "POST_NOTIFICATION",
+        "mode": "ignore"
+      },
+      "label": "coruja.step.silence",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.appops.set",
+      "params": {
+        "package": "com.google.android.apps.photos",
+        "op": "POST_NOTIFICATION",
+        "mode": "ignore"
+      },
+      "label": "coruja.step.silence",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "coruja.import-config",
+      "params": {
+        "sourceDir": "{input:config_dir}",
+        "component": "pt.oficinaos.coruja/org.abueloos.os.LocalConfigReceiver"
+      },
+      "label": "coruja.step.import-config",
+      "when": {
+        "input": "importar_config",
+        "equals": "true"
+      },
+      "onFail": "stop",
+      "timeoutMs": 120000
+    },
+    {
+      "action": "coruja.cleanup.apply",
+      "params": {
+        "ownerCreated": "{input:owner_created_estimate}",
+        "model": "{input:modelo_aparelho}"
+      },
+      "label": "coruja.step.cleanup",
+      "confirmKey": "coruja.cleanup.confirmkey",
+      "when": {
+        "input": "limpeza",
+        "equals": "true"
+      },
+      "onFail": "stop",
+      "timeoutMs": 300000,
+      "captures": {
+        "ram_antes": {
+          "contains": "limpeza.ramAntesKb="
+        },
+        "ram_depois": {
+          "contains": "limpeza.ramDepoisKb="
+        },
+        "espaco_antes": {
+          "contains": "limpeza.espacoAntesKb="
+        },
+        "espaco_depois": {
+          "contains": "limpeza.espacoDepoisKb="
+        },
+        "processos_antes": {
+          "contains": "limpeza.processosAntes="
+        },
+        "processos_depois": {
+          "contains": "limpeza.processosDepois="
+        }
+      }
+    },
+    {
+      "action": "android.keyevent",
+      "params": {
+        "keyEvent": "KEYCODE_WAKEUP"
+      },
+      "label": "coruja.step.wake",
+      "onFail": "warn",
+      "timeoutMs": 10000
+    },
+    {
+      "action": "android.start-activity",
+      "params": {
+        "component": "pt.oficinaos.coruja/org.abueloos.os.HomeActivity"
+      },
+      "label": "coruja.step.start",
+      "onFail": "stop",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "coruja.verify-sms",
+      "params": {
+        "package": "pt.oficinaos.coruja"
+      },
+      "label": "coruja.step.verify-sms",
+      "onFail": "warn",
+      "timeoutMs": 20000
+    },
+    {
+      "action": "coruja.configure-cloud",
+      "params": {
+        "url": "{input:nuvem_url}",
+        "key": "{input:nuvem_key}",
+        "elderId": "{input:nuvem_elder}",
+        "component": "pt.oficinaos.coruja/org.abueloos.os.CloudConfigReceiver"
+      },
+      "label": "coruja.step.cloud",
+      "when": {
+        "input": "nuvem_ativar",
+        "equals": "true"
+      },
+      "onFail": "warn",
+      "timeoutMs": 30000
+    }
+  ],
+  "confirmations": [
+    "coruja.confirm.owner",
+    "coruja.cleanup.confirmkey"
+  ],
+  "pointOfNoReturn": 1,
+  "revert": {
+    "manualKey": "coruja.revert.manual"
+  },
+  "title": "coruja.recipe.title",
+  "summary": "coruja.recipe.summary",
+  "estimatedSeconds": 600
+}
