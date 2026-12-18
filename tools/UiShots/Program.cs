@@ -265,6 +265,19 @@ internal static partial class Program
             // mais pequeno: a captura pedida é determinística e não depende da
             // resolução física do agente do CI.
             var areaPrincipal = new OficinaDiag.Ui.AreaEcra(0, 0, 1280, 800);
+            // DG-UX4: primeira utilização — sem perfil no config o overlay cobre
+            // o shell. Captura-se primeiro e semeia-se o perfil logo a seguir,
+            // para as restantes capturas verem a app já em uso.
+            if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => Verificar($"firstrun-{tema}: ecrã de primeira utilização visível",
+                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal,
+                ajustar: w => Verificar($"firstrun-{tema}-min: ecrã de primeira utilização visível",
+                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
+            SemearPerfilBalcao(destino);
             Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal);
             // 700x480 é o MinWidth/MinHeight: é onde o header estoura, se estourar.
@@ -308,6 +321,20 @@ internal static partial class Program
                 Path.Combine(destino, $"checklist-zonas-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal,
                 ajustar: w => MostrarRedesign(w, "ShowZoneChecklist", $"checklist-zonas-{tema}-min"));
+            // DG-UX4: separador Instalar — Coruja e TV Bela dentro da janela real.
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                Path.Combine(destino, $"instalar-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowInstall", $"instalar-{tema}"));
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                Path.Combine(destino, $"instalar-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowInstall", $"instalar-{tema}-min"));
+            // consentimento do modo técnico — diálogo próprio, nunca MessageBox
+            Capturar(() => new TechnicianConsentDialog(),
+                Path.Combine(destino, $"tecnico-consentimento-{tema}.png"), 640, 640,
+                ajustar: w => Verificar($"tecnico-consentimento-{tema}: entrar desativado sem a caixa marcada",
+                    (w.FindName("EnterButton") as Button)?.IsEnabled == false));
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-{tema}.png"), 1280, 800,
                 ajustar: w =>
@@ -1064,6 +1091,18 @@ internal static partial class Program
                 Path.Combine(destino, $"entregar-xx-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal,
                 ajustar: w => MostrarRedesign(w, "ShowDelivery", $"entregar-xx-{tema}"));
+            Capturar(() => ComRelatorio(ComHistorico(historico), relatorio),
+                Path.Combine(destino, $"instalar-xx-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowInstall", $"instalar-xx-{tema}"));
+            // primeira utilização em pseudo-locale: o título de 36 px esticado
+            // ~35% é onde o clipping aparece primeiro
+            if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-xx-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => Verificar($"firstrun-xx-{tema}: ecrã de primeira utilização visível",
+                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
+            SemearPerfilBalcao(destino);
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-xx-{tema}.png"), 1280, 800,
                 ajustar: w =>
@@ -3439,6 +3478,23 @@ internal static partial class Program
     /// não há construtor que o aceite: reflexão aqui é mais honesta do que
     /// alargar a API da app só para tirar uma captura.
     /// </summary>
+    /// <summary>Ficheiro de config isolado do harness (RedirectTo no Main).</summary>
+    private static string ConfigFile(string destino) =>
+        Path.Combine(destino, "config", "oficinaos-diag.config.json");
+
+    /// <summary>
+    /// DG-UX4: sem perfil guardado a app abre na primeira utilização. As
+    /// capturas do shell precisam do perfil já escolhido — semeia balcão.
+    /// </summary>
+    private static void SemearPerfilBalcao(string destino)
+    {
+        var cfg = new DiagConfig();
+        cfg.Profile = "balcao";
+        cfg.Save();
+        if (!File.Exists(ConfigFile(destino)))
+            Console.WriteLine("  [FALHA] config do harness não foi gravado");
+    }
+
     private static MainWindow ComRelatorio(MainWindow janela, DeviceReport relatorio)
     {
         try
