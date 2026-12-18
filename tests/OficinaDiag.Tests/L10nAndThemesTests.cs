@@ -24,7 +24,7 @@ public sealed class L10nAndThemesTests
         "ADB", "AI", "ANR", "ANRs", "API", "APK", "CPU", "DFU", "EDL", "GDPR", "GPS", "GPU",
         "HTML", "HTTPS", "HTTP", "IA", "IMEI", "IMSI", "IP", "IVA", "JSON", "LAN", "LCD", "LLM",
         "MAC", "MDM", "MMS", "NFC", "NIF", "OEM", "OLED", "OS", "OTP", "PC", "PDF", "QR", "RAM",
-        "RGPD", "ROM", "SIM", "SMS", "SoC", "SSD", "SSL", "TCP", "TLS", "UI", "URL", "USB", "VAT",
+        "OD", "RGPD", "ROM", "SIM", "SMS", "SoC", "SSD", "SSL", "TCP", "TLS", "TV", "UI", "URL", "USB", "VAT",
     };
 
     private static Dictionary<string, Dictionary<string, string>> Dicts()

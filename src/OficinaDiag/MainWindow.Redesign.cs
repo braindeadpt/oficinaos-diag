@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using OficinaDiag.Components;
 using OficinaDiag.Devices;
 using OficinaDiag.Presentation;
+using OficinaDiag.Install;
 using OficinaDiag.Profiles;
 using OficinaDiag.Views;
 
@@ -30,29 +31,27 @@ public partial class MainWindow : Window
 
     private void InitializeRedesign()
     {
-        _profile = ProfileStore.Load(_config) ?? UserProfile.Balcao;
+        var storedProfile = ProfileStore.Load(_config);
+        _profile = storedProfile ?? UserProfile.Balcao;
         RedesignHeader.CurrentProfile = _profile;
+        RedesignHeader.ShowProfileSwitch = _profile != UserProfile.Particular;
         RedesignHeader.SettingsRequested += (_, _) =>
         {
             Config_Click(ConfigButton, new RoutedEventArgs());
             UpdateHomeFooter();
+            // O perfil também se muda nas Definições — entra pelo mesmo
+            // portão do consentimento que o toggle do cabeçalho.
+            var chosen = ProfileStore.Load(_config);
+            if (chosen is not null && chosen != _profile) ApplyProfile(chosen.Value);
         };
-        RedesignHeader.ProfileRequested += (_, profile) =>
-        {
-            _profile = profile;
-            RedesignHeader.CurrentProfile = profile;
-            ProfileStore.Save(_config, profile);
-            RefreshResults();
-        };
+        RedesignHeader.ProfileRequested += (_, profile) => ApplyProfile(profile);
         RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
         RedesignNav.TabRequested += (_, tab) =>
         {
             if (tab == "estado") { ShowRedesign(); return; }
             if (tab == "resolver") { ShowResolver(); return; }
-            if (tab == "instalar") ShowLegacyStage(PipelineStage.Reparar, tab);
+            if (tab == "instalar") { ShowInstall(); return; }
             else if (tab == "entregar") ShowDelivery();
-            // Instalar ainda cai no painel técnico onde já vive o gestor de
-            // apps; o ecrã redesenhado desse fluxo é DG-UX4.
         };
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
         HomeScreen.CancelOperationRequested += (_, _) => _opCts?.Cancel();
@@ -74,11 +73,13 @@ public partial class MainWindow : Window
         };
         ResolverScreen.BudgetRequested += (_, key) => AddHardwareToQuote(key);
         ResolverScreen.HistoryRequested += (_, _) => OpenRecipeAuditFolder();
-        ResolverScreen.TechnicianInfoRequested += (_, _) => MessageBox.Show(this,
-            L10n.T("resolver.technician.explain"), L10n.T("resolver.technician.link"),
-            MessageBoxButton.OK, MessageBoxImage.Information);
+        // «O que é o modo técnico?» abre o diálogo de consentimento: explica
+        // o que muda e, se a pessoa assumir a responsabilidade, já entra.
+        ResolverScreen.TechnicianInfoRequested += (_, _) =>
+        {
+            if (ShowTechnicianConsent()) ApplyProfile(UserProfile.Tecnico, consentGiven: true);
+        };
         DeliveryScreen.DeliverRequested += (_, _) => MarkDelivered();
-        DeliveryScreen.ShowClientRequested += (_, _) => ShowCustomerMode();
         DeliveryScreen.QrRequested += (_, _) => ShowReportQr();
         DeliveryScreen.ExportRequested += (_, _) => Client_Click(ClientButton, new RoutedEventArgs());
         DeliveryScreen.LabelRequested += (_, _) => Label_Click(LabelButton, new RoutedEventArgs());
@@ -91,9 +92,103 @@ public partial class MainWindow : Window
             else
                 Test_Click(TestButton, new RoutedEventArgs());
         };
+        InstallScreen.InstallRequested += async (_, voucher) =>
+        {
+            var result = await new PendingCorujaInstaller().InstallAsync(voucher);
+            InstallScreen.ShowInstallResult(result.MessageKey);
+        };
+        FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);
         UpdateHomeFooter();
         _ = VerifyToolsForHomeAsync();
         ShowRedesign();
+        if (storedProfile is null) ShowFirstRun();
+        else if (_profile == UserProfile.Tecnico && !TechnicianConsent.IsAccepted(_config))
+        {
+            // Versão do texto subiu (ou nunca foi aceite neste PC): volta a
+            // perguntar uma vez, já com a janela montada. Recusar cai no simples.
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!ShowTechnicianConsent()) ApplyProfile(UserProfile.Balcao);
+            }, DispatcherPriority.Background);
+        }
+    }
+
+    /// <summary>
+    /// Portão único do perfil: entrar em técnico — pelo cabeçalho, pela
+    /// primeira utilização ou pelas Definições — passa pelo consentimento
+    /// enquanto a versão do texto não estiver aceite. Sair é um toque.
+    /// </summary>
+    private void ApplyProfile(UserProfile profile, bool consentGiven = false)
+    {
+        if (profile == UserProfile.Tecnico && !consentGiven
+            && !TechnicianConsent.IsAccepted(_config))
+        {
+            // Ficou no modo simples. As Definições gravam o perfil antes deste
+            // portão correr — a recusa repõe o que estava, senão o próximo
+            // arranque entrava em técnico sem consentimento.
+            if (!ShowTechnicianConsent())
+            {
+                ProfileStore.Save(_config, _profile);
+                return;
+            }
+        }
+        _profile = profile;
+        RedesignHeader.CurrentProfile = profile;
+        RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
+        ProfileStore.Save(_config, profile);
+        RefreshResults();
+    }
+
+    /// <summary>Diálogo modal próprio do modo técnico — nunca MessageBox.</summary>
+    private bool ShowTechnicianConsent()
+    {
+        var dialog = new TechnicianConsentDialog { Owner = this };
+        if (dialog.ShowDialog() != true) return false;
+        TechnicianConsent.Accept(_config);
+        return true;
+    }
+
+    /// <summary>Primeira utilização: cobre tudo até haver perfil escolhido.</summary>
+    private void ShowFirstRun()
+    {
+        FirstRunScreen.Visibility = Visibility.Visible;
+    }
+
+    private void CompleteFirstRun(UserProfile profile)
+    {
+        // A língua escolhida no ecrã já está viva na UI; fica gravada agora.
+        _config.Language = L10n.Current;
+        if (profile == UserProfile.Tecnico && !TechnicianConsent.IsAccepted(_config))
+        {
+            // Sem consentimento não há modo técnico — cai no simples de loja.
+            if (!ShowTechnicianConsent()) profile = UserProfile.Balcao;
+        }
+        ProfileStore.Save(_config, profile);
+        _profile = profile;
+        RedesignHeader.CurrentProfile = profile;
+        RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
+        FirstRunScreen.Visibility = Visibility.Collapsed;
+        RefreshResults();
+    }
+
+    /// <summary>Separador Instalar (ecrã 4) — Coruja e TV Bela.</summary>
+    private void ShowInstall()
+    {
+        _zoneChecklistOpen = false;
+        RedesignShell.Visibility = Visibility.Visible;
+        LegacyShell.Visibility = Visibility.Collapsed;
+        HomeScreen.Visibility = Visibility.Collapsed;
+        StateScreen.Visibility = Visibility.Collapsed;
+        ChecklistScreen.Visibility = Visibility.Collapsed;
+        ResolverScreen.Visibility = Visibility.Collapsed;
+        DeliveryScreen.Visibility = Visibility.Collapsed;
+        InstallScreen.Visibility = Visibility.Visible;
+        InstallScreen.SetPlan(InstallPlanner.Build(_report));
+        if (_report is not null)
+            RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
+        RedesignNav.DeviceStatus = ConnectedText();
+        RedesignNav.CurrentTab = "instalar";
+        RedesignNav.Visibility = Visibility.Visible;
     }
 
     /// <summary>
@@ -154,6 +249,7 @@ public partial class MainWindow : Window
         ChecklistScreen.Visibility = Visibility.Visible;
         ResolverScreen.Visibility = Visibility.Collapsed;
         DeliveryScreen.Visibility = Visibility.Collapsed;
+        InstallScreen.Visibility = Visibility.Collapsed;
         var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
         ChecklistScreen.SetReport(_report, family);
         RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
@@ -181,6 +277,7 @@ public partial class MainWindow : Window
         ChecklistScreen.Visibility = Visibility.Collapsed;
         ResolverScreen.Visibility = Visibility.Visible;
         DeliveryScreen.Visibility = Visibility.Collapsed;
+        InstallScreen.Visibility = Visibility.Collapsed;
         var canApply = _current is { Kind: DeviceKind.Android, State: "ready" } && !_busy;
         ResolverScreen.SetPlan(ResolutionPlanner.Build(_report),
             _profile == UserProfile.Tecnico, canApply);
@@ -202,6 +299,7 @@ public partial class MainWindow : Window
         ChecklistScreen.Visibility = Visibility.Collapsed;
         ResolverScreen.Visibility = Visibility.Collapsed;
         DeliveryScreen.Visibility = Visibility.Visible;
+        InstallScreen.Visibility = Visibility.Collapsed;
 
         DeviceReport? previous = null;
         if (_report?.Device.Serial is { Length: > 0 } serial)
@@ -287,6 +385,7 @@ public partial class MainWindow : Window
             ChecklistScreen.Visibility = Visibility.Collapsed;
             ResolverScreen.Visibility = Visibility.Collapsed;
             DeliveryScreen.Visibility = Visibility.Collapsed;
+            InstallScreen.Visibility = Visibility.Collapsed;
             RedesignNav.Visibility = Visibility.Collapsed;
             return;
         }
@@ -305,6 +404,7 @@ public partial class MainWindow : Window
         ChecklistScreen.Visibility = Visibility.Collapsed;
         ResolverScreen.Visibility = Visibility.Collapsed;
         DeliveryScreen.Visibility = Visibility.Collapsed;
+        InstallScreen.Visibility = Visibility.Collapsed;
         _statePresentation = DeviceStatePresenter.Build(_report);
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
         var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";

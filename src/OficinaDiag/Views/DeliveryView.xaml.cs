@@ -16,7 +16,6 @@ public sealed partial class DeliveryView : UserControl
     private bool _hasReport;
 
     public event EventHandler? DeliverRequested;
-    public event EventHandler? ShowClientRequested;
     public event EventHandler? QrRequested;
     public event EventHandler? ExportRequested;
     public event EventHandler? LabelRequested;
@@ -48,7 +47,6 @@ public sealed partial class DeliveryView : UserControl
         BeforeHeader.Text = L10n.T("delivery.before");
         NowHeader.Text = L10n.T("delivery.now");
         DeliverButton.Content = L10n.T("delivery.primary");
-        ShowClientButton.Content = L10n.T("delivery.showclient");
         DeliverHint.Text = L10n.T("delivery.primary.hint");
         BuildSidebar();
         Build();
@@ -98,7 +96,6 @@ public sealed partial class DeliveryView : UserControl
         DeliverHint.Text = _plan.Delivered
             ? L10n.F("delivery.delivered.hint", _plan.DeliveredAt ?? "—")
             : L10n.T("delivery.primary.hint");
-        ShowClientButton.IsEnabled = _hasReport;
     }
 
     private Border ComparisonRow(DeliveryRow row)
@@ -242,6 +239,4 @@ public sealed partial class DeliveryView : UserControl
     private void Deliver_Click(object sender, RoutedEventArgs e) =>
         DeliverRequested?.Invoke(this, EventArgs.Empty);
 
-    private void ShowClient_Click(object sender, RoutedEventArgs e) =>
-        ShowClientRequested?.Invoke(this, EventArgs.Empty);
 }

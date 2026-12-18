@@ -365,7 +365,11 @@
                 <views:ChecklistView x:Name="ChecklistScreen" Visibility="Collapsed"/>
                 <views:ResolverView x:Name="ResolverScreen" Visibility="Collapsed"/>
                 <views:DeliveryView x:Name="DeliveryScreen" Visibility="Collapsed"/>
+                <views:InstallView x:Name="InstallScreen" Visibility="Collapsed"/>
             </Grid>
         </Grid>
+
+        <!-- primeira utilização (ecrã 8): cobre os dois shells até haver perfil -->
+        <views:FirstRunView x:Name="FirstRunScreen" Visibility="Collapsed"/>
     </Grid>
 </Window>

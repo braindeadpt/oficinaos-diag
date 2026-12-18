@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using OficinaDiag.Cloud;
 using OficinaDiag.History;
+using OficinaDiag.Profiles;
 
 namespace OficinaDiag;
 
@@ -47,6 +48,10 @@ public partial class SettingsDialog : Window
         ThemeSystem.IsChecked = ThemeManager.Preference is ThemeManager.System or ThemeManager.Fluent;
         ThemeClaro.IsChecked = ThemeManager.Preference == ThemeManager.Claro;
         ThemeEscuro.IsChecked = ThemeManager.Preference == ThemeManager.Escuro;
+        var perfilAtual = ProfileStore.Load(config) ?? UserProfile.Balcao;
+        ProfileParticular.IsChecked = perfilAtual == UserProfile.Particular;
+        ProfileBalcao.IsChecked = perfilAtual == UserProfile.Balcao;
+        ProfileTecnico.IsChecked = perfilAtual == UserProfile.Tecnico;
         CloudBox.Text = config.CloudUrl;
         AttendantBox.Text = config.AttendantName ?? "";
         // Retenção RGPD: 30 / 90 / sem limite (0).
@@ -79,6 +84,10 @@ public partial class SettingsDialog : Window
         ThemeSystem.Content = L10n.T("theme.system");
         ThemeClaro.Content = L10n.T("theme.claro");
         ThemeEscuro.Content = L10n.T("theme.escuro");
+        ProfileLabel.Text = L10n.T("set.profile");
+        ProfileParticular.Content = L10n.T("profile.particular");
+        ProfileBalcao.Content = L10n.T("profile.balcao");
+        ProfileTecnico.Content = L10n.T("profile.tecnico");
         RetentionLabel.Text = L10n.T("set.hist.label");
         foreach (var item in RetentionBox.Items.OfType<ComboBoxItem>())
             item.Content = item.Tag?.ToString() switch
@@ -211,6 +220,10 @@ public partial class SettingsDialog : Window
             : ThemeManager.Claro;
         _config.HistoryRetentionDays = SelectedRetention();
         _config.AttendantName = string.IsNullOrWhiteSpace(AttendantBox.Text) ? null : AttendantBox.Text.Trim();
+        _config.Profile = ProfileStore.ToStorage(
+            ProfileTecnico.IsChecked == true ? UserProfile.Tecnico
+            : ProfileParticular.IsChecked == true ? UserProfile.Particular
+            : UserProfile.Balcao);
         if (token is not null) _config.SetShopToken(token, "diag");
         if (shop is not null) _config.PairedShopName = shop;
 

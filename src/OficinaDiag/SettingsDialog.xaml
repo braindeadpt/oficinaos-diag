@@ -65,6 +65,11 @@
         <RadioButton x:Name="ThemeClaro" GroupName="Tema"/>
         <RadioButton x:Name="ThemeEscuro" GroupName="Tema"/>
 
+        <TextBlock x:Name="ProfileLabel"/>
+        <RadioButton x:Name="ProfileParticular" GroupName="Perfil"/>
+        <RadioButton x:Name="ProfileBalcao" GroupName="Perfil"/>
+        <RadioButton x:Name="ProfileTecnico" GroupName="Perfil"/>
+
         <TextBlock x:Name="CloudLabel"/>
         <TextBox x:Name="CloudBox" MaxLength="300"/>
 

@@ -9,8 +9,8 @@
          azul #1F56D6; links/focos usam azuis mais luminosos para contraste. -->
     <!-- No vidro escuro o branco lê-se com muito mais contraste do que no
          tema claro; as duas faixas grandes ficam só como brilho subtil. -->
-    <sys:Double x:Key="PhoneGlassReflectionOpacity">0.03</sys:Double>
-    <sys:Double x:Key="PhoneGlassReflectionSoftOpacity">0.018</sys:Double>
+    <sys:Double x:Key="PhoneGlassReflectionOpacity">0.008</sys:Double>
+    <sys:Double x:Key="PhoneGlassReflectionSoftOpacity">0.004</sys:Double>
 
     <SolidColorBrush x:Key="BgBrush" Color="#0C1528"/>
     <SolidColorBrush x:Key="DetailPanelBrush" Color="#0C1528"/>
@@ -31,6 +31,8 @@
     <SolidColorBrush x:Key="FocusBrush" Color="#7FA6FF"/>
     <SolidColorBrush x:Key="WarnBrush" Color="#F0A24A"/>
     <SolidColorBrush x:Key="WarningTextBrush" Color="#F0A24A"/>
+
+    <SolidColorBrush x:Key="WarnSoftBrush" Color="#2E2412"/>
     <SolidColorBrush x:Key="FailBrush" Color="#F06A70"/>
     <SolidColorBrush x:Key="PassBrush" Color="#157A52"/>
     <SolidColorBrush x:Key="SuccessTextBrush" Color="#6FD8A6"/>
@@ -51,4 +53,14 @@
     <SolidColorBrush x:Key="TechBgBrush" Color="#0E1B33"/>
     <SolidColorBrush x:Key="TechFgBrush" Color="#C9D6F2"/>
     <SolidColorBrush x:Key="OverlayBrush" Color="#8C0E1B33"/>
+
+    <!-- ilustração fixa do ecrã inicial da Coruja — cores do produto, iguais
+         nos dois temas de propósito -->
+    <SolidColorBrush x:Key="CorujaSampleBgBrush" Color="#FFF8EC"/>
+    <SolidColorBrush x:Key="CorujaSampleCallBrush" Color="#1F56D6"/>
+    <SolidColorBrush x:Key="CorujaSampleGreenBrush" Color="#157A52"/>
+    <SolidColorBrush x:Key="CorujaSampleTileBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CorujaSampleTileLineBrush" Color="#E3D6BF"/>
+    <SolidColorBrush x:Key="CorujaSampleHelpBrush" Color="#C0262D"/>
+    <SolidColorBrush x:Key="CorujaSampleTileTextBrush" Color="#3A3220"/>
 </ResourceDictionary>
