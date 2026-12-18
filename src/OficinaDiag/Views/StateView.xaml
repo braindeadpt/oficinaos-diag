@@ -20,7 +20,8 @@
                                     <ColumnDefinition Width="116"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{DynamicResource DimBrush}"/>
+                                <TextBlock Text="{Binding Label}" FontSize="13" TextWrapping="Wrap"
+                                           Margin="0,0,8,0" Foreground="{DynamicResource DimBrush}"/>
                                 <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13" FontWeight="SemiBold"
                                            TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
                             </Grid>

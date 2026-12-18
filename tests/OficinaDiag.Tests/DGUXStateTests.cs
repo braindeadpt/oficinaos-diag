@@ -50,6 +50,41 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
+    public void ValorTrivialNaoAbafaODetalheNaCopia()
+    {
+        var r = RelatorioBase();
+        var state = DeviceStatePresenter.Build(r);
+        var charging = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.charging"));
+        // «sim, porta e cabo a carregar» não diz nada — o «sim» é resposta de
+        // check, não frase. O resumo fica só com o detalhe.
+        Assert.Equal("porta e cabo a carregar", charging.Summary);
+    }
+
+    [Fact]
+    public void DetalheIgualAoResumoNaoSeRepeteNaExpansao()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito não responde ao toque");
+        var state = DeviceStatePresenter.Build(r);
+        var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
+        Assert.Equal("fail", screen.Status);
+        Assert.NotEmpty(screen.Summary);
+        Assert.Equal("", screen.Detail);
+    }
+
+    [Fact]
+    public void DetalheComVariasAnomaliasMantemAsLinhasTodas()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito não responde ao toque");
+        r.Set("test.edges", "warn", "margens fracas", "borda esquerda perde toques");
+        var state = DeviceStatePresenter.Build(r);
+        var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
+        Assert.Contains("zona sem resposta", screen.Detail);
+        Assert.Contains("margens fracas", screen.Detail);
+    }
+
+    [Fact]
     public void EstadoUsaSomenteChavesReaisNosDetalhesTecnicos()
     {
         var r = RelatorioBase();

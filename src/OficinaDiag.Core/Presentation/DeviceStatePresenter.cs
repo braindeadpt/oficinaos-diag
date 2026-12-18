@@ -116,6 +116,9 @@ public static class DeviceStatePresenter
             var summary = SummaryFor(group, status, culprit, entries);
             var detail = anomalies.Count == 0 ? "" : string.Join(Environment.NewLine,
                 anomalies.Select(e => e.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct());
+            // Um grupo com uma só anomalia repetiria no detalhe exatamente o
+            // texto do resumo — expansão sem nada novo não merece existir.
+            if (detail.Equals(summary, StringComparison.Ordinal)) detail = "";
             var canTest = entries.Any(e => e.Status == "skipped" && IsTestableKey(e.Key));
             items.Add(new DeviceStateItem(
                 Key: entries[0].Key,
@@ -425,9 +428,15 @@ public static class DeviceStatePresenter
         var value = check.Value?.Trim() ?? "";
         var detail = check.Detail?.Trim() ?? "";
         if (value.Length == 0) return detail;
+        // «sim»/«não» soltos não dizem nada a quem lê — o detalhe é que
+        // carrega a frase («porta e cabo a carregar», não «sim, porta e cabo…»).
+        if (detail.Length > 0 && IsTrivialValue(value)) return detail;
         if (detail.Length == 0 || detail.Contains(value, StringComparison.OrdinalIgnoreCase)) return value;
         return value + ", " + detail;
     }
+
+    private static bool IsTrivialValue(string value) =>
+        value.Length <= 4 && value.ToLowerInvariant() is "sim" or "não" or "nao" or "yes" or "no" or "ok" or "sí" or "si" or "oui" or "non";
 
     private static string SummaryFor(GroupId group, string status, Entry culprit, List<Entry> entries)
     {
