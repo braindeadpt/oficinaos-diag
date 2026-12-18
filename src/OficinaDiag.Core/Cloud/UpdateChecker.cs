@@ -204,7 +204,7 @@ public sealed class UpdateChecker
             if (IsPackagedApp())
                 return (false, "Instalação da Microsoft Store — a atualização chega pela Store.");
             if (!IsDirectoryWritable(appDir))
-                return (false, "Pasta da aplicação sem permissão de escrita — atualiza manualmente.");
+                return (false, "Pasta da aplicação sem permissão de escrita — atualize manualmente.");
 
             // ANTES de gastar 100 MB de download: a assinatura do SHA256SUMS
             // tem de validar contra a chave pública embutida, e a versão que
@@ -252,7 +252,7 @@ public sealed class UpdateChecker
             entregueAoLauncher = ArrancarAtualizador(ps1Path);
             return entregueAoLauncher
                 ? (true, "A atualizar — a app reinicia já.")
-                : (false, "Não consegui arrancar o updater — atualiza manualmente.");
+                : (false, "Não consegui arrancar o updater — atualize manualmente.");
         }
         catch (Exception ex) { return (false, ex.Message); }
         finally

@@ -11,12 +11,17 @@ public static class ZoneMap
     [
         DeviceZone.Screen,
         DeviceZone.Back,
+        DeviceZone.Frame,
         DeviceZone.Cameras,
         DeviceZone.Buttons,
         DeviceZone.Port,
         DeviceZone.Sim,
         DeviceZone.Interior,
     ];
+
+    /// <summary>Zonas que o checklist físico consegue avaliar sem abrir o aparelho.</summary>
+    public static readonly DeviceZone[] AspectZones =
+        AllZones.Where(z => z != DeviceZone.Interior).ToArray();
 
     public static DeviceZone? ForTest(string key)
     {
@@ -29,8 +34,11 @@ public static class ZoneMap
                 => DeviceZone.Screen,
 
             // Traseira e estrutura exterior.
-            "checklist.backglass" or "checklist.frame"
+            "checklist.backglass"
                 => DeviceZone.Back,
+
+            "checklist.frame"
+                => DeviceZone.Frame,
 
             // Câmaras.
             "test.camera_front" or "test.camera_back" or "checklist.cameras"
@@ -77,6 +85,7 @@ public static class ZoneMap
     {
         DeviceZone.Screen => "zone.screen",
         DeviceZone.Back => "zone.back",
+        DeviceZone.Frame => "zone.frame",
         DeviceZone.Cameras => "zone.cameras",
         DeviceZone.Buttons => "zone.buttons",
         DeviceZone.Port => "zone.port",

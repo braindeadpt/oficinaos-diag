@@ -414,7 +414,7 @@ public sealed class RecipeEngineTests
             h.Request with { ResumeRunId = cancelled.RunId }, new Confirmer(_ => true));
 
         Assert.Equal(RecipeRunStatus.Interrupted, resumed.Status);
-        Assert.Contains("usa o Desfazer", resumed.Error);
+        Assert.Contains("use o Desfazer", resumed.Error);
         // Nenhuma escrita forward nova: o passo desfeito não pode reexecutar neste caminho.
         Assert.Equal(1, h.Calls.Count(c => c.Contains("settings put", StringComparison.Ordinal)
             && c.EndsWith("window_animation_scale 0", StringComparison.Ordinal)));

@@ -120,7 +120,7 @@ public sealed class RecipeEngine
         if (resuming && journalStart!.PlanFingerprint != planFingerprint)
         {
             return new RecipeRunResult(RecipeRunStatus.Failed, request.ResumeRunId!, [],
-                "o plano da retoma não é o plano original; inicia uma execução nova");
+                "o plano da retoma não é o plano original; inicie uma execução nova");
         }
 
         var runId = resuming ? request.ResumeRunId! : Guid.NewGuid().ToString("N");
@@ -184,7 +184,7 @@ public sealed class RecipeEngine
             await AbortIfBeforePointAsync().ConfigureAwait(false);
             _journal.Finish(runId, recipe, deviceKey, "interrupted");
             return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
-                "a reversão desta execução já começou; usa o Desfazer para terminar a recuperação",
+                "a reversão desta execução já começou; use o Desfazer para terminar a recuperação",
                 ManualRevertKey: recipe.Revert.ManualTextKey);
         }
 
@@ -193,7 +193,7 @@ public sealed class RecipeEngine
             await AbortIfBeforePointAsync().ConfigureAwait(false);
             _journal.Finish(runId, recipe, deviceKey, "interrupted");
             return new RecipeRunResult(RecipeRunStatus.Interrupted, runId, results,
-                "há um passo anterior com resultado incerto; revê ou desfaz antes de continuar",
+                "há um passo anterior com resultado incerto; reveja ou desfaça antes de continuar",
                 ManualRevertKey: recipe.Revert.ManualTextKey);
         }
 

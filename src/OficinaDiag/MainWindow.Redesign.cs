@@ -21,6 +21,7 @@ public partial class MainWindow : Window
 {
     private UserProfile _profile = UserProfile.Balcao;
     private DeviceStatePresentation? _statePresentation;
+    private bool _zoneChecklistOpen;
     private DateTimeOffset? _deviceConnectedSince;
     private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
     // Costura do harness: ligar aparelhos sintéticos não pode abrir o prompt
@@ -47,8 +48,9 @@ public partial class MainWindow : Window
         RedesignNav.TabRequested += (_, tab) =>
         {
             if (tab == "estado") { ShowRedesign(); return; }
-            if (tab is "resolver" or "instalar") ShowLegacyStage(PipelineStage.Reparar, tab);
-            else if (tab == "entregar") ShowLegacyStage(PipelineStage.Entregar, tab);
+            if (tab == "resolver") { ShowResolver(); return; }
+            if (tab == "instalar") ShowLegacyStage(PipelineStage.Reparar, tab);
+            else if (tab == "entregar") ShowDelivery();
             // Instalar ainda cai no painel técnico onde já vive o gestor de
             // apps; o ecrã redesenhado desse fluxo é DG-UX4.
         };
@@ -57,12 +59,35 @@ public partial class MainWindow : Window
         StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
         StateScreen.AiRequested += (_, _) => Ai_Click(AiButton, new RoutedEventArgs());
-        StateScreen.ChecklistRequested += (_, _) => Checklist_Click(ChecklistButton, new RoutedEventArgs());
+        StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
+        ChecklistScreen.Saved += (_, _) =>
+        {
+            ApplyGrade();
+            SyncReportButtons();
+            Log(L10n.T("log.checklist.saved"));
+            HideZoneChecklist();
+        };
+        ResolverScreen.ApplyRequested += (_, actions) =>
+        {
+            if (OpenMaintenance(ResolutionPlanner.RecipeInputs(actions)))
+                ShowResolver();
+        };
+        ResolverScreen.BudgetRequested += (_, key) => AddHardwareToQuote(key);
+        ResolverScreen.HistoryRequested += (_, _) => OpenRecipeAuditFolder();
+        ResolverScreen.TechnicianInfoRequested += (_, _) => MessageBox.Show(this,
+            L10n.T("resolver.technician.explain"), L10n.T("resolver.technician.link"),
+            MessageBoxButton.OK, MessageBoxImage.Information);
+        DeliveryScreen.DeliverRequested += (_, _) => MarkDelivered();
+        DeliveryScreen.ShowClientRequested += (_, _) => ShowCustomerMode();
+        DeliveryScreen.QrRequested += (_, _) => ShowReportQr();
+        DeliveryScreen.ExportRequested += (_, _) => Client_Click(ClientButton, new RoutedEventArgs());
+        DeliveryScreen.LabelRequested += (_, _) => Label_Click(LabelButton, new RoutedEventArgs());
+        DeliveryScreen.InsuranceRequested += (_, _) => Insurance_Click(InsuranceButton, new RoutedEventArgs());
         StateScreen.LogRefreshRequested += (_, _) => StateScreen.SetLogText(Console.Text);
         StateScreen.TestRequested += (_, item) =>
         {
             if (item.Key?.StartsWith("checklist.", StringComparison.Ordinal) == true)
-                Checklist_Click(ChecklistButton, new RoutedEventArgs());
+                ShowZoneChecklist();
             else
                 Test_Click(TestButton, new RoutedEventArgs());
         };
@@ -111,9 +136,135 @@ public partial class MainWindow : Window
 
     private void ShowRedesign()
     {
+        _zoneChecklistOpen = false;
         RedesignShell.Visibility = Visibility.Visible;
         LegacyShell.Visibility = Visibility.Collapsed;
         UpdateRedesignReport();
+    }
+
+    /// <summary>Checklist físico dentro do separador Estado — não é um separador novo.</summary>
+    private void ShowZoneChecklist()
+    {
+        if (!EnsureChecklistReport() || _report is null) return;
+        _zoneChecklistOpen = true;
+        RedesignShell.Visibility = Visibility.Visible;
+        LegacyShell.Visibility = Visibility.Collapsed;
+        HomeScreen.Visibility = Visibility.Collapsed;
+        StateScreen.Visibility = Visibility.Collapsed;
+        ChecklistScreen.Visibility = Visibility.Visible;
+        ResolverScreen.Visibility = Visibility.Collapsed;
+        DeliveryScreen.Visibility = Visibility.Collapsed;
+        var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
+        ChecklistScreen.SetReport(_report, family);
+        RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
+        RedesignNav.DeviceStatus = L10n.T("chk.title");
+        RedesignNav.CurrentTab = "estado";
+        RedesignNav.Visibility = Visibility.Visible;
+        ChecklistScreen.Focus();
+    }
+
+    private void HideZoneChecklist()
+    {
+        _zoneChecklistOpen = false;
+        ChecklistScreen.Visibility = Visibility.Collapsed;
+        UpdateRedesignReport();
+    }
+
+    /// <summary>Resolver redesenhado; a execução continua na receita auditada já existente.</summary>
+    private void ShowResolver()
+    {
+        _zoneChecklistOpen = false;
+        RedesignShell.Visibility = Visibility.Visible;
+        LegacyShell.Visibility = Visibility.Collapsed;
+        HomeScreen.Visibility = Visibility.Collapsed;
+        StateScreen.Visibility = Visibility.Collapsed;
+        ChecklistScreen.Visibility = Visibility.Collapsed;
+        ResolverScreen.Visibility = Visibility.Visible;
+        DeliveryScreen.Visibility = Visibility.Collapsed;
+        var canApply = _current is { Kind: DeviceKind.Android, State: "ready" } && !_busy;
+        ResolverScreen.SetPlan(ResolutionPlanner.Build(_report),
+            _profile == UserProfile.Tecnico, canApply);
+        if (_report is not null)
+            RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
+        RedesignNav.DeviceStatus = ConnectedText();
+        RedesignNav.CurrentTab = "resolver";
+        RedesignNav.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Entregar redesenhado: usa o scan anterior do mesmo serial quando existe.</summary>
+    private void ShowDelivery()
+    {
+        _zoneChecklistOpen = false;
+        RedesignShell.Visibility = Visibility.Visible;
+        LegacyShell.Visibility = Visibility.Collapsed;
+        HomeScreen.Visibility = Visibility.Collapsed;
+        StateScreen.Visibility = Visibility.Collapsed;
+        ChecklistScreen.Visibility = Visibility.Collapsed;
+        ResolverScreen.Visibility = Visibility.Collapsed;
+        DeliveryScreen.Visibility = Visibility.Visible;
+
+        DeviceReport? previous = null;
+        if (_report?.Device.Serial is { Length: > 0 } serial)
+        {
+            previous = _history.ForSerial(serial)
+                .Where(p => p.CollectedAt != _report.CollectedAt)
+                .LastOrDefault();
+        }
+        DeliveryScreen.SetPlan(_report is null
+            ? new DeliveryPlan(false, null, DateTimeOffset.Now, [])
+            : DeliveryPlanner.Build(_report, previous), _report is not null);
+        if (_report is not null)
+            RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
+        RedesignNav.DeviceStatus = ConnectedText();
+        RedesignNav.CurrentTab = "entregar";
+        RedesignNav.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Registo local e auditável da entrega — não finge fechar a ficha da loja.</summary>
+    private void MarkDelivered()
+    {
+        if (_report is null) return;
+        var now = DateTimeOffset.Now.LocalDateTime.ToString("dd-MM-yyyy HH:mm",
+            CultureInfo.InvariantCulture);
+        if (_report.Results.TryGetValue("service.delivery", out var existing))
+        {
+            Log(L10n.F("delivery.already", existing.Value ?? now));
+            return;
+        }
+        _report.Set("service.delivery", "info", now, "Aparelho entregue ao cliente");
+        _history.Update(_report);
+        SyncReportButtons();
+        Log(L10n.F("delivery.marked", now));
+        ShowDelivery();
+    }
+
+    /// <summary>
+    /// «Juntar ao orçamento» não inventa uma integração que a app da loja ainda
+    /// não tem: grava o item físico em service.quote.*, que é manual, fica no
+    /// relatório/JSON exportado e sobrevive a rescans.
+    /// </summary>
+    private void AddHardwareToQuote(string hardwareKey)
+    {
+        if (_report is null) return;
+        var titleKey = $"resolver.hardware.{hardwareKey}.title";
+        var summaryKey = $"resolver.hardware.{hardwareKey}.summary";
+        _report.Set(ResolutionPlanner.QuoteKey(hardwareKey), "info",
+            L10n.T(titleKey), L10n.T(summaryKey));
+        _history.Update(_report);
+        SyncReportButtons();
+        Log(L10n.F("resolver.hardware.added", L10n.T(titleKey)));
+    }
+
+    private static void OpenRecipeAuditFolder()
+    {
+        var journal = new Recipes.RecipeRunJournal();
+        var dir = Path.GetDirectoryName(journal.FilePath);
+        if (dir is null) return;
+        Directory.CreateDirectory(dir);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", dir)
+        {
+            UseShellExecute = true,
+        });
     }
 
     private void ShowLegacyStage(PipelineStage stage, string? redesignTab = null)
@@ -133,14 +284,31 @@ public partial class MainWindow : Window
             _statePresentation = null;
             HomeScreen.Visibility = Visibility.Visible;
             StateScreen.Visibility = Visibility.Collapsed;
+            ChecklistScreen.Visibility = Visibility.Collapsed;
+            ResolverScreen.Visibility = Visibility.Collapsed;
+            DeliveryScreen.Visibility = Visibility.Collapsed;
             RedesignNav.Visibility = Visibility.Collapsed;
             return;
         }
 
+        if (_zoneChecklistOpen)
+        {
+            HomeScreen.Visibility = Visibility.Collapsed;
+            StateScreen.Visibility = Visibility.Collapsed;
+            ChecklistScreen.Visibility = Visibility.Visible;
+            RedesignNav.DeviceStatus = L10n.T("chk.title");
+            RedesignNav.CurrentTab = "estado";
+            RedesignNav.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ChecklistScreen.Visibility = Visibility.Collapsed;
+        ResolverScreen.Visibility = Visibility.Collapsed;
+        DeliveryScreen.Visibility = Visibility.Collapsed;
         _statePresentation = DeviceStatePresenter.Build(_report);
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
         var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
-        StateScreen.SetState(_statePresentation, Console.Text, Environment.UserName, version,
+        StateScreen.SetState(_statePresentation, Console.Text, _config.AttendantName, version,
             family, _profile == UserProfile.Tecnico);
         RedesignNav.DeviceName = _statePresentation.DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();

@@ -68,6 +68,9 @@
         <TextBlock x:Name="CloudLabel"/>
         <TextBox x:Name="CloudBox" MaxLength="300"/>
 
+        <TextBlock x:Name="AttendantLabel"/>
+        <TextBox x:Name="AttendantBox" MaxLength="80"/>
+
         <TextBlock x:Name="TokenLabel"/>
         <PasswordBox x:Name="TokenBox" MaxLength="200"/>
         <TextBlock x:Name="TokenHint" FontSize="10" Margin="0,2,0,0"/>

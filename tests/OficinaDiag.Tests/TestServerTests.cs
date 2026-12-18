@@ -493,6 +493,34 @@ public sealed class TestServerTests
     }
 
     [Fact]
+    public async Task StaticPageServeHtmlGeradoENaoAceitaResultados()
+    {
+        const string html = "<!doctype html><title>relatório cliente</title><p>antes e agora</p>";
+        using var server = new TestServer(TestSession.StaticPage, html);
+        Assert.True(server.Start());
+        var uri = new Uri(server.LanUrl);
+        var token = uri.AbsolutePath.Trim('/');
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+
+        var page = await http.GetAsync(uri);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal(html, await page.Content.ReadAsStringAsync());
+
+        // O relatório é só leitura: mesmo um POST com shape de teste não fecha
+        // nem altera a sessão — não há rota de resultado neste modo.
+        var post = await httpPost($"{uri.Scheme}://{uri.Authority}", token, "result",
+            "{\"touchHit\":1,\"touchTotal\":1,\"colorsViewed\":1}");
+        Assert.Equal(HttpStatusCode.NotFound, post.StatusCode);
+    }
+
+    [Fact]
+    public void StaticPageVaziaNaoArranca()
+    {
+        using var server = new TestServer(TestSession.StaticPage, "   ");
+        Assert.False(server.Start());
+    }
+
+    [Fact]
     public void SafeUrl_NaoContemOTokenDaSessao()
     {
         // O log pode ser enviado à cloud — a URL completa tem o token, que é a

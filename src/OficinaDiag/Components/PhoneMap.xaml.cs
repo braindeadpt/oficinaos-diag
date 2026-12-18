@@ -149,6 +149,7 @@ public partial class PhoneMap : UserControl
         {
             DeviceZone.Screen => (PhoneWidth * 0.52, PhoneHeight * 0.64),
             DeviceZone.Back => (PhoneWidth * 0.50, PhoneHeight * 0.48),
+            DeviceZone.Frame => (10, PhoneHeight * 0.48),
             DeviceZone.Cameras => (PhoneWidth * 0.28, PhoneHeight * 0.18),
             DeviceZone.Buttons => (PhoneWidth - 10, PhoneHeight * 0.42),
             DeviceZone.Port => (PhoneWidth * 0.50, PhoneHeight - 10),

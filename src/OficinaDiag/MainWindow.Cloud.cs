@@ -97,6 +97,8 @@ public partial class MainWindow : Window
         _history.RetentionDays = _config.HistoryRetentionDays;
         AuditLog.Default.RetentionDays = _config.HistoryRetentionDays;
         AuditLog.Default.PruneNow();
+        // «Nome de quem atende» entra no rodapé do Estado sem esperar por scan novo.
+        UpdateRedesignReport();
         // o diálogo valida antes de guardar — aqui é sempre um URI parseable
         if (Cloud.DiagConfig.TryValidateCloudUrl(_config.CloudUrl, out var uri))
             _cloud.BaseUri = new Uri(uri.ToString().TrimEnd('/') + "/");

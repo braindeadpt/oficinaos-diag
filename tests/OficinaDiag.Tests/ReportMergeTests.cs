@@ -74,6 +74,23 @@ public class ReportMergeTests
     }
 
     [Fact]
+    public void PreserveManual_NaoArrastaEntregaParaRescan()
+    {
+        var antigo = RelatorioAntigo();
+        antigo.Set("service.delivery", "info", "01-02-2026 15:30", "Aparelho entregue");
+        antigo.Set("service.quote.screen", "info", "Ecrã partido", "orçamento pendente");
+        var novo = new DeviceReport();
+
+        novo.PreserveManualFrom(antigo);
+
+        // A entrega é um evento do scan em que aconteceu — um re-scan é
+        // trabalho em curso e não pode nascer «entregue». Já os itens de
+        // orçamento descrevem o hardware e continuam a fazer sentido.
+        Assert.False(novo.Results.ContainsKey("service.delivery"));
+        Assert.True(novo.Results.ContainsKey("service.quote.screen"));
+    }
+
+    [Fact]
     public void PreserveManual_NaoSobrepoeChaveNovaNemAnexosProprios()
     {
         var antigo = RelatorioAntigo();

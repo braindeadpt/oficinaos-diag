@@ -56,6 +56,8 @@ public partial class MainWindow : Window
     // Túnel `adb reverse` ativo (serial, porta) — removido sempre no fim.
     private readonly Devices.AdbTunnel _tunnel;
     private Tests.TestServer? _testServer;
+    // Partilha LAN do relatório do cliente, viva só enquanto o QR estiver aberto.
+    private Tests.TestServer? _reportShareServer;
     private readonly ScanHistory _history;
     /// <summary>Dispositivos ligados agora — alimenta o seletor do header.</summary>
     private readonly ObservableCollection<Devices.DetectedDevice> _devices = new();
@@ -111,6 +113,13 @@ public partial class MainWindow : Window
         AddHandler(PreviewKeyDownEvent,
             new KeyEventHandler((_, e) =>
             {
+                if (ChecklistScreen.Visibility == Visibility.Visible
+                    && Keyboard.FocusedElement is not TextBoxBase
+                    && ChecklistScreen.HandleKey(e.Key))
+                {
+                    e.Handled = true;
+                    return;
+                }
                 if (e.Key is Key.Enter or Key.Space) LembrarAcao(Keyboard.FocusedElement);
             }), true);
         AddHandler(ButtonBase.ClickEvent,
@@ -437,6 +446,7 @@ public partial class MainWindow : Window
         L10n.Changed -= ApplyStrings;
         ThemeManager.Changed -= ApplyStrings;
         _testServer?.Dispose();
+        _reportShareServer?.Dispose();
         _detector?.Dispose();
         _telemetryCts?.Cancel();
         base.OnClosing(e);

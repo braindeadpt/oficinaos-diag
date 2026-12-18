@@ -62,9 +62,59 @@ public sealed class ChecklistMarksTests
     [InlineData(1, "pass")]
     [InlineData(2, "fail")]
     [InlineData(3, "skipped")]
+    [InlineData(4, "info")]
     public void CadaMarcaTemOEstadoDoRelatorio(int marca, string esperado)
     {
         Assert.Equal(esperado, ChecklistMarks.Status(marca));
+    }
+
+    [Fact]
+    public void NaoSeAplicaContaComoZonaVista()
+    {
+        var marcas = ZoneChecklist.Items.ToDictionary(i => i.Key, _ => 1);
+        marcas["checklist.sim_tray"] = 4;
+        marcas["checklist.frame"] = 3;
+
+        Assert.Equal(6, ZoneChecklist.EvaluatedCount(marcas));
+    }
+
+    [Fact]
+    public void AplicarZonasGravaNotaDoDefeitoENaoSeAplica()
+    {
+        var relatorio = new Devices.DeviceReport();
+        var marcas = new Dictionary<string, int>
+        {
+            ["checklist.frame"] = 2,
+            ["checklist.sim_tray"] = 4,
+        };
+        var notas = new Dictionary<string, string>
+        {
+            ["checklist.frame"] = "risco leve, canto superior esquerdo",
+        };
+
+        var aplicadas = ChecklistMarks.ApplyZones(relatorio, marcas, notas, item => item.Key);
+
+        Assert.Equal(2, aplicadas);
+        Assert.Equal("fail", relatorio.Results["checklist.frame"].Status);
+        Assert.Contains("risco leve", relatorio.Results["checklist.frame"].Detail);
+        Assert.Equal("info", relatorio.Results["checklist.sim_tray"].Status);
+        Assert.Equal("não se aplica", relatorio.Results["checklist.sim_tray"].Value);
+        Assert.Equal("risco leve, canto superior esquerdo", relatorio.ChecklistNotes["checklist.frame"]);
+    }
+
+    [Fact]
+    public void AplicarZonasDesmarcadoRemoveMarcaAnterior()
+    {
+        var relatorio = new Devices.DeviceReport();
+        relatorio.Set("checklist.frame", "fail", "defeito", "mossa");
+        relatorio.ChecklistNotes["checklist.frame"] = "mossa";
+
+        var aplicadas = ChecklistMarks.ApplyZones(relatorio,
+            new Dictionary<string, int>(), new Dictionary<string, string>(), item => item.Key);
+
+        Assert.Equal(0, aplicadas);
+        Assert.False(relatorio.Results.ContainsKey("checklist.frame"));
+        Assert.False(relatorio.ChecklistNotes.ContainsKey("checklist.frame"));
     }
 
     [Fact]

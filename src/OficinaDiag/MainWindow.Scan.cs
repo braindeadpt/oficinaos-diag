@@ -135,7 +135,21 @@ public partial class MainWindow : Window
     /// <summary>Checklist físico — o que o USB não vê; entra no relatório e no grau.</summary>
     private void Checklist_Click(object sender, RoutedEventArgs e)
     {
-        // Inspeção física sem scan é válida — telemóvel que não fala por USB.
+        if (!EnsureChecklistReport() || _report is null) return;
+        var dlg = new ChecklistDialog(_report) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        ApplyGrade();
+        SyncReportButtons();
+        Log(L10n.T("log.checklist.saved"));
+    }
+
+    /// <summary>
+    /// Garante o relatório certo para uma inspeção física. Sem scan ela é
+    /// válida — telemóvel que não fala por USB — mas nunca pode escrever no
+    /// relatório de outro aparelho ligado antes.
+    /// </summary>
+    private bool EnsureChecklistReport()
+    {
         if (_report is null)
         {
             _report = new DeviceReport
@@ -144,20 +158,15 @@ public partial class MainWindow : Window
                 Device = { Serial = _current?.Id?.TrimEnd('!') },
             };
             _reportDeviceId = _current?.Id;
+            return true;
         }
-        else if (_current is not null && _reportDeviceId is not null
-                 && !DeviceIds.Same(_reportDeviceId, _current.Id))
+        if (_current is not null && _reportDeviceId is not null
+            && !DeviceIds.Same(_reportDeviceId, _current.Id))
         {
-            // Mesmo vetor do SERVIÇO: o checklist físico ia para o relatório
-            // de outro aparelho e ficava gravado no histórico dele.
             Log(L10n.T("log.device.mismatch"));
-            return;
+            return false;
         }
-        var dlg = new ChecklistDialog(_report) { Owner = this };
-        if (dlg.ShowDialog() != true) return;
-        ApplyGrade();
-        SyncReportButtons();
-        Log(L10n.T("log.checklist.saved"));
+        return true;
     }
 
     /// <summary>Antes/depois — compara o relatório atual com um scan anterior do mesmo serial.</summary>

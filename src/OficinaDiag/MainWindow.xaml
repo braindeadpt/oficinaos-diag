@@ -362,6 +362,9 @@
             <Grid Grid.Row="2">
                 <views:HomeView x:Name="HomeScreen"/>
                 <views:StateView x:Name="StateScreen" Visibility="Collapsed"/>
+                <views:ChecklistView x:Name="ChecklistScreen" Visibility="Collapsed"/>
+                <views:ResolverView x:Name="ResolverScreen" Visibility="Collapsed"/>
+                <views:DeliveryView x:Name="DeliveryScreen" Visibility="Collapsed"/>
             </Grid>
         </Grid>
     </Grid>

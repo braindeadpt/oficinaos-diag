@@ -25,7 +25,7 @@ public partial class MainWindow : Window
     /// a limpeza medida já é o serviço. Devolve true quando a limpeza foi
     /// gravada — quem entrou pelo SERVIÇO usa-o para fechar o serviço.
     /// </summary>
-    private bool OpenMaintenance()
+    private bool OpenMaintenance(IReadOnlyDictionary<string, object?>? actionPreset = null)
     {
         if (_current is null || _current.Kind != DeviceKind.Android || _current.State != "ready")
         {
@@ -70,6 +70,9 @@ public partial class MainWindow : Window
                 preset["restore_transition"] = ScaleText(anim.Transition);
                 preset["restore_animator"] = ScaleText(anim.Animator);
             }
+            if (actionPreset is not null)
+                foreach (var kv in actionPreset)
+                    preset[kv.Key] = kv.Value;
 
             var engine = new RecipeEngine(exec, journal: journal);
             var window = new RecipeRunWindow(recipe, engine, journal, new RecipeRunRequest

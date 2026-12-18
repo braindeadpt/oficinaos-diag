@@ -156,7 +156,7 @@ internal static class IosAppDecisions
             var note = inv.Error switch
             {
                 "parse" => "resposta do installation_proxy ilegível — inventário por fazer",
-                "empty" => "lista vazia — confirma que o iPhone está desbloqueado",
+                "empty" => "lista vazia — confirme que o iPhone está desbloqueado",
                 _ => "installation_proxy não respondeu — iOS antigo ou serviço indisponível",
             };
             foreach (var key in CheckKeys)

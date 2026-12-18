@@ -82,7 +82,7 @@ public partial class StateView : UserControl
     public void SetLogText(string logText) => LogDetails.DetailsText = logText;
 
     /// <summary>Preenche o ecrã a partir do view-model já reduzido a linguagem simples.</summary>
-    public void SetState(DeviceStatePresentation state, string logText, string operatorName,
+    public void SetState(DeviceStatePresentation state, string logText, string? operatorName,
         string appVersion, string deviceFamily, bool technicianMode)
     {
         Verdict.FunctionalGrade = state.FunctionalGrade.Letter;
@@ -95,7 +95,7 @@ public partial class StateView : UserControl
 
         Map.DeviceFamily = deviceFamily;
         Map.Markers = state.Markers
-            .Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label))
+            .Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label, m.X, m.Y))
             .ToList();
         FactsList.ItemsSource = state.Facts;
 

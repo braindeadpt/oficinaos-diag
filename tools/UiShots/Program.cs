@@ -247,6 +247,14 @@ internal static partial class Program
 
         var relatorio = RelatorioAtual();
         var anterior = RelatorioAnterior();
+        var entregaAtual = RelatorioEntregaAtual();
+        // Histórico emprestado para o antes/agora do Entregar — nunca o ficheiro
+        // real de quem corre o harness e nunca dentro da pasta das capturas.
+        var historicoDgux3Path = Path.Combine(Path.GetTempPath(),
+            $"oficinadiag-uishots-dgux3-{Environment.ProcessId}.jsonl");
+        try { File.Delete(historicoDgux3Path); } catch { }
+        var historicoDgux3 = new ScanHistory(historicoDgux3Path);
+        historicoDgux3.Add(RelatorioEntradaDgux3());
 
         foreach (var tema in ThemeManager.All)
         {
@@ -270,6 +278,36 @@ internal static partial class Program
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
                 Path.Combine(destino, $"estado-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal);
+            // DG-UX3: os três ecrãs novos dentro da janela real, não como
+            // controlos soltos — assim a captura inclui header/nav/estado.
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                Path.Combine(destino, $"checklist-zonas-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowZoneChecklist", $"checklist-zonas-{tema}"));
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                Path.Combine(destino, $"resolver-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowResolver", $"resolver-{tema}"));
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), entregaAtual),
+                Path.Combine(destino, $"entregar-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowDelivery", $"entregar-{tema}"));
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), entregaAtual),
+                Path.Combine(destino, $"entregar-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowDelivery", $"entregar-{tema}-min"));
+            // Largura mínima nos outros dois ecrãs novos: foi aqui que o
+            // título do Entregar apareceu cortado — o StackPanel horizontal
+            // media o texto com largura infinita e o Wrap nunca chegava a
+            // quebrar.
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                Path.Combine(destino, $"resolver-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowResolver", $"resolver-{tema}-min"));
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                Path.Combine(destino, $"checklist-zonas-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowZoneChecklist", $"checklist-zonas-{tema}-min"));
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-{tema}.png"), 1280, 800,
                 ajustar: w =>
@@ -380,7 +418,7 @@ internal static partial class Program
                     () => Task.FromResult<LiveTelemetry?>(null))),
                 Path.Combine(destino, $"bench-{tema}.png"), 920, 620);
             CapturasComponentes(destino, tema);
-            CapturasEcrasXx(destino, tema, relatorio, areaPrincipal);
+            CapturasEcrasXx(destino, tema, relatorio, entregaAtual, areaPrincipal, historicoDgux3);
             // as quatro etapas do pipeline: captura da MainWindow em cada uma
             foreach (var (botao, nome) in new[]
             {
@@ -402,6 +440,9 @@ internal static partial class Program
                     }
                 });
         }
+
+        historicoDgux3.ClearAll();
+        try { File.Delete(historicoDgux3Path); } catch { }
 
         LimparPastasReceitas();
 
@@ -971,6 +1012,25 @@ internal static partial class Program
     /// maquetas. Nasce maximizada por defeito; a captura repõe o tamanho
     /// pedido no `ajustar`.
     /// </summary>
+    /// <summary>Entra num ecrã redesenhado pelo método real da MainWindow.</summary>
+    private static void MostrarRedesign(Window janela, string metodo, string rotulo)
+    {
+        // A prova tem de aparecer no log em TODOS os runs — o proofs-check
+        // do CI trata uma verificação declarada e ausente como prova saltada.
+        var abriu = true;
+        try
+        {
+            typeof(MainWindow).GetMethod(metodo, BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(janela, null);
+        }
+        catch (Exception ex)
+        {
+            Anotar("UI", ex);
+            abriu = false;
+        }
+        Verificar($"{rotulo}: {metodo} abriu", abriu);
+    }
+
     private static Window JanelaCliente(DeviceReport relatorio)
     {
         var estado = DeviceStatePresenter.Build(relatorio);
@@ -985,7 +1045,7 @@ internal static partial class Program
     /// com strings ~35% maiores nos ecrãs a sério, não só nos componentes.
     /// </summary>
     private static void CapturasEcrasXx(string destino, string tema, DeviceReport relatorio,
-        OficinaDiag.Ui.AreaEcra areaPrincipal)
+        DeviceReport entregaAtual, OficinaDiag.Ui.AreaEcra areaPrincipal, ScanHistory historico)
     {
         var idioma = L10n.Current;
         try
@@ -996,6 +1056,14 @@ internal static partial class Program
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
                 Path.Combine(destino, $"estado-xx-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal);
+            Capturar(() => ComRelatorio(ComHistorico(historico), relatorio),
+                Path.Combine(destino, $"resolver-xx-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowResolver", $"resolver-xx-{tema}"));
+            Capturar(() => ComRelatorio(ComHistorico(historico), entregaAtual),
+                Path.Combine(destino, $"entregar-xx-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowDelivery", $"entregar-xx-{tema}"));
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-xx-{tema}.png"), 1280, 800,
                 ajustar: w =>
@@ -3413,6 +3481,36 @@ internal static partial class Program
         r.Set("device.wifi", "pass", "sim", "Wi-Fi responde");
         r.Set("device.bluetooth", "pass", "sim", "Bluetooth responde");
         r.Set("storage", "info", "74 GB livres de 128 GB", "espaço livre");
+        return r;
+    }
+
+    /// <summary>Scan de entrada fictício para o Entregar: o defeito existia mesmo antes da reparação.</summary>
+    private static DeviceReport RelatorioEntradaDgux3()
+    {
+        var r = new DeviceReport
+        {
+            Platform = "android",
+            CollectedAt = DateTimeOffset.UtcNow.AddHours(-6),
+            Device =
+            {
+                Brand = "Samsung", Model = "SM-G991B", MarketingName = "Galaxy S21",
+                Os = "Android", OsVersion = "14", Serial = "3B1F0A2C9D",
+            },
+        };
+        r.Set("test.touch", "fail", "2 pontos sem resposta", "canto inferior direito não respondia ao toque");
+        r.Set("perf.thermal", "warn", "41,2 °C", "quente em repouso");
+        r.Set("battery.capacity", "pass", "94%", "capacidade estimada");
+        return r;
+    }
+
+    /// <summary>Scan novo fictício para o Entregar: a mesma unidade, depois da reparação.</summary>
+    private static DeviceReport RelatorioEntregaAtual()
+    {
+        var r = RelatorioAtual();
+        r.Set("test.touch", "pass", "sem defeitos", "ecrã novo responde em toda a área");
+        r.Set("test.screen", "pass", "sem defeitos", "sem manchas nem linhas visíveis");
+        r.Set("perf.thermal", "pass", "34,0 °C", "em repouso");
+        r.Set("battery.capacity", "pass", "94%", "capacidade estimada");
         return r;
     }
 

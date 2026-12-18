@@ -54,6 +54,9 @@ public sealed class DiagConfig
     /// <summary>Perfil de utilização — particular | balcao | tecnico; null = primeira utilização.</summary>
     public string? Profile { get; set; }
 
+    /// <summary>Nome opcional mostrado no rodapé do Estado («Atendido por …»).</summary>
+    public string? AttendantName { get; set; }
+
     // Token Pro (relatórios IA) — nunca em claro no disco: guardamos a versão
     // cifrada com DPAPI (âmbito CurrentUser). Sem ele, o AI pede o token à vez.
     // RESOLVIDO (2026-10): a app só aceita o código de emparelhamento

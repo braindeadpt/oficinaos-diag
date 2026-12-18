@@ -34,8 +34,8 @@
             <Canvas x:Name="FrontDetails">
                 <Path Data="{StaticResource PhoneScreenGeometry}" Fill="{DynamicResource DeviceScreenBrush}"
                       Stroke="{DynamicResource FaintBrush}" StrokeThickness="1"/>
-                <Path Data="{StaticResource PhoneGlassReflectionGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="0.07"/>
-                <Path Data="{StaticResource PhoneGlassReflectionSoftGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="0.045"/>
+                <Path Data="{StaticResource PhoneGlassReflectionGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="{DynamicResource PhoneGlassReflectionOpacity}"/>
+                <Path Data="{StaticResource PhoneGlassReflectionSoftGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="{DynamicResource PhoneGlassReflectionSoftOpacity}"/>
                 <Path Data="{StaticResource PhoneEarpieceGeometry}" Fill="{DynamicResource DeviceScreenBrush}" Opacity="0.45"/>
                 <Path x:Name="FrontCameraPath" Data="{StaticResource HolePunchCameraGeometry}"
                       Fill="{DynamicResource DeviceBodyBrush}"/>

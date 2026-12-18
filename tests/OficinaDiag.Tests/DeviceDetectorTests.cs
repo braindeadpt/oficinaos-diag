@@ -164,7 +164,7 @@ public sealed class DeviceDetectorTests
         // sem guarda, a exceção saía de Current() — o Samsung que o adb já
         // tinha encontrado nunca era anunciado. Com a fonte de serviço a
         // falhar, os aparelhos das outras fontes têm de sair na mesma ronda.
-        var samsung = new DetectedDevice(DeviceKind.Android, "R58MA4TCE5M", "SM-A105FN");
+        var samsung = new DetectedDevice(DeviceKind.Android, "R00TEST0000", "SM-A105FN");
         using var det = new DeviceDetector(
             adbSource: () => new[] { samsung },
             iosSource: () => Array.Empty<string>(),
@@ -175,7 +175,7 @@ public sealed class DeviceDetectorTests
         det.Poll();
 
         var unico = Assert.Single(anexados);
-        Assert.Equal("R58MA4TCE5M", unico.Id);
+        Assert.Equal("R00TEST0000", unico.Id);
         Assert.Equal(1, det.SeenCount);
     }
 
@@ -235,13 +235,13 @@ public sealed class DeviceDetectorTests
         // nunca casava e o detetor ignorava todos os Androids.
         const string output =
             "List of devices attached\r\n" +
-            "R58MA4TCE5M\tdevice\r\n" +
+            "R00TEST0000\tdevice\r\n" +
             "emulator-5554\tunauthorized\r\n\r\n";
 
         var found = DeviceDetector.ParseAdbDevices(output);
 
         Assert.Equal(2, found.Count);
-        Assert.Equal("R58MA4TCE5M", found[0].Id);
+        Assert.Equal("R00TEST0000", found[0].Id);
         Assert.Equal("ready", found[0].State);
         Assert.Equal("unauthorized", found[1].State);
         Assert.EndsWith("!", found[1].Id);
