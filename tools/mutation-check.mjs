@@ -421,8 +421,8 @@ const mutantes = [
   {
     nome: "um artefacto HTTP volta a ser descarregado",
     ficheiro: "src/OficinaDiag.Core/Recipes/ArtifactStore.cs",
-    de: "        if (!Uri.TryCreate(entry.Url, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)",
-    para: "        if (!Uri.TryCreate(entry.Url, UriKind.Absolute, out var url) || false && url.Scheme != Uri.UriSchemeHttps)",
+    de: "            (url.Scheme != Uri.UriSchemeHttps && !(url.Scheme == Uri.UriSchemeHttp && IsLoopbackHost(url.Host))))",
+    para: "            (false && url.Scheme != Uri.UriSchemeHttps && !(url.Scheme == Uri.UriSchemeHttp && IsLoopbackHost(url.Host))))",
     guarda: "testes",
     filtro: "ArtifactStoreTests.UrlNaoHttps_ERecusadaAntesDaDescarga",
     prova: "UrlNaoHttps_ERecusadaAntesDaDescarga",
