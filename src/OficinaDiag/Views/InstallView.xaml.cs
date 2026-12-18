@@ -1,0 +1,234 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using OficinaDiag.Install;
+using OficinaDiag.Presentation;
+
+namespace OficinaDiag.Views;
+
+/// <summary>
+/// Separador Instalar (ecrã 4) — cartão da Coruja tal como na maqueta e o
+/// cartão da TV Bela (apresentação + deteção da box). Não muda dados e é
+/// reversível; a instalação real é o DG-6 — o botão chama o ICorujaInstaller,
+/// que nesta fase diz «Disponível em breve» sem tocar no aparelho.
+/// </summary>
+public partial class InstallView : UserControl
+{
+    public event EventHandler<string?>? InstallRequested;
+
+    private InstallPlan _plan = new(CorujaCompatibility.NoDevice, "", null, TvBoxVerdict.Unknown);
+
+    public InstallView()
+    {
+        InitializeComponent();
+        ApplyStrings();
+        L10n.Changed += ApplyStrings;
+        Unloaded += (_, _) => L10n.Changed -= ApplyStrings;
+    }
+
+    public void SetPlan(InstallPlan plan)
+    {
+        _plan = plan;
+        ApplyStrings();
+    }
+
+    private void ApplyStrings()
+    {
+        TitleText.Text = L10n.T("install.title");
+        SubText.Text = L10n.T("install.sub");
+        SampleCaption.Text = L10n.T("install.sample.caption");
+        PaintSampleTile(SampleCall1, L10n.T("install.sample.call1"), true, false);
+        PaintSampleTile(SampleCall2, L10n.T("install.sample.call2"), true, false);
+        PaintSampleTile(SamplePhotos, L10n.T("install.sample.photos"), false, false);
+        PaintSampleTile(SampleMessages, L10n.T("install.sample.messages"), false, false);
+        PaintSampleTile(SampleHelp, L10n.T("install.sample.help"), true, true);
+
+        BuildBullets();
+
+        PriceLabel.Text = L10n.T("install.price");
+        PromoText.Text = L10n.T("state.ai.promo");
+        ReinstallsText.Text = L10n.T("install.reinstalls");
+        VoucherLabel.Text = L10n.T("install.voucher");
+        VoucherNote.Text = L10n.T("install.voucher.note");
+        VoucherError.Text = L10n.T("install.voucher.invalid");
+        InstallButton.Content = L10n.T("install.primary");
+        InstallHint.Text = L10n.T("install.primary.hint");
+
+        BuildSteps();
+
+        TvTitle.Text = L10n.T("install.tv.title");
+        TvDesc.Text = L10n.T("install.tv.desc");
+        TvUnavailable.Text = L10n.T("install.unavailable");
+        PaintTvVerdict();
+    }
+
+    private static void PaintSampleTile(Border tile, string text, bool whiteText, bool centered)
+    {
+        tile.Child = new TextBlock
+        {
+            Text = text,
+            FontSize = centered ? 15 : 11,
+            FontWeight = FontWeights.Bold,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = centered ? VerticalAlignment.Center : VerticalAlignment.Bottom,
+            HorizontalAlignment = centered ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+            Foreground = whiteText
+                ? Brushes.White
+                : (Brush)Application.Current.FindResource("CorujaSampleTileTextBrush"),
+        };
+    }
+
+    private void BuildBullets()
+    {
+        BulletsPanel.Children.Clear();
+        AddBullet("install.bullet.safe");
+        AddBullet("install.bullet.revert");
+        var compat = _plan.Compatibility switch
+        {
+            CorujaCompatibility.Compatible =>
+                L10n.F("install.bullet.compat", _plan.DeviceName, _plan.AndroidVersion ?? ""),
+            CorujaCompatibility.NotAndroid => L10n.T("install.bullet.notandroid"),
+            CorujaCompatibility.UnknownVersion => L10n.T("install.bullet.compatunknown"),
+            _ => L10n.T("install.bullet.nodevice"),
+        };
+        AddBulletText(compat);
+    }
+
+    private void AddBullet(string key) => AddBulletText(L10n.T(key));
+
+    private void AddBulletText(string text)
+    {
+        var line = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 8),
+        };
+        line.Children.Add(new TextBlock
+        {
+            Text = "✓",
+            Margin = new Thickness(0, 0, 9, 0),
+            FontWeight = FontWeights.Bold,
+            Foreground = (Brush)Application.Current.FindResource("PassBrush"),
+        });
+        line.Children.Add(new TextBlock
+        {
+            Text = text,
+            FontSize = 14,
+            LineHeight = 20,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Application.Current.FindResource("FgBrush"),
+        });
+        BulletsPanel.Children.Add(line);
+    }
+
+    private void BuildSteps()
+    {
+        StepsPanel.Children.Clear();
+        var active = (Brush)Application.Current.FindResource("AccentBrush");
+        var idle = (Brush)Application.Current.FindResource("LineBrush");
+        foreach (var (n, key) in new[] { (1, "install.step1"), (2, "install.step2"), (3, "install.step3") })
+        {
+            var step = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(0, 0, 20, 6),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            step.Children.Add(new Border
+            {
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(12),
+                Background = n == 1 ? active : idle,
+                Child = new TextBlock
+                {
+                    Text = n.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    FontSize = 12,
+                    FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = n == 1
+                        ? (Brush)Application.Current.FindResource("OnAccentBrush")
+                        : (Brush)Application.Current.FindResource("BodyDimBrush"),
+                },
+            });
+            step.Children.Add(new TextBlock
+            {
+                Text = L10n.T(key),
+                Margin = new Thickness(8, 0, 0, 0),
+                FontSize = 13,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Brush)Application.Current.FindResource("BodyDimBrush"),
+            });
+            StepsPanel.Children.Add(step);
+        }
+    }
+
+    private void PaintTvVerdict()
+    {
+        var (key, brush) = _plan.TvBox switch
+        {
+            TvBoxVerdict.Box => ("install.tv.box", "PassBrush"),
+            TvBoxVerdict.NotBox => ("install.tv.notbox", "FaintBrush"),
+            _ => ("install.tv.unknown", "FaintBrush"),
+        };
+        TvVerdict.Text = L10n.T(key);
+        TvDot.Background = (Brush)Application.Current.FindResource(brush);
+    }
+
+    private void Voucher_Changed(object sender, TextChangedEventArgs e)
+    {
+        var valid = VoucherFormat.IsValidOrEmpty(VoucherBox.Text);
+        VoucherError.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Install_Click(object sender, RoutedEventArgs e)
+    {
+        if (!VoucherFormat.IsValidOrEmpty(VoucherBox.Text)) return;
+        var voucher = string.IsNullOrWhiteSpace(VoucherBox.Text) ? null : VoucherBox.Text.Trim();
+        InstallRequested?.Invoke(this, voucher);
+    }
+
+    /// <summary>Resultado do instalador — nesta fase sempre «Disponível em breve».</summary>
+    public void ShowInstallResult(string messageKey)
+    {
+        InstallResult.Text = L10n.T(messageKey);
+        InstallResult.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Estreito: o passo-a-passo e os cartões vêm primeiro e a figura passa
+    /// para baixo — o padrão provado do Estado. Largo: figura à esquerda.
+    /// </summary>
+    private void LayoutRoot_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var compact = LayoutRoot.ActualWidth > 0 && LayoutRoot.ActualWidth < 760;
+        LayoutRoot.ColumnDefinitions.Clear();
+        LayoutRoot.RowDefinitions.Clear();
+        if (compact)
+        {
+            LayoutRoot.ColumnDefinitions.Add(new ColumnDefinition());
+            LayoutRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            LayoutRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(MainPanel, 0);
+            Grid.SetColumn(MainPanel, 0);
+            Grid.SetRow(FigurePanel, 1);
+            Grid.SetColumn(FigurePanel, 0);
+            FigurePanel.Margin = new Thickness(0, 18, 0, 10);
+            MainPanel.Margin = new Thickness(0);
+        }
+        else
+        {
+            LayoutRoot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            LayoutRoot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+            LayoutRoot.ColumnDefinitions.Add(new ColumnDefinition());
+            LayoutRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(FigurePanel, 0);
+            Grid.SetColumn(FigurePanel, 0);
+            Grid.SetRow(MainPanel, 0);
+            Grid.SetColumn(MainPanel, 2);
+            FigurePanel.Margin = new Thickness(0);
+            MainPanel.Margin = new Thickness(0);
+        }
+    }
+}

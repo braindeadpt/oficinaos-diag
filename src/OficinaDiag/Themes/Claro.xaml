@@ -28,6 +28,8 @@
     <SolidColorBrush x:Key="FocusBrush" Color="#2563EB"/>
     <SolidColorBrush x:Key="WarnBrush" Color="#A65A00"/>
     <SolidColorBrush x:Key="WarningTextBrush" Color="#A65A00"/>
+
+    <SolidColorBrush x:Key="WarnSoftBrush" Color="#FFF4E5"/>
     <SolidColorBrush x:Key="FailBrush" Color="#C0262D"/>
     <SolidColorBrush x:Key="PassBrush" Color="#157A52"/>
     <SolidColorBrush x:Key="SuccessTextBrush" Color="#11603F"/>
@@ -48,4 +50,14 @@
     <SolidColorBrush x:Key="TechBgBrush" Color="#0E1B33"/>
     <SolidColorBrush x:Key="TechFgBrush" Color="#C9D6F2"/>
     <SolidColorBrush x:Key="OverlayBrush" Color="#8C0E1B33"/>
+
+    <!-- ilustração fixa do ecrã inicial da Coruja — cores do produto, iguais
+         nos dois temas de propósito -->
+    <SolidColorBrush x:Key="CorujaSampleBgBrush" Color="#FFF8EC"/>
+    <SolidColorBrush x:Key="CorujaSampleCallBrush" Color="#1F56D6"/>
+    <SolidColorBrush x:Key="CorujaSampleGreenBrush" Color="#157A52"/>
+    <SolidColorBrush x:Key="CorujaSampleTileBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CorujaSampleTileLineBrush" Color="#E3D6BF"/>
+    <SolidColorBrush x:Key="CorujaSampleHelpBrush" Color="#C0262D"/>
+    <SolidColorBrush x:Key="CorujaSampleTileTextBrush" Color="#3A3220"/>
 </ResourceDictionary>

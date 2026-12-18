@@ -100,15 +100,21 @@
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="focus" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
                         </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Foreground" Value="{DynamicResource DisabledBrush}"/>
-                            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource SubtleBrush}"/>
-                        </Trigger>
                         <Trigger Property="Tag" Value="ativo">
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentActionBrush}"/>
                             <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentActionBrush}"/>
                             <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+                        </Trigger>
+                        <!-- IsEnabled fica DEPOIS do ativo: o último trigger ganha e um
+                             botão desligado tem de parecer desligado — antes, o ativo
+                             pintava por cima e o «Entrar» do consentimento parecia
+                             clicável com a caixa por marcar. Os botões de etapa da
+                             bancada nunca ficam desligados (não estão nos bloqueados
+                             do busy), por isso o realce da etapa não é afetado. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource DisabledBrush}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource SubtleBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -57,6 +57,11 @@ public sealed class DiagConfig
     /// <summary>Nome opcional mostrado no rodapé do Estado («Atendido por …»).</summary>
     public string? AttendantName { get; set; }
 
+    // Consentimento do modo técnico — só local, nunca sai do PC. Guarda a data
+    // e a versão do texto aceite; se a versão do aviso subir, volta a perguntar.
+    public DateTimeOffset? TechnicianConsentAt { get; set; }
+    public int? TechnicianConsentVersion { get; set; }
+
     // Token Pro (relatórios IA) — nunca em claro no disco: guardamos a versão
     // cifrada com DPAPI (âmbito CurrentUser). Sem ele, o AI pede o token à vez.
     // RESOLVIDO (2026-10): a app só aceita o código de emparelhamento

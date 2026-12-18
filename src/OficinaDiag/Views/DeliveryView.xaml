@@ -55,8 +55,6 @@
                 <WrapPanel Margin="0,16,0,8" VerticalAlignment="Center">
                     <Button x:Name="DeliverButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
                             Padding="22,10" FontWeight="Bold" Click="Deliver_Click"/>
-                    <Button x:Name="ShowClientButton" Style="{DynamicResource TermButton}"
-                            Padding="20,10" FontWeight="SemiBold" Click="ShowClient_Click"/>
                     <TextBlock x:Name="DeliverHint" VerticalAlignment="Center" Margin="10,0,0,4"
                                FontSize="13" Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                 </WrapPanel>
