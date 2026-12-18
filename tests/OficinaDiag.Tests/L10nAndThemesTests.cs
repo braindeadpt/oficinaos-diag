@@ -18,6 +18,7 @@ public sealed class L10nAndThemesTests
     private static readonly Regex UppercaseWord = new(@"[^\W\d_]{2,}", RegexOptions.Compiled);
     private static readonly Regex ResourceReference = new(@"\{(?:DynamicResource|StaticResource) ([^},]+)", RegexOptions.Compiled);
     private static readonly Regex XamlKey = new("x:Key=\"([^\"]+)\"", RegexOptions.Compiled);
+    private static readonly Regex TerminalSlashChrome = new(@"(?<![:/])//", RegexOptions.Compiled);
     private static readonly HashSet<string> Acronyms = new(StringComparer.Ordinal)
     {
         "ADB", "AI", "ANR", "ANRs", "API", "APK", "CPU", "DFU", "EDL", "GDPR", "GPS", "GPU",
@@ -76,6 +77,8 @@ public sealed class L10nAndThemesTests
         {
             Assert.DoesNotContain('·', value);
             Assert.False(value.StartsWith("> ", StringComparison.Ordinal), $"{lang}:{key} começa com prompt ASCII");
+            Assert.False(value.Contains("Oficina-OS", StringComparison.OrdinalIgnoreCase), $"{lang}:{key} usa o branding antigo");
+            Assert.DoesNotMatch(TerminalSlashChrome, value);
             var caps = UppercaseWord.Matches(value)
                 .Select(m => m.Value)
                 .Where(w => w.Length >= 2 && w.ToUpperInvariant() == w)

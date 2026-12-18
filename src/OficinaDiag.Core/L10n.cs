@@ -346,7 +346,7 @@ public static class L10n
             ["set.warn.http"] = "http:// sem encriptação — o token e dados do cliente viajam em claro na rede. Continuar mesmo assim?",
 
             // bancada (SCAN+)
-            ["bench.title"] = "Oficina-OS // bancada",
+            ["bench.title"] = "Sessão de potência",
             ["bench.header"] = "Bancada — sessão de potência",
             ["bench.instr.idle"] = "cabo ligado ao PC; telemóvel quieto; carrega em Iniciar",
             ["bench.phase1"] = "fase 1/3 — base: deixa o telemóvel quieto (a carregar do cabo)",
@@ -370,7 +370,7 @@ public static class L10n
             ["perf.step.recover"] = "3. recupera",
 
             // perfil de desempenho/bateria (PERFIL — Fase C)
-            ["perf.title"] = "Oficina-OS // perfil",
+            ["perf.title"] = "Perfil de desempenho",
             ["perf.header"] = "Perfil — desempenho e bateria",
             ["perf.instr.idle"] = "cabo ligado ao PC — telemóvel quieto — escolhe a duração e carrega iniciar",
             ["perf.duration"] = "stress no telemóvel (min):",
@@ -974,7 +974,7 @@ public static class L10n
             ["set.err.url"] = "Invalid URL — use a full address like https://cloud.oficinaos.app",
             ["set.warn.http"] = "http:// without encryption — the token and customer data travel in cleartext. Continue anyway?",
 
-            ["bench.title"] = "Oficina-OS // bench",
+            ["bench.title"] = "Power session",
             ["bench.header"] = "Bench — power session",
             ["bench.instr.idle"] = "cable to PC; keep the phone still; press Start",
             ["bench.phase1"] = "phase 1/3 — baseline: keep the phone still (charging from cable)",
@@ -998,7 +998,7 @@ public static class L10n
             ["perf.step.recover"] = "3. recovery",
 
             // performance/battery profile (PROFILE — Phase C)
-            ["perf.title"] = "Oficina-OS // profile",
+            ["perf.title"] = "Performance profile",
             ["perf.header"] = "Profile — performance and battery",
             ["perf.instr.idle"] = "cable to PC — keep the phone still — pick a duration and press start",
             ["perf.duration"] = "on-device stress (min):",
@@ -1585,7 +1585,7 @@ public static class L10n
             ["set.token.unset"] = "vacío: se pregunta en cada informe de IA",
             ["set.err.url"] = "URL no válida: utilice una dirección completa como https://cloud.oficinaos.app",
             ["set.warn.http"] = "http:// sin cifrado: el token y los datos del cliente viajan en texto sin cifrar. ¿Continuar de todos modos?",
-            ["bench.title"] = "Oficina-OS // banco",
+            ["bench.title"] = "Sesión de potencia",
             ["bench.header"] = "Banco - sesión de poder",
             ["bench.instr.idle"] = "cable a la PC — mantenga el teléfono quieto — presione inicio",
             ["bench.phase1"] = "fase 1/3 - línea de base: mantener el teléfono quieto (cargando desde el cable)",
@@ -1607,7 +1607,7 @@ public static class L10n
             ["perf.step.base"] = "1. base",
             ["perf.step.stress"] = "2. estrés",
             ["perf.step.recover"] = "3. recuperación",
-            ["perf.title"] = "Oficina-OS // perfil",
+            ["perf.title"] = "Perfil de rendimiento",
             ["perf.header"] = "Perfil: rendimiento y batería",
             ["perf.instr.idle"] = "cable a la PC — mantenga el teléfono quieto — elija una duración y presione inicio",
             ["perf.duration"] = "Estrés en el dispositivo (min):",
@@ -2177,7 +2177,7 @@ public static class L10n
             ["set.token.unset"] = "vide — demandé sur chaque rapport d'IA",
             ["set.err.url"] = "URL invalide : utilisez une adresse complète telle que https://cloud.oficinaos.app",
             ["set.warn.http"] = "http:// sans cryptage : le jeton et les données client voyagent en texte clair. Continuer quand même ?",
-            ["bench.title"] = "Oficina-OS // banc",
+            ["bench.title"] = "Séance de puissance",
             ["bench.header"] = "Banc — séance de puissance",
             ["bench.instr.idle"] = "câble vers PC — gardez le téléphone immobile — appuyez sur start",
             ["bench.phase1"] = "phase 1/3 — ligne de base : gardez le téléphone immobile (chargement à partir du câble)",
@@ -2199,7 +2199,7 @@ public static class L10n
             ["perf.step.base"] = "1. socle",
             ["perf.step.stress"] = "2. stresser",
             ["perf.step.recover"] = "3. récupération",
-            ["perf.title"] = "Oficina-OS // profil",
+            ["perf.title"] = "Profil de performance",
             ["perf.header"] = "Profil — performances et batterie",
             ["perf.instr.idle"] = "câble vers PC — gardez le téléphone immobile — choisissez une durée et appuyez sur start",
             ["perf.duration"] = "contrainte sur l'appareil (min) :",

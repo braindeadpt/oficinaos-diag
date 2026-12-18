@@ -133,6 +133,11 @@ jobs:
       - name: Plan criteria
         run: node tools/plan-check.mjs
 
+      - name: Ecrã com espaço para as capturas
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
       # Depois do plano: se as capturas falharem, o plano já está verificado e
       # o erro do render fica isolado. `always()` publica o que existir mesmo
       # com um passo anterior vermelho — uma imagem a menos é melhor que zero.
