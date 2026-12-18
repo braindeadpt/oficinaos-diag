@@ -422,12 +422,23 @@ public static class CorujaCleanup
     private static async Task<bool> HasCorujaHomeAndDialerAsync(CommandExecutor execute, CancellationToken ct)
     {
         var result = await execute(AdbCommands.DumpsysRole(), 10000, ct);
+        var cru = (result.StandardOutput ?? "") + "\n" + result.StandardError;
+        if (cru.Contains("Can't find service: role", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(result.Output))
+        {
+            // Android 9 (API 28): o serviço de papéis não existe. O início é a
+            // persistent-preferred activity do device owner e não se perde a
+            // remover pacotes alheios; a verificação degrada para a prova real
+            // de que a Coruja continua instalada e device owner.
+            var policy = await execute(AdbCommands.DumpsysDevicePolicy(), 10000, ct);
+            return (policy.Output ?? "").Contains(CorujaPackage, StringComparison.Ordinal);
+        }
         var holders = CorujaRoleParser.Parse(result.Output ?? "");
         return CorujaRoleParser.HasHolder(holders, "android.app.role.HOME", CorujaPackage)
             && CorujaRoleParser.HasHolder(holders, "android.app.role.DIALER", CorujaPackage);
     }
 
-    private static async Task<CorujaCleanupMeasurements> MeasureAsync(CommandExecutor execute, CancellationToken ct)
+    internal static async Task<CorujaCleanupMeasurements> MeasureAsync(CommandExecutor execute, CancellationToken ct)
     {
         var mem = await execute(AdbCommands.ReadMemInfo(), 10000, ct);
         var df = await execute(AdbCommands.DfData(), 10000, ct);
@@ -480,7 +491,7 @@ public static class CorujaCleanup
         output?.Contains("disabled", StringComparison.OrdinalIgnoreCase) == true
         || output?.Contains("success", StringComparison.OrdinalIgnoreCase) == true;
 
-    private static void AppendMeasurement(StringBuilder output, string key, long? value)
+    internal static void AppendMeasurement(StringBuilder output, string key, long? value)
     {
         if (value.HasValue) output.AppendLine(key + "=" + value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }

@@ -55,7 +55,25 @@ internal static class CorujaRecipeActions
         var model = RecipeActionDefinition.String(values, "model");
         var inventory = await CorujaCleanup.SimulateAsync(execute, ownerCreated, ct);
         if (inventory.FactoryRemovals.Count + inventory.FreshUserRemovals.Count == 0)
-            return Ok("limpeza.removidos=0\nlimpeza.desativados=0\nlimpeza.falharam=0\nlimpeza.sms=nao_aplicavel\n");
+        {
+            // Mesmo sem nada para remover — um emulador ou um telemóvel já limpo —
+            // as medições antes/depois fazem parte do contrato da receita: as
+            // capturas do passo contam com elas.
+            var antes = await CorujaCleanup.MeasureAsync(execute, ct);
+            var depois = await CorujaCleanup.MeasureAsync(execute, ct);
+            var vazio = new System.Text.StringBuilder();
+            vazio.AppendLine("limpeza.removidos=0");
+            vazio.AppendLine("limpeza.desativados=0");
+            vazio.AppendLine("limpeza.falharam=0");
+            vazio.AppendLine("limpeza.sms=nao_aplicavel");
+            CorujaCleanup.AppendMeasurement(vazio, "limpeza.ramAntesKb", antes.RamFreeKb);
+            CorujaCleanup.AppendMeasurement(vazio, "limpeza.ramDepoisKb", depois.RamFreeKb);
+            CorujaCleanup.AppendMeasurement(vazio, "limpeza.espacoAntesKb", antes.DataFreeKb);
+            CorujaCleanup.AppendMeasurement(vazio, "limpeza.espacoDepoisKb", depois.DataFreeKb);
+            CorujaCleanup.AppendMeasurement(vazio, "limpeza.processosAntes", antes.Processes);
+            CorujaCleanup.AppendMeasurement(vazio, "limpeza.processosDepois", depois.Processes);
+            return Ok(vazio.ToString());
+        }
 
         if (context.Confirmer is null || context.Recipe is null)
             return Fail("limpeza sem fronteira de confirmação");

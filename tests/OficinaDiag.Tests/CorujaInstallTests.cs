@@ -238,6 +238,84 @@ public sealed class CorujaInstallTests
         Assert.Contains("[redacted]", journalText);
     }
 
+    [Fact]
+    public async Task Limpeza_InventarioVazio_EmiteMedicoesParaAsCapturas()
+    {
+        // Num aparelho já limpo (ou emulador sem bloatware) não há nada para
+        // remover — mas as medições antes/depois fazem parte do contrato do
+        // passo e as capturas da receita contam com elas.
+        CorujaCleanup.CommandExecutor executor = (command, _, _) =>
+        {
+            var output = command.Id switch
+            {
+                "android.list-packages" => "package:android\n",
+                "android.read-meminfo" => "MemAvailable:       1024000 kB\n",
+                "android.df-data" => "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-4 10000000 5000000 5000000 50% /data\n",
+                "android.count-processes" => "120\n",
+                _ => "",
+            };
+            return Task.FromResult(new DeviceExecResult
+            {
+                Started = true,
+                Completed = true,
+                ExitCode = 0,
+                StandardOutput = output,
+            });
+        };
+        using var doc = JsonDocument.Parse("{\"ownerCreated\":\"false\",\"model\":\"SM-TESTE\"}");
+        var values = doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone(), StringComparer.Ordinal);
+        var context = new RecipeActionContext
+        {
+            ExecuteCommand = (cmd, timeout, ct) => executor(cmd, timeout, ct),
+        };
+
+        var result = await CorujaRecipeActions.ApplyCleanupAsync("SERIALTESTE1", values, context, CancellationToken.None);
+
+        Assert.True(result.ExitOk, result.Output);
+        Assert.Contains("limpeza.ramAntesKb=1024000", result.Output, StringComparison.Ordinal);
+        Assert.Contains("limpeza.espacoDepoisKb=5000000", result.Output, StringComparison.Ordinal);
+        Assert.Contains("limpeza.processosAntes=120", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Limpeza_SemServicoRoleNoAndroid9_VerificaOwnerEmVezDeParar()
+    {
+        // Sem o serviço role (API 28) a verificação de HOME/DIALER degrada para
+        // a prova de que a Coruja continua device owner — antes disto a limpeza
+        // parava ao fim de um pacote em qualquer telemóvel Android 9 com bloatware.
+        using var dir = new TempDir();
+        CorujaCleanup.CommandExecutor executor = (command, _, _) =>
+        {
+            var output = command.Id switch
+            {
+                "android.uninstall" or "android.disable-user" => "Success",
+                "android.dumpsys.device-policy" => "Device Owner: admin=ComponentInfo{pt.oficinaos.coruja/.receiver}\n",
+                "android.read-meminfo" => "MemAvailable:       1024000 kB\n",
+                "android.df-data" => "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-4 10000000 5000000 5000000 50% /data\n",
+                "android.count-processes" => "120\n",
+                "android.dumpsys.package" => "android.permission.SEND_SMS: granted=true",
+                _ => "",
+            };
+            return Task.FromResult(new DeviceExecResult
+            {
+                Started = true,
+                Completed = true,
+                ExitCode = command.Id == "android.dumpsys.role" ? 20 : 0,
+                StandardOutput = output,
+                StandardError = command.Id == "android.dumpsys.role" ? "cmd: Can't find service: role\n" : "",
+            });
+        };
+        var inventory = new CorujaCleanupInventory(
+            ["com.facebook.katana", "com.twitter.android"], [], [], [], [], [], []);
+
+        var result = await CorujaCleanup.ApplyAsync(executor, inventory, "SM-TESTE", dir.FullName);
+
+        Assert.True(result.Success, result.Output);
+        Assert.Contains("removido com.facebook.katana", result.Output, StringComparison.Ordinal);
+        Assert.Contains("removido com.twitter.android", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("papeis-perdidos", result.Output, StringComparison.Ordinal);
+    }
+
     private static CorujaCleanup.CommandExecutor FakeCleanupExecutor() => (command, _, _) =>
     {
         var line = string.Join(' ', command.Arguments);
