@@ -15,7 +15,8 @@ public sealed record StatusRowData(
     string Summary,
     string Detail = "",
     bool ShowTestAction = false,
-    int? MarkerNumber = null);
+    int? MarkerNumber = null,
+    string? Key = null);
 
 /// <summary>
 /// As camadas de estado do redesenho: problemas em linhas expansíveis primeiro;
@@ -137,20 +138,27 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             Margin = new Thickness(0, 1, 0, 0),
         };
         detail.SetResourceReference(TextBlock.ForegroundProperty, "BodyDimBrush");
-        var (labelKey, brushKey) = item.Status switch
+        // Nas maquetas o que está bem não leva rótulo de veredicto — o visto
+        // verde já o diz. Só o «Não testado» aparece, porque é a parte que
+        // pede ação; e se o resumo começar pela mesma palavra, não se repete.
+        var summary = item.Summary?.Trim() ?? "";
+        if (item.Status == "skipped")
         {
-            "pass" => ("status.pass", "SuccessTextBrush"),
-            "skipped" => ("status.skipped", "DimBrush"),
-            _ => ("status.info", "DimBrush"),
-        };
-        var label = new Run(L10n.T(labelKey));
-        label.SetResourceReference(Run.ForegroundProperty, brushKey);
-        detail.Inlines.Add(label);
-        if (!string.IsNullOrWhiteSpace(item.Summary)) detail.Inlines.Add(new Run(" — " + item.Summary));
+            var labelText = L10n.T("status.skipped");
+            if (summary.StartsWith(labelText, StringComparison.OrdinalIgnoreCase))
+                summary = summary[labelText.Length..].TrimStart(' ', ',', ';', '-', '–');
+            var label = new Run(labelText);
+            label.SetResourceReference(Run.ForegroundProperty, "DimBrush");
+            detail.Inlines.Add(label);
+            if (summary.Length > 0) detail.Inlines.Add(new Run(", " + summary));
+        }
+        else if (summary.Length > 0)
+        {
+            detail.Inlines.Add(new Run(char.ToUpperInvariant(summary[0]) + summary[1..]));
+        }
         if (item.ShowTestAction)
         {
-            if (string.IsNullOrWhiteSpace(item.Summary)) detail.Inlines.Add(new Run(" — "));
-            else detail.Inlines.Add(new Run(" "));
+            detail.Inlines.Add(new Run(" — "));
             var run = new Run(L10n.T("status.testnow"));
             run.SetResourceReference(Run.ForegroundProperty, "AccentTextBrush");
             var link = new Hyperlink(run);
@@ -161,7 +169,13 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
         Grid.SetColumn(text, 1);
         root.Children.Add(text);
-        AutomationProperties.SetName(root, $"{item.Title}: {L10n.T(labelKey)}. {item.Summary}");
+        var estadoA11y = item.Status switch
+        {
+            "pass" => L10n.T("status.pass"),
+            "skipped" => L10n.T("status.skipped"),
+            _ => L10n.T("status.info"),
+        };
+        AutomationProperties.SetName(root, $"{item.Title}: {estadoA11y}. {item.Summary}");
         return root;
     }
 

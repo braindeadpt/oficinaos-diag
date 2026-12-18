@@ -103,7 +103,10 @@ public partial class MainWindow : Window
     /// <summary>Aplica o dispositivo ativo e o que ele permite fazer.</summary>
     private void SelectDevice(Devices.DetectedDevice? d, bool announce)
     {
+        var sameDevice = d is not null && DeviceIds.Same(_current?.Id, d.Id);
         _current = d;
+        if (!sameDevice)
+            _deviceConnectedSince = d is null ? null : DateTimeOffset.Now;
         var busy = BusyBar.Visibility == Visibility.Visible;
         // O espelho é Android-only e precisa de OS completo — a regra vive
         // no partial Mirror para o estado «a correr» também a respeitar.
@@ -148,6 +151,7 @@ public partial class MainWindow : Window
         if (ready) StartTelemetry(d);
         else { _telemetryCts?.Cancel(); TelemetryText.Text = ""; }
         SyncStageVisibility();
+        MaybeQueueAutoScan(d);
     }
 
     /// <summary>

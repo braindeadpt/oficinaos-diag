@@ -184,12 +184,14 @@ public partial class MainWindow : Window
         // O compare é um painel da etapa ③ — a prova antes/depois fica na
         // sessão, não numa janela descartável.
         CompareHost.Content = new ComparePanel(_report, previous);
-        if (_stage != PipelineStage.Verificar) SelectStage(PipelineStage.Verificar);
+        if (_stage != PipelineStage.Verificar) ShowLegacyStage(PipelineStage.Verificar);
     }
 
     private void RefreshResults()
     {
         EmptyState.Visibility = _report is null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHomeFooter();
+        UpdateRedesignReport();
         if (_report is null) return;
         ResultsList.ItemsSource = ResultRowsView(_report);
         ShowHealth();

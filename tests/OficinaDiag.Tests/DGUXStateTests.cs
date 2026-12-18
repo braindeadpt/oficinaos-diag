@@ -1,0 +1,281 @@
+using System.Text.Json;
+using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
+using OficinaDiag.Zones;
+using Xunit;
+
+namespace OficinaDiag.Tests;
+
+/// <summary>Regras puras do ecrã Estado e da vista cliente DG-UX2.</summary>
+public sealed class DGUXStateTests
+{
+    private static DeviceReport RelatorioBase()
+    {
+        var r = new DeviceReport
+        {
+            Platform = "android",
+            Device =
+            {
+                Brand = "Samsung", Model = "SM-G991B", MarketingName = "Galaxy S21",
+                Os = "Android", OsVersion = "14", Serial = "SERIESEGREDO123",
+            },
+            Notes = "nota interna que nunca pode sair",
+        };
+        r.Set("battery.capacity", "pass", "94%", "capacidade estimada");
+        r.Set("battery.serial", "info", "CELULA-SECRETA", "série da célula");
+        r.Set("power.charge", "pass", "sim", "porta e cabo a carregar");
+        r.Set("device.wifi", "pass", "sim", "Wi-Fi responde");
+        r.Set("device.bluetooth", "pass", "sim", "Bluetooth responde");
+        r.Set("storage", "info", "74 GB livres de 128 GB", "espaço livre");
+        return r;
+    }
+
+    [Fact]
+    public void EstadoTemAVerAntesDeEstaBemENaoTestadoComAcao()
+    {
+        var r = RelatorioBase();
+        r.Set("perf.thermal", "warn", "41 °C", "acima do esperado em repouso");
+        r.Set("checklist.sim_tray", "skipped", "não testado", "gaveta SIM");
+
+        var state = DeviceStatePresenter.Build(r);
+
+        var thermal = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.thermal"));
+        Assert.Equal("warn", thermal.Status);
+        var sim = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.sim"));
+        Assert.Equal("skipped", sim.Status);
+        Assert.True(sim.CanTest);
+        var ordered = state.Items.ToList();
+        Assert.True(ordered.IndexOf(thermal) < ordered.IndexOf(sim));
+        Assert.Contains(state.Items, i => i.Status == "pass" && i.Title == L10n.T("state.item.battery"));
+    }
+
+    [Fact]
+    public void ValorTrivialNaoAbafaODetalheNaCopia()
+    {
+        var r = RelatorioBase();
+        var state = DeviceStatePresenter.Build(r);
+        var charging = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.charging"));
+        // «sim, porta e cabo a carregar» não diz nada — o «sim» é resposta de
+        // check, não frase. O resumo fica só com o detalhe.
+        Assert.Equal("porta e cabo a carregar", charging.Summary);
+    }
+
+    [Fact]
+    public void DetalheIgualAoResumoNaoSeRepeteNaExpansao()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito não responde ao toque");
+        var state = DeviceStatePresenter.Build(r);
+        var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
+        Assert.Equal("fail", screen.Status);
+        Assert.NotEmpty(screen.Summary);
+        Assert.Equal("", screen.Detail);
+    }
+
+    [Fact]
+    public void DetalheComVariasAnomaliasMantemAsLinhasTodas()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito não responde ao toque");
+        r.Set("test.edges", "warn", "margens fracas", "borda esquerda perde toques");
+        var state = DeviceStatePresenter.Build(r);
+        var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
+        Assert.Contains("zona sem resposta", screen.Detail);
+        Assert.Contains("margens fracas", screen.Detail);
+    }
+
+    [Fact]
+    public void EstadoUsaSomenteChavesReaisNosDetalhesTecnicos()
+    {
+        var r = RelatorioBase();
+        var state = DeviceStatePresenter.Build(r);
+        Assert.Contains(state.TechnicalLines, l => l.StartsWith("battery.capacity", StringComparison.Ordinal));
+        Assert.DoesNotContain(state.TechnicalLines, l => l.StartsWith("thermal.soc", StringComparison.Ordinal));
+        Assert.DoesNotContain(state.TechnicalLines, l => l.StartsWith("screen.deadpixels", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MarcadoresDoMapaSeguemProblemasFisicosPorOrdem()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito");
+        r.Set("perf.thermal", "warn", "41 °C", "acima do esperado");
+
+        var state = DeviceStatePresenter.Build(r);
+
+        Assert.Equal(2, state.Markers.Count);
+        Assert.Equal(DeviceZone.Screen, state.Markers[0].Zone);
+        Assert.Equal(1, state.Markers[0].Number);
+        Assert.Equal(DeviceZone.Interior, state.Markers[1].Zone);
+        Assert.Equal(2, state.Markers[1].Number);
+    }
+
+    [Fact]
+    public void CoberturaIncompletaMantemNotaProvisoria()
+    {
+        var r = RelatorioBase();
+        var state = DeviceStatePresenter.Build(r); // o teste interativo do ecrã é sintetizado como em falta
+        Assert.True(state.FunctionalGrade.Provisional);
+        Assert.NotEqual("A", state.FunctionalGrade.Letter);
+        Assert.Contains("testes feitos", state.Subtitle);
+    }
+
+    [Fact]
+    public void SegurancaVerdeNaoApareceComoEstaBem()
+    {
+        var r = RelatorioBase();
+        r.Set("security.mdm", "pass", "não", "sem gestão remota");
+        var state = DeviceStatePresenter.Build(r);
+        Assert.DoesNotContain(state.Items, i => i.Key == "security.mdm");
+
+        r.Set("security.mdm", "warn", "sim", "perfil de gestão detetado");
+        state = DeviceStatePresenter.Build(r);
+        Assert.Contains(state.Items, i => i.Key == "security.mdm" && i.Status == "warn");
+    }
+
+    [Fact]
+    public void OfertaIaSoApareceComProblemaExplicavel()
+    {
+        var semProblema = DeviceStatePresenter.Build(RelatorioBase());
+        Assert.Null(semProblema.AiOfferTitle);
+
+        var r = RelatorioBase();
+        r.Set("perf.thermal", "warn", "41 °C", "acima do esperado");
+        var comProblema = DeviceStatePresenter.Build(r);
+        Assert.Equal(L10n.T("state.ai.thermal.title"), comProblema.AiOfferTitle);
+    }
+
+    [Fact]
+    public void VistaClienteSoExpoeCamposDaListaBranca()
+    {
+        var permitidas = new[]
+        {
+            nameof(CustomerPresentation.ShopName),
+            nameof(CustomerPresentation.DeviceName),
+            nameof(CustomerPresentation.Headline),
+            nameof(CustomerPresentation.Subtitle),
+            nameof(CustomerPresentation.Issues),
+            nameof(CustomerPresentation.BatteryPercent),
+            nameof(CustomerPresentation.BatterySummary),
+            nameof(CustomerPresentation.Markers),
+            nameof(CustomerPresentation.ReportQrPayload),
+        };
+        var reais = typeof(CustomerPresentation).GetProperties().Select(p => p.Name).Order().ToArray();
+        Assert.Equal(permitidas.Order().ToArray(), reais);
+    }
+
+    [Fact]
+    public void VistaClienteNaoRevelaSerieImeiNotasPrecosCodigosOuUrl()
+    {
+        var r = RelatorioBase();
+        r.Set("identity.imei", "info", "351234567890123", "IMEI");
+        r.Set("security.mdm", "fail", "ativo", "perfil de gestão interno");
+        r.Set("perf.thermal", "warn", "41 °C", "acima do esperado em repouso");
+        r.Raw["internal.note"] = "cliente antigo ABC12345";
+        var state = DeviceStatePresenter.Build(r);
+        var customer = DeviceStatePresenter.BuildCustomer(state, "Loja Centro");
+
+        var json = JsonSerializer.Serialize(customer);
+        Assert.DoesNotContain("SERIESEGREDO123", json);
+        Assert.DoesNotContain("351234567890123", json);
+        Assert.DoesNotContain("CELULA-SECRETA", json);
+        Assert.DoesNotContain("nota interna", json);
+        Assert.DoesNotContain("cliente antigo", json);
+        Assert.DoesNotContain("cloud.oficinaos", json);
+        Assert.DoesNotContain("http://", json);
+        Assert.DoesNotContain("https://", json);
+        Assert.DoesNotContain("preço", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(customer.ShopName, "SERIESEGREDO", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void VistaClienteEscondeSegurancaMesmoQuandoEFalha()
+    {
+        var r = RelatorioBase();
+        r.Set("security.mdm", "fail", "ativo", "perfil de gestão interno");
+        var customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
+        Assert.Empty(customer.Issues);
+        Assert.Empty(customer.Markers);
+    }
+
+
+    [Fact]
+    public void TesteInterativoEmFaltaNaoDuplicaAEtiquetaDoEcra()
+    {
+        var r = RelatorioBase();
+        r.Set("display", "info", "1080 × 2400", "ecrã principal");
+
+        var state = DeviceStatePresenter.Build(r);
+
+        var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
+        Assert.Equal("skipped", screen.Status);
+        Assert.True(screen.CanTest);
+    }
+
+    [Fact]
+    public void VistaClienteNaoRevelaIdentificadorMesmoQueEleEstejaNoProblema()
+    {
+        var r = RelatorioBase();
+        r.Set("battery.serial", "fail", "CELULA-SECRETA", "série da célula");
+
+        var customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
+
+        var json = JsonSerializer.Serialize(customer);
+        Assert.DoesNotContain("CELULA-SECRETA", json);
+        Assert.All(customer.Issues, issue =>
+        {
+            Assert.DoesNotContain("CELULA-SECRETA", issue.Title);
+            Assert.DoesNotContain("CELULA-SECRETA", issue.Summary);
+        });
+    }
+
+    [Fact]
+    public void VistaClienteNaoRevelaUrlOuPrecoDoTextoTecnico()
+    {
+        var r = RelatorioBase();
+        r.Set("perf.thermal", "warn", "ver https://cloud.oficinaos.app/x", "41 °C");
+        var customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
+        Assert.DoesNotContain("https://", JsonSerializer.Serialize(customer));
+
+        r = RelatorioBase();
+        r.Set("perf.thermal", "warn", "reparação estimada 120 €", "41 °C");
+        customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
+        Assert.DoesNotContain("120 €", JsonSerializer.Serialize(customer));
+    }
+
+    [Fact]
+    public void GrauFuncionalContaCadaCheckENaoOGrupoVisual()
+    {
+        // Duas falhas no mesmo grupo visual (Wi-Fi + Bluetooth são as duas
+        // «Interior»/conectividade). Se o grau contasse grupos, seria uma
+        // falha só e saía C; a regra Blancco conta checks reais — duas
+        // falhas funcionais são D.
+        var r = RelatorioBase();
+        r.Set("device.wifi", "fail", "não responde", "sem Wi-Fi");
+        r.Set("device.bluetooth", "fail", "não responde", "sem Bluetooth");
+
+        var state = DeviceStatePresenter.Build(r);
+
+        Assert.Equal("D", state.FunctionalGrade.Letter);
+    }
+
+    [Fact]
+    public void FalhaCriticaDeSegurancaContaParaOGrauMesmoSemAparecerVerde()
+    {
+        var r = RelatorioBase();
+        r.Set("security.mdm", "fail", "ativo", "perfil de gestão interno");
+
+        var state = DeviceStatePresenter.Build(r);
+
+        Assert.Equal("D", state.FunctionalGrade.Letter);
+    }
+
+    [Fact]
+    public void VistaClienteMostraBateriaEmPercentagemQuandoExiste()
+    {
+        var customer = DeviceStatePresenter.BuildCustomer(
+            DeviceStatePresenter.Build(RelatorioBase()), "Loja Centro");
+        Assert.Equal(94, customer.BatteryPercent);
+        Assert.Equal(L10n.T("client.battery.good"), customer.BatterySummary);
+    }
+}

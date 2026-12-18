@@ -163,7 +163,9 @@ public partial class MainWindow : Window
                 if (tdlg.Remember)
                 {
                     _config.SetShopToken(token, "diag");
+                    _config.PairedShopName = pShop;
                     _config.Save();
+                    UpdateHomeFooter();
                     // O emparelhamento acontece a meio do relatório de manutenção,
                     // depois do scan: a auditoria Pro só entra no próximo scan.
                     // O estado vem do relatório (não da seleção — o aparelho pode

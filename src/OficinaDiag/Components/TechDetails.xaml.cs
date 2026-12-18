@@ -29,6 +29,8 @@ public partial class TechDetails : System.Windows.Controls.UserControl
         Unloaded += (_, _) => L10n.Changed -= UpdateText;
     }
 
+    public event EventHandler? Opened;
+
     public string Title
     {
         get => (string)GetValue(TitleProperty);
@@ -60,5 +62,9 @@ public partial class TechDetails : System.Windows.Controls.UserControl
         AutomationProperties.SetName(HeaderButton, HeaderText.Text);
     }
 
-    private void Header_Click(object sender, RoutedEventArgs e) => IsOpen = !IsOpen;
+    private void Header_Click(object sender, RoutedEventArgs e)
+    {
+        IsOpen = !IsOpen;
+        if (IsOpen) Opened?.Invoke(this, EventArgs.Empty);
+    }
 }

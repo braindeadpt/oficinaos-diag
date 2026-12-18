@@ -94,6 +94,7 @@ public partial class MainWindow : Window
         _deviceExec = new DeviceExec(_adbPath);
         _tunnel = new Devices.AdbTunnel(RunDeviceAsync, WarnTunnelLeft);
         InitializeComponent();
+        InitializeRedesign();
         DeviceSelector.ItemsSource = _devices;
         // RGPD: a retenção vive no DiagConfig e aplica-se logo no arranque.
         _history.RetentionDays = _config.HistoryRetentionDays;
@@ -357,6 +358,7 @@ public partial class MainWindow : Window
     {
         Console.AppendText(line + Environment.NewLine);
         Console.ScrollToEnd();
+        if (StateScreen.LogIsOpen) StateScreen.SetLogText(Console.Text);
         OficinaDiag.Log.AppLog.Write(line);
     }
 

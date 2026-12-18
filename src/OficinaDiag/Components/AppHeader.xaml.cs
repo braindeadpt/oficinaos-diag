@@ -15,6 +15,9 @@ public partial class AppHeader : System.Windows.Controls.UserControl
     public static readonly DependencyProperty ShowProfileSwitchProperty =
         DependencyProperty.Register(nameof(ShowProfileSwitch), typeof(bool), typeof(AppHeader),
             new PropertyMetadata(true, OnProfileChanged));
+    public static readonly DependencyProperty ShowClientAvailableProperty =
+        DependencyProperty.Register(nameof(ShowClientAvailable), typeof(bool), typeof(AppHeader),
+            new PropertyMetadata(true, OnProfileChanged));
 
     public AppHeader()
     {
@@ -44,6 +47,12 @@ public partial class AppHeader : System.Windows.Controls.UserControl
         set => SetValue(ShowProfileSwitchProperty, value);
     }
 
+    public bool ShowClientAvailable
+    {
+        get => (bool)GetValue(ShowClientAvailableProperty);
+        set => SetValue(ShowClientAvailableProperty, value);
+    }
+
     private static void OnProfileChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((AppHeader)d).UpdateContent();
 
@@ -51,6 +60,7 @@ public partial class AppHeader : System.Windows.Controls.UserControl
     {
         TitleText.Text = "OficinaOS Diag";
         ShowClientButton.Content = L10n.T("header.showclient");
+        ShowClientButton.Visibility = ShowClientAvailable ? Visibility.Visible : Visibility.Collapsed;
         ShowClientButton.SetResourceReference(Control.ForegroundProperty, "AccentTextBrush");
         ShowClientButton.SetResourceReference(Control.BorderBrushProperty, "AccentTextBrush");
         SettingsButton.Content = L10n.T("btn.settings");
