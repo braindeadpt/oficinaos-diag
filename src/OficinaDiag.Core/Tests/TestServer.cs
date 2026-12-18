@@ -12,7 +12,7 @@ namespace OficinaDiag.Tests;
 /// desempenho [PERFIL]. Cada modo tem a sua página, a sua rota de resultado
 /// e o seu shape mínimo; a segurança (token, bind, rate, origem) é a mesma.
 /// </summary>
-public enum TestSession { DeviceTest, PerfProfile }
+public enum TestSession { DeviceTest, PerfProfile, StaticPage }
 
 /// <summary>
 /// Tiny HTTP server on the LAN that serves the on-device test page
@@ -202,6 +202,7 @@ public sealed class TestServer : IDisposable
     private readonly string? _decisionsPath;
     private readonly string _resultRoute;
     private readonly Func<Dictionary<string, JsonElement>, bool> _shapeOk;
+    private readonly string? _staticPage;
 
     /// <summary>Marca da página onde o módulo de decisões é injetado.</summary>
     private const string DecisionsTag = "<script src=\"decisions.js\"></script>";
@@ -211,12 +212,22 @@ public sealed class TestServer : IDisposable
         page.Replace(DecisionsTag, $"<script>\n{decisions}\n</script>");
 
     /// <summary>Returns false se a página ou as decisões não estiverem junto ao exe.</summary>
-    public TestServer(TestSession session = TestSession.DeviceTest)
+    public TestServer(TestSession session = TestSession.DeviceTest, string? staticPage = null)
     {
         _session = session;
+        _staticPage = staticPage;
         // A página de perfil é autocontida (sem módulo de decisões) — o
-        // shape mínimo e a rota de resultado são os do modo perf.
-        if (session == TestSession.PerfProfile)
+        // shape mínimo e a rota de resultado são os do modo perf. O modo
+        // StaticPage serve HTML já gerado (relatório do cliente) e não tem
+        // rota de resultado: é leitura, não sessão de teste.
+        if (session == TestSession.StaticPage)
+        {
+            _pagePath = "";
+            _decisionsPath = null;
+            _resultRoute = "/__sem_resultado__";
+            _shapeOk = static _ => false;
+        }
+        else if (session == TestSession.PerfProfile)
         {
             _pagePath = PerfPagePath;
             _decisionsPath = null;
@@ -241,8 +252,11 @@ public sealed class TestServer : IDisposable
     /// <summary>Returns false se a página (e as decisões, no modo teste) não estiverem junto ao exe.</summary>
     public bool Start()
     {
-        if (!File.Exists(_pagePath)
-            || (_decisionsPath is { } dp && !File.Exists(dp)))
+        if (_staticPage is null
+            && (!File.Exists(_pagePath)
+                || (_decisionsPath is { } dp && !File.Exists(dp))))
+            return false;
+        if (_session == TestSession.StaticPage && string.IsNullOrWhiteSpace(_staticPage))
             return false;
         _listener.Start();
         // Loopback noutro listener, mesmo porto: TcpListener já ligado não
@@ -272,10 +286,14 @@ public sealed class TestServer : IDisposable
         // não depende de resolver um caminho relativo (que muda quando o
         // browser corta a barra final do token). A página de perfil é
         // autocontida — vai tal qual está em disco.
-        var pageText = File.ReadAllText(_pagePath);
-        var page = _decisionsPath is { } dp
-            ? InlineDecisions(pageText, File.ReadAllText(dp))
-            : pageText;
+        var page = _staticPage;
+        if (page is null)
+        {
+            var pageText = File.ReadAllText(_pagePath);
+            page = _decisionsPath is { } dp
+                ? InlineDecisions(pageText, File.ReadAllText(dp))
+                : pageText;
+        }
         var loops = new List<Task> { AcceptLoopAsync(_listener, page) };
         if (_loopbackListener is not null)
             loops.Add(AcceptLoopAsync(_loopbackListener, page));

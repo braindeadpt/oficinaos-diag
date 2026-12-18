@@ -111,6 +111,58 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
+    public void MarcadorComSitioVaiParaEsseLadoDaZona()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito não responde ao toque");
+
+        var marker = Assert.Single(DeviceStatePresenter.Build(r).Markers);
+
+        Assert.Equal(DeviceZone.Screen, marker.Zone);
+        Assert.NotNull(marker.X);
+        Assert.NotNull(marker.Y);
+        Assert.True(marker.X > 0.75, $"x={marker.X} devia estar à direita");
+        Assert.True(marker.Y > 0.70, $"y={marker.Y} devia estar em baixo");
+    }
+
+    [Fact]
+    public void MarcadorSemSitioFicaSemCoordenadasParaOCentroDaZona()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "não responde ao toque");
+
+        var marker = Assert.Single(DeviceStatePresenter.Build(r).Markers);
+
+        Assert.Null(marker.X);
+        Assert.Null(marker.Y);
+    }
+
+    [Theory]
+    [InlineData("canto inferior direito", true, true)]
+    [InlineData("upper left corner", false, false)]
+    [InlineData("parte superior esquerda", false, false)]
+    [InlineData("sem indicação de lugar", null, null)]
+    public void ZoneLocationParserLePosicoesEmVariasLinguas(
+        string texto, bool? direita, bool? emBaixo)
+    {
+        var ok = ZoneLocationParser.TryParse(DeviceZone.Screen, texto, out var x, out var y);
+
+        Assert.Equal(direita.HasValue, ok);
+        if (!ok) return;
+        if (direita == true) Assert.True(x > 0.75);
+        if (direita == false) Assert.True(x < 0.35);
+        if (emBaixo == true) Assert.True(y > 0.70);
+        if (emBaixo == false) Assert.True(y < 0.35);
+    }
+
+    [Fact]
+    public void ZoneLocationParserRecusaDirecoesContraditorias()
+    {
+        Assert.False(ZoneLocationParser.TryParse(DeviceZone.Screen,
+            "canto inferior e superior direito", out _, out _));
+    }
+
+    [Fact]
     public void CoberturaIncompletaMantemNotaProvisoria()
     {
         var r = RelatorioBase();

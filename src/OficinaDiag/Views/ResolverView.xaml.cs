@@ -1,0 +1,294 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using OficinaDiag.Presentation;
+
+namespace OficinaDiag.Views;
+
+/// <summary>
+/// Separador Resolver do DG-UX3: apresenta as causas medidas e pré-seleciona
+/// passos seguros. A execução real continua na receita auditada de manutenção.
+/// </summary>
+public sealed partial class ResolverView : UserControl
+{
+    private sealed class ActionRow
+    {
+        public required ResolverAction Action { get; init; }
+        public required CheckBox Box { get; init; }
+    }
+
+    private readonly List<ActionRow> _actions = [];
+    private ResolutionPlan _plan = ResolutionPlan.Empty;
+    private bool _technician;
+    private bool _canApply;
+
+    public event EventHandler<IReadOnlyList<ResolverAction>>? ApplyRequested;
+    public event EventHandler<string>? BudgetRequested;
+    public event EventHandler? HistoryRequested;
+    public event EventHandler? TechnicianInfoRequested;
+
+    public ResolverView()
+    {
+        InitializeComponent();
+        ApplyStaticTexts();
+        Loaded += (_, _) =>
+        {
+            L10n.Changed -= ApplyStaticTexts;
+            L10n.Changed += ApplyStaticTexts;
+        };
+        Unloaded += (_, _) => L10n.Changed -= ApplyStaticTexts;
+    }
+
+    public void SetPlan(ResolutionPlan plan, bool technician, bool canApply)
+    {
+        _plan = plan;
+        _technician = technician;
+        _canApply = canApply;
+        Build();
+    }
+
+    private void ApplyStaticTexts()
+    {
+        RemeasureText.Text = L10n.T("resolver.remeasure");
+        LockedText.Text = L10n.T("resolver.locked");
+        TechnicianLink.Content = L10n.T("resolver.technician.link");
+        FooterText.Text = L10n.T("resolver.footer");
+        HistoryLink.Content = L10n.T("resolver.history");
+        AutomationProperties.SetName(ApplyButton, L10n.T("resolver.apply.many"));
+        AutomationProperties.SetName(TechnicianLink, L10n.T("resolver.technician.link"));
+        AutomationProperties.SetName(HistoryLink, L10n.T("resolver.history"));
+        Build();
+    }
+
+    private void Build()
+    {
+        if (FindingsPanel is null) return;
+        FindingsPanel.Children.Clear();
+        _actions.Clear();
+        var hasFindings = _plan.Software.Count > 0 || _plan.Hardware.Count > 0;
+        TitleText.Text = hasFindings && _plan.Software.Count > 0
+            ? L10n.T("resolver.title")
+            : L10n.T("resolver.title.none");
+        DescText.Text = L10n.T("resolver.desc");
+
+        if (!hasFindings)
+        {
+            FindingsPanel.Children.Add(SimpleCard(
+                L10n.T("resolver.empty.title"), L10n.T("resolver.empty.desc")));
+        }
+        else
+        {
+            foreach (var finding in _plan.Software)
+                FindingsPanel.Children.Add(SoftwareCard(finding));
+            foreach (var finding in _plan.Hardware)
+                FindingsPanel.Children.Add(HardwareCard(finding));
+        }
+
+        LockedCard.Visibility = !_technician && _plan.HasTechnicianOnlySuggestion
+            ? Visibility.Visible : Visibility.Collapsed;
+        UpdateApplyState();
+    }
+
+    private Border SimpleCard(string title, string summary)
+    {
+        var card = Card();
+        var panel = (StackPanel)card.Child;
+        panel.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 16,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("FgBrush"),
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = summary,
+            Margin = new Thickness(0, 6, 0, 0),
+            FontSize = 13.5,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)FindResource("DimBrush"),
+        });
+        return card;
+    }
+
+    private Border SoftwareCard(ResolverFinding finding)
+    {
+        var card = Card();
+        var panel = (StackPanel)card.Child;
+        var visibleCount = finding.Actions.Count(a => !a.TechnicianOnly || _technician);
+        panel.Children.Add(HeaderLine(finding.TitleKey, visibleCount));
+        panel.Children.Add(new TextBlock
+        {
+            Text = L10n.T(finding.SummaryKey),
+            Margin = new Thickness(0, 8, 0, 10),
+            FontSize = 13.5,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)FindResource("DimBrush"),
+        });
+
+        foreach (var action in finding.Actions)
+        {
+            if (action.TechnicianOnly && !_technician) continue;
+            panel.Children.Add(ActionLine(action));
+        }
+        return card;
+    }
+
+    private Border HardwareCard(ResolverHardwareFinding finding)
+    {
+        var card = Card();
+        var panel = (StackPanel)card.Child;
+        panel.Children.Add(HeaderLine(finding.TitleKey, 1));
+        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(new TextBlock
+        {
+            Text = L10n.T(finding.SummaryKey),
+            FontSize = 13.5,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = (Brush)FindResource("DimBrush"),
+        });
+        var budget = new Button
+        {
+            Content = L10n.T("resolver.hardware.budget"),
+            Style = (Style)FindResource("TermButton"),
+            Margin = new Thickness(16, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        budget.Click += (_, _) => BudgetRequested?.Invoke(this, finding.Key);
+        Grid.SetColumn(budget, 1);
+        grid.Children.Add(budget);
+        panel.Children.Add(grid);
+        return card;
+    }
+
+    private Border Card() => new()
+    {
+        Margin = new Thickness(0, 0, 0, 12),
+        Padding = new Thickness(16, 14, 16, 14),
+        CornerRadius = new CornerRadius(8),
+        Background = (Brush)FindResource("PanelBrush"),
+        BorderBrush = (Brush)FindResource("LineBrush"),
+        BorderThickness = new Thickness(1),
+        Child = new StackPanel(),
+    };
+
+    private Grid HeaderLine(string titleKey, int count)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var badge = new Border
+        {
+            Width = 28,
+            Height = 28,
+            CornerRadius = new CornerRadius(6),
+            Background = (Brush)FindResource("WarnBrush"),
+            Margin = new Thickness(0, 0, 10, 0),
+            Child = new TextBlock
+            {
+                Text = count.ToString(),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                FontWeight = FontWeights.Bold,
+                Foreground = (Brush)FindResource("OnAccentBrush"),
+            },
+        };
+        grid.Children.Add(badge);
+        var title = new TextBlock
+        {
+            Text = L10n.T(titleKey),
+            FontSize = 16,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = (Brush)FindResource("FgBrush"),
+        };
+        Grid.SetColumn(title, 1);
+        grid.Children.Add(title);
+        return grid;
+    }
+
+    private Border ActionLine(ResolverActionPlan action)
+    {
+        var border = new Border
+        {
+            Margin = new Thickness(0, 4, 0, 0),
+            Padding = new Thickness(0, 8, 0, 8),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            BorderBrush = (Brush)FindResource("LineBrush"),
+        };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var box = new CheckBox
+        {
+            IsChecked = !action.TechnicianOnly,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 0, 0, 2),
+        };
+        var text = new StackPanel();
+        text.Children.Add(new TextBlock
+        {
+            Text = L10n.T(action.TitleKey),
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)FindResource("FgBrush"),
+        });
+        text.Children.Add(new TextBlock
+        {
+            Text = L10n.T(action.SummaryKey),
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)FindResource("DimBrush"),
+        });
+        box.Content = text;
+        box.Checked += (_, _) => UpdateApplyState();
+        box.Unchecked += (_, _) => UpdateApplyState();
+        grid.Children.Add(box);
+
+        var reversible = new TextBlock
+        {
+            Text = action.TechnicianOnly ? L10n.T("resolver.notreversible") : L10n.T("resolver.reversible"),
+            FontSize = 12.5,
+            Margin = new Thickness(16, 2, 0, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Foreground = (Brush)FindResource(action.TechnicianOnly ? "WarnBrush" : "SuccessTextBrush"),
+        };
+        Grid.SetColumn(reversible, 1);
+        grid.Children.Add(reversible);
+        border.Child = grid;
+        _actions.Add(new ActionRow { Action = action.Action, Box = box });
+        return border;
+    }
+
+    private void UpdateApplyState()
+    {
+        if (ApplyCard is null) return;
+        var count = _actions.Count(a => a.Box.IsChecked == true);
+        ApplyCard.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApplyButton.Content = count == 1
+            ? L10n.T("resolver.apply.one")
+            : L10n.F("resolver.apply.many", count);
+        ApplyButton.IsEnabled = _canApply;
+    }
+
+    private void Apply_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _actions.Where(a => a.Box.IsChecked == true)
+            .Select(a => a.Action).Distinct().ToList();
+        if (selected.Count > 0) ApplyRequested?.Invoke(this, selected);
+    }
+
+    private void History_Click(object sender, RoutedEventArgs e) =>
+        HistoryRequested?.Invoke(this, EventArgs.Empty);
+
+    private void TechnicianLink_Click(object sender, RoutedEventArgs e) =>
+        TechnicianInfoRequested?.Invoke(this, EventArgs.Empty);
+}

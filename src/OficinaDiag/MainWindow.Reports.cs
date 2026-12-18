@@ -3,6 +3,8 @@ using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 using OficinaDiag.Reports;
+using OficinaDiag.Tests;
+using QRCoder;
 
 namespace OficinaDiag;
 
@@ -38,6 +40,41 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); return; }
         Log(L10n.F("log.client.saved", dlg.FileName));
         OpenHtmlFile(dlg.FileName);
+    }
+
+    /// <summary>
+    /// QR do relatório do cliente: serve o HTML já gerado na LAN com o mesmo
+    /// token/rate-limit/bind privado do TestServer. A partilha morre quando a
+    /// janela do QR fecha — o relatório não fica pendurado numa porta aberta.
+    /// </summary>
+    private void ShowReportQr()
+    {
+        if (_report is null) return;
+        try
+        {
+            _reportShareServer?.Dispose();
+            var server = new TestServer(TestSession.StaticPage,
+                ReportBuilder.ToClientHtml(_report));
+            if (!server.Start())
+            {
+                server.Dispose();
+                Log(L10n.T("delivery.qr.fail"));
+                return;
+            }
+            _reportShareServer = server;
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(server.LanUrl, QRCodeGenerator.ECCLevel.M);
+            var window = new QrWindow(data) { Owner = this };
+            window.Closed += (_, _) =>
+            {
+                server.Dispose();
+                if (ReferenceEquals(_reportShareServer, server)) _reportShareServer = null;
+            };
+            window.Show();
+            if (server.IsLoopbackOnly) Log(L10n.T("delivery.qr.nolan"));
+            Log(L10n.T("delivery.qr.log"));
+        }
+        catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); }
     }
 
     /// <summary>

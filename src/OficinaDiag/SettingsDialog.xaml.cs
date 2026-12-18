@@ -48,6 +48,7 @@ public partial class SettingsDialog : Window
         ThemeClaro.IsChecked = ThemeManager.Preference == ThemeManager.Claro;
         ThemeEscuro.IsChecked = ThemeManager.Preference == ThemeManager.Escuro;
         CloudBox.Text = config.CloudUrl;
+        AttendantBox.Text = config.AttendantName ?? "";
         // Retenção RGPD: 30 / 90 / sem limite (0).
         RetentionBox.SelectedItem = RetentionBox.Items
             .OfType<ComboBoxItem>()
@@ -71,6 +72,7 @@ public partial class SettingsDialog : Window
         LangLabel.Text = L10n.T("set.lang");
         ThemeLabel.Text = L10n.T("set.theme");
         CloudLabel.Text = L10n.T("set.cloud");
+        AttendantLabel.Text = L10n.T("set.attendant");
         TokenLabel.Text = L10n.T("set.token");
         TokenHint.Text = _config.ShopTokenProtected is not null
             ? L10n.T("set.token.set") : L10n.T("set.token.unset");
@@ -96,6 +98,7 @@ public partial class SettingsDialog : Window
         AutomationProperties.SetName(ThemeClaro, ThemeClaro.Content?.ToString() ?? "");
         AutomationProperties.SetName(ThemeEscuro, ThemeEscuro.Content?.ToString() ?? "");
         AutomationProperties.SetName(CloudBox, CloudLabel.Text);
+        AutomationProperties.SetName(AttendantBox, AttendantLabel.Text);
         AutomationProperties.SetName(TokenBox, TokenLabel.Text);
         AutomationProperties.SetName(RetentionBox, RetentionLabel.Text);
         AutomationProperties.SetName(ClearHistoryBtn, ClearHistoryBtn.Content?.ToString() ?? "");
@@ -207,6 +210,7 @@ public partial class SettingsDialog : Window
             : ThemeEscuro.IsChecked == true ? ThemeManager.Escuro
             : ThemeManager.Claro;
         _config.HistoryRetentionDays = SelectedRetention();
+        _config.AttendantName = string.IsNullOrWhiteSpace(AttendantBox.Text) ? null : AttendantBox.Text.Trim();
         if (token is not null) _config.SetShopToken(token, "diag");
         if (shop is not null) _config.PairedShopName = shop;
 

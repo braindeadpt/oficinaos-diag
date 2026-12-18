@@ -1,11 +1,17 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Base.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Tokens do tema escuro das maquetas DG-UX. A ação primária mantém o
          azul #1F56D6; links/focos usam azuis mais luminosos para contraste. -->
+    <!-- No vidro escuro o branco lê-se com muito mais contraste do que no
+         tema claro; as duas faixas grandes ficam só como brilho subtil. -->
+    <sys:Double x:Key="PhoneGlassReflectionOpacity">0.03</sys:Double>
+    <sys:Double x:Key="PhoneGlassReflectionSoftOpacity">0.018</sys:Double>
+
     <SolidColorBrush x:Key="BgBrush" Color="#0C1528"/>
     <SolidColorBrush x:Key="DetailPanelBrush" Color="#0C1528"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#14213B"/>

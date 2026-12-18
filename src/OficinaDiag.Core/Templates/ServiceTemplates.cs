@@ -80,7 +80,7 @@ public static class ServiceTemplates
         new("screen",
             "Troca de ecrã",
             "Screen replacement",
-            "Verificação pós-montagem do ecrã — toque, imagem, biometria e selos. Corre o ECRÃ+TOQUE depois da reparação.",
+            "Verificação pós-montagem do ecrã — toque, imagem, biometria e selos. Corra o ECRÃ+TOQUE depois da reparação.",
             "Post-assembly screen checks — touch, image, biometrics and seals. Run SCREEN+TOUCH after the repair.",
             AiPurpose: null,
             RequiredChecks: ["test.touch", "test.screen"],

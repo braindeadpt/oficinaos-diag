@@ -48,7 +48,7 @@ public partial class CustomerWindow : Window
         IssuesList.ItemsSource = presentation.Issues;
         Map.DeviceFamily = deviceFamily;
         Map.Markers = presentation.Markers
-            .Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label))
+            .Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label, m.X, m.Y))
             .ToList();
 
         if (presentation.BatteryPercent is not { } percent)

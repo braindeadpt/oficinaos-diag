@@ -24,8 +24,29 @@ public enum AspectDefectSeverity
     Critical = 2,
 }
 
-/// <summary>Marca de inspeção física de uma zona; Severity só conta se IsDefect.</summary>
-public sealed record AspectMark(DeviceZone Zone, bool IsDefect, AspectDefectSeverity Severity = AspectDefectSeverity.Cosmetic);
+/// <summary>Resultado da inspeção de uma zona física.</summary>
+public enum AspectInspectionState
+{
+    Good,
+    Defect,
+    /// <summary>A zona não existe neste aparelho (ex.: gaveta SIM num iPhone só-eSIM) — conta como avaliada.</summary>
+    NotApplicable,
+}
+
+/// <summary>Marca de inspeção física de uma zona; Severity só conta em defeito.</summary>
+public sealed record AspectMark(
+    DeviceZone Zone,
+    AspectInspectionState State,
+    AspectDefectSeverity Severity = AspectDefectSeverity.Cosmetic)
+{
+    /// <summary>Construtor da fundação DG-UX1 — true = defeito, false = bom.</summary>
+    public AspectMark(DeviceZone zone, bool isDefect, AspectDefectSeverity severity = AspectDefectSeverity.Cosmetic)
+        : this(zone, isDefect ? AspectInspectionState.Defect : AspectInspectionState.Good, severity)
+    {
+    }
+
+    public bool IsDefect => State == AspectInspectionState.Defect;
+}
 
 /// <summary>
 /// Calcula os dois graus do redesenho: funcionamento (testes) e aspeto
@@ -60,21 +81,26 @@ public static class GradeCalculator
     }
 
     /// <summary>
-    /// Grau de aspeto por zonas. Uma zona sem marca é "por inspecionar";
-    /// enquanto existir uma, o conjunto é provisório e nunca sai A. O pior
-    /// defeito manda: crítico D, funcional C, cosmético B.
+    /// Grau de aspeto por zonas exteriores. Uma zona sem marca é "por
+    /// inspecionar"; enquanto existir uma, o conjunto é provisório e nunca
+    /// sai A. «Não se aplica» é uma avaliação consciente e conta como vista;
+    /// o interior fica fora porque não é aspeto exterior observável sem
+    /// abrir o aparelho. O pior defeito manda: crítico D, funcional C,
+    /// cosmético B.
     /// </summary>
     public static SimpleGrade Aspect(IEnumerable<AspectMark> marks)
     {
         var worst = new Dictionary<DeviceZone, (bool Evaluated, AspectDefectSeverity? Severity)>();
-        foreach (var zone in ZoneMap.AllZones)
+        foreach (var zone in ZoneMap.AspectZones)
             worst[zone] = (false, null);
 
         var any = false;
         foreach (var mark in marks)
         {
+            // Relatórios antigos podem trazer marcas de interior (líquido,
+            // áudio). Não são aspeto exterior — ignoram-se sem rebentar.
+            if (!worst.TryGetValue(mark.Zone, out var current)) continue;
             any = true;
-            var current = worst[mark.Zone];
             // Uma zona pode ter várias marcas. Uma observação boa não apaga um
             // defeito já registado na mesma zona — a ordem do checklist não pode
             // mudar o grau. Guarda-se o pior defeito visto.

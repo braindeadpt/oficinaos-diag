@@ -5,6 +5,7 @@ public enum DeviceZone
 {
     Screen,
     Back,
+    Frame,
     Cameras,
     Buttons,
     Port,

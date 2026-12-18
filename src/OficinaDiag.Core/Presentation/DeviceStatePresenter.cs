@@ -21,7 +21,7 @@ public sealed record DeviceStateItem(
     bool Critical);
 
 /// <summary>Marcador do mapa, independente da UI WPF.</summary>
-public sealed record PhoneMarkerModel(DeviceZone Zone, int Number, string Label);
+public sealed record PhoneMarkerModel(DeviceZone Zone, int Number, string Label, double? X = null, double? Y = null);
 
 /// <summary>Facto curto do aparelho/diagnóstico na coluna do mapa.</summary>
 public sealed record DeviceFact(string Label, string Value);
@@ -145,7 +145,7 @@ public static class DeviceStatePresenter
         foreach (var item in attention)
         {
             if (item.Zone is not { } zone) continue;
-            markers.Add(new PhoneMarkerModel(zone, number++, item.Title));
+            markers.Add(MarkerFor(zone, number++, item));
         }
 
         // O agrupamento é só visual. A regra Blancco conta os checks reais
@@ -194,6 +194,19 @@ public static class DeviceStatePresenter
             RestrictedTokens: RestrictedTokens(report));
     }
 
+
+    /// <summary>
+    /// Marcador com posição quando o próprio resultado diz o sítio («canto
+    /// inferior direito»); sem essa indicação o PhoneMap usa o centro da zona.
+    /// </summary>
+    private static PhoneMarkerModel MarkerFor(DeviceZone zone, int number, DeviceStateItem item)
+    {
+        var texto = string.Join(' ', item.Title, item.Summary, item.Detail);
+        return ZoneLocationParser.TryParse(zone, texto, out var x, out var y)
+            ? new PhoneMarkerModel(zone, number, item.Title, x, y)
+            : new PhoneMarkerModel(zone, number, item.Title);
+    }
+
     /// <summary>
     /// Vista do cliente por lista branca. Os problemas são os mesmos textos
     /// simples da camada 1, mas sem segurança/contas/bloqueios e sem o detalhe
@@ -214,7 +227,7 @@ public static class DeviceStatePresenter
         foreach (var (item, index) in physical.Select((item, index) => (item, index)))
         {
             if (item.Zone is { } zone)
-                markers.Add(new PhoneMarkerModel(zone, index + 1, item.Title));
+                markers.Add(MarkerFor(zone, index + 1, item));
         }
 
         var batteryPercent = BatteryPercent(state);
@@ -378,7 +391,7 @@ public static class DeviceStatePresenter
             DeviceZone.Port => GroupId.Charging,
             DeviceZone.Sim => GroupId.Sim,
             DeviceZone.Cameras => GroupId.CameraAudio,
-            DeviceZone.Back or DeviceZone.Buttons => GroupId.Exterior,
+            DeviceZone.Back or DeviceZone.Frame or DeviceZone.Buttons => GroupId.Exterior,
             DeviceZone.Interior => GroupId.Sensors,
             _ => (GroupId)(-1),
         };
@@ -485,13 +498,17 @@ public static class DeviceStatePresenter
 
     private static IEnumerable<AspectMark> AspectMarks(DeviceReport report)
     {
-        foreach (var item in Grader.ChecklistItems)
+        foreach (var item in ZoneChecklist.Items)
         {
             if (!report.Results.TryGetValue(item.Key, out var check) || check.Status == "skipped") continue;
             var zone = ZoneMap.ForTest(item.Key);
             if (zone is null) continue;
-            yield return new AspectMark(zone.Value,
-                check.Status is "warn" or "fail",
+            var state = check.Status is "warn" or "fail"
+                ? AspectInspectionState.Defect
+                : check.Status == "info"
+                    ? AspectInspectionState.NotApplicable
+                    : AspectInspectionState.Good;
+            yield return new AspectMark(zone.Value, state,
                 (AspectDefectSeverity)item.Weight);
         }
     }

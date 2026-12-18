@@ -69,6 +69,11 @@ public sealed class DeviceReport
 
     public string? Notes { get; set; }
 
+    /// <summary>Nota curta por zona do checklist físico (ex.: sítio do defeito). Local/histórico; não é enviada como campo próprio.</summary>
+    [JsonInclude]
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public Dictionary<string, string> ChecklistNotes { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// "sale" quando o técnico marca a avaliação como retoma/compra (ou o
     /// cliente envia para venda); "repair"/null = reparação (o default da Cloud).
@@ -153,9 +158,13 @@ public sealed class DeviceReport
     public void PreserveManualFrom(DeviceReport previous)
     {
         foreach (var kv in previous.Results)
-            if (!Results.ContainsKey(kv.Key) && IsManualKey(kv.Key))
+            // service.delivery é um evento do scan em que foi marcado — um
+            // re-scan significa trabalho em curso e não pode nascer «entregue».
+            if (kv.Key != "service.delivery" && !Results.ContainsKey(kv.Key) && IsManualKey(kv.Key))
                 Results[kv.Key] = kv.Value;
         Notes ??= previous.Notes;
+        foreach (var kv in previous.ChecklistNotes)
+            ChecklistNotes.TryAdd(kv.Key, kv.Value);
         Purpose ??= previous.Purpose;
         PhotoPaths.AddRange(previous.PhotoPaths.Where(p => !PhotoPaths.Contains(p)));
         // A limpeza medida sobrevive ao re-scan: é trabalho manual do técnico,

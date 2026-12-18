@@ -93,6 +93,14 @@ public class DiagConfigTests : IDisposable
         Assert.False(cfg.LegacyTokenWiped);
     }
 
+    [Fact]
+    public void AttendantName_SobreviveAoSaveLoad()
+    {
+        var cfg = new DiagConfig { AttendantName = "Marina" };
+        cfg.Save();
+        Assert.Equal("Marina", DiagConfig.Load().AttendantName);
+    }
+
     [Theory]
     [InlineData("ABCD-1234", true)]
     [InlineData("5axu-69v4", true)]   // case-insensitive — quem escreve em minúsculas não falha

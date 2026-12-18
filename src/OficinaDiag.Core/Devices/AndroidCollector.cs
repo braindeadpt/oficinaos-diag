@@ -202,7 +202,7 @@ public sealed class AndroidCollector
                 // `?? 0` aqui dava um «pass» tranquilizador a um dump que não
                 // se percebeu — e é o veredicto que tranca a revenda.
                 r.Set("security.accounts", "warn", "dump ilegível",
-                    "não foi possível contar as contas — confirma à mão antes de vender (um reset pode disparar FRP)");
+                    "não foi possível contar as contas — confirme manualmente antes de vender (um reset pode disparar FRP)");
         }
 
         // MDM: device/profile owner = gerido por empresa ou preso a leasing —
@@ -312,7 +312,7 @@ public sealed class AndroidCollector
         // adb morto, driver) — reportar "completo" aqui escondia uma recolha vazia.
         if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
             r.Set("scan", "fail", "sem resposta",
-                "o aparelho não respondeu ao adb — verifica a autorização USB no telefone");
+                "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
         else
             r.Set("scan", "pass", "completo",
                 $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
