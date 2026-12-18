@@ -420,7 +420,7 @@ public static class HealthScore
             .OrderBy(x => x.Score)
             .Select(x => $"{x.Cat.LabelPt} {x.Score}")
             .ToList();
-        var verdict = $"{bandPt} — {string.Join(" · ", parts)}";
+        var verdict = $"{bandPt} — {string.Join(", ", parts)}";
 
         return new HealthScoreResult
         {
@@ -469,7 +469,7 @@ public static class HealthScore
             .Where(x => x.Score < 100 && x.Trace is not null)
             .Select(x => x.Trace!)
             .ToList();
-        return descontos.Count == 0 ? null : string.Join(" · ", descontos);
+        return descontos.Count == 0 ? null : string.Join(", ", descontos);
     }
 
     /// <summary>Extrai o número de um valor "87/100" — null para "—"/skipped/lixo.</summary>

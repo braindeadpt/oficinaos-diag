@@ -29,8 +29,7 @@ public sealed class ResultRow
 
 public sealed class StatusTagConverter : IValueConverter
 {
-    public object Convert(object v, Type t, object p, CultureInfo c) =>
-        ThemeManager.IsTerminal ? $"[{v}]" : $"{v}";
+    public object Convert(object v, Type t, object p, CultureInfo c) => $"{v}";
     public object ConvertBack(object v, Type t, object p, CultureInfo c) => Binding.DoNothing;
 }
 
@@ -39,7 +38,7 @@ public sealed class StatusBrushConverter : IValueConverter
     public object Convert(object v, Type t, object p, CultureInfo c) =>
         Application.Current.TryFindResource((v as string) switch
         {
-            "pass" => "PassBrush",
+            "pass" => "SuccessTextBrush",
             "warn" => "WarnBrush",
             "fail" => "FailBrush",
             _ => "DimBrush",
@@ -168,7 +167,7 @@ public partial class MainWindow : Window
         L10n.Changed += ApplyStrings;
         ThemeManager.Changed += ApplyStrings;
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
-        Title = $"OFICINA-OS // DIAG v{ver}";
+        Title = "OficinaOS Diag";
         var area = AreaCorrente();
         Log(L10n.F("log.screen", area.Width, area.Height, Width, Height, Left, Top));
         Log(L10n.T("log.boot"));
@@ -203,7 +202,7 @@ public partial class MainWindow : Window
     private void ApplyStrings()
     {
         var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
-        HeaderTitle.Text = $"{(ThemeManager.IsTerminal ? "█▓▒░ " : "")}OFICINA-OS // DIAG v{ver}";
+        HeaderTitle.Text = $"OficinaOS Diag v{ver}";
         StatusText.Text = _current is { } d ? StatusFor(d) : L10n.T("status.watching");
         ResultsHeader.Text = L10n.Section("results.header");
         ScanButton.Content = L10n.Btn("btn.scan");
@@ -258,12 +257,10 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(botao, botao.Content?.ToString() ?? "");
         AutomationProperties.SetName(ResultsList, ResultsHeader.Text);
         // Tema novo = brushes novas: as linhas da lista foram pintadas com as
-        // antigas (verde néon sobre fundo branco no tema Fluent).
+        // cores do tema anterior e precisam de ser reconstruídas.
         RefreshResults();
         if (_update is not null)
-            UpdateButton.Content = ThemeManager.IsTerminal
-                ? $"[ {L10n.F("btn.update", _update.Tag)} ]"
-                : L10n.F("btn.update", _update.Tag);
+            UpdateButton.Content = L10n.F("btn.update", _update.Tag);
     }
 
     private static string ResultStatusLabel(string status) => status switch

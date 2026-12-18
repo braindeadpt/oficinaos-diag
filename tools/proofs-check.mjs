@@ -34,8 +34,6 @@ const condicionais = [
   { trecho: "seletor: os controlos existem", porque: "só corre quando falta um controlo do seletor" },
   { trecho: "falha repetida: o botão existe", porque: "só corre quando o ScanButton não existe" },
   { trecho: "produção: o botão existe", porque: "só corre quando a janela do App não tem ScanButton" },
-  { trecho: "setas: as Opções têm um ScrollViewer", porque: "só corre quando o diálogo não tem ScrollViewer" },
-  { trecho: "setas: a barra vertical apareceu", porque: "só corre quando a barra não é visível" },
   { trecho: "clique: o checklist tem ok/defeito/n/t", porque: "só corre quando há menos de 6 marcas" },
   { trecho: "clique: opções tem o botão", porque: "só corre quando o rádio do idioma/tema não existe" },
   { trecho: "clique: {nome} tem o botão", porque: "só corre quando o diálogo não tem o botão" },

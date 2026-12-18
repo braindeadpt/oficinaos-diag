@@ -13,7 +13,7 @@ namespace OficinaDiag.Tests;
 public sealed class L10nTests
 {
     [Fact]
-    public void TodaAChaveUsadaNaAppEstaTraduzidaNosDoisIdiomas()
+    public void TodaAChaveUsadaNaAppEstaTraduzidaNasQuatroLinguas()
     {
         var chaves = ChavesUsadas().Distinct().OrderBy(k => k).ToList();
         Assert.NotEmpty(chaves);
@@ -22,7 +22,7 @@ public sealed class L10nTests
         var faltam = new List<string>();
         try
         {
-            foreach (var idioma in new[] { "pt", "en" })
+            foreach (var idioma in new[] { "pt", "en", "es", "fr" })
             {
                 L10n.Set(idioma);
                 foreach (var chave in chaves)

@@ -69,10 +69,10 @@ public static class PerfAnalyzer
         // ── meta da sessão ──────────────────────────────────────────────
         checks.Add(new PerfCheck("perf.session",
             samples.Count == 0 ? "skipped" : "info",
-            samples.Count == 0 ? "—" : $"{samples.Count} amostras · {dur}s",
+            samples.Count == 0 ? "—" : $"{samples.Count} amostras, {dur}s",
             samples.Count == 0
                 ? "sessão sem amostras — repete o perfil"
-                : "perfil de desempenho — base · stress · recuperação"));
+                : "perfil de desempenho — base, stress e recuperação"));
 
         // ── a página confirma que o stress correu? ──────────────────────
         checks.Add(WorkloadCheck(page, stressSecsRequested));
@@ -133,8 +133,8 @@ public static class PerfAnalyzer
         var fps = page.FpsAvg is { } f ? $"≈{f:0} fps" : "fps n/d";
         // Ecrã oculto não é stress: a página desconta-o de perfSecs — se
         // houve tempo bloqueado relevante, diz-se no valor.
-        var hidden = page.HiddenSecs >= 5 ? $" · oculto {page.HiddenSecs:0}s" : "";
-        var value = $"{engine} · {fps} · {page.Secs:0}s{hidden}";
+        var hidden = page.HiddenSecs >= 5 ? $", oculto {page.HiddenSecs:0}s" : "";
+        var value = $"{engine}, {fps}, {page.Secs:0}s{hidden}";
 
         if (page.Engine is null or "none")
             return new PerfCheck("perf.workload", "warn", value,
@@ -177,7 +177,7 @@ public static class PerfAnalyzer
                 ? "picos medidos durante o stress — comparar com a repetição pós-manutenção"
                 : "picos medidos — stress não confirmado pela página, leitura de contexto";
         return new PerfCheck("perf.thermal", status,
-            string.Join(" · ", parts), detail);
+            string.Join(", ", parts), detail);
     }
 
     private static PerfCheck CurrentCheck(List<PowerSample> stress, List<PowerSample> all, bool loadRan)
@@ -195,7 +195,7 @@ public static class PerfAnalyzer
         var avg = withMa.Average(s => s.Milliamps!.Value);
         var charging = withMa.Count(s => s.Charging == true) > withMa.Count / 2;
         return new PerfCheck("perf.current", "info",
-            $"≈{avg:0} mA médios{(charging ? " · a carregar" : "")}",
+            $"≈{avg:0} mA médios{(charging ? ", a carregar" : "")}",
             loadRan
                 ? "corrente média durante o stress — comparável antes/depois"
                 : "corrente média — stress não confirmado pela página, leitura de contexto");
@@ -264,6 +264,6 @@ public static class PerfAnalyzer
         if (batt.Value is { } bv) parts.Add(bv);
         var usb = checks.FirstOrDefault(c => c.Key == "perf.usb");
         if (usb.Value is { } uv) parts.Add(uv);
-        return parts.Count > 0 ? string.Join(" · ", parts) : $"{samples} amostras";
+        return parts.Count > 0 ? string.Join(", ", parts) : $"{samples} amostras";
     }
 }

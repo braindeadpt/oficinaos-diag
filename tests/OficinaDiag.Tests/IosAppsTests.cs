@@ -184,7 +184,7 @@ public sealed class IosAppsTests
         Assert.Equal(3, checks.Count);
         Assert.Equal("info", checks["ios.apps.count"].Status);
         Assert.Equal("3", checks["ios.apps.count"].Value);
-        Assert.Equal("2 de utilizador · 1 de sistema", checks["ios.apps.count"].Note);
+        Assert.Equal("2 de utilizador, 1 de sistema", checks["ios.apps.count"].Note);
 
         // 100 MB + 50 MB + 64 MB = 214 MB — soma Static+Dynamic de todas
         // as apps com uso reportado (a app sem uso não entra na conta).
@@ -217,7 +217,7 @@ public sealed class IosAppsTests
             .ToDictionary(kv => kv.Key, kv => kv.Item2);
 
         Assert.Equal("info", checks["ios.apps.count"].Status);
-        Assert.Equal("1 de utilizador · 0 de sistema", checks["ios.apps.count"].Note);
+        Assert.Equal("1 de utilizador, 0 de sistema", checks["ios.apps.count"].Note);
         Assert.Equal("skipped", checks["ios.apps.space"].Status);
         Assert.Equal("skipped", checks["ios.apps.top"].Status);
     }

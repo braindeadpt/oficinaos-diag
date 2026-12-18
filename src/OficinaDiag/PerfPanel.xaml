@@ -19,7 +19,7 @@
             <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
                     Background="{DynamicResource HeaderBgBrush}" Padding="16,10">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="HeaderText" FontFamily="{DynamicResource MonoFont}" FontSize="16"
+                    <TextBlock x:Name="HeaderText" FontFamily="{DynamicResource UiFont}" FontSize="16"
                                FontWeight="Bold" Foreground="{DynamicResource HeaderFgBrush}"/>
                     <TextBlock x:Name="DeviceLabel" VerticalAlignment="Center" Margin="20,0,0,0"
                                FontFamily="{DynamicResource UiFont}" FontSize="12"

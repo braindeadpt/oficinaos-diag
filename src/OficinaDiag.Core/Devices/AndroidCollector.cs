@@ -717,7 +717,7 @@ public sealed class AndroidCollector
 
         r.Set("logs.crashes",
             sysCrashes > 3 ? "warn" : "info",
-            $"{appCrashes} app crashes · {anrs} ANRs · {sysCrashes} de sistema",
+            $"{appCrashes} app crashes, {anrs} ANRs, {sysCrashes} de sistema",
             sysCrashes > 3
                 ? "falhas repetidas de componentes de sistema — investigar"
                 : "crashes de apps = software, informativo — não é defeito de hardware");

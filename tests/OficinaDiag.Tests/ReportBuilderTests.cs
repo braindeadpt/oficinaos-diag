@@ -93,11 +93,10 @@ public class ReportBuilderTests
     }
 
     [Theory]
-    // O relatório sai no look do tema escolhido em Opções — tokens de CSS que
-    // só existem num tema provam que o stylesheet certo foi emitido.
-    [InlineData("fluent", "Segoe UI", "#0f6cbd")]
-    [InlineData("win95", "Tahoma", "ridge")]
-    [InlineData("terminal", "Cascadia Mono", "#0a0f0a")]
+    // O relatório sai no design único escolhido em Opções — tokens de CSS que
+    // só existem numa variante provam que o stylesheet certo foi emitido.
+    [InlineData("claro", "Segoe UI Variable Text", "#1F56D6")]
+    [InlineData("escuro", "Segoe UI Variable Text", "#0C1528")]
     public void HtmlSegueOTemaEscolhido(string theme, string fonte, string cor)
     {
         var html = ReportBuilder.ToHtml(Sample(), theme);
@@ -109,14 +108,17 @@ public class ReportBuilderTests
     }
 
     [Theory]
-    // Quem não passa tema (callers antigos, testes) fica com o retro —
-    // a app WPF passa sempre ThemeManager.Current explicitamente.
+    // Preferências antigas/desconhecidas caem no claro: é a variante segura
+    // para impressão e para clientes que abrem o HTML fora da app.
     [InlineData(null)]
+    [InlineData("terminal")]
+    [InlineData("win95")]
+    [InlineData("fluent")]
     [InlineData("tema-que-nao-existe")]
-    public void HtmlSemTemaCaiNoTerminal(string? theme)
+    public void HtmlSemTemaOuComTemaLegadoCaiNoClaro(string? theme)
     {
-        Assert.Contains("#0a0f0a", ReportBuilder.ToHtml(Sample(), theme));
-        Assert.Contains("#0a0f0a", ReportBuilder.AiReportToHtml(Sample(), "# ok", theme));
+        Assert.Contains("#F3F3F3", ReportBuilder.ToHtml(Sample(), theme));
+        Assert.Contains("#F3F3F3", ReportBuilder.AiReportToHtml(Sample(), "# ok", theme));
     }
 
     [Fact]

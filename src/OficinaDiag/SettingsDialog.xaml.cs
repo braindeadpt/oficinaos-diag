@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using OficinaDiag.Cloud;
 using OficinaDiag.History;
@@ -25,7 +26,7 @@ public partial class SettingsDialog : Window
         _config = config;
         _history = history;
         _origLang = L10n.Current;
-        _origTheme = ThemeManager.Current;
+        _origTheme = ThemeManager.Preference;
         InitializeComponent();
         // SizeToContent pode exceder a work area em ecrãs baixos: o MaxHeight
         // faz os campos rolar em vez de a janela sair do ecrã. Min(): um limite
@@ -41,9 +42,11 @@ public partial class SettingsDialog : Window
 
         LangPt.IsChecked = L10n.Current == "pt";
         LangEn.IsChecked = L10n.Current == "en";
-        ThemeTerminal.IsChecked = ThemeManager.Current == ThemeManager.Terminal;
-        ThemeWin95.IsChecked = ThemeManager.Current == ThemeManager.Win95;
-        ThemeFluent.IsChecked = ThemeManager.Current == ThemeManager.Fluent;
+        LangEs.IsChecked = L10n.Current == "es";
+        LangFr.IsChecked = L10n.Current == "fr";
+        ThemeSystem.IsChecked = ThemeManager.Preference is ThemeManager.System or ThemeManager.Fluent;
+        ThemeClaro.IsChecked = ThemeManager.Preference == ThemeManager.Claro;
+        ThemeEscuro.IsChecked = ThemeManager.Preference == ThemeManager.Escuro;
         CloudBox.Text = config.CloudUrl;
         // Retenção RGPD: 30 / 90 / sem limite (0).
         RetentionBox.SelectedItem = RetentionBox.Items
@@ -54,9 +57,11 @@ public partial class SettingsDialog : Window
 
         LangPt.Checked += (_, _) => PreviewLang("pt");
         LangEn.Checked += (_, _) => PreviewLang("en");
-        ThemeTerminal.Checked += (_, _) => PreviewTheme(ThemeManager.Terminal);
-        ThemeWin95.Checked += (_, _) => PreviewTheme(ThemeManager.Win95);
-        ThemeFluent.Checked += (_, _) => PreviewTheme(ThemeManager.Fluent);
+        LangEs.Checked += (_, _) => PreviewLang("es");
+        LangFr.Checked += (_, _) => PreviewLang("fr");
+        ThemeSystem.Checked += (_, _) => PreviewTheme(ThemeManager.System);
+        ThemeClaro.Checked += (_, _) => PreviewTheme(ThemeManager.Claro);
+        ThemeEscuro.Checked += (_, _) => PreviewTheme(ThemeManager.Escuro);
     }
 
     private void ApplyStrings()
@@ -69,9 +74,9 @@ public partial class SettingsDialog : Window
         TokenLabel.Text = L10n.T("set.token");
         TokenHint.Text = _config.ShopTokenProtected is not null
             ? L10n.T("set.token.set") : L10n.T("set.token.unset");
-        ThemeTerminal.Content = L10n.T("theme.terminal");
-        ThemeWin95.Content = L10n.T("theme.win95");
-        ThemeFluent.Content = L10n.T("theme.fluent");
+        ThemeSystem.Content = L10n.T("theme.system");
+        ThemeClaro.Content = L10n.T("theme.claro");
+        ThemeEscuro.Content = L10n.T("theme.escuro");
         RetentionLabel.Text = L10n.T("set.hist.label");
         foreach (var item in RetentionBox.Items.OfType<ComboBoxItem>())
             item.Content = item.Tag?.ToString() switch
@@ -83,6 +88,19 @@ public partial class SettingsDialog : Window
         ClearHistoryBtn.Content = L10n.Btn("set.hist.clear");
         SaveBtn.Content = L10n.Btn("btn.save");
         CancelBtn.Content = L10n.Btn("btn.cancel");
+        AutomationProperties.SetName(LangPt, "Português");
+        AutomationProperties.SetName(LangEn, "English");
+        AutomationProperties.SetName(LangEs, "Español");
+        AutomationProperties.SetName(LangFr, "Français");
+        AutomationProperties.SetName(ThemeSystem, ThemeSystem.Content?.ToString() ?? "");
+        AutomationProperties.SetName(ThemeClaro, ThemeClaro.Content?.ToString() ?? "");
+        AutomationProperties.SetName(ThemeEscuro, ThemeEscuro.Content?.ToString() ?? "");
+        AutomationProperties.SetName(CloudBox, CloudLabel.Text);
+        AutomationProperties.SetName(TokenBox, TokenLabel.Text);
+        AutomationProperties.SetName(RetentionBox, RetentionLabel.Text);
+        AutomationProperties.SetName(ClearHistoryBtn, ClearHistoryBtn.Content?.ToString() ?? "");
+        AutomationProperties.SetName(SaveBtn, SaveBtn.Content?.ToString() ?? "");
+        AutomationProperties.SetName(CancelBtn, CancelBtn.Content?.ToString() ?? "");
     }
 
     private void PreviewLang(string code)
@@ -185,7 +203,9 @@ public partial class SettingsDialog : Window
         // Tudo validado e resolvido: gravar de uma vez, sem await pelo meio.
         if (validatedUrl is not null) _config.CloudUrl = validatedUrl;
         _config.Language = L10n.Current;
-        _config.Theme = ThemeManager.Current;
+        _config.Theme = ThemeSystem.IsChecked == true ? ThemeManager.System
+            : ThemeEscuro.IsChecked == true ? ThemeManager.Escuro
+            : ThemeManager.Claro;
         _config.HistoryRetentionDays = SelectedRetention();
         if (token is not null) _config.SetShopToken(token, "diag");
 

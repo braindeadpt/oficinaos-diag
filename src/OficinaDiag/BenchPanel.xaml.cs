@@ -42,7 +42,7 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
         Action? sessionStarted = null, Action? sessionEnded = null)
     {
         InitializeComponent();
-        HeaderText.Text = $"{(ThemeManager.IsTerminal ? "▓ " : "")}{L10n.T("bench.header")}";
+        HeaderText.Text = L10n.T("bench.header");
         Instr.Text = L10n.T("bench.instr.idle");
         TempLegend.Text = L10n.T("bench.legend.temp");
         ResetPhases();
@@ -77,7 +77,7 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
     {
         tb.Foreground = state switch
         {
-            2 => (Brush)FindResource("PassBrush"),
+            2 => (Brush)FindResource("SuccessTextBrush"),
             1 => (Brush)FindResource("WarnBrush"),
             _ => (Brush)FindResource("FaintBrush"),
         };
@@ -123,12 +123,12 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
                 // 60 s. Gravar daria «saúde 100/100» e grau A à custa de
                 // verificações fabricadas — a sessão é inconclusiva e o
                 // técnico repete a bancada (Start volta a ficar ativo).
-                Verdict.Text = "> " + L10n.T("bench.inconclusive");
+                Verdict.Text = L10n.T("bench.inconclusive");
                 StartBtn.IsEnabled = true;
             }
             else
             {
-                Verdict.Text = "> " + Result.ChargeDetail +
+                Verdict.Text = Result.ChargeDetail +
                                (Result.InternalResistanceMohm is { } ir
                                    ? L10n.F("bench.verdict.ir", ir)
                                    : Result.VoltageSagMv is { } sag && sag > 0
@@ -198,7 +198,7 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
         if (t.SocTempC is { } sc) parts.Add($"SoC {sc:0.#}°C");
         if (t.Percent is { } p) parts.Add($"batt {p}%");
         if (t.NegotiatedWatts is { } w) parts.Add($"neg {w:0}W");
-        return parts.Count > 0 ? string.Join(" · ", parts) : "—";
+        return parts.Count > 0 ? string.Join(" — ", parts) : "—";
     }
 
     private void Done_Click(object sender, RoutedEventArgs e)

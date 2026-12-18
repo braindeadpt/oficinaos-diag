@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Base.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- Tokens do tema claro das maquetas DG-UX. -->
+    <SolidColorBrush x:Key="BgBrush" Color="#F3F3F3"/>
+    <SolidColorBrush x:Key="DetailPanelBrush" Color="#F3F3F3"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="FgBrush" Color="#0E1B33"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#0E1B33"/>
+    <SolidColorBrush x:Key="DimBrush" Color="#4E5D75"/>
+    <SolidColorBrush x:Key="BodyDimBrush" Color="#33425C"/>
+    <SolidColorBrush x:Key="FaintBrush" Color="#A9B8D0"/>
+    <SolidColorBrush x:Key="LineBrush" Color="#D5DDEA"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#F2F6FF"/>
+    <SolidColorBrush x:Key="DisabledBrush" Color="#4E5D75"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#1F56D6"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#1F56D6"/>
+    <SolidColorBrush x:Key="AccentActionBrush" Color="#1F56D6"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#163F9E"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#E6EEFF"/>
+    <SolidColorBrush x:Key="FocusBrush" Color="#2563EB"/>
+    <SolidColorBrush x:Key="WarnBrush" Color="#A65A00"/>
+    <SolidColorBrush x:Key="WarningTextBrush" Color="#A65A00"/>
+    <SolidColorBrush x:Key="FailBrush" Color="#C0262D"/>
+    <SolidColorBrush x:Key="PassBrush" Color="#157A52"/>
+    <SolidColorBrush x:Key="SuccessTextBrush" Color="#11603F"/>
+    <SolidColorBrush x:Key="HeaderBgBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="HeaderFgBrush" Color="#0E1B33"/>
+    <SolidColorBrush x:Key="HeaderDimBrush" Color="#4E5D75"/>
+    <SolidColorBrush x:Key="SubtleBrush" Color="#F7F7F7"/>
+    <SolidColorBrush x:Key="MarkerBrush" Color="#A65A00"/>
+    <SolidColorBrush x:Key="MarkerTextBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="DeviceBodyBrush" Color="#1C2A47"/>
+    <SolidColorBrush x:Key="DeviceScreenBrush" Color="#DCE5F3"/>
+    <SolidColorBrush x:Key="DeviceBackSurfaceBrush" Color="#3A4D77"/>
+    <SolidColorBrush x:Key="DeviceLensBrush" Color="#0E1B33"/>
+    <SolidColorBrush x:Key="DeviceLensRingBrush" Color="#5B6E95"/>
+    <SolidColorBrush x:Key="DeviceFlashBrush" Color="#E8D9A8"/>
+    <SolidColorBrush x:Key="DeviceContactBrush" Color="#3A2A10"/>
+    <SolidColorBrush x:Key="TechBgBrush" Color="#0E1B33"/>
+    <SolidColorBrush x:Key="TechFgBrush" Color="#C9D6F2"/>
+    <SolidColorBrush x:Key="OverlayBrush" Color="#8C0E1B33"/>
+</ResourceDictionary>

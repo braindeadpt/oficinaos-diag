@@ -37,8 +37,8 @@ public partial class MainWindow : Window
         // do foco do teclado. Sem isto o arranque da janela punha o vídeo
         // inverso do foco no ① com outro painel aberto, e as capturas do
         // UiShots (que não movem o foco) mostravam o botão errado aceso.
-        // Vídeo inverso no terminal; nos outros temas os mesmos brushes
-        // partilhados dão o contraste equivalente.
+        // O realce vem das brushes partilhadas do tema claro/escuro — nunca
+        // do foco nem de uma variante visual própria da etapa.
         MarcarEtapa(StageDiagButton, stage == PipelineStage.Diagnosticar);
         MarcarEtapa(StageRepararButton, stage == PipelineStage.Reparar);
         MarcarEtapa(StageVerificarButton, stage == PipelineStage.Verificar);

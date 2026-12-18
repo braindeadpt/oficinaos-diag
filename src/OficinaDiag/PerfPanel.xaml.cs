@@ -68,7 +68,7 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
         Func<int>? usbDropCount = null)
     {
         InitializeComponent();
-        HeaderText.Text = $"{(ThemeManager.IsTerminal ? "▓ " : "")}{L10n.T("perf.header")}";
+        HeaderText.Text = L10n.T("perf.header");
         Instr.Text = L10n.T("perf.instr.idle");
         DurationLabel.Text = L10n.T("perf.duration");
         DurationHint.Text = L10n.T("perf.duration.hint");
@@ -123,7 +123,7 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
     {
         tb.Foreground = state switch
         {
-            2 => (Brush)FindResource("PassBrush"),
+            2 => (Brush)FindResource("SuccessTextBrush"),
             1 => (Brush)FindResource("WarnBrush"),
             _ => (Brush)FindResource("FaintBrush"),
         };
@@ -200,11 +200,11 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
                 // sinal de arranque, stats) são da MainWindow e morrem com o
                 // primeiro resultado — uma segunda tentativa nesta janela
                 // reutilizaria uma sessão morta. Repete-se reabrindo o perfil.
-                Verdict.Text = "> " + L10n.T("perf.inconclusive") + " · " + L10n.T("perf.retry");
+                Verdict.Text = L10n.T("perf.inconclusive") + " — " + L10n.T("perf.retry");
             }
             else
             {
-                Verdict.Text = "> " + Result.Summary;
+                Verdict.Text = Result.Summary;
                 DoneBtn.IsEnabled = true;
             }
         }
@@ -230,7 +230,7 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
                 // Mesma regra da sessão vazia: a página pode já ter entregue
                 // o resultado e o servidor estar morto — repetir aqui
                 // reutilizaria stats antigas. Nova janela = nova sessão.
-                Verdict.Text += " · " + L10n.T("perf.retry");
+                Verdict.Text += " — " + L10n.T("perf.retry");
             }
         }
         finally
@@ -286,7 +286,7 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
         if (t.CpuFreqMhz is { } f) parts.Add($"{f:0}MHz");
         if (t.Percent is { } p) parts.Add($"batt {p}%");
         if (t.NegotiatedWatts is { } w) parts.Add($"neg {w:0}W");
-        return parts.Count > 0 ? string.Join(" · ", parts) : "—";
+        return parts.Count > 0 ? string.Join(" — ", parts) : "—";
     }
 
     private void Done_Click(object sender, RoutedEventArgs e)

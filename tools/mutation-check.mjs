@@ -248,51 +248,6 @@ const mutantes = [
     prova: "botões: a etiqueta leva o serial do relatório",
   },
   {
-    nome: "a seta para cima do Win95 perde o glifo",
-    ficheiro: "src/OficinaDiag/Themes/Win95.xaml",
-    de: 'Data="M 0 4 L 8 4 L 4 0 Z"',
-    para: 'Data="M 0 0 L 0 0 Z"',
-    guarda: "uishots",
-    prova: "setas: as duas setas têm glifo",
-  },
-  {
-    // Um valor inválido no trigger não serve de mutante: rebenta o XAML com
-    // `XamlParseException` e o harness fica vermelho pela razão errada (run
-    // 43934235588). A regressão realista é a zona de página pintar como o
-    // track — a barra fica um bloco liso e ninguém distingue onde carregar.
-    nome: "a zona de página horizontal pinta como o track",
-    ficheiro: "src/OficinaDiag/Themes/Win95.xaml",
-    de: `                                        <RepeatButton Command="ScrollBar.PageLeftCommand" Focusable="False">
-                                            <RepeatButton.Template>
-                                                <ControlTemplate TargetType="RepeatButton">
-                                                    <Border Background="#DFDFDF"/>`,
-    para: `                                        <RepeatButton Command="ScrollBar.PageLeftCommand" Focusable="False">
-                                            <RepeatButton.Template>
-                                                <ControlTemplate TargetType="RepeatButton">
-                                                    <Border Background="#C0C0C0"/>`,
-    guarda: "uishots",
-    prova: "setas-h: a zona de página distingue-se do track",
-  },
-  {
-    nome: "a seta esquerda do 95 perde o glifo",
-    ficheiro: "src/OficinaDiag/Themes/Win95.xaml",
-    de: 'Data="M 4 0 L 4 8 L 0 4 Z"',
-    para: 'Data="M 0 0 L 0 1 L 0 1 Z"',
-    guarda: "uishots",
-    prova: "setas-h: as duas setas têm glifo",
-  },
-  {
-    nome: "o track do Win95 pinta como as zonas de página",
-    ficheiro: "src/OficinaDiag/Themes/Win95.xaml",
-    de: '    <Style TargetType="ScrollBar">\n        <Setter Property="Background" Value="#C0C0C0"/>',
-    // Nota: nada de comentários aqui — isto é XAML, e um `//` dentro da tag
-    // deixa o ficheiro inválido (o harness «não compila» e o mutante
-    // sobrevive por engano). O nome do mutante já diz o que ele faz.
-    para: '    <Style TargetType="ScrollBar">\n        <Setter Property="Background" Value="#DFDFDF"/>',
-    guarda: "uishots",
-    prova: "setas: a zona de página distingue-se do track",
-  },
-  {
     nome: "o App deixa de delegar no MainWindow",
     ficheiro: "src/OficinaDiag/App.xaml.cs",
     de: "            if (Current.MainWindow is MainWindow janela) janela.RegistarFalha(args.Exception);",

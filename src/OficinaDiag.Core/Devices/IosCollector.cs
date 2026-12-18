@@ -632,7 +632,7 @@ public sealed class IosCollector
             if (thermalPanic)
                 r.Set("logs.thermal", "warn", "thermalmonitord", ThermalPanicHint);
             if (crashes + jetsam > 0)
-                r.Set("logs.crashes", "info", $"{crashes} apps · {jetsam} jetsam",
+                r.Set("logs.crashes", "info", $"{crashes} apps, {jetsam} jetsam",
                     "crashes de apps = software; jetsam = pressão de memória, não defeito");
         }
         catch { }

@@ -213,7 +213,7 @@ public partial class MainWindow : Window
         HealthText.Foreground = (Brush)Application.Current.FindResource(
             h.Band switch
             {
-                HealthBand.Healthy => "PassBrush",
+                HealthBand.Healthy => "SuccessTextBrush",
                 HealthBand.Fair => "WarnBrush",
                 _ => "FailBrush",
             });

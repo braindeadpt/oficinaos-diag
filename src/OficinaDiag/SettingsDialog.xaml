@@ -14,6 +14,8 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style TargetType="TextBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
@@ -21,6 +23,8 @@
             <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
         </Style>
         <Style TargetType="PasswordBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+            <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
@@ -28,7 +32,10 @@
             <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
         </Style>
         <Style TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
         </Style>
         <Style TargetType="Button" BasedOn="{StaticResource TermButton}"/>
@@ -48,13 +55,15 @@
                    Margin="0,0,0,4"/>
 
         <TextBlock x:Name="LangLabel"/>
-        <RadioButton x:Name="LangPt" Content="Português"/>
-        <RadioButton x:Name="LangEn" Content="English"/>
+        <RadioButton x:Name="LangPt" GroupName="Idioma" Content="Português"/>
+        <RadioButton x:Name="LangEn" GroupName="Idioma" Content="English"/>
+        <RadioButton x:Name="LangEs" GroupName="Idioma" Content="Español"/>
+        <RadioButton x:Name="LangFr" GroupName="Idioma" Content="Français"/>
 
         <TextBlock x:Name="ThemeLabel"/>
-        <RadioButton x:Name="ThemeTerminal"/>
-        <RadioButton x:Name="ThemeWin95"/>
-        <RadioButton x:Name="ThemeFluent"/>
+        <RadioButton x:Name="ThemeSystem" GroupName="Tema"/>
+        <RadioButton x:Name="ThemeClaro" GroupName="Tema"/>
+        <RadioButton x:Name="ThemeEscuro" GroupName="Tema"/>
 
         <TextBlock x:Name="CloudLabel"/>
         <TextBox x:Name="CloudBox" MaxLength="300"/>

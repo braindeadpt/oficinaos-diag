@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:OficinaDiag"
-        Title="OFICINA-OS // DIAG" Height="640" Width="960"
+        Title="OficinaOS Diag" Height="640" Width="960"
         MinWidth="700" MinHeight="480"
         Background="{DynamicResource BgBrush}" WindowStartupLocation="CenterScreen">
     <Window.Resources>
@@ -11,19 +11,6 @@
     </Window.Resources>
 
     <Grid>
-        <!-- scanlines: CRT phosphor overlay — só o tema terminal as expõe -->
-        <Rectangle IsHitTestVisible="False" Opacity="{DynamicResource ScanlineOpacity}">
-            <Rectangle.Fill>
-                <DrawingBrush TileMode="Tile" Viewport="0,0,4,4" ViewportUnits="Absolute">
-                    <DrawingBrush.Drawing>
-                        <GeometryDrawing Brush="Black"><GeometryDrawing.Geometry>
-                            <RectangleGeometry Rect="0,0,4,2"/>
-                        </GeometryDrawing.Geometry></GeometryDrawing>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
-            </Rectangle.Fill>
-        </Rectangle>
-
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -36,7 +23,7 @@
             <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
                     Background="{DynamicResource HeaderBgBrush}" Padding="16,10">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="HeaderTitle" FontFamily="{DynamicResource MonoFont}" FontSize="18"
+                    <TextBlock x:Name="HeaderTitle" FontFamily="{DynamicResource TitleFont}" FontSize="17"
                                FontWeight="Bold" Foreground="{DynamicResource HeaderFgBrush}"/>
                     <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="20,0,0,0"
                                FontFamily="{DynamicResource UiFont}" FontSize="12"
@@ -128,11 +115,11 @@
                                                Foreground="{DynamicResource TextBrush}"/>
                                 </StackPanel>
                             </Border>
-                            <TextBlock x:Name="ResultsHeader" FontFamily="{DynamicResource MonoFont}"
+                            <TextBlock x:Name="ResultsHeader" FontFamily="{DynamicResource UiFont}"
                                        Foreground="{DynamicResource DimBrush}" FontSize="11"
                                        Margin="0,0,0,8"/>
                             <!-- health score 0–100 — vitrine, ao lado do grau A–D -->
-                            <TextBlock x:Name="HealthText" FontFamily="{DynamicResource MonoFont}"
+                            <TextBlock x:Name="HealthText" FontFamily="{DynamicResource UiFont}"
                                        FontSize="12" Margin="0,0,0,8"
                                        Foreground="{DynamicResource DimBrush}"
                                        Visibility="Collapsed"/>

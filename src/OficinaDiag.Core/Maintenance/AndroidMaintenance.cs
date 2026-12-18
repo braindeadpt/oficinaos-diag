@@ -202,8 +202,8 @@ public sealed class AndroidMaintenance
         }
 
         var detail = $"{ok}/{valid.Count} apps" +
-            (failures.Count > 0 ? $" · falhas: {Truncate(string.Join(", ", failures))}" : "") +
-            (skipped > 0 ? $" · {skipped} nome(s) inválido(s) ignorado(s)" : "");
+            (failures.Count > 0 ? $"; falhas: {Truncate(string.Join(", ", failures))}" : "") +
+            (skipped > 0 ? $"; {skipped} nome(s) inválido(s) ignorado(s)" : "");
         return new MaintenanceActionResult
         {
             Key = "clear-cache",
@@ -231,7 +231,7 @@ public sealed class AndroidMaintenance
             };
 
         var values = new[] { previous.Window, previous.Transition, previous.Animator };
-        var before = string.Join(" · ", keys.Select((k, i) =>
+        var before = string.Join(", ", keys.Select((k, i) =>
             $"{ShortScaleName(k)} {ScaleText(values[i])}"));
 
         var failures = new List<string>();
@@ -248,7 +248,7 @@ public sealed class AndroidMaintenance
             var output = await RunAsync(Action(cmd, undo));
             if (!IsSuccess(output)) failures.Add($"{ShortScaleName(keys[i])} ({FailureText(output)})");
         }
-        var after = string.Join(" · ", keys.Select((k, i) =>
+        var after = string.Join(", ", keys.Select((k, i) =>
             $"{ShortScaleName(k)} {target.ToString("0.##", CultureInfo.InvariantCulture)}"));
 
         return new MaintenanceActionResult
@@ -257,7 +257,7 @@ public sealed class AndroidMaintenance
             LabelPt = target == 0.0 ? "Animações do sistema a 0" : "Escalas de animação alteradas",
             Status = failures.Count == 0 ? "ok" : "fail",
             Detail = $"antes: {before} → depois: {after}" +
-                (failures.Count > 0 ? $" · falhas: {Truncate(string.Join(", ", failures))}" : ""),
+                (failures.Count > 0 ? $"; falhas: {Truncate(string.Join(", ", failures))}" : ""),
         };
     }
 
@@ -283,7 +283,7 @@ public sealed class AndroidMaintenance
             var output = await RunAsync(Action(cmd));
             if (!IsSuccess(output)) failures.Add($"{ShortScaleName(keys[i])} ({FailureText(output)})");
         }
-        var restored = string.Join(" · ", keys.Select((k, i) =>
+        var restored = string.Join(", ", keys.Select((k, i) =>
             $"{ShortScaleName(k)} {ScaleText(values[i])}"));
         return new MaintenanceActionResult
         {
@@ -291,7 +291,7 @@ public sealed class AndroidMaintenance
             LabelPt = "Animações repostas aos valores anteriores",
             Status = failures.Count == 0 ? "ok" : "fail",
             Detail = restored +
-                (failures.Count > 0 ? $" · falhas: {Truncate(string.Join(", ", failures))}" : ""),
+                (failures.Count > 0 ? $"; falhas: {Truncate(string.Join(", ", failures))}" : ""),
         };
     }
 
@@ -321,7 +321,7 @@ public sealed class AndroidMaintenance
             LabelPt = "Forçar paragem das apps selecionadas",
             Status = failures.Count == 0 ? "ok" : ok > 0 ? "partial" : "fail",
             Detail = $"{ok}/{valid.Count} apps paradas" +
-                (failures.Count > 0 ? $" · sem resposta: {Truncate(string.Join(", ", failures))}" : ""),
+                (failures.Count > 0 ? $"; sem resposta: {Truncate(string.Join(", ", failures))}" : ""),
         };
     }
 

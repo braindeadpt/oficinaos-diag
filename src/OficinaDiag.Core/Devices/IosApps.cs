@@ -168,7 +168,7 @@ internal static class IosAppDecisions
         var system = inv.Apps.Count - user;
         yield return ("ios.apps.count", new IosDecisions.Reading("info",
             inv.Apps.Count.ToString(CultureInfo.InvariantCulture),
-            $"{user} de utilizador · {system} de sistema"));
+            $"{user} de utilizador, {system} de sistema"));
 
         var withUsage = inv.Apps.Where(a => a.HasUsage).ToList();
         if (withUsage.Count == 0)
@@ -189,7 +189,7 @@ internal static class IosAppDecisions
         var top = withUsage.OrderByDescending(a => a.TotalBytes).Take(5).ToList();
         yield return ("ios.apps.top", new IosDecisions.Reading("info",
             $"{top[0].DisplayName} — {FormatSize(top[0].TotalBytes)}",
-            "maiores consumidores: " + string.Join(" · ",
+            "maiores consumidores: " + string.Join(", ",
                 top.Select(a => $"{a.DisplayName} {FormatSize(a.TotalBytes)}"))));
     }
 }

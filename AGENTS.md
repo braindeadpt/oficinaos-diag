@@ -7,7 +7,7 @@
 certo com o runner `windows-2022` do CI:
 
 - Máquinas Win11 locais têm **Segoe UI Variable Text**; o Server 2022 do
-  runner não. O Fluent theme declara
+  runner não. Os temas declaram
   `Segoe UI Variable Text, Segoe UI` — a métrica do texto muda, o layout
   das janelas muda (altura/largura) e o baseline falha sempre com
   "mesmas dimensões" ou "% de pixéis diferentes".
@@ -122,7 +122,7 @@ Notas:
 
 ### Flakiness conhecida do harness
 
-Os testes de teclado do combo (`combo-terminal-aberto`) e os avisos de
+Os testes de teclado do combo (`combo-claro-aberto`) e os avisos de
 "falha repetida" dependem de foco de janela real — podem falhar de forma
 intermitente em runs concorrentes. Uma falha isolada desses não é
 regressão: corre outra vez antes de investigar código.

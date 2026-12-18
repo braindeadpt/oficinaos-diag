@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Aparelho ligado — estado</title>
+
+</head>
+<body>
+
+
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F56D6}a:hover{color:#163F9E}
+button{font:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #7FA6FF;outline-offset:2px}
+summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+</style>
+
+<div style="min-height:1040px;background:#0C1528;font-family:'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;color:#E8EEF8;display:flex;flex-direction:column">
+
+<header style="display:flex;align-items:center;gap:16px;padding:12px 24px;background:#14213B;border-bottom:1px solid #26365A;flex-wrap:wrap">
+<div style="display:flex;align-items:center;gap:10px;flex:1;min-width:200px">
+<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="8" fill="#1F56D6"/><rect x="10" y="6" width="10" height="18" rx="2.5" fill="none" stroke="#FFFFFF" stroke-width="2"/><circle cx="15" cy="20.5" r="1.2" fill="#FFFFFF"/></svg>
+<span style="font-family:Archivo,sans-serif;font-stretch:88%;font-weight:800;font-size:17px">OficinaOS Diag</span>
+</div>
+<button style="display:flex;align-items:center;gap:8px;border:1px solid #8AB0FF;background:transparent;color:#8AB0FF;border-radius:6px;padding:9px 16px;font-weight:600;font-size:14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Mostrar ao cliente</button>
+<div role="group" aria-label="Perfil" style="display:flex;background:#0C1528;border-radius:6px;padding:3px">
+<button style="border:0;border-radius:8px;padding:8px 16px;background:#14213B;color:#E8EEF8;font-weight:600;font-size:14px">Balcão</button>
+<button style="border:0;border-radius:8px;padding:8px 16px;background:transparent;color:#A3B1C8;font-weight:500;font-size:14px">Técnico</button>
+</div>
+</header>
+
+<nav aria-label="Aparelho" style="display:flex;align-items:flex-end;gap:28px;padding:0 24px;background:#14213B;border-bottom:1px solid #26365A;flex-wrap:wrap">
+<div style="padding:12px 0;font-weight:700;font-size:15px">Galaxy S21 <span style="font-weight:400;color:#A3B1C8">ligado há 2 min</span></div>
+<a href="#" aria-current="page" style="padding:14px 2px 12px;color:#E8EEF8;font-weight:700;text-decoration:none;border-bottom:3px solid #8AB0FF">Estado</a>
+<a href="#" style="padding:14px 2px 12px;color:#A3B1C8;font-weight:500;text-decoration:none">Resolver</a>
+<a href="#" style="padding:14px 2px 12px;color:#A3B1C8;font-weight:500;text-decoration:none">Instalar</a>
+<a href="#" style="padding:14px 2px 12px;color:#A3B1C8;font-weight:500;text-decoration:none">Entregar</a>
+</nav>
+
+<main style="flex:1;display:flex;flex-wrap:wrap;gap:32px;padding:28px 32px;align-items:flex-start">
+
+<section aria-label="Mapa do telemóvel" style="flex:0 0 260px;display:flex;flex-direction:column;align-items:center;gap:18px">
+<div style="width:220px;height:440px;position:relative"><svg width="228" height="440" viewBox="-4 0 228 440" aria-hidden="true" style="position:absolute;left:-4px;top:0">
+<rect x="-3" y="92" width="5" height="34" rx="2" fill="#2A3A5C"/><rect x="-3" y="134" width="5" height="34" rx="2" fill="#2A3A5C"/><rect x="218" y="118" width="5" height="48" rx="2" fill="#2A3A5C"/>
+<rect x="0" y="0" width="220" height="440" rx="38" fill="#2A3A5C"/><rect x="1" y="1" width="218" height="438" rx="37" fill="none" stroke="#FFFFFF" stroke-opacity=".10" stroke-width="2"/>
+<rect x="9" y="9" width="202" height="422" rx="30" fill="#0A1222"/>
+<rect x="92" y="4" width="36" height="2" rx="1" fill="#0A1222" fill-opacity=".45"/>
+<circle cx="110" cy="25" r="6.5" fill="#2A3A5C"/><circle cx="111.5" cy="23.5" r="1.6" fill="#FFFFFF" fill-opacity=".25"/>
+<rect x="96" y="435.5" width="28" height="2.5" rx="1.2" fill="#0A1222" fill-opacity=".35"/><circle cx="186" cy="396" r="1.6" fill="#3A2A10"/><circle cx="190" cy="396" r="1.6" fill="#3A2A10"/>
+</svg>
+<div style="position:absolute;right:14px;bottom:30px;width:28px;height:28px;border-radius:5px;background:#A65A00;color:#FFFFFF;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;border:3px solid #14213B;box-shadow:0 0 0 8px rgba(166,90,0,.22)">1</div>
+<div style="position:absolute;left:50%;top:150px;transform:translateX(-50%);width:28px;height:28px;border-radius:5px;background:#A65A00;color:#FFFFFF;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;border:3px solid #14213B;box-shadow:0 0 0 8px rgba(166,90,0,.22)">2</div>
+</div>
+<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px;width:100%">
+<li style="display:flex;gap:8px;align-items:center"><span style="width:20px;height:20px;border-radius:5px;background:#A65A00;color:#FFFFFF;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center">1</span>Ecrã, canto inferior direito</li>
+<li style="display:flex;gap:8px;align-items:center"><span style="width:20px;height:20px;border-radius:5px;background:#A65A00;color:#FFFFFF;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center">2</span>Processador (interior)</li>
+</ul>
+<dl style="margin:0;display:grid;grid-template-columns:auto auto;gap:6px 16px;font-size:14px;width:100%">
+<dt style="color:#A3B1C8">Sistema</dt><dd style="margin:0;font-weight:600">Android 14</dd>
+<dt style="color:#A3B1C8">Armazenamento</dt><dd style="margin:0;font-weight:600">128 GB</dd>
+<dt style="color:#A3B1C8">Diagnóstico</dt><dd style="margin:0;font-weight:600">hoje, 10:42</dd>
+</dl>
+</section>
+
+<section style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px">
+
+<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+<div style="display:flex;gap:12px;flex:none;align-items:flex-start">
+<div style="transform:rotate(-3deg);border:3px double #8AB0FF;border-radius:6px;padding:6px 14px 8px;display:flex;flex-direction:column;align-items:center;color:#8AB0FF">
+<span style="font-size:11px;font-weight:700">Funcionamento</span>
+<span style="font-family:Archivo,sans-serif;font-stretch:88%;font-weight:800;font-size:52px;line-height:1">B</span>
+<span style="font-size:11px">provisória</span></div>
+<div style="border:2px dashed #3A4D77;border-radius:6px;padding:6px 12px 8px;display:flex;flex-direction:column;align-items:center;color:#A3B1C8;margin-top:6px">
+<span style="font-size:11px;font-weight:700">Aspeto</span>
+<span style="font-family:Archivo,sans-serif;font-stretch:88%;font-weight:700;font-size:34px;line-height:1.1">?</span>
+<span style="font-size:11px">falta ver</span></div></div>
+<div style="flex:1;min-width:280px">
+<h1 style="margin:0;font-family:Archivo,sans-serif;font-stretch:88%;font-weight:800;font-size:32px;line-height:1.15;letter-spacing:0">Está a funcionar bem, com dois avisos</h1>
+<p style="margin:8px 0 0;font-size:15px;line-height:1.5;color:#A3B1C8">14 de 15 testes feitos. Falta a gaveta do SIM, por isso a nota ainda pode mudar. O aspeto exterior ainda não foi avaliado: <a href="#" style="color:#8AB0FF">fazer o checklist físico</a> (2 min).</p>
+</div>
+</div>
+
+<div style="background:#14213B;border:1px solid #26365A;border-radius:8px;overflow:hidden">
+<h2 style="margin:0;padding:14px 20px 4px;font-size:15px;font-weight:700;color:#A3B1C8">A ver</h2>
+<details open style="border-bottom:1px solid #26365A">
+<summary style="display:flex;gap:14px;align-items:center;padding:14px 20px">
+<span style="flex:none;width:28px;height:28px;border-radius:5px;background:#A65A00;color:#FFFFFF;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center">1</span>
+<span style="flex:1"><b>Ecrã</b><br><span style="color:#C3CFE3">2 pontos que não acendem, no canto inferior direito. Não afetam o uso; notam-se em fundo branco.</span></span>
+<span style="display:flex;align-items:center;gap:6px;color:#F0A24A;font-weight:700;font-size:14px;flex:none"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l7 12.5H1z" fill="currentColor"/><path d="M8 6v3.5" stroke="#14213B" stroke-width="1.6"/><circle cx="8" cy="11.6" r=".9" fill="#14213B"/></svg>Atenção</span>
+</summary>
+<div style="margin:0 20px 16px 62px;padding:12px 16px;border-radius:6px;background:#0C1528;font-size:14px;line-height:1.6;color:#C3CFE3">Teste de píxeis feito a 10:43 em 5 cores. Píxeis afetados: 2 (x 1012–1013, y 2240). Recomendado: mostrar ao cliente e anotar na ficha. Troca de ecrã só se o cliente o pedir.</div>
+</details>
+<details>
+<summary style="display:flex;gap:14px;align-items:center;padding:14px 20px">
+<span style="flex:none;width:28px;height:28px;border-radius:5px;background:#A65A00;color:#FFFFFF;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center">2</span>
+<span style="flex:1"><b>Temperatura</b><br><span style="color:#C3CFE3">Está a aquecer mais do que o normal parado (41 °C; o habitual é até 38 °C). Pode ser uma aplicação a trabalhar em segundo plano.</span></span>
+<span style="display:flex;align-items:center;gap:6px;color:#F0A24A;font-weight:700;font-size:14px;flex:none"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l7 12.5H1z" fill="currentColor"/><path d="M8 6v3.5" stroke="#14213B" stroke-width="1.6"/><circle cx="8" cy="11.6" r=".9" fill="#14213B"/></svg>Atenção</span>
+</summary>
+</details>
+</div>
+
+<div style="border-top:2px solid #26365A;padding:12px 2px 4px">
+<h2 style="margin:0 0 12px;font-size:15px;font-weight:700;color:#A3B1C8">Está bem</h2>
+<ul style="margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px 24px;font-size:14px;line-height:1.45">
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:1px" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#157A52"/><path d="M5.2 9.2l2.5 2.4 5-5" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span><b>Bateria a 94 %</b><br><span style="color:#C3CFE3">Aguenta quase como nova</span></span></li>
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:1px" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#157A52"/><path d="M5.2 9.2l2.5 2.4 5-5" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span><b>Carregamento</b><br><span style="color:#C3CFE3">Porta e cabo a funcionar</span></span></li>
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:1px" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#157A52"/><path d="M5.2 9.2l2.5 2.4 5-5" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span><b>Toque</b><br><span style="color:#C3CFE3">Todo o ecrã responde</span></span></li>
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:1px" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#157A52"/><path d="M5.2 9.2l2.5 2.4 5-5" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span><b>Câmaras e som</b><br><span style="color:#C3CFE3">Frente, traseira, altifalante</span></span></li>
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:1px" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#157A52"/><path d="M5.2 9.2l2.5 2.4 5-5" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span><b>Espaço livre</b><br><span style="color:#C3CFE3">74 de 128 GB livres</span></span></li>
+<li style="display:flex;gap:10px"><svg width="18" height="18" viewBox="0 0 18 18" style="flex:none;margin-top:1px" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="#A3B1C8" stroke-width="2" stroke-dasharray="3 2.4"/></svg><span><b>Gaveta do SIM</b><br><span style="color:#C3CFE3">Não testado — <a href="#" style="color:#8AB0FF">testar agora</a></span></span></li>
+</ul>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+<button style="border:0;border-radius:6px;padding:13px 22px;background:#1F56D6;color:#FFFFFF;font-weight:700;font-size:15px">Criar ficha de reparação</button>
+<button style="border:1px solid #3A4D77;border-radius:6px;padding:12px 20px;background:#14213B;color:#E8EEF8;font-weight:600;font-size:15px">Guardar relatório</button>
+</div>
+
+<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:#1B2D55;border-radius:8px;padding:16px 20px">
+<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true" style="flex:none"><rect width="34" height="34" rx="7" fill="#1F56D6"/><rect x="8" y="8" width="13" height="13" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.6"/><path d="M11 8V6M15 8V6M11 23v-2M15 23v-2M8 12H6M8 16H6M23 12h-2M23 16h-2" stroke="#FFFFFF" stroke-width="1.4"/><circle cx="20" cy="20" r="5.2" fill="#1F56D6" stroke="#FFFFFF" stroke-width="2"/><path d="M24 24l4.5 4.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/></svg>
+<div style="flex:1;min-width:260px"><b>Porque está a aquecer?</b> <span style="color:#C3CFE3">A análise com IA vê o que está a correr no telemóvel e explica a causa em linguagem simples.</span></div>
+<span style="font-size:14px;font-weight:600;color:#6FD8A6">Grátis até ao fim da promoção de Natal</span>
+<button style="border:1px solid #1F56D6;border-radius:6px;padding:10px 18px;background:#14213B;color:#8AB0FF;font-weight:700;font-size:14px">Analisar com IA</button>
+</div>
+
+<details style="font-size:14px;color:#A3B1C8">
+<summary style="font-weight:600;color:#8AB0FF">Detalhes técnicos</summary>
+<pre style="margin:10px 0 0;padding:14px;border-radius:6px;background:#0E1B33;color:#C9D6F2;font-size:12.5px;line-height:1.6;overflow-x:auto">battery.health   94 %   (3 760 / 4 000 mAh · 312 ciclos)
+thermal.soc      41,2 °C   [warn]
+screen.deadpixels 2   [warn]
+usb.negotiated   5 V / 1,5 A</pre>
+</details>
+<footer style="display:flex;flex-wrap:wrap;gap:6px 22px;padding-top:12px;border-top:1px dashed #3A4D77;font-size:12.5px;color:#A3B1C8;font-variant-numeric:tabular-nums">
+<span>Relatório D-7F3A-21</span><span>Atendido por Ana</span><span>17/12/2026 10:42</span><span>OficinaOS Diag 2.4</span></footer>
+</section>
+</main>
+</div>
+
+
+</body>
+</html>

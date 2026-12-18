@@ -34,7 +34,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var title = $"OFICINA-OS // DIAG — {serial}";
+        var title = $"OficinaOS Diag — {serial}";
         var psi = ScrcpyMirror.CreateProcessInfo(baseDir, _deviceExec.AdbPath, serial, title);
         if (psi is null) return; // serial rejeitado — o detetor só dá serials adb válidos
 

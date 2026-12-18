@@ -20,7 +20,7 @@
 <div id="wrap">
   <div id="stage">
     <canvas id="cv"></canvas>
-    <div id="hud">PERFIL DE DESEMPENHO<br><small>não uses o aparelho · mantém o ecrã ligado</small></div>
+    <div id="hud">PERFIL DE DESEMPENHO<br><small>não uses o aparelho — mantém o ecrã ligado</small></div>
     <div id="stat">a preparar…</div>
   </div>
 </div>
@@ -167,7 +167,7 @@
     // Feedback vivo para o técnico — 5–10 min de stress precisam de sinal.
     // Os segundos que faltam são de stress ATIVO, não de relógio.
     var left = Math.max(0, Math.ceil(secs - activeMs(now) / 1000));
-    stat.textContent = 'stress a correr — ' + Math.round(f) + ' fps · faltam ' + left + 's';
+    stat.textContent = 'stress a correr — ' + Math.round(f) + ' fps, faltam ' + left + 's';
   }
 
   /* Entrega com retry — mesmo padrão do device-test: o PC pode estar a
@@ -258,7 +258,7 @@
     /* Sinal de alinhamento: o host começa a amostrar AGORA. Sem ele as
        medições térmicas/corrente podiam ser de um telemóvel em idle. */
     fetch('perf-started').catch(function () {});
-    stat.textContent = 'stress a correr — ' + secs + 's · mantém o ecrã ligado';
+    stat.textContent = 'stress a correr — ' + secs + 's, mantém o ecrã ligado';
     requestAnimationFrame(frame);
     /* Failsafe por watchdog: termina quando o tempo ATIVO chega ao fim
        ou quando o relógio passa do teto — cobre RAF estrangulado por
