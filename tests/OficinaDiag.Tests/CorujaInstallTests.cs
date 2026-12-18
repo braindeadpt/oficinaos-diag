@@ -239,6 +239,78 @@ public sealed class CorujaInstallTests
     }
 
     [Fact]
+    public void ExperimenteAgora_SemRespostas_NaoAvanca()
+    {
+        var vazio = new Dictionary<string, CorujaProofAnswer?>(StringComparer.Ordinal);
+        Assert.False(CorujaCompat.ProvasCompletas(vazio));
+
+        // Responder a três das quatro provas também não chega.
+        var parcial = CorujaCompat.ProofIds.Skip(1)
+            .ToDictionary(id => id, _ => (CorujaProofAnswer?)new CorujaProofAnswer(CorujaProofOutcome.Funcionou, null), StringComparer.Ordinal);
+        Assert.False(CorujaCompat.ProvasCompletas(parcial));
+    }
+
+    [Fact]
+    public void ExperimenteAgora_TodasRespondidas_MesmoQueNaoTestei_Avanca()
+    {
+        var completo = CorujaCompat.ProofIds
+            .ToDictionary(id => id, _ => (CorujaProofAnswer?)new CorujaProofAnswer(CorujaProofOutcome.NaoTestei, null), StringComparer.Ordinal);
+        Assert.True(CorujaCompat.ProvasCompletas(completo));
+
+        completo["ligar_favorito"] = new CorujaProofAnswer(CorujaProofOutcome.NaoFuncionou, "chamada_nao_saiu");
+        completo["ver_foto"] = new CorujaProofAnswer(CorujaProofOutcome.Funcionou, null);
+        Assert.True(CorujaCompat.ProvasCompletas(completo));
+    }
+
+    [Fact]
+    public void ExperimenteAgora_NaoFuncionouSemMotivoEscolhido_NaoAvanca()
+    {
+        var completo = CorujaCompat.ProofIds
+            .ToDictionary(id => id, _ => (CorujaProofAnswer?)new CorujaProofAnswer(CorujaProofOutcome.Funcionou, null), StringComparer.Ordinal);
+        completo["receber_chamada"] = new CorujaProofAnswer(CorujaProofOutcome.NaoFuncionou, null);
+        Assert.False(CorujaCompat.ProvasCompletas(completo));
+
+        // Um motivo fora da lista fixa também não serve — tem de ser escolhido da lista.
+        completo["receber_chamada"] = new CorujaProofAnswer(CorujaProofOutcome.NaoFuncionou, "motivo_inventado");
+        Assert.False(CorujaCompat.ProvasCompletas(completo));
+
+        completo["receber_chamada"] = new CorujaProofAnswer(CorujaProofOutcome.NaoFuncionou, "nao_tocou");
+        Assert.True(CorujaCompat.ProvasCompletas(completo));
+    }
+
+    [Fact]
+    public void VersaoInstalada_VersionNameRealGanhaAoCatalogo()
+    {
+        var artifacts = new[] { new RecipeArtifactEntry("coruja-apk", "https://x", "1.0.0", "a", "b") };
+        var dump = "versionCode=42 minSdk=28\n    versionName=3.4.2 targetSdk=34\n";
+
+        var resolution = CorujaCompletionBuilder.ResolveInstalledVersion(
+            CorujaCompletionBuilder.ParseVersionName(dump), artifacts);
+
+        Assert.Equal("3.4.2", resolution.VersionToReport);
+        Assert.False(resolution.UsedCatalogFallback);
+        Assert.Equal("1.0.0", resolution.CatalogVersion);
+    }
+
+    [Fact]
+    public void VersaoInstalada_SemLeituraOuFormatoEstranho_CaiParaOCatalogo()
+    {
+        var artifacts = new[] { new RecipeArtifactEntry("coruja-apk", "https://x", "1.0.0", "a", "b") };
+
+        Assert.Null(CorujaCompletionBuilder.ParseVersionName(""));
+        Assert.Null(CorujaCompletionBuilder.ParseVersionName("sem linha de versão"));
+
+        // A Cloud exige x.y.z — um versionName fora desse formato não pode ir no complete.
+        var estranho = CorujaCompletionBuilder.ResolveInstalledVersion("3.4-beta", artifacts);
+        Assert.True(estranho.UsedCatalogFallback);
+        Assert.Equal("1.0.0", estranho.VersionToReport);
+
+        var ilegivel = CorujaCompletionBuilder.ResolveInstalledVersion(null, artifacts);
+        Assert.True(ilegivel.UsedCatalogFallback);
+        Assert.Equal("1.0.0", ilegivel.VersionToReport);
+    }
+
+    [Fact]
     public async Task Limpeza_InventarioVazio_EmiteMedicoesParaAsCapturas()
     {
         // Num aparelho já limpo (ou emulador sem bloatware) não há nada para

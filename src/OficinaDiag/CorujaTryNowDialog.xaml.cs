@@ -23,23 +23,31 @@ public sealed partial class CorujaTryNowDialog : Window
         DoneButton.Content = L10n.Btn("coruja.try.done");
 
         foreach (var proof in CorujaCompat.ProofIds)
-            _rows.Add(new ProofRow(proof));
+        {
+            var row = new ProofRow(proof);
+            row.PropertyChanged += (_, _) => RefreshDoneState();
+            _rows.Add(row);
+        }
         ProofItems.ItemsSource = _rows;
+        RefreshDoneState();
+    }
+
+    private void RefreshDoneState()
+    {
+        var state = new Dictionary<string, CorujaProofAnswer?>(StringComparer.Ordinal);
+        foreach (var row in _rows)
+            state[row.ProofId] = row.CurrentAnswer();
+        DoneButton.IsEnabled = CorujaCompat.ProvasCompletas(state);
     }
 
     public IReadOnlyDictionary<string, CorujaProofAnswer> Answers()
     {
         var result = new Dictionary<string, CorujaProofAnswer>(StringComparer.Ordinal);
         foreach (var row in _rows)
-        {
-            var outcome = row.Failed ? CorujaProofOutcome.NaoFuncionou
-                : row.Worked ? CorujaProofOutcome.Funcionou
-                : CorujaProofOutcome.NaoTestei;
-            var motive = outcome == CorujaProofOutcome.NaoFuncionou && row.MotiveIndex >= 0
-                ? CorujaCompat.Motivos[Math.Min(row.MotiveIndex, CorujaCompat.Motivos.Count - 1)]
-                : null;
-            result[row.ProofId] = new CorujaProofAnswer(outcome, motive);
-        }
+            // Fechar a janela sem responder nunca inventa sucesso nem falha:
+            // o que ficou por escolher vai como «não testei».
+            result[row.ProofId] = row.CurrentAnswer()
+                ?? new CorujaProofAnswer(CorujaProofOutcome.NaoTestei, null);
         return result;
     }
 
@@ -52,9 +60,9 @@ public sealed partial class CorujaTryNowDialog : Window
     private sealed class ProofRow : INotifyPropertyChanged
     {
         private bool _worked;
-        private bool _failed = true;
+        private bool _failed;
         private bool _untested;
-        private int _motiveIndex = CorujaCompat.Motivos.Count - 1;
+        private int _motiveIndex = -1;
 
         public ProofRow(string proofId)
         {
@@ -67,10 +75,21 @@ public sealed partial class CorujaTryNowDialog : Window
             UntestedText = L10n.T("coruja.try.untested");
             MotiveLabel = L10n.T("coruja.try.motive");
             MotiveTexts = CorujaCompat.Motivos.Select(m => L10n.T("coruja.try.motive." + m)).ToList();
-            // Por omissão: não testei. Isto evita enviar «não funcionou» só porque
-            // a primeira opção visual ficaria marcada.
-            Failed = false;
-            Untested = true;
+            // Nada vem pré-marcado: a resposta tem de ser uma escolha explícita,
+            // e «Não testei» só conta quando a pessoa o escolhe.
+        }
+
+        /// <summary>A resposta atual da linha, ou null enquanto nenhuma opção foi escolhida.</summary>
+        public CorujaProofAnswer? CurrentAnswer()
+        {
+            if (!Worked && !Failed && !Untested) return null;
+            var outcome = Failed ? CorujaProofOutcome.NaoFuncionou
+                : Worked ? CorujaProofOutcome.Funcionou
+                : CorujaProofOutcome.NaoTestei;
+            var motive = outcome == CorujaProofOutcome.NaoFuncionou && MotiveIndex >= 0
+                ? CorujaCompat.Motivos[Math.Min(MotiveIndex, CorujaCompat.Motivos.Count - 1)]
+                : null;
+            return new CorujaProofAnswer(outcome, motive);
         }
 
         public string ProofId { get; }

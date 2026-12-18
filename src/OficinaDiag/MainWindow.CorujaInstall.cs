@@ -128,14 +128,33 @@ public partial class MainWindow
             }
 
             RecipeRunWindow? window = null;
-            Task<CorujaCompletionPayload> CollectCompletion(CancellationToken ct)
+            async Task<CorujaCompletionPayload> CollectCompletion(CancellationToken ct)
             {
                 ct.ThrowIfCancellationRequested();
                 if (window is null) throw new InvalidOperationException("janela de execução em falta");
-                var payload = window.Dispatcher.CheckAccess()
-                    ? CollectCorujaCompletion(window, claim, precheck, diagVersion)
-                    : window.Dispatcher.Invoke(() => CollectCorujaCompletion(window, claim, precheck, diagVersion));
-                return Task.FromResult(payload);
+                // A versão reportada é a que ficou mesmo no aparelho; a do
+                // catálogo fica só no registo local (a Cloud é estrita e não
+                // aceita campos extra no corpo do complete).
+                string? deviceVersion = null;
+                try
+                {
+                    var dump = await exec.ExecuteAsync(serial,
+                        AdbCommands.DumpsysPackage("pt.oficinaos.coruja"), 10000, ct);
+                    deviceVersion = CorujaCompletionBuilder.ParseVersionName(dump.Output);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    deviceVersion = null;
+                }
+                var resolution = CorujaCompletionBuilder.ResolveInstalledVersion(
+                    deviceVersion, claim.License.Artifacts);
+                if (resolution.UsedCatalogFallback)
+                    OficinaDiag.Log.AppLog.Write($"coruja: versionName ilegível no aparelho — complete usa a versão do catálogo {resolution.CatalogVersion}");
+                else
+                    OficinaDiag.Log.AppLog.Write($"coruja: versão no aparelho {resolution.VersionToReport} (catálogo {resolution.CatalogVersion})");
+                return window.Dispatcher.CheckAccess()
+                    ? CollectCorujaCompletion(window, claim, precheck, diagVersion, resolution)
+                    : window.Dispatcher.Invoke(() => CollectCorujaCompletion(window, claim, precheck, diagVersion, resolution));
             }
 
             async Task CompleteCloud(CorujaCompletionPayload payload, CancellationToken ct)
@@ -182,14 +201,15 @@ public partial class MainWindow
         RecipeRunWindow window,
         CorujaInstallClaim claim,
         CorujaInstallPrecheck precheck,
-        string diagVersion)
+        string diagVersion,
+        CorujaInstalledVersionResolution versionResolution)
     {
         var dialog = new CorujaTryNowDialog { Owner = window };
         dialog.ShowDialog();
         var answers = dialog.Answers();
         var verifications = CorujaCompletionBuilder.AutomaticVerifications(
             window.ViewModel.StepRows.Select(row => (row.LabelKey, row.Status)));
-        var installedVersion = CorujaCompletionBuilder.InstalledVersion(claim.License.Artifacts);
+        var installedVersion = versionResolution.VersionToReport;
         var brand = (_report?.Device.Brand ?? "").Trim().ToLowerInvariant();
         var model = (_report?.Device.Model ?? window.ViewModel.DeviceLine ?? "").Trim();
         var marketing = _report?.Device.MarketingName;

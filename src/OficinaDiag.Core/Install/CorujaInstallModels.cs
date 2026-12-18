@@ -49,6 +49,23 @@ public static class CorujaCompat
         "outro",
     ];
 
+    /// <summary>
+    /// A validação do «Experimente agora» mora no Core para ser testável sem
+    /// WPF: nenhuma prova vem pré-marcada e concluir exige resposta explícita
+    /// em todas — «Não testei» conta como resposta, mas tem de ser escolhido.
+    /// «Não funcionou» exige um motivo da lista fixa, também ele escolhido.
+    /// </summary>
+    public static bool ProvaCompleta(CorujaProofAnswer? answer)
+    {
+        if (answer is null) return false;
+        if (answer.Outcome != CorujaProofOutcome.NaoFuncionou) return true;
+        return !string.IsNullOrWhiteSpace(answer.Motivo)
+            && Motivos.Contains(answer.Motivo, StringComparer.Ordinal);
+    }
+
+    public static bool ProvasCompletas(IReadOnlyDictionary<string, CorujaProofAnswer?> provas) =>
+        ProofIds.All(id => provas.TryGetValue(id, out var answer) && ProvaCompleta(answer));
+
     public static object BuildPayload(
         string fabricante,
         string modelo,
