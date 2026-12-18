@@ -16,7 +16,7 @@ internal static class DeviceValidation
     private static readonly Regex PackageChars = new(@"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*\z", RegexOptions.Compiled);
     private static readonly Regex PropChars = new(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z", RegexOptions.Compiled);
     private static readonly Regex SettingsKeyChars = new(@"\A[A-Za-z][A-Za-z0-9_]{0,127}\z", RegexOptions.Compiled);
-    private static readonly Regex SettingValueChars = new(@"\A[A-Za-z0-9_.:+-]{1,128}\z", RegexOptions.Compiled);
+    private static readonly Regex SettingValueChars = new(@"\A[A-Za-z0-9_.:,+\-]{1,128}\z", RegexOptions.Compiled);
     private static readonly Regex PermissionChars = new(@"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+\z", RegexOptions.Compiled);
     private static readonly Regex OpChars = new(@"\A[A-Z][A-Z0-9_]{1,63}\z", RegexOptions.Compiled);
     private static readonly Regex ActionChars = new(@"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+\z", RegexOptions.Compiled);
@@ -116,8 +116,14 @@ internal static class DeviceValidation
         if (cls.StartsWith('.'))
             return cls.Length > 1 && cls[1..].Split('.', StringSplitOptions.None)
                 .All(static part => part.Length > 0 && char.IsLetter(part[0]));
-        return IsValidPackageName(cls) &&
-            cls.StartsWith(package + ".", StringComparison.Ordinal);
+        if (cls.StartsWith(package + ".", StringComparison.Ordinal))
+            return IsValidPackageName(cls);
+        // A Coruja publicada mudou de applicationId para pt.oficinaos.coruja,
+        // mas as classes Java herdadas do projeto continuam em org.abueloos.os.
+        // É a única exceção conhecida e fica nomeada — não uma abertura genérica.
+        return package == "pt.oficinaos.coruja"
+            && cls.StartsWith("org.abueloos.os.", StringComparison.Ordinal)
+            && IsValidPackageName(cls);
     }
 
     public static bool IsValidRemoteTmpPath(string? path) =>

@@ -10,7 +10,7 @@ namespace OficinaDiag.Cloud;
 /// Talks to oficinaos-cloud. Everything here is opt-in (Pro): the free scan
 /// path never touches the network.
 /// </summary>
-public sealed class CloudClient
+public sealed partial class CloudClient
 {
     // 150s: AI reports carry crash logs and the LLM needs thinking time —
     // 30s was hit in the field. The other calls answer in ms anyway.

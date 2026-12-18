@@ -92,12 +92,17 @@ public sealed class ArtifactStore : IRecipeArtifactResolver, IDisposable
         return true;
     }
 
+    private static bool IsLoopbackHost(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+        || host is "127.0.0.1" or "::1" or "[::1]";
+
     private static void ValidateEntry(RecipeArtifactEntry entry)
     {
         if (!ArtifactIdPattern.IsMatch(entry.Id))
             throw new ArtifactStoreException("invalid-id", "artifactId inválido");
-        if (!Uri.TryCreate(entry.Url, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)
-            throw new ArtifactStoreException("url-not-https", "URL de artefacto tem de ser https");
+        if (!Uri.TryCreate(entry.Url, UriKind.Absolute, out var url) ||
+            (url.Scheme != Uri.UriSchemeHttps && !(url.Scheme == Uri.UriSchemeHttp && IsLoopbackHost(url.Host))))
+            throw new ArtifactStoreException("url-not-https", "URL de artefacto tem de ser https (http só em loopback local)");
         if (!string.IsNullOrEmpty(url.UserInfo))
             throw new ArtifactStoreException("url-userinfo", "URL de artefacto não pode ter credenciais");
         if (string.IsNullOrWhiteSpace(entry.Version) || entry.Version.Length > 64)

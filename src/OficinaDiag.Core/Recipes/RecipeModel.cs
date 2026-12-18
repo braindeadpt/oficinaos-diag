@@ -31,7 +31,8 @@ public sealed record RecipeInput(
     double? Min,
     double? Max,
     bool Hidden = false,
-    RecipeOptionsSource? OptionsFrom = null);
+    RecipeOptionsSource? OptionsFrom = null,
+    bool Sensitive = false);
 
 /// <summary>
 /// Origem dinâmica das opções de uma escolha: uma ação de leitura do catálogo

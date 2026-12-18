@@ -343,6 +343,32 @@ internal static partial class Program
                     Verificar($"instalar-tooold-{tema}: botão instalar desligado com Android velho",
                         botao?.IsEnabled == false);
                 });
+            // DG-6b: a linha de compatibilidade do cartão Coruja com dados
+            // fictícios injetados — o harness não tem Cloud, por isso cada
+            // estado é escrito à mão como a MainWindow o compõe.
+            foreach (var (estado, linha) in new (string, string)[]
+            {
+                ("confirmado", L10n.F("install.compat.confirmado", 3)),
+                ("instalado", L10n.F("install.compat.instalado", 1)),
+                ("problemas", L10n.F("install.compat.instalado", 2) + " "
+                    + L10n.F("install.compat.problems",
+                        L10n.T("coruja.try.motive.chamada_nao_saiu") + "; " + L10n.T("coruja.try.motive.nao_tocou"))),
+                ("semdados", L10n.T("install.compat.semdados")),
+            })
+            {
+                Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                    Path.Combine(destino, $"instalar-compat-{estado}-{tema}.png"), 1280, 800,
+                    areaEcra: areaPrincipal,
+                    ajustar: w =>
+                    {
+                        MostrarRedesign(w, "ShowInstall", $"instalar-compat-{estado}-{tema}");
+                        (w.FindName("InstallScreen") as OficinaDiag.Views.InstallView)?.ShowCompatLine(linha);
+                        var view = (w.FindName("InstallScreen") as OficinaDiag.Views.InstallView)
+                            ?.FindName("CompatCloudLine") as FrameworkElement;
+                        Verificar($"instalar-compat-{estado}-{tema}: linha de compatibilidade visível",
+                            view?.Visibility == Visibility.Visible);
+                    });
+            }
             // consentimento do modo técnico — diálogo próprio, nunca MessageBox
             Capturar(() => new TechnicianConsentDialog(),
                 Path.Combine(destino, $"tecnico-consentimento-{tema}.png"), 640, 640,

@@ -92,11 +92,7 @@ public partial class MainWindow : Window
             else
                 Test_Click(TestButton, new RoutedEventArgs());
         };
-        InstallScreen.InstallRequested += async (_, voucher) =>
-        {
-            var result = await new PendingCorujaInstaller().InstallAsync(voucher);
-            InstallScreen.ShowInstallResult(result.MessageKey);
-        };
+        InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
         FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);
         UpdateHomeFooter();
         _ = VerifyToolsForHomeAsync();
@@ -183,7 +179,9 @@ public partial class MainWindow : Window
         ResolverScreen.Visibility = Visibility.Collapsed;
         DeliveryScreen.Visibility = Visibility.Collapsed;
         InstallScreen.Visibility = Visibility.Visible;
-        InstallScreen.SetPlan(InstallPlanner.Build(_report));
+        var installPlan = InstallPlanner.Build(_report);
+        InstallScreen.SetPlan(installPlan);
+        _ = UpdateCorujaCompatAsync(installPlan);
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();

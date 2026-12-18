@@ -65,7 +65,12 @@ public sealed record RecipeConfirmationRequest(
     string? ExplainKey,
     DeviceRisk Risk,
     bool CanUndo,
-    string? Item = null);
+    string? Item = null)
+{
+    /// <summary>Texto já localizado e específico da execução — usado por ações compostas
+    /// que só conhecem a lista concreta depois de lerem o aparelho.</summary>
+    public string? CustomText { get; init; }
+}
 
 /// <summary>Sondagem mínima para garantir que o alvo físico não mudou entre passos.</summary>
 public interface IRecipeDeviceProbe

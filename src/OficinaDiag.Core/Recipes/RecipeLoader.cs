@@ -125,7 +125,7 @@ public static class RecipeLoader
             var path = $"inputs[{index}]";
             if (el.ValueKind != JsonValueKind.Object) throw Bad($"{path} tem de ser objeto");
             RejectUnknown(el, path, "id", "type", "required", "multiple", "choices", "label", "default", "min", "max",
-                "hidden", "optionsFrom");
+                "hidden", "optionsFrom", "sensitive");
             var id = RequiredId(el, "id", path);
             if (!seen.Add(id)) throw Bad($"{path}: id repetido «{id}»");
             var typeText = RequiredString(el, "type", path);
@@ -197,7 +197,7 @@ public static class RecipeLoader
                 optionsFrom = new RecipeOptionsSource(optionsActionId, optionsParams, stripPrefix);
             }
             inputs.Add(new RecipeInput(id, type, required, multiple, choices, label, defaultValue, min, max,
-                hidden, optionsFrom));
+                hidden, optionsFrom, OptionalBool(el, "sensitive", false, path)));
             index++;
         }
         return inputs;

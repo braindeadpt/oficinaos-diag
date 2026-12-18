@@ -47,7 +47,6 @@ public sealed class SignedRecipeLoaderTests
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var envelope = SignEnvelope(key, PaidManifest);
-        Assert.Empty(SignedRecipeLoader.CatalogSigningPublicKey);
         var previous = SignedRecipeLoader.ActiveCatalogSigningPublicKey;
         SignedRecipeLoader.ActiveCatalogSigningPublicKey = "";
         try
@@ -59,6 +58,23 @@ public sealed class SignedRecipeLoaderTests
         {
             SignedRecipeLoader.ActiveCatalogSigningPublicKey = previous;
         }
+    }
+
+    [Fact]
+    public void ConstantePublicaEChaveP256ValidaENuncaVazia()
+    {
+        // A chave de produção é pública e não é segredo — mas se a constante
+        // ficar vazia ou corrompida num edit, o fail-closed esconderia o erro:
+        // tudo seria recusado sem ninguém perceber porquê.
+        Assert.False(string.IsNullOrWhiteSpace(SignedRecipeLoader.CatalogSigningPublicKey));
+        var bytes = Convert.FromBase64String(SignedRecipeLoader.CatalogSigningPublicKey);
+        using var ec = ECDsa.Create();
+        ec.ImportSubjectPublicKeyInfo(bytes, out _);
+        var parameters = ec.ExportParameters(false);
+        Assert.Equal("ECDsa", ec.SignatureAlgorithm);
+        Assert.Equal(32, parameters.Q.X!.Length); // P-256: coordenadas de 32 bytes
+        Assert.Equal(32, parameters.Q.Y!.Length);
+        Assert.Null(parameters.D); // só a parte pública — a privada nunca entra no repo
     }
 
     [Fact]

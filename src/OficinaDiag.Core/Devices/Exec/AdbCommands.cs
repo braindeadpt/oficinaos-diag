@@ -57,6 +57,9 @@ public static class AdbCommands
     public static DeviceCommand DumpsysAccount() =>
         Shell("android.dumpsys.account", DeviceRisk.Leitura, "dumpsys account");
 
+    public static DeviceCommand PmListFeatures() =>
+        Shell("android.pm-list-features", DeviceRisk.Leitura, "pm list features");
+
     public static DeviceCommand DumpsysDevicePolicy() =>
         Shell("android.dumpsys.device-policy", DeviceRisk.Leitura, "dumpsys device_policy");
 
@@ -188,6 +191,29 @@ public static class AdbCommands
             useCmdPackage
                 ? "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
                 : "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME");
+
+
+    public static DeviceCommand DumpsysWebViewUpdate() =>
+        Shell("android.dumpsys.webviewupdate", DeviceRisk.Leitura, "dumpsys webviewupdate");
+
+    public static DeviceCommand ResolveImageCapture() =>
+        Shell("android.resolve-image-capture", DeviceRisk.Leitura,
+            "cmd package resolve-activity --brief -a android.media.action.IMAGE_CAPTURE --user 0");
+
+    public static DeviceCommand QueryLauncherActivities() =>
+        Shell("android.query-launcher-activities", DeviceRisk.Leitura,
+            "pm query-activities --components -a android.intent.action.MAIN -c android.intent.category.LAUNCHER");
+
+    public static DeviceCommand LogcatTag(string tag)
+    {
+        if (!DeviceValidation.IsValidPropName(tag))
+            throw new ArgumentException("Tag de logcat inválida.", nameof(tag));
+        return Cmd("android.logcat-tag", DeviceRisk.Leitura,
+            ["logcat", "-d", "-s", tag + ":*"], Audit(("tag", tag)));
+    }
+
+    public static DeviceCommand ClearLogcat() =>
+        Cmd("android.logcat-clear", DeviceRisk.Reversivel, ["logcat", "-c"]);
 
     internal static DeviceCommand Bugreport(string localPath)
     {
@@ -350,6 +376,73 @@ public static class AdbCommands
             ["extras"] = extras is null or { Count: 0 } ? null : string.Join(",", extras.Select(e => e.Name)),
         };
         return Cmd("android.broadcast", DeviceRisk.Reversivel, args, audit);
+    }
+
+
+    public static DeviceCommand StartActivity(string component)
+    {
+        component = DeviceValidation.RequireComponent(component);
+        return Cmd("android.start-activity", DeviceRisk.Reversivel,
+            ShellTokens("am", "start", "--user", "0", "-n", component), Audit(("component", component)));
+    }
+
+    public static DeviceCommand DisableLockSettings() =>
+        Shell("android.locksettings.disable", DeviceRisk.Reversivel, "locksettings set-disabled true");
+
+    public static DeviceCommand EnableThreeButtonOverlay() =>
+        Shell("android.overlay.enable-three-button", DeviceRisk.Reversivel,
+            "cmd overlay enable com.android.internal.systemui.navbar.threebutton");
+
+    public static DeviceCommand SetAppLinksAllowed(string package, bool allowed)
+    {
+        package = RequirePackage(package);
+        return Cmd("android.app-links.allowed", DeviceRisk.Reversivel,
+            ShellTokens("pm", "set-app-links-allowed", "--user", "0", "--package", package, allowed ? "true" : "false"),
+            Audit(("package", package), ("allowed", allowed ? "true" : "false")));
+    }
+
+    public static DeviceCommand NotificationAllowDnd(string package)
+    {
+        package = RequirePackage(package);
+        return Cmd("android.notification.allow-dnd", DeviceRisk.Reversivel,
+            ShellTokens("cmd", "notification", "allow_dnd", package), Audit(("package", package)));
+    }
+
+    public static DeviceCommand DeviceIdleWhitelistAdd(string package)
+    {
+        package = RequirePackage(package);
+        return Cmd("android.deviceidle.whitelist-add", DeviceRisk.Reversivel,
+            ShellTokens("dumpsys", "deviceidle", "whitelist", "+" + package), Audit(("package", package)));
+    }
+
+    public static DeviceCommand RemoveRemoteTmpPath(string remotePath)
+    {
+        remotePath = DeviceValidation.RequireRemoteTmpPath(remotePath);
+        return Cmd("android.remote-tmp.remove", DeviceRisk.Destrutivo,
+            ShellTokens("rm", "-rf", remotePath), Audit(("remotePath", remotePath)));
+    }
+
+    public static DeviceCommand MakeRemoteTmpPath(string remotePath)
+    {
+        remotePath = DeviceValidation.RequireRemoteTmpPath(remotePath);
+        return Cmd("android.remote-tmp.mkdir", DeviceRisk.Reversivel,
+            ShellTokens("mkdir", "-p", remotePath), Audit(("remotePath", remotePath)));
+    }
+
+    public static DeviceCommand ChangeRemoteTmpMode(string remotePath, string mode)
+    {
+        remotePath = DeviceValidation.RequireRemoteTmpPath(remotePath);
+        if (mode is not ("644" or "755"))
+            throw new ArgumentException("Modo remoto não permitido.", nameof(mode));
+        return Cmd("android.remote-tmp.chmod", DeviceRisk.Reversivel,
+            ShellTokens("chmod", mode, remotePath), Audit(("remotePath", remotePath), ("mode", mode)));
+    }
+
+    public static DeviceCommand BroadcastCorujaTime(string component, long epochMs)
+    {
+        component = DeviceValidation.RequireComponent(component);
+        return Broadcast("org.abueloos.os.SYNC_TIME", component,
+            [BroadcastExtra.Int64("epoch_ms", epochMs)]);
     }
 
     public static DeviceCommand ReverseAdd(int port)
