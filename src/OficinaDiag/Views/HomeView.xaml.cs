@@ -105,6 +105,7 @@ public partial class HomeView : UserControl
         TroubleButton.Content = L10n.T("home.trouble");
         TroubleTitle.Text = L10n.T("home.trouble.title");
         TroubleBody.Text = L10n.T("home.trouble.body");
+        HowToTitle.Text = L10n.T("home.howto.title");
         TodayButton.Content = L10n.T("home.today.view");
         CancelOperationButton.Content = L10n.T("busy.cancel");
         ApplyPlatformSteps();
@@ -122,6 +123,7 @@ public partial class HomeView : UserControl
         Step1Text.Text = L10n.T(prefix + "1");
         Step2Text.Text = L10n.T(prefix + "2");
         Step3Text.Text = L10n.T(prefix + "3");
+        HowToBody.Text = L10n.T(_iphone ? "home.howto.iphone.body" : "home.howto.android.body");
         PaintTab(AndroidTab, !_iphone);
         PaintTab(IphoneTab, _iphone);
     }
@@ -239,13 +241,22 @@ public partial class HomeView : UserControl
         ApplyPlatformSteps();
     }
 
-    private void HowTo_Click(object sender, RoutedEventArgs e) =>
-        TroublePanel.Visibility = Visibility.Visible;
+    private void HowTo_Click(object sender, RoutedEventArgs e)
+    {
+        // «Como ativar» explica a ativação em si — não é o painel de
+        // soluções do «não aparece». Um aberto de cada vez: os dois painéis
+        // empilhados empurravam o passo 3 para fora do ecrã.
+        var abrir = HowToPanel.Visibility != Visibility.Visible;
+        HowToPanel.Visibility = abrir ? Visibility.Visible : Visibility.Collapsed;
+        if (abrir) TroublePanel.Visibility = Visibility.Collapsed;
+    }
 
-    private void Trouble_Click(object sender, RoutedEventArgs e) =>
-        TroublePanel.Visibility = TroublePanel.Visibility == Visibility.Visible
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+    private void Trouble_Click(object sender, RoutedEventArgs e)
+    {
+        var abrir = TroublePanel.Visibility != Visibility.Visible;
+        TroublePanel.Visibility = abrir ? Visibility.Visible : Visibility.Collapsed;
+        if (abrir) HowToPanel.Visibility = Visibility.Collapsed;
+    }
 
     private void Today_Click(object sender, RoutedEventArgs e) =>
         TodayRequested?.Invoke(this, EventArgs.Empty);
