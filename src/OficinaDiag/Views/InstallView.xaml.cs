@@ -83,41 +83,56 @@ public partial class InstallView : UserControl
         BulletsPanel.Children.Clear();
         AddBullet("install.bullet.safe");
         AddBullet("install.bullet.revert");
-        var compat = _plan.Compatibility switch
+        // O terceiro ponto é o da compatibilidade — e não é sempre boa notícia.
+        // Um ✓ verde ao lado de «precisa de Android 9» mentia: os estados que
+        // não servem levam o sinal de aviso, não o visto.
+        var (compat, serve) = _plan.Compatibility switch
         {
             CorujaCompatibility.Compatible =>
-                L10n.F("install.bullet.compat", _plan.DeviceName, _plan.AndroidVersion ?? ""),
-            CorujaCompatibility.NotAndroid => L10n.T("install.bullet.notandroid"),
-            CorujaCompatibility.UnknownVersion => L10n.T("install.bullet.compatunknown"),
-            _ => L10n.T("install.bullet.nodevice"),
+                (L10n.F("install.bullet.compat", _plan.DeviceName, _plan.AndroidVersion ?? ""), true),
+            CorujaCompatibility.TooOld =>
+                (L10n.F("install.bullet.tooold", _plan.AndroidVersion ?? "?"), false),
+            CorujaCompatibility.TvBox => (L10n.T("install.bullet.tvbox"), false),
+            CorujaCompatibility.NotAndroid => (L10n.T("install.bullet.notandroid"), false),
+            CorujaCompatibility.UnknownVersion => (L10n.T("install.bullet.compatunknown"), false),
+            _ => (L10n.T("install.bullet.nodevice"), false),
         };
-        AddBulletText(compat);
+        AddBulletText(compat, serve);
+
+        // O botão só se oferece onde a instalação pode correr: compatível, ou
+        // versão por confirmar. Android velho, box, não-Android ou nenhum
+        // aparelho — o botão desligado é a resposta honesta.
+        InstallButton.IsEnabled = _plan.Compatibility
+            is CorujaCompatibility.Compatible or CorujaCompatibility.UnknownVersion;
     }
 
-    private void AddBullet(string key) => AddBulletText(L10n.T(key));
+    private void AddBullet(string key) => AddBulletText(L10n.T(key), positive: true);
 
-    private void AddBulletText(string text)
+    private void AddBulletText(string text, bool positive)
     {
-        var line = new StackPanel
+        // Grid Auto/* e não StackPanel horizontal: este media o texto com
+        // largura infinita e o Wrap nunca quebrava — o copy novo é comprido.
+        var line = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition());
+        var sinal = new TextBlock
         {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 0, 0, 8),
-        };
-        line.Children.Add(new TextBlock
-        {
-            Text = "✓",
+            Text = positive ? "✓" : "⚠",
             Margin = new Thickness(0, 0, 9, 0),
             FontWeight = FontWeights.Bold,
-            Foreground = (Brush)Application.Current.FindResource("PassBrush"),
-        });
-        line.Children.Add(new TextBlock
+            Foreground = (Brush)Application.Current.FindResource(positive ? "PassBrush" : "WarningTextBrush"),
+        };
+        var corpo = new TextBlock
         {
             Text = text,
             FontSize = 14,
             LineHeight = 20,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.FindResource("FgBrush"),
-        });
+        };
+        Grid.SetColumn(corpo, 1);
+        line.Children.Add(sinal);
+        line.Children.Add(corpo);
         BulletsPanel.Children.Add(line);
     }
 

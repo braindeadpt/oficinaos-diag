@@ -20,6 +20,12 @@ public static class TvBoxDetection
     // «am start … --ez skip true» — o launcher ignora os extras de teste se
     // já estiver a correr. Não implementado nesta fase; fica registado aqui
     // para quem pegar na instalação não inverter a ordem.
+    //
+    // DG-6 — deteção mais certa (registado na revisão do DG-UX4, não fazer
+    // aqui): usar o sinal próprio de Android TV — «pm has-feature
+    // android.software.leanback» ou ro.build.characteristics com «tv» — em
+    // vez de só a bateria. Há boxes que dizem ter bateria a 100% e hoje
+    // saem como «não é box».
     public static TvBoxVerdict Evaluate(DeviceReport? report)
     {
         if (report is null) return TvBoxVerdict.Unknown;

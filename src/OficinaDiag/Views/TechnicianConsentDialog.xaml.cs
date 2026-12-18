@@ -63,6 +63,10 @@ public partial class TechnicianConsentDialog : Window
         HintText.Visibility = EnterButton.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>Clicar no cartão marca a caixa — o clique na própria caixa não borbulha até aqui.</summary>
+    private void ConsentCard_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+        ConsentCheck.IsChecked = ConsentCheck.IsChecked != true;
+
     private void Enter_Click(object sender, RoutedEventArgs e) => DialogResult = true;
 
     private void Stay_Click(object sender, RoutedEventArgs e) => DialogResult = false;

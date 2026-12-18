@@ -67,6 +67,10 @@
                             <Setter Property="Foreground" Value="{DynamicResource DisabledBrush}"/>
                             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource SubtleBrush}"/>
+                            <!-- o contorno também no bd: o trigger «ativo» mete-lhe um
+                                 valor local (AccentAction) que ganha ao TemplateBinding —
+                                 sem isto o desligado ficava com o contorno azul de destaque -->
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -115,6 +119,10 @@
                             <Setter Property="Foreground" Value="{DynamicResource DisabledBrush}"/>
                             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource SubtleBrush}"/>
+                            <!-- o contorno também no bd: o trigger «ativo» mete-lhe um
+                                 valor local (AccentAction) que ganha ao TemplateBinding —
+                                 sem isto o desligado ficava com o contorno azul de destaque -->
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

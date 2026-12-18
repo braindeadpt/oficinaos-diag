@@ -28,13 +28,25 @@
             </Grid>
         </Border>
 
-        <CheckBox x:Name="ConsentCheck" Margin="0,16,0,0" Padding="12,10" VerticalContentAlignment="Top"
-                  BorderBrush="{DynamicResource FaintBrush}" BorderThickness="1"
-                  Background="{DynamicResource BgBrush}"
-                  Checked="Consent_Changed" Unchecked="Consent_Changed">
-            <TextBlock x:Name="CheckText" FontSize="14" LineHeight="21" TextWrapping="Wrap"
-                       Foreground="{DynamicResource FgBrush}"/>
-        </CheckBox>
+        <Border x:Name="ConsentCard" Margin="0,16,0,0" Padding="12,10" CornerRadius="6"
+                BorderBrush="{DynamicResource FaintBrush}" BorderThickness="1"
+                Background="{DynamicResource BgBrush}" Cursor="Hand"
+                MouseLeftButtonUp="ConsentCard_Click">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <!-- caixa real alinhada à primeira linha do texto — o template
+                     por defeito centrava o quadrado contra o bloco todo e
+                     ficava desalinhado -->
+                <CheckBox x:Name="ConsentCheck" VerticalAlignment="Top" Margin="0,3,10,0"
+                          VerticalContentAlignment="Center"
+                          Checked="Consent_Changed" Unchecked="Consent_Changed"/>
+                <TextBlock x:Name="CheckText" Grid.Column="1" FontSize="14" LineHeight="21" TextWrapping="Wrap"
+                           Foreground="{DynamicResource FgBrush}"/>
+            </Grid>
+        </Border>
 
         <WrapPanel Margin="0,16,0,0" VerticalAlignment="Center">
             <Button x:Name="EnterButton" Style="{DynamicResource TermStageButton}" Tag="ativo"

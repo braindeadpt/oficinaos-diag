@@ -330,6 +330,19 @@ internal static partial class Program
                 Path.Combine(destino, $"instalar-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal,
                 ajustar: w => MostrarRedesign(w, "ShowInstall", $"instalar-{tema}-min"));
+            // Android velho de gaveta — o caso principal da Coruja: o aviso de
+            // «precisa de Android 9» aparece e o botão fica desligado.
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), RelatorioAndroidVelho()),
+                Path.Combine(destino, $"instalar-tooold-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w =>
+                {
+                    MostrarRedesign(w, "ShowInstall", $"instalar-tooold-{tema}");
+                    var botao = (w.FindName("InstallScreen") as OficinaDiag.Views.InstallView)
+                        ?.FindName("InstallButton") as Button;
+                    Verificar($"instalar-tooold-{tema}: botão instalar desligado com Android velho",
+                        botao?.IsEnabled == false);
+                });
             // consentimento do modo técnico — diálogo próprio, nunca MessageBox
             Capturar(() => new TechnicianConsentDialog(),
                 Path.Combine(destino, $"tecnico-consentimento-{tema}.png"), 640, 640,
@@ -3537,6 +3550,17 @@ internal static partial class Program
         r.Set("device.wifi", "pass", "sim", "Wi-Fi responde");
         r.Set("device.bluetooth", "pass", "sim", "Bluetooth responde");
         r.Set("storage", "info", "74 GB livres de 128 GB", "espaço livre");
+        return r;
+    }
+
+    /// <summary>Telemóvel de gaveta com Android 8.1 — nem SDK chega ao mínimo da Coruja.</summary>
+    private static DeviceReport RelatorioAndroidVelho()
+    {
+        var r = RelatorioAtual();
+        r.Device.Model = "GT-I9505";
+        r.Device.MarketingName = "Galaxy S4";
+        r.Device.OsVersion = "8.1.0";
+        r.Set("os.version", "info", "Android 8.1.0", "SDK 27, patch 2018-08-05");
         return r;
     }
 

@@ -171,6 +171,55 @@ public sealed class DGUX4Tests
         Assert.Equal(CorujaCompatibility.UnknownVersion, plan.Compatibility);
     }
 
+    // ---------- compatibilidade pelo nível de API (revisão DG-UX4) ----------
+
+    [Fact]
+    public void Sdk27EhDemasiadoVelhoParaACoruja()
+    {
+        var report = Android();
+        report.Device.OsVersion = "8.1.0";
+        report.Set("os.version", "info", "Android 8.1.0", "SDK 27, patch 2018-08-05");
+        Assert.Equal(CorujaCompatibility.TooOld, InstallPlanner.Build(report).Compatibility);
+    }
+
+    [Fact]
+    public void Sdk28EhOMinimoCompativel()
+    {
+        var report = Android();
+        report.Device.OsVersion = "9";
+        report.Set("os.version", "info", "Android 9", "SDK 28, patch 2019-01-05");
+        Assert.Equal(CorujaCompatibility.Compatible, InstallPlanner.Build(report).Compatibility);
+    }
+
+    [Fact]
+    public void Versao8SemSdkLidoEhDemasiadoVelha()
+    {
+        // Sem nível de API no detalhe, o número principal do texto decide.
+        var report = Android();
+        report.Device.OsVersion = "8.1.0";
+        Assert.Equal(CorujaCompatibility.TooOld, InstallPlanner.Build(report).Compatibility);
+    }
+
+    [Fact]
+    public void Versao9SemSdkLidoJaServe()
+    {
+        var report = Android();
+        report.Device.OsVersion = "9";
+        Assert.Equal(CorujaCompatibility.Compatible, InstallPlanner.Build(report).Compatibility);
+    }
+
+    [Fact]
+    public void BoxAndroidTvNaoEParaACoruja()
+    {
+        // Box com Android novo: a Coruja é para telemóveis, aponta-se a TV Bela.
+        var report = Android();
+        report.Device.OsVersion = "12";
+        report.Set("battery.present", "skipped", "sem bateria exposta");
+        var plan = InstallPlanner.Build(report);
+        Assert.Equal(TvBoxVerdict.Box, plan.TvBox);
+        Assert.Equal(CorujaCompatibility.TvBox, plan.Compatibility);
+    }
+
     // ---------- instalador pendente (DG-6) ----------
 
     [Fact]
