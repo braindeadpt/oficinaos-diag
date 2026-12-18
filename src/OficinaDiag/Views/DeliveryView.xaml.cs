@@ -203,6 +203,7 @@ public sealed partial class DeliveryView : UserControl
             Text = title,
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("FgBrush"),
         });
         text.Children.Add(new TextBlock

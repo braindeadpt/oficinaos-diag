@@ -296,6 +296,18 @@ internal static partial class Program
                 Path.Combine(destino, $"entregar-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal,
                 ajustar: w => MostrarRedesign(w, "ShowDelivery", $"entregar-{tema}-min"));
+            // Largura mínima nos outros dois ecrãs novos: foi aqui que o
+            // título do Entregar apareceu cortado — o StackPanel horizontal
+            // media o texto com largura infinita e o Wrap nunca chegava a
+            // quebrar.
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                Path.Combine(destino, $"resolver-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowResolver", $"resolver-{tema}-min"));
+            Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
+                Path.Combine(destino, $"checklist-zonas-{tema}-min.png"), 700, 480,
+                areaEcra: areaPrincipal,
+                ajustar: w => MostrarRedesign(w, "ShowZoneChecklist", $"checklist-zonas-{tema}-min"));
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-{tema}.png"), 1280, 800,
                 ajustar: w =>
@@ -1003,6 +1015,9 @@ internal static partial class Program
     /// <summary>Entra num ecrã redesenhado pelo método real da MainWindow.</summary>
     private static void MostrarRedesign(Window janela, string metodo, string rotulo)
     {
+        // A prova tem de aparecer no log em TODOS os runs — o proofs-check
+        // do CI trata uma verificação declarada e ausente como prova saltada.
+        var abriu = true;
         try
         {
             typeof(MainWindow).GetMethod(metodo, BindingFlags.NonPublic | BindingFlags.Instance)!
@@ -1011,8 +1026,9 @@ internal static partial class Program
         catch (Exception ex)
         {
             Anotar("UI", ex);
-            Verificar($"{rotulo}: {metodo} abriu", false);
+            abriu = false;
         }
+        Verificar($"{rotulo}: {metodo} abriu", abriu);
     }
 
     private static Window JanelaCliente(DeviceReport relatorio)

@@ -16,7 +16,7 @@
 
             <StackPanel>
                 <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
-                           FontWeight="Bold" Foreground="{DynamicResource FgBrush}"/>
+                           FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
                 <TextBlock x:Name="DescText" Margin="0,7,0,0" FontSize="14" TextWrapping="Wrap"
                            Foreground="{DynamicResource DimBrush}"/>
             </StackPanel>
