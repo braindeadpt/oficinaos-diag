@@ -1429,9 +1429,6 @@ internal static partial class Program
         finally
         {
             try { File.Delete(historicoPath); } catch { }
-        }
-        finally
-        {
             campo.SetValue(null, anterior);
             SemearPerfilBalcao(destino);
         }
