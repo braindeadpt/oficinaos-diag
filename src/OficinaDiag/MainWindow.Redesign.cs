@@ -23,6 +23,13 @@ public partial class MainWindow : Window
     private UserProfile _profile = UserProfile.Balcao;
     private DeviceStatePresentation? _statePresentation;
     private bool _zoneChecklistOpen;
+    // A entrada na app (primeira utilização ou consentimento do modo técnico)
+    // é um momento modal: ligar o cabo aqui não pode abrir o prompt do
+    // bugreport por baixo/à frente dela. O scan automático espera e arranca
+    // quando a entrada fecha — o aparelho continua ligado, não se perde nada.
+    private bool _firstRunOpen;
+    private bool _technicianConsentOpen;
+    private bool EntradaEmCurso => _firstRunOpen || _technicianConsentOpen;
     private DateTimeOffset? _deviceConnectedSince;
     private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
     // Costura do harness: ligar aparelhos sintéticos não pode abrir o prompt
@@ -139,14 +146,28 @@ public partial class MainWindow : Window
     private bool ShowTechnicianConsent()
     {
         var dialog = new TechnicianConsentDialog { Owner = this };
-        if (dialog.ShowDialog() != true) return false;
-        TechnicianConsent.Accept(_config);
-        return true;
+        _technicianConsentOpen = true;
+        try
+        {
+            if (dialog.ShowDialog() != true) return false;
+            TechnicianConsent.Accept(_config);
+            return true;
+        }
+        finally
+        {
+            _technicianConsentOpen = false;
+            // Um aparelho ligado durante o consentimento foi adiado; com o
+            // modal fechado, o scan automático volta a poder arrancar. Se a
+            // primeira utilização ainda estiver por cima, o MaybeQueue sai
+            // logo e quem retoma é o CompleteFirstRun.
+            if (_current is not null) MaybeQueueAutoScan(_current);
+        }
     }
 
     /// <summary>Primeira utilização: cobre tudo até haver perfil escolhido.</summary>
     private void ShowFirstRun()
     {
+        _firstRunOpen = true;
         FirstRunScreen.Visibility = Visibility.Visible;
     }
 
@@ -163,8 +184,13 @@ public partial class MainWindow : Window
         _profile = profile;
         RedesignHeader.CurrentProfile = profile;
         RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
+        _firstRunOpen = false;
         FirstRunScreen.Visibility = Visibility.Collapsed;
         RefreshResults();
+        // O aparelho ligado enquanto a pessoa escolhia perfil/idioma não
+        // correu scan nenhum — agora que a entrada fechou, cumpre-se a
+        // promessa do Início («o diagnóstico começa sozinho»).
+        if (_current is not null) MaybeQueueAutoScan(_current);
     }
 
     /// <summary>Separador Instalar (ecrã 4) — Coruja e TV Bela.</summary>
@@ -428,13 +454,14 @@ public partial class MainWindow : Window
         // O Início promete — e a maqueta depende — que ligar o cabo chega.
         // Uma tentativa por aparelho/sessão evita ciclar scans se o técnico
         // recusar o consentimento do bugreport ou se a recolha falhar.
-        if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible) return;
+        if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible || EntradaEmCurso) return;
         if (device.State != "ready" || _busy) return;
         if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
         if (!_autoScanAttempted.Add(device.Id)) return;
         Dispatcher.InvokeAsync(() =>
         {
-            if (_current?.Id == device.Id && !_busy && RedesignShell.Visibility == Visibility.Visible)
+            if (_current?.Id == device.Id && !_busy && RedesignShell.Visibility == Visibility.Visible
+                && !EntradaEmCurso)
                 Scan_Click(ScanButton, new RoutedEventArgs());
         }, DispatcherPriority.Background);
     }

@@ -543,6 +543,8 @@ internal static partial class Program
         ProvarDpi();
         Marcar("dois telemóveis no seletor");
         ProvarDoisTelemoveis();
+        Marcar("primeira utilização sem scan escondido");
+        ProvarPrimeiraUtilizacaoSemScanEscondido(destino);
         Marcar("falha repetida na mesma ação");
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
@@ -1304,6 +1306,65 @@ internal static partial class Program
                 Ativo(janela) is null && estado.Text == L10n.T("status.watching") && scan.IsEnabled);
         }
         finally { Fechar(janela); }
+    }
+
+    /// <summary>
+    /// Regressão da bancada real: um telemóvel ligado durante a primeira
+    /// utilização não pode disparar o scan nem o consentimento do bugreport
+    /// por baixo do ecrã de boas-vindas. A prova usa um iOS sintético para
+    /// não abrir MessageBox nenhum quando o scan retomado arranca — o que se
+    /// mede é a ordem da UI, não a recolha.
+    /// </summary>
+    private static void ProvarPrimeiraUtilizacaoSemScanEscondido(string destino)
+    {
+        Console.WriteLine("== primeira utilização não esconde o scan automático ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+        if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
+
+        var campo = typeof(MainWindow).GetField("_autoScanAoLigar", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var anterior = (bool)campo.GetValue(null)!;
+        campo.SetValue(null, true);
+        var serial = $"IOS-FIRST-{Environment.ProcessId}";
+        try
+        {
+            var janela = new MainWindow();
+            Abrir(janela);
+            try
+            {
+                var primeiroEcrã = janela.FindName("FirstRunScreen") as FrameworkElement;
+                var consola = janela.FindName("Console") as TextBox;
+                Verificar("entrada: primeira utilização abre sem perfil guardado",
+                    primeiroEcrã?.Visibility == Visibility.Visible);
+                if (primeiroEcrã is null || consola is null) return;
+
+                ChamarMainWindow(janela, "AttachDevice",
+                    new DetectedDevice(DeviceKind.Ios, serial, "iPhone de teste (iOS)", "ready"));
+                Respirar();
+                Verificar("entrada: ligar o cabo durante a primeira utilização não arranca scan",
+                    !consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+
+                var cartaoBalcao = Descendentes<Button>(primeiroEcrã).FirstOrDefault(b => b.Name == "CardShop");
+                var continuar = Descendentes<Button>(primeiroEcrã).FirstOrDefault(b => b.Name == "ContinueButton");
+                Verificar("entrada: cartão de balcão e continuar existem",
+                    cartaoBalcao is not null && continuar is not null);
+                if (cartaoBalcao is null || continuar is null) return;
+
+                Clicar(cartaoBalcao);
+                Clicar(continuar);
+                Respirar();
+                Verificar("entrada: continuar fecha a primeira utilização",
+                    primeiroEcrã.Visibility == Visibility.Collapsed);
+                Verificar("entrada: o scan automático arranca depois da entrada fechar",
+                    consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+            }
+            finally { Fechar(janela); }
+        }
+        finally
+        {
+            campo.SetValue(null, anterior);
+            SemearPerfilBalcao(destino);
+        }
     }
 
     /// <summary>
