@@ -470,16 +470,16 @@ public partial class MainWindow : Window
     private void MaybeQueueAutoScan(DetectedDevice device)
     {
         // O Início promete — e a maqueta depende — que ligar o cabo chega.
-        // Uma tentativa por aparelho/sessão evita ciclar scans se o técnico
+        // Uma tentativa por ligação física evita ciclar scans se o técnico
         // recusar o consentimento do bugreport ou se a recolha falhar.
         if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible || EntradaEmCurso) return;
-        if (device.State != "ready" || _busy) return;
+        if (device.State != "ready" || _busy || _scanConsentOpen) return;
         if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
         if (!_autoScanAttempted.Add(device.Id)) return;
         Dispatcher.InvokeAsync(() =>
         {
-            if (_current?.Id == device.Id && !_busy && RedesignShell.Visibility == Visibility.Visible
-                && !EntradaEmCurso)
+            if (_current?.Id == device.Id && !_busy && !_scanConsentOpen
+                && RedesignShell.Visibility == Visibility.Visible && !EntradaEmCurso)
                 Scan_Click(ScanButton, new RoutedEventArgs());
         }, DispatcherPriority.Background);
     }

@@ -108,9 +108,12 @@ internal static partial class Program
     /// e o `MessageBox` da app ficou aberto a bloquear a thread da UI até ao
     /// vigia. Filtrar pelo PID é o que torna isto determinístico.
     /// </summary>
-    private static IntPtr DialogoDaApp()
+    private static IntPtr DialogoDaApp() => DialogosDaApp().FirstOrDefault();
+
+    /// <summary>Todos os `#32770` visíveis do nosso PID — contar é a prova da pilha de prompts.</summary>
+    private static List<IntPtr> DialogosDaApp()
     {
-        var encontrado = IntPtr.Zero;
+        var encontrados = new List<IntPtr>();
         EnumWindows((hwnd, _) =>
         {
             if (!IsWindowVisible(hwnd)) return true;
@@ -119,10 +122,10 @@ internal static partial class Program
             if (nome.ToString() != "#32770") return true;
             GetWindowThreadProcessId(hwnd, out var pid);
             if (pid != MeuPid) return true;
-            encontrado = hwnd;
-            return false;
+            encontrados.Add(hwnd);
+            return true;
         }, IntPtr.Zero);
-        return encontrado;
+        return encontrados;
     }
 
     private const uint KeyUp = 0x0002;
@@ -549,6 +552,8 @@ internal static partial class Program
         ProvarLigacaoDoRedesenho();
         Marcar("bancada técnica acessível no redesenho");
         ProvarBancadaTecnica();
+        Marcar("consentimento único na corrida do scan");
+        ProvarConsentimentoUnicoDeScan();
         Marcar("falha repetida na mesma ação");
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
@@ -745,6 +750,43 @@ internal static partial class Program
     private static Task<string?> ResponderMessageBox(string resposta, int timeoutMs = 15_000)
         => ResponderMessageBoxDetalhado(resposta, timeoutMs)
             .ContinueWith(t => t.Result.Corpo, TaskScheduler.Default);
+
+    /// <summary>
+    /// Responde «Não» a prompts de scan enquanto conta quantos chegam a estar
+    /// abertos ao mesmo tempo. Serve uma corrida manual/automática: se houver
+    /// dois prompts empilhados, responde aos dois para a prova falhar sem
+    /// pendurar o harness — a falha vem da contagem, não de um timeout mudo.
+    /// </summary>
+    private static Task<(int MaximoSimultaneos, int Respondidos)> ResponderDialogosNaoContando(
+        int observarMs = 1000) => Task.Run(() =>
+    {
+        var fim = Environment.TickCount64 + 15_000;
+        while (DialogosDaApp().Count == 0 && Environment.TickCount64 < fim)
+            Thread.Sleep(50);
+        if (DialogosDaApp().Count == 0) return (0, 0);
+
+        var maximo = 0;
+        var fimObservacao = Environment.TickCount64 + observarMs;
+        while (Environment.TickCount64 < fimObservacao)
+        {
+            maximo = Math.Max(maximo, DialogosDaApp().Count);
+            Thread.Sleep(50);
+        }
+
+        var respondidos = 0;
+        for (var tentativas = 0; tentativas < 6; tentativas++)
+        {
+            var hwnd = DialogoDaApp();
+            if (hwnd == IntPtr.Zero) break;
+            PostMessage(hwnd, WmCommand, new IntPtr(IdNo), IntPtr.Zero);
+            respondidos++;
+            if (!Sumiu(hwnd, 1500))
+                PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+            Thread.Sleep(120);
+            maximo = Math.Max(maximo, DialogosDaApp().Count);
+        }
+        return (maximo, respondidos);
+    });
 
     /// <summary>
     /// Igual, mas diz **porquê** quando não há corpo. O run `43929190520` deu
@@ -1564,6 +1606,65 @@ internal static partial class Program
                 redesign.Visibility == Visibility.Visible && legacy.Visibility == Visibility.Collapsed);
         }
         finally { Fechar(janela); }
+    }
+
+    /// <summary>
+    /// Corrida vista no Samsung A10 real: ligar o cabo arma o scan automático;
+    /// um clique manual antes de ele despachar abria o consentimento e, dentro
+    /// do loop modal desse consentimento, o automático abria outro por cima.
+    /// O utilizador respondia duas vezes e dois scans corriam em fila.
+    /// Aqui o automático fica armado, o manual ganha a corrida e só pode haver
+    /// um prompt e um arranque.
+    /// </summary>
+    private static void ProvarConsentimentoUnicoDeScan()
+    {
+        Console.WriteLine("== consentimento único na corrida do scan ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        var campo = typeof(MainWindow).GetField("_autoScanAoLigar", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var anterior = (bool)campo.GetValue(null)!;
+        campo.SetValue(null, true);
+        try
+        {
+            var serial = $"AND-RACE-{Environment.ProcessId}";
+            var android = new DetectedDevice(DeviceKind.Android, serial, "Samsung de corrida (Android)", "ready");
+            var janela = new MainWindow();
+            Abrir(janela);
+            try
+            {
+                var home = janela.FindName("HomeScreen") as HomeView;
+                var scanHome = home?.FindName("ScanButton") as Button;
+                var consola = janela.FindName("Console") as TextBox;
+                Verificar("consentimento: controlos da corrida existem",
+                    home is not null && scanHome is not null && consola is not null);
+                if (home is null || scanHome is null || consola is null) return;
+
+                // Nada de Respirar aqui: é essa ausência de bombeamento que
+                // deixa o automático na fila até o clique manual abrir o modal.
+                ChamarMainWindow(janela, "AttachDevice", android);
+                Verificar("consentimento: a corrida manual/automática fica armada",
+                    scanHome.Visibility == Visibility.Visible);
+
+                var respostas = ResponderDialogosNaoContando();
+                Verificar("consentimento: o scan manual aceita o clique", Clicar(scanHome));
+                var contagem = respostas.GetAwaiter().GetResult();
+                CancelarOperacao(janela);
+
+                var arranques = consola.Text.Split(
+                    new[] { L10n.T("log.scan.run") }, StringSplitOptions.None).Length - 1;
+                Verificar("consentimento: só um prompt esteve aberto",
+                    contagem.MaximoSimultaneos == 1);
+                Verificar("consentimento: só foi preciso responder uma vez",
+                    contagem.Respondidos == 1);
+                Verificar("consentimento: só um scan arrancou", arranques == 1);
+                Pausa(400);
+                Verificar("consentimento: não fica segundo prompt à espreita",
+                    DialogoDaApp() == IntPtr.Zero);
+            }
+            finally { Fechar(janela); }
+        }
+        finally { campo.SetValue(null, anterior); }
     }
 
     private static bool CancelarOperacao(MainWindow janela)

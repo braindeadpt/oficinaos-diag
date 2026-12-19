@@ -76,6 +76,10 @@ public partial class MainWindow : Window
     // Ticker do header — leitura ambiente da bateria enquanto há dispositivo.
     private CancellationTokenSource? _telemetryCts;
     private bool _busy;
+    // O consentimento do bugreport é modal mas bombeia o dispatcher: sem este
+    // trinco, um scan automático despachado a meio do clique manual abria um
+    // segundo MessageBox por cima do primeiro e os dois scans corriam em fila.
+    private bool _scanConsentOpen;
     // Falhas seguidas por ação: à terceira o botão desliga e o técnico é avisado.
     private readonly Log.FailureGuard _falhas = new();
     private string? _acaoEmCurso;
