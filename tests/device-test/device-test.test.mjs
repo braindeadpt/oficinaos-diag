@@ -167,6 +167,45 @@ test('página: as 13 cores e um toque viram grelha de 60 zonas com 28 de borda',
   }
 });
 
+test('página: repetir a entrega mantém as medições e aguarda confirmação do PC', async () => {
+  const dom = openPage();
+  const bodies = [];
+  try {
+    const w = dom.window;
+    const doc = advanceToSensors(dom);
+    for (const id of ['spk', 'ear', 'vib']) {
+      doc.getElementById(id+'No').onclick();
+      doc.getElementById(id+'Skip').onclick();
+    }
+    doc.getElementById('advBtn').onclick();
+    const retry = doc.getElementById('retryDelivery');
+    const title = doc.getElementById('doneTitle');
+    const timer = w.setTimeout.bind(w);
+    w.setTimeout = (fn, delay) => delay === D.DELIVERY.delayMs ? queueMicrotask(fn) : timer(fn, delay);
+    w.fetch = async (_, opts) => {
+      bodies.push(opts.body);
+      return { ok: bodies.length > D.DELIVERY.maxTries };
+    };
+    doc.getElementById('endBtn').onclick();
+    assert.equal(title.textContent, 'A enviar resultados…');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(bodies.length, D.DELIVERY.maxTries);
+    assert.equal(title.textContent, 'Entrega por confirmar');
+    assert.equal(retry.hidden, false);
+    retry.click();
+    retry.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(bodies.length, D.DELIVERY.maxTries + 1);
+    assert.equal(new Set(bodies).size, 1);
+    assert.equal(title.textContent, 'Resultados entregues');
+    assert.equal(retry.hidden, true);
+    const result = JSON.parse(bodies[0]);
+    assert.equal(result.speaker, 'skip');
+    assert.equal(result.sensors.earpiece, 'skip');
+    assert.equal(result.vibrate, 'skip');
+  } finally { dom.window.close(); }
+});
+
 test('página: resultado entregue leva as decisões (mic skip sem https, multi-toque não testado)', async () => {
   const dom = openPage();
   const chamadas = [];
