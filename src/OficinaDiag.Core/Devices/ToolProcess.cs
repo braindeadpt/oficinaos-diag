@@ -98,16 +98,14 @@ internal static class ToolProcess
                 // O callback pode ser despachado mesmo quando o processo já
                 // saiu dentro do prazo. Marcar timeout aí falseava uma corrida
                 // limpa — e o KillTree só interessa se ainda houver raiz viva.
-                // Um processo a meio de sair ainda reporta HasExited=false por
-                // instantes; a segunda leitura depois de uma pausa curta fecha
-                // essa janela sem atrasar o kill legítimo de forma relevante.
+                // Um processo a meio de sair reporta HasExited=false durante o
+                // teardown inteiro: amostras pontuais podiam cair todas dentro
+                // dessa janela. Espera contínua no handle em vez de amostras —
+                // apanha a saída em qualquer instante da folga, não só nos
+                // pontos medidos. Se nem assim sair, estava genuinamente vivo
+                // no prazo e o timeout é a classificação honesta.
                 var exited = false;
-                try { exited = p.HasExited; } catch { }
-                if (!exited)
-                {
-                    Thread.Sleep(120);
-                    try { exited = p.HasExited; } catch { }
-                }
+                try { exited = p.WaitForExit(150); } catch { }
                 if (exited) return;
                 Interlocked.Exchange(ref timeoutFired, 1);
                 KillTree();
