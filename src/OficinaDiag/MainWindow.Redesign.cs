@@ -62,8 +62,10 @@ public partial class MainWindow : Window
         };
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
         HomeScreen.CancelOperationRequested += (_, _) => _opCts?.Cancel();
+        HomeScreen.ScanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
         StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
+        StateScreen.RescanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
         StateScreen.AiRequested += (_, _) => Ai_Click(AiButton, new RoutedEventArgs());
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
@@ -444,9 +446,24 @@ public partial class MainWindow : Window
 
     private string ConnectedText()
     {
+        // O separador fala do aparelho DO RELATÓRIO. Quando esse aparelho sai
+        // do USB (ou outro toma o lugar ativo), continuar a dizer «ligado»
+        // era uma mentira que sobrevivia até alguém trocar de separador.
+        if (_reportDeviceId is not null
+            && (_current is null || !DeviceIds.Same(_reportDeviceId, _current.Id)))
+            return L10n.T("state.device.disconnected");
         if (_current is null || _deviceConnectedSince is not { } since) return "";
         var minutes = Math.Max(0, (int)(DateTimeOffset.Now - since).TotalMinutes);
         return minutes == 0 ? L10n.T("state.connected.now") : L10n.F("state.connected.min", minutes);
+    }
+
+    /// <summary>Reflete ligar/desligar USB no Início e no separador já aberto.</summary>
+    private void SyncRedesignConnection()
+    {
+        if (_report is null)
+            HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy);
+        if (RedesignNav.Visibility == Visibility.Visible)
+            RedesignNav.DeviceStatus = ConnectedText();
     }
 
     private void MaybeQueueAutoScan(DetectedDevice device)
