@@ -452,6 +452,11 @@ public sealed class DeviceExecTests
         {
             var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
             {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult(
+                        "running=0\nsvcz=stopped\nsvc=stopped\n",
+                        "", 0, false, false, true);
                 if (arguments.Contains("getprop"))
                     return new ToolProcessResult(
                         "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
@@ -647,6 +652,50 @@ public sealed class DeviceExecTests
             var bugreportAt = events.IndexOf("bugreport");
             Assert.True(stopAt >= 0, "um dumpstate já vivo tem de ser parado antes da nova recolha");
             Assert.True(bugreportAt > stopAt, $"ordem errada: {string.Join(',', events)}");
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Collector_SondaDumpstateFalhaNaoTrataSlotComoLivre()
+    {
+        // A sonda do slot falha (stdout vazio — adb instável, shell em erro).
+        // Desconhecido não é «livre»: o bugreport não pode arrancar às cegas
+        // contra um dumpstate que talvez esteja vivo — senão morre com
+        // «Previous sys dump ... is running» e o scan perde 3 minutos.
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var bugreportAttempts = 0;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult("", "", 0, false, false, true); // sonda falha — vazio
+                if (arguments.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("bugreport"))
+                {
+                    bugreportAttempts++;
+                    return new ToolProcessResult(null, "", null, true, false, true);
+                }
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false,
+                bugreportConsent: true);
+
+            var report = await collector.CollectAsync(Serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(15));
+
+            Assert.Equal(0, bugreportAttempts);
+            Assert.Equal("skipped", report.Results["logs.bugreport"].Status);
+            Assert.Contains("não foi possível verificar", report.Results["logs.bugreport"].Detail);
+            // E o scan reconhece que ficou sem o passo consentido.
+            Assert.Equal("incompleto", report.Results["scan"].Value);
         }
         finally { dir.Delete(true); }
     }
