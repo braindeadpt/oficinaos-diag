@@ -58,7 +58,7 @@ public static class ReportBuilder
     /// <summary>Estados e graus que o CSS conhece — tudo o resto cai no fallback.</summary>
     private static readonly HashSet<string> CssTokens = new(StringComparer.Ordinal)
     {
-        "pass", "warn", "fail", "info", "skipped",
+        "pass", "warn", "fail", "info", "skipped", "unavailable",
         "a", "b", "c", "d",
         "grade-a", "grade-b", "grade-c", "grade-d",
     };
@@ -240,7 +240,7 @@ public static class ReportBuilder
         table{width:100%;border-collapse:collapse;background:#14213B}
         td,th{border:1px solid #26365A;padding:.45em .7em;text-align:left;font-size:.9em}
         th{background:#1B2D55}
-        .pass{color:#6FD8A6}.warn{color:#F0A24A}.fail{color:#F06A70}.info{color:#A3B1C8}.skipped{color:#65769A}
+        .pass{color:#6FD8A6}.warn{color:#F0A24A}.fail{color:#F06A70}.info{color:#A3B1C8}.skipped{color:#65769A}.unavailable{color:#65769A}
         li{margin:.3em 0}
         .footer{margin-top:3em;font-size:.75em;color:#A3B1C8}
         @media print{body{background:#fff;color:#000}.meta,.footer,h2,h3{color:#555}table{background:#fff}th{background:#eee}.pass,.info{color:#000}.warn{color:#a60}.fail{color:#c00}}
@@ -253,7 +253,7 @@ public static class ReportBuilder
         table{width:100%;border-collapse:collapse;background:#fff}
         td,th{border:1px solid #D5DDEA;padding:.45em .7em;text-align:left;font-size:.9em}
         th{background:#E6EEFF}
-        .pass{color:#157A52}.warn{color:#A65A00}.fail{color:#C0262D}.info{color:#4E5D75}.skipped{color:#65769A}
+        .pass{color:#157A52}.warn{color:#A65A00}.fail{color:#C0262D}.info{color:#4E5D75}.skipped{color:#65769A}.unavailable{color:#65769A}
         li{margin:.3em 0}
         .footer{margin-top:3em;font-size:.75em;color:#4E5D75}
         @media print{body{background:#fff}}
@@ -631,6 +631,7 @@ public static class ReportBuilder
         "warn" => "Atenção",
         "fail" => "Problema",
         "skipped" => "Não verificado",
+        "unavailable" => "Não aplicável",
         _ => "Info",
     };
 
@@ -757,6 +758,7 @@ public static class ReportBuilder
         "warn" => "A verificar",
         "fail" => "Anomalia detetada",
         "skipped" => "Não verificado",
+        "unavailable" => "Não aplicável",
         _ => "Observado",
     };
 

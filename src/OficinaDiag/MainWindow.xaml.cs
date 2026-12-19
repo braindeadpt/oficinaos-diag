@@ -280,6 +280,7 @@ public partial class MainWindow : Window
         "fail" => L10n.T("status.fail"),
         "info" => L10n.T("status.info"),
         "skipped" => L10n.T("status.skipped"),
+        "unavailable" => L10n.T("status.unavailable"),
         _ => status,
     };
 

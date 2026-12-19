@@ -16,7 +16,7 @@ internal static class AndroidDecisions
     /// é `skipped`, não `warn`: não se sabe, logo não se penaliza.
     /// </summary>
     internal static Reading Bootloader(string? verifiedBootState) => verifiedBootState is null
-        ? new Reading("skipped", "prop ausente",
+        ? new Reading("unavailable", "prop ausente",
             "ro.boot.verifiedbootstate não exposto neste Android — não verificável")
         : new Reading(verifiedBootState == "green" ? "pass" : "warn", verifiedBootState,
             "Bootloader verification state (green = stock, locked)");
@@ -35,7 +35,7 @@ internal static class AndroidDecisions
     /// temperatura ou tensão é medível. `null` = há bateria, seguir a recolha.
     /// </summary>
     internal static Reading? BatteryPresence(bool? present) => present == false
-        ? new Reading("skipped", "sem bateria exposta",
+        ? new Reading("unavailable", "sem bateria exposta",
             "dumpsys battery reporta present=false — nível, temperatura e tensão não são medíveis aqui")
         : null;
 

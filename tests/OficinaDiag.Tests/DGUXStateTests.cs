@@ -176,14 +176,14 @@ public sealed class DGUXStateTests
     public void LeituraIndisponivelNesteAparelhoNaoContaComoTesteEmFalta()
     {
         // Cenário real do Samsung A10 (scan de 2026-12-19): battery.cycles e
-        // storage.wear são «skipped» porque o hardware não os expõe — nunca
+        // storage.wear são «unavailable» porque o hardware não os expõe — nunca
         // vão poder ser testados neste aparelho. Se contassem para a
         // cobertura, a nota ficava provisória para sempre e o cartão da
         // bateria dizia «Não testado» apesar de a bateria ter sido testada.
         var r = RelatorioBase();
-        r.Set("battery.cycles", "skipped", "não disponível neste aparelho",
+        r.Set("battery.cycles", "unavailable", "não disponível neste aparelho",
             "este aparelho não expõe contagem de ciclos ao shell");
-        r.Set("storage.wear", "skipped", "não disponível neste aparelho",
+        r.Set("storage.wear", "unavailable", "não disponível neste aparelho",
             "UFS e a maioria dos eMMC modernos não expõem life_time ao shell");
 
         var state = DeviceStatePresenter.Build(r);
@@ -207,6 +207,13 @@ public sealed class DGUXStateTests
         // A linha técnica continua disponível para o técnico — só a camada
         // de veredicto é que não a trata como falta.
         Assert.Contains(state.TechnicalLines, l => l.StartsWith("battery.cycles", StringComparison.Ordinal));
+
+        // Cobertura completável: feito o teste do ecrã, o denominador fecha
+        // e a nota deixa de ser provisória — mesmo com ciclos/desgaste
+        // para sempre indisponíveis neste aparelho.
+        r.Set("test.touch", "pass", "ok", "ecrã responde em toda a área");
+        var completo = DeviceStatePresenter.Build(r);
+        Assert.False(completo.FunctionalGrade.Provisional);
     }
 
     [Fact]
@@ -215,7 +222,7 @@ public sealed class DGUXStateTests
         // Se um grupo só tiver leituras indisponíveis neste aparelho, não há
         // nada para mostrar — nem «está bem» nem «não testado».
         var r = RelatorioBase();
-        r.Set("power.resistance", "skipped", "não disponível neste aparelho",
+        r.Set("power.resistance", "unavailable", "não disponível neste aparelho",
             "o medidor de resistência da célula não existe neste hardware");
         var semFake = DeviceStatePresenter.Build(r);
         Assert.Equal("pass", Assert.Single(semFake.Items,
@@ -224,7 +231,7 @@ public sealed class DGUXStateTests
         // Sem a leitura boa da capacidade, o grupo da bateria ficaria vazio —
         // e grupos vazios não se mostram como «por testar».
         var r2 = new DeviceReport { Platform = "android" };
-        r2.Set("power.resistance", "skipped", "não disponível neste aparelho", "sem hardware");
+        r2.Set("power.resistance", "unavailable", "não disponível neste aparelho", "sem hardware");
         r2.Set("device.wifi", "pass", "sim", "Wi-Fi responde");
         var state2 = DeviceStatePresenter.Build(r2);
         Assert.DoesNotContain(state2.Items, i => i.Title == L10n.T("state.item.battery"));
@@ -237,11 +244,42 @@ public sealed class DGUXStateTests
         // checklist e testes interativos continuam «por testar».
         var r = RelatorioBase();
         r.Set("checklist.sim_tray", "skipped", "não testado", "gaveta SIM");
-        r.Set("battery.cycles", "skipped", "não disponível neste aparelho", "sem contador");
+        r.Set("battery.cycles", "unavailable", "não disponível neste aparelho", "sem contador");
         var state = DeviceStatePresenter.Build(r);
         var sim = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.sim"));
         Assert.Equal("skipped", sim.Status);
         Assert.True(sim.CanTest);
+    }
+
+    [Fact]
+    public void IphoneFindmyIndeterminadoMantemNotaProvisoriaEMotivoVisivel()
+    {
+        // Find My / Activation Lock nunca é consultável por USB — todo o
+        // iPhone sai do scan com security.findmy «skipped» (indeterminado).
+        // Não é limitação permanente no sentido do «unavailable»: o técnico
+        // consegue verificar manualmente com o cliente. Por isso conta para
+        // a cobertura, segura a nota provisória e aparece como motivo —
+        // uma falha de leitura nunca pode dar nota definitiva.
+        var r = new DeviceReport
+        {
+            Platform = "ios",
+            Device = { Brand = "Apple", Model = "iPhone12,1", MarketingName = "iPhone 11" },
+        };
+        r.Set("battery.capacity", "pass", "91%", "saúde boa");
+        r.Set("power.charge", "pass", "sim", "a carregar");
+        r.Set("device.wifi", "pass", "sim", "Wi-Fi responde");
+        r.Set("test.touch", "pass", "ok", "ecrã responde em toda a área");
+        r.Set("security.mdm", "pass", "sem supervisão", "sem perfil de gestão");
+        r.Set("security.findmy", "skipped", "indeterminado",
+            "Find My / Activation Lock não é consultável por USB — verificar com o cliente");
+
+        var state = DeviceStatePresenter.Build(r);
+
+        Assert.True(state.FunctionalGrade.Provisional);
+        var security = Assert.Single(state.Items,
+            i => i.Title == L10n.T("state.item.security") && i.Status == "skipped");
+        Assert.Contains("Find My", security.Summary + security.Detail + security.Title,
+            StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

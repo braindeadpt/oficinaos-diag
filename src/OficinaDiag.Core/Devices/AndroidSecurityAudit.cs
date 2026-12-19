@@ -477,7 +477,7 @@ internal static class AndroidSecurityAudit
     internal static AndroidDecisions.Reading Verifier(bool? enabled, bool? verifyAdb)
     {
         if (enabled is null)
-            return new AndroidDecisions.Reading("skipped", "verifier não exposto",
+            return new AndroidDecisions.Reading("unavailable", "verifier não exposto",
                 "package_verifier_enable ausente neste Android e as flags legadas já não refletem o Play Protect — não verificável");
         if (!enabled.Value)
             return new AndroidDecisions.Reading("warn", "verificação de pacotes desligada",

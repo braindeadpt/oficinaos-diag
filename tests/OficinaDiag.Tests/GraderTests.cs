@@ -149,7 +149,7 @@ public sealed class GraderTests
         // Regressão do fix 2026-10: prop ro.boot.verifiedbootstate ausente era
         // emitida como "warn" → cap C "software modificado" sem prova.
         var r = Report();
-        r.Set("security.bootloader", "skipped", "prop ausente");
+        r.Set("security.bootloader", "unavailable", "prop ausente");
         Assert.Equal("A", Grader.Compute(r).Grade);
     }
 

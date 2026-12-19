@@ -84,16 +84,17 @@ public static class DeviceStatePresenter
         {
             if (IsMeta(key)) continue;
             if (!TryGroup(key, out var group)) continue;
-            // Leituras que o aparelho não expõe («não disponível neste
-            // aparelho», «requer root») nunca vão poder ser testadas nele —
-            // tratá-las como falta tornava a nota provisória para sempre e
-            // punha «Não testado» em grupos medidos (bug visto no Samsung
-            // A10: bateria testada marcada como não testada porque a
-            // contagem de ciclos não existe no hardware). São transparentes
-            // no veredicto; continuam nas linhas técnicas para o técnico.
-            // Os saltos testáveis (test./sensor./checklist.) ficam — esses
-            // o utilizador pode mesmo correr.
-            if (check.Status == "skipped" && !IsTestableKey(key)) continue;
+            // «unavailable» é a medição que o aparelho não tem («não
+            // disponível neste aparelho», «requer root», «sem bateria
+            // exposta») — nunca vai poder ser testada nele. Tratá-la como
+            // falta tornava a nota provisória para sempre e punha «Não
+            // testado» em grupos medidos (bug visto no Samsung A10: bateria
+            // testada marcada como não testada porque a contagem de ciclos
+            // não existe no hardware). É transparente no veredicto e fica
+            // nas linhas técnicas para o técnico. «skipped» é diferente:
+            // a leitura existe mas falhou ou ficou por correr — conta para
+            // a cobertura e segura a nota provisória com o motivo visível.
+            if (check.Status == "unavailable") continue;
             var text = HumanText(check);
             if (string.IsNullOrWhiteSpace(text)) continue;
             if (!grouped.TryGetValue(group, out var entries)) grouped[group] = entries = [];
@@ -115,7 +116,11 @@ public static class DeviceStatePresenter
         foreach (var (group, entries) in grouped.OrderBy(kv => GroupOrder(kv.Key)))
         {
             var status = CombinedStatus(entries);
-            if (group == GroupId.Security && status is not ("warn" or "fail")) continue;
+            // Segurança verde/info esconde-se do «Está bem» (não é conversa
+            // de balcão), mas um «skipped» de segurança é uma incógnita com
+            // risco real — um iPhone sai sempre com Find My por verificar —
+            // e tem de ser visível como motivo da nota provisória.
+            if (group == GroupId.Security && status is not ("warn" or "fail" or "skipped")) continue;
             if (!IncludeInState(group, status, entries)) continue;
 
             var culprit = entries

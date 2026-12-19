@@ -5,7 +5,9 @@ namespace OficinaDiag.Devices;
 /// <summary>A single check inside a scan — what the AI report and the UI consume.</summary>
 public sealed class CheckResult
 {
-    /// <summary>pass | warn | fail | info | skipped</summary>
+    /// <summary>pass | warn | fail | info | skipped | unavailable —
+    /// skipped = a leitura existe mas falhou/ficou por correr (conta para a
+    /// cobertura); unavailable = o aparelho não tem a medição (nunca conta).</summary>
     public string Status { get; set; } = "info";
     public string? Value { get; set; }
     public string? Detail { get; set; }

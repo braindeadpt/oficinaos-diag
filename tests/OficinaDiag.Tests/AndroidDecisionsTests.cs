@@ -11,7 +11,7 @@ namespace OficinaDiag.Tests;
 public class AndroidDecisionsTests
 {
     [Theory]
-    [InlineData(null, "skipped", "prop ausente")]
+    [InlineData(null, "unavailable", "prop ausente")]
     [InlineData("green", "pass", "green")]
     [InlineData("orange", "warn", "orange")]
     [InlineData("yellow", "warn", "yellow")]
@@ -52,11 +52,13 @@ public class AndroidDecisionsTests
         Assert.Equal(present == false, AndroidDecisions.BatteryPresence(present) is not null);
 
     [Fact]
-    public void BatteryPresence_AusenteEDescritaComoSkipped()
+    public void BatteryPresence_AusenteEIndisponivelNaoSalto()
     {
+        // «sem bateria exposta» é propriedade do hardware (ex.: TV boxes) —
+        // não é uma leitura falhada, por isso é unavailable e não skipped.
         var r = AndroidDecisions.BatteryPresence(false)!.Value;
 
-        Assert.Equal("skipped", r.Status);
+        Assert.Equal("unavailable", r.Status);
         Assert.Contains("present=false", r.Note);
     }
 

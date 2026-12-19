@@ -26,6 +26,7 @@ public static class DeliveryPlanner
         ["fail"] = 3,
         ["warn"] = 2,
         ["skipped"] = 1,
+        ["unavailable"] = 1,
         ["info"] = 0,
         ["pass"] = 0,
     };

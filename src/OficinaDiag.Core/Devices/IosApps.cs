@@ -175,9 +175,9 @@ internal static class IosAppDecisions
         {
             // iOS que não reporta Static/DynamicDiskUsage não é disco a
             // zero — é medição em falta, e skipped é a resposta honesta.
-            yield return ("ios.apps.space", new IosDecisions.Reading("skipped", "sem dados",
+            yield return ("ios.apps.space", new IosDecisions.Reading("unavailable", "sem dados",
                 "este iOS não reporta uso por app — espaço por app por medir"));
-            yield return ("ios.apps.top", new IosDecisions.Reading("skipped", "sem dados",
+            yield return ("ios.apps.top", new IosDecisions.Reading("unavailable", "sem dados",
                 "sem uso por app não há ranking de consumidores"));
             yield break;
         }

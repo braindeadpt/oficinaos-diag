@@ -255,10 +255,10 @@ public sealed class AndroidCollector
                 "desgaste estimado da NAND reportado pelo controlador eMMC");
         }
         else if (nandLines.Any(l => l == "denied"))
-            r.Set("storage.wear", "skipped", "requer root",
+            r.Set("storage.wear", "unavailable", "requer root",
                 "o controlador eMMC expõe o desgaste mas o shell não o lê");
         else
-            r.Set("storage.wear", "skipped", "não disponível neste aparelho",
+            r.Set("storage.wear", "unavailable", "não disponível neste aparelho",
                 "UFS e a maioria dos eMMC modernos não expõem life_time ao shell");
 
         await CollectBatteryAsync(r, serial);
@@ -353,7 +353,7 @@ public sealed class AndroidCollector
             "5" => "over-voltage", "6" => "failure", _ => null,
         };
         if (health is "1")
-            r.Set("battery.health", "skipped", "desconhecido (UNKNOWN)",
+            r.Set("battery.health", "unavailable", "desconhecido (UNKNOWN)",
                 "o kernel não reporta saúde da bateria — não é defeito");
         else if (healthText is not null)
             r.Set("battery.health", healthText == "good" ? "pass" : "warn", healthText);
@@ -441,7 +441,7 @@ public sealed class AndroidCollector
                 c.ToString(CultureInfo.InvariantCulture),
                 c > 800 ? "acima de ~800 ciclos a degradação é esperada" : null);
         else if (DeepState("battery/cycle_count") is { } cyclesState)
-            r.Set("battery.cycles", "skipped", cyclesState,
+            r.Set("battery.cycles", "unavailable", cyclesState,
                 "o contador de ciclos não é exposto por todas as marcas");
 
         double? designMah = null;
@@ -499,7 +499,7 @@ public sealed class AndroidCollector
         if (!r.Results.ContainsKey("battery.capacity")
             && !r.Results.ContainsKey("battery.capacity_learned")
             && fb is { } capState)
-            r.Set("battery.capacity", "skipped", capState.state,
+            r.Set("battery.capacity", "unavailable", capState.state,
                 capState.partial
                     ? "parte dos nós exige root mas o resto não existe no aparelho — root não chega"
                     : realOk && !designOk

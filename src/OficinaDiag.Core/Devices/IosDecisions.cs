@@ -93,7 +93,7 @@ internal static class IosDecisions
             return null;
         if (!ulong.TryParse(freeRaw, out var free))
             return new Reading("skipped", "indisponível",
-                "espaço livre não exposto por este iOS — utilização do disco por medir");
+                "espaço livre não lido neste aparelho — utilização do disco por medir");
         return new Reading("info",
             $"{free / 1_073_741_824.0:0.#} GB livres de {total / 1_073_741_824.0:0.#} GB",
             "utilização normal — não é defeito de hardware");

@@ -240,6 +240,8 @@ public static class Grader
         // "skipped" é uma tentativa sem medição (MDM não consultável, bancada
         // sem amostras) — não é dado do aparelho; um relatório só com skipped
         // não tem base para grau e cai em "—" como um relatório vazio.
+        // "unavailable" é a medição que o aparelho não tem de todo — também
+        // não é dado, e na cobertura da apresentação nem conta como falta.
         // "perf.*" são medições de bancada de contexto (perfil de stress) —
         // sem um scan não há base para grau: um perfil sozinho não pode dar A.
         // "tpl.*"/"service.*" são o registo do atendimento (checklist do
@@ -253,7 +255,8 @@ public static class Grader
             && !kv.Key.StartsWith("tpl.", StringComparison.Ordinal)
             && !kv.Key.StartsWith("service.", StringComparison.Ordinal)
             && kv.Key != "scan"
-            && kv.Value.Status != "skipped");
+            && kv.Value.Status != "skipped"
+            && kv.Value.Status != "unavailable");
         if (coverage == 0)
         {
             grade = "—";
