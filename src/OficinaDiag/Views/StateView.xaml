@@ -35,12 +35,14 @@
 
                 <components:StatusGrid x:Name="Statuses" Margin="0,18,0,0"/>
 
-                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <WrapPanel Margin="0,12,0,0">
                     <Button x:Name="RepairButton" Style="{DynamicResource TermButton}" MinHeight="44"
                             Padding="22,10" FontSize="15" FontWeight="Bold" Click="Repair_Click"/>
                     <Button x:Name="SaveButton" Style="{DynamicResource TermButton}" MinHeight="43"
                             Padding="20,10" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" Click="Save_Click"/>
-                </StackPanel>
+                    <Button x:Name="RescanButton" Style="{DynamicResource TermButton}" MinHeight="43"
+                            Padding="20,10" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" Click="Rescan_Click"/>
+                </WrapPanel>
 
                 <components:OfferCard x:Name="AiOffer" Margin="0,16,0,0" Visibility="Collapsed"/>
 

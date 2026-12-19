@@ -28,6 +28,7 @@ public partial class StateView : UserControl
 
     public event EventHandler? RepairRequested;
     public event EventHandler? SaveRequested;
+    public event EventHandler? RescanRequested;
     public event EventHandler? AiRequested;
     public event EventHandler? ChecklistRequested;
     public event EventHandler<StatusRowData>? TestRequested;
@@ -73,8 +74,10 @@ public partial class StateView : UserControl
     {
         RepairButton.Content = L10n.T("state.action.repair");
         SaveButton.Content = L10n.T("state.action.save");
+        RescanButton.Content = L10n.T("state.action.rescan");
         AutomationProperties.SetName(RepairButton, L10n.T("state.action.repair"));
         AutomationProperties.SetName(SaveButton, L10n.T("state.action.save"));
+        AutomationProperties.SetName(RescanButton, L10n.T("state.action.rescan"));
     }
 
     public bool LogIsOpen => LogDetails.IsOpen;
@@ -156,5 +159,8 @@ public partial class StateView : UserControl
 
     private void Save_Click(object sender, RoutedEventArgs e) =>
         SaveRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Rescan_Click(object sender, RoutedEventArgs e) =>
+        RescanRequested?.Invoke(this, EventArgs.Empty);
 
 }

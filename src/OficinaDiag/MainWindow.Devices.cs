@@ -73,6 +73,13 @@ public partial class MainWindow : Window
 
     private void DetachDevice(Devices.DetectedDevice d)
     {
+        // A tentativa automática é por LIGAÇÃO, não uma vez por vida da app:
+        // se o scan falhar/for cancelado e o cabo voltar, o Início tem de
+        // poder cumprir outra vez a promessa de começar sozinho. Um scan
+        // concluído continua bloqueado pelo _reportDeviceId — não há ciclo.
+        var canonico = DeviceIds.Canonical(d.Id) ?? d.Id;
+        _autoScanAttempted.Remove(canonico);
+        _autoScanAttempted.Remove(canonico + "!");
         var existing = _devices.FirstOrDefault(x => x.Id == d.Id);
         if (existing is not null) _devices.Remove(existing);
         SyncSelector();
@@ -86,7 +93,7 @@ public partial class MainWindow : Window
 
     private void DeviceSelector_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (BusyBar.Visibility == Visibility.Visible) return;
+        if (_busy) return;
         if (DeviceSelector.SelectedItem is not Devices.DetectedDevice d) return;
         if (_current?.Id == d.Id) return;
         SelectDevice(d, announce: true);
@@ -107,7 +114,7 @@ public partial class MainWindow : Window
         _current = d;
         if (!sameDevice)
             _deviceConnectedSince = d is null ? null : DateTimeOffset.Now;
-        var busy = BusyBar.Visibility == Visibility.Visible;
+        var busy = _busy;
         // O espelho é Android-only e precisa de OS completo — a regra vive
         // no partial Mirror para o estado «a correr» também a respeitar.
         SyncMirrorButton();
@@ -126,6 +133,7 @@ public partial class MainWindow : Window
             ScanButton.IsEnabled = !busy; // permite tentar mesmo sem evento
             RescanButton.IsEnabled = ScanButton.IsEnabled;
             SyncStageVisibility();
+            SyncRedesignConnection();
             return;
         }
 
@@ -151,6 +159,7 @@ public partial class MainWindow : Window
         if (ready) StartTelemetry(d);
         else { _telemetryCts?.Cancel(); TelemetryText.Text = ""; }
         SyncStageVisibility();
+        SyncRedesignConnection();
         MaybeQueueAutoScan(d);
     }
 
