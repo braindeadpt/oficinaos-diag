@@ -105,6 +105,42 @@ test('multi-toque: 5 dedos é ok, 1–4 é aviso e 0 é não testado', () => {
   assert.equal(D.multiTouchLabel(0), 'não testado');
 });
 
+test('página: up/cancel vindo de botão não corrompe a contagem multi-toque', () => {
+  // Regressão PR-Agent: o pointerdown num botão é ignorado (não conta dedo),
+  // mas o pointerup/cancel simétrico mexia no conjunto na mesma. Se o browser
+  // reutilizar o pointerId de um dedo real ainda em contacto, o up do botão
+  // apagava esse dedo — a contagem caía a meio do gesto e o multi-toque
+  // saía com dedos a menos (falso negativo num teste de hardware crítico).
+  const dom = openPage();
+  try {
+    const doc = dom.window.document;
+    const stage = doc.getElementById('stage');
+    for (let i = 0; i <= D.COLORS.length; i++) stage.onclick();
+    doc.getElementById('gridNext').onclick();   // entra na fase multi-toque
+    const w = dom.window;
+    const panel = doc.getElementById('mtouch');
+    const botao = doc.getElementById('mtNext');
+    const fire = (el, type, id) => {
+      const ev = new w.Event(type, { bubbles: true });
+      Object.defineProperty(ev, 'pointerId', { value: id });
+      el.dispatchEvent(ev);
+    };
+    // Dedo real 7 em contacto no painel.
+    fire(panel, 'pointerdown', 7);
+    assert.equal(doc.getElementById('mtCount').textContent, '1');
+    // O browser reutiliza o id 7 num toque no botão «Continuar»: o down é
+    // ignorado (nem entra no conjunto) e o up NÃO pode apagar o dedo 7.
+    fire(botao, 'pointerdown', 7);
+    fire(botao, 'pointerup', 7);
+    // Mais quatro dedos reais — com o 7 ainda em contacto são 5 simultâneos.
+    for (const id of [1, 2, 3, 4]) fire(panel, 'pointerdown', id);
+    // Sem a guarda simétrica o up do botão tinha apagado o dedo 7 → maxSeen 4.
+    assert.equal(doc.getElementById('mtCount').textContent, '5');
+  } finally {
+    dom.window.close();
+  }
+});
+
 test('sensores: permissão do iOS, timeout não apaga leitura e microfone exige contexto seguro', () => {
   const comPermissao = { DeviceMotionEvent: { requestPermission() {} } };
   assert.equal(D.motionPermissionRequired(comPermissao), true);

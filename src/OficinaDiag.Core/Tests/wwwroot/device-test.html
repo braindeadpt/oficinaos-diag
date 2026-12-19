@@ -290,8 +290,12 @@ function startMultiTouch(touchHit, edgeHitCount){
     if(emControlo(e)) return;
     ptrs.add(e.pointerId);live=ptrs.size;if(live>maxSeen)maxSeen=live;paint();
   });
-  panel.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);live=ptrs.size;paint();});
-  panel.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);live=ptrs.size;paint();});
+  // O up/cancel de um toque COMEÇADO num botão também não mexe no estado:
+  // o down foi ignorado e o id nunca entrou no conjunto — apagá-lo é no-op
+  // hoje, mas se o browser reutilizar o pointerId a meio de um gesto real
+  // o up do botão apagava o dedo errado e a contagem ficava corrompida.
+  panel.addEventListener('pointerup',e=>{if(emControlo(e)) return;ptrs.delete(e.pointerId);live=ptrs.size;paint();});
+  panel.addEventListener('pointercancel',e=>{if(emControlo(e)) return;ptrs.delete(e.pointerId);live=ptrs.size;paint();});
   document.getElementById('mtNext').onclick=()=>{
     // dedos realmente vistos — maxTouchPoints fica só como contexto no payload;
     // se o técnico saltou a fase fica 0 e o check sai como não testado
