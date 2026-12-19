@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private bool EntradaEmCurso => _firstRunOpen || _technicianConsentOpen;
     private DateTimeOffset? _deviceConnectedSince;
     private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTimeOffset> _autoScanDetachedUtc = new(StringComparer.OrdinalIgnoreCase);
     // Costura do harness: ligar aparelhos sintéticos não pode abrir o prompt
     // de consentimento do scan. Em produção fica sempre true.
     private static bool _autoScanAoLigar = true;
@@ -460,8 +461,12 @@ public partial class MainWindow : Window
     /// <summary>Reflete ligar/desligar USB no Início e no separador já aberto.</summary>
     private void SyncRedesignConnection()
     {
-        if (_report is null)
-            HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy);
+        // Sempre, com ou sem relatório: durante a operação o canScan vai a
+        // false (botão escondido enquanto o scan corre — certo), e é esta
+        // mesma chamada depois do EndBusy que o traz de volta. Com a guarda
+        // «só sem relatório» o botão de scan do Início morria no primeiro
+        // scan e nunca mais aparecia.
+        HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy);
         if (RedesignNav.Visibility == Visibility.Visible)
             RedesignNav.DeviceStatus = ConnectedText();
     }
