@@ -5,6 +5,11 @@ using Xunit;
 
 namespace OficinaDiag.Tests;
 
+// Os avisos do túnel passam pelo L10n, que é global: corridos em paralelo
+// com um teste que troca o idioma (o pseudo-locale xx acentua até o texto
+// dos comandos), a asserção no conteúdo do aviso depende da ordem — foi
+// apanhada no CI do windows-2022. Na coleção serial não há paralelismo.
+[Collection(SerialCollection.Name)]
 public class AdbTunnelTests
 {
     [Fact]

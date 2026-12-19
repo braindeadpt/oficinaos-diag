@@ -32,6 +32,44 @@ public sealed class GraderTests
     }
 
     [Fact]
+    public void ContasEmSamsungSemProva_SemCapEMotivoNaLeitura()
+    {
+        // Cadeia completa com a saída real do Galaxy A10 (2026-12-19): nos
+        // Samsung o dumpsys account só mostra histórico e serviços — o parser
+        // não prova nada, a decisão é skipped e o Grader NÃO capa. Antes a
+        // incógnita era warn: todo o Samsung saía capado em C com «conta(s)
+        // ativas» inventadas — a mentira que esta ronda veio matar.
+        var dumpSamsungReal =
+            "User UserInfo{0:Proprietário:c13}:\n" +
+            "  \n" +
+            "  AccountId, Action_Type, timestamp, UID, TableName, Key\n" +
+            "  Accounts History\n" +
+            "  \n" +
+            "  Active Sessions: 0\n" +
+            "  \n" +
+            "  RegisteredServicesCache: 8 services\n" +
+            "    ServiceInfo: AuthenticatorDescription {type=com.google}, ComponentInfo{com.google.android.gms/com.google.android.gms.auth.account.authenticator.GoogleAccountAuthenticatorService}, uid 10095\n";
+        var leitura = AndroidDecisions.SecurityAccounts(
+            AdbParsing.ParseAccountCount(dumpSamsungReal));
+
+        Assert.Equal("skipped", leitura.Status);
+        Assert.Contains("confirme em Definições › Contas", leitura.Note);
+
+        var r = Report();
+        r.Set("security.accounts", leitura.Status, leitura.Value, leitura.Note);
+        var g = Grader.Compute(r);
+        Assert.Equal("A", g.Grade);
+        Assert.DoesNotContain(g.Reasons, x => x.Contains("conta(s) ativas"));
+
+        // E a nota fica provisória — nunca definitiva enquanto as contas
+        // não forem verificadas (Definições › Contas). O teste do ecrã entra
+        // como feito para a ÚNICA falta na cobertura ser a das contas.
+        r.Set("test.touch", "pass", "ok", "ecrã responde em toda a área");
+        var state = Presentation.DeviceStatePresenter.Build(r);
+        Assert.True(state.FunctionalGrade.Provisional);
+    }
+
+    [Fact]
     public void MdmWarn_EHardLock_D()
     {
         var r = Report();

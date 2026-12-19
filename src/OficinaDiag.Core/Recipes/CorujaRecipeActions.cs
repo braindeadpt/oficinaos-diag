@@ -233,6 +233,35 @@ internal static class CorujaRecipeActions
         return Fail("sem confirmação da gravação da nuvem");
     }
 
+    /// <summary>
+    /// dpm set-device-owner com limpeza: se o owner não pegar — contas no
+    /// aparelho, outro owner, erro de plataforma — o APK fica desinstalado
+    /// antes de reportar a falha. Sem isto o telemóvel ficava com uma Coruja
+    /// inútil instalada (não owner, sem função) e o técnico tinha de a tirar
+    /// à mão antes de tentar outra vez. A verificação faz-se pelo
+    /// device-policy e não pelo texto do dpm: os erros dele variam com a
+    /// versão do Android e vêm misturados em stdout/stderr.
+    /// </summary>
+    public static async Task<DeviceExecResult> SetDeviceOwnerAsync(
+        string target,
+        IReadOnlyDictionary<string, JsonElement> values,
+        RecipeActionContext context,
+        CancellationToken ct)
+    {
+        var execute = RequireExecutor(context);
+        var component = RecipeActionDefinition.String(values, "component");
+        var package = component.Split('/')[0];
+        var dpm = await execute(AdbCommands.SetDeviceOwner(component), 30000, ct);
+        var policy = await execute(AdbCommands.DumpsysDevicePolicy(), 10000, ct);
+        if ((policy.Output ?? "").Contains(component, StringComparison.Ordinal))
+            return Ok("coruja.owner=" + component + "\n" + (dpm.Output ?? ""));
+
+        var uninstall = await execute(AdbCommands.Uninstall(package, keepData: false), 30000, ct);
+        var limpeza = uninstall.ExitOk ? "apk desinstalado" : "apk por desinstalar (limpeza falhou)";
+        return Fail("device owner não verificado — " + limpeza + "\n" + (dpm.Output ?? "")
+            + "\n" + dpm.StandardError);
+    }
+
     private static List<FileInfo> AllowedConfigFiles(string source)
     {
         var directory = new DirectoryInfo(source);

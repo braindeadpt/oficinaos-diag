@@ -22,6 +22,21 @@ internal static class AndroidDecisions
             "Bootloader verification state (green = stock, locked)");
 
     /// <summary>
+    /// Contas de fabricante/Google para a revenda. `null` do parser = sem
+    /// prova em nenhum dos sentidos (Samsung mostra só histórico): é
+    /// `skipped` — nunca `warn`, que capava a nota em C com «conta(s)
+    /// ativas» inventadas, nem `pass`, que tranquilizava às cegas.
+    /// </summary>
+    internal static Reading SecurityAccounts(int? count) => count switch
+    {
+        null => new Reading("skipped", "não verificável neste modelo",
+            "confirme em Definições › Contas — um reset pode disparar FRP"),
+        0 => new Reading("pass", "sem contas", "sem contas — FRP não dispara num reset"),
+        { } n => new Reading("warn", $"{n} conta(s)",
+            "conta(s) do fabricante/Google ativas — um reset dispara FRP; desvincular antes de vender"),
+    };
+
+    /// <summary>
     /// MDM a partir do `dumpsys device_policy`. `security.mdm` está nos
     /// HardLocks do Grader: qualquer falso positivo capa o grau em D.
     /// </summary>

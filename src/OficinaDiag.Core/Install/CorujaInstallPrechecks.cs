@@ -45,9 +45,12 @@ public static class CorujaInstallPrechecks
 
         var accountsResult = await exec.ExecuteAsync(serial, AdbCommands.DumpsysAccount(), 10000, ct);
         var accounts = ParseAccountsCount(accountsResult.Output ?? "");
-        if (accounts is null)
-            return CorujaInstallPrecheck.Blocked("coruja.precheck.accountsunknown", accountsResult.Output ?? "", sdk,
-                ownerPackage == CorujaPackage);
+        // CR-3, provado em Samsung reais: nos Samsung o dumpsys NÃO mostra as
+        // contas vivas — só histórico e serviços. Bloquear quando a leitura é
+        // ilegível tornava a instalação impossível em Samsung; confiar nela
+        // como «sem contas» seria ainda pior. Só há bloqueio com prova
+        // positiva (o formato AOSP «Accounts: N» com N > 0); o portão real é
+        // o próprio dpm, que falha antes de escrever se houver contas.
         if (accounts > 0)
             return CorujaInstallPrecheck.Blocked("coruja.precheck.accounts", accounts.Value.ToString(), sdk,
                 ownerPackage == CorujaPackage);

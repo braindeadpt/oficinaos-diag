@@ -83,11 +83,11 @@ const mutantes = [
     // Máscaras: um `?? 0` que inventa um veredicto tranquilizador.
     nome: "um dump de contas ilegível vira «sem contas»",
     ficheiro: "src/OficinaDiag.Core/Devices/AdbParsing.cs",
-    de: '            return dump.Contains("Account {", StringComparison.Ordinal) ? null : 0;',
-    para: '            return 0; // mutante: ilegível vira zero',
+    de: '        if (!sumario.Success) return null;',
+    para: '        if (!sumario.Success) return 0; // mutante: Samsung sem linha vira zero',
     guarda: "testes",
     filtro: "AdbParsingTests",
-    prova: "ContasComDumpIlegivel_NaoViramSemContas",
+    prova: "ContasEmSamsung_NuncaViramZeroSemProva",
   },
   {
     // Máscara: `catch { }` (e um `continue`) que perdem prova sem rasto.
