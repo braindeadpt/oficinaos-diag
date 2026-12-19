@@ -34,6 +34,15 @@ public sealed class TestResultMapperTests
     }
 
     [Fact]
+    public void RepeticaoSemConfirmacaoNaoMantemVeredictoAnterior()
+    {
+        var report = Map("""{"speaker":"fail","vibrate":"ok","sensors":{"earpiece":"fail"}}""");
+        TestResultMapper.Apply(report, Json("""{"speaker":"skip","vibrate":"skip","sensors":{"earpiece":"skip"}}"""));
+        foreach (var key in new[] { "sensor.speaker", "sensor.earpiece", "sensor.vibrate" })
+            Assert.Equal("skipped", report.Results[key].Status);
+    }
+
+    [Fact]
     public void SensorAusenteNaoCriaLinhaNenhuma()
     {
         // iOS sem permissão: só a luz ambiente foi medida.

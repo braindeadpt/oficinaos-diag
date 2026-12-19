@@ -85,6 +85,30 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
+    public void TituloDizOProblemaENaoAContagem()
+    {
+        // O achado é a frase — «Verifique Ecrã e toque» ou «Encontrámos um
+        // problema» mandavam procurar sem saber o quê.
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito não responde ao toque");
+        var state = DeviceStatePresenter.Build(r);
+        var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
+        Assert.Equal(char.ToUpperInvariant(screen.Summary[0]) + screen.Summary[1..], state.Headline);
+        Assert.True(char.IsUpper(state.Headline[0]) || !char.IsLetter(state.Headline[0]));
+    }
+
+    [Fact]
+    public void TituloSemProblemasMantemFraseDeEstado()
+    {
+        // Sem o teste interativo do ecrã a leitura fica sempre provisória —
+        // o «está bem» completo só aparece com a cobertura inteira.
+        var r = RelatorioBase();
+        Assert.Equal(L10n.T("state.headline.provisional"), DeviceStatePresenter.Build(r).Headline);
+        r.Set("test.touch", "pass", "9/9 zonas", "grelha de toque preenchida");
+        Assert.Equal(L10n.T("state.headline.ok"), DeviceStatePresenter.Build(r).Headline);
+    }
+
+    [Fact]
     public void EstadoUsaSomenteChavesReaisNosDetalhesTecnicos()
     {
         var r = RelatorioBase();
@@ -358,6 +382,16 @@ public sealed class DGUXStateTests
         var customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
         Assert.Empty(customer.Issues);
         Assert.Empty(customer.Markers);
+        Assert.Equal(L10n.T("client.headline.validation"), customer.Headline);
+    }
+
+    [Fact]
+    public void VistaClienteComCoberturaIncompletaNaoGaranteFuncionamento()
+    {
+        var r = new DeviceReport();
+        r.Set("battery.health", "pass", "100%");
+        var customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
+        Assert.Equal(L10n.T("client.headline.completed"), customer.Headline);
     }
 
 

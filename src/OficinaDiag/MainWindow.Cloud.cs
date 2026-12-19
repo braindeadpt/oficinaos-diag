@@ -14,7 +14,8 @@ public partial class MainWindow : Window
 
     private async void Send_Click(object sender, RoutedEventArgs e)
     {
-        if (_report is null || _sendBusy) return;
+        if (_report is null || _sendBusy || _busy) return;
+        var sending = _report;
         // O relatório pode ser de outro aparelho — trocar de telemóvel na
         // bancada não invalida o scan anterior, e em DFU/EDL nunca há scan
         // novo. O envio identifica sempre o aparelho do relatório; se não
@@ -27,7 +28,8 @@ public partial class MainWindow : Window
             identidade += $" — {_report.Device.Serial}";
         var dlg = new SendDialog(_report.Purpose, identidade, mismatch) { Owner = this };
         if (dlg.ShowDialog() != true) return;
-        Log(L10n.F("log.send.start", dlg.ShopCode));
+        if (!ReferenceEquals(sending, _report)) return;
+        NotifyUser(L10n.F("log.send.start", dlg.ShopCode));
         _sendBusy = true;
         SendButton.IsEnabled = false; // double-submit criava pedidos duplicados na loja
         // Sincroniza nos dois sentidos: um envio explícito como "reparação"
@@ -40,11 +42,12 @@ public partial class MainWindow : Window
                 _lastAiReport, dlg.Purpose, Fila);
             // "Ficou em fila" não é um falhanço para o técnico: o relatório sai
             // quando a rede voltar, e não deve aparecer com um "!" à frente.
-            Log(ok || msg == L10n.T("cloud.send.queued")
+            if (ReferenceEquals(sending, _report)) NotifyUser(ok || msg == L10n.T("cloud.send.queued")
                 ? $"{msg}"
                 : L10n.F("log.send.fail", msg));
             if (!ok) _ = DrenarFilaAsync();
         }
+        catch (Exception ex) { NotifyUser(L10n.F("log.send.fail", ex.Message)); }
         finally { _sendBusy = false; SyncReportButtons(); }
     }
 
@@ -137,7 +140,7 @@ public partial class MainWindow : Window
 
     private async Task GenerateAiReportForPurposeAsync(string? purpose)
     {
-        if (_report is null) return;
+        if (_report is null || _aiBusy || _busy) return;
         var report = _report;
         // Aviso de privacidade: crash logs (~40KB com paths e usernames) vão
         // para o LLM via cloud — o técnico confirma antes de enviar.
@@ -169,13 +172,13 @@ public partial class MainWindow : Window
                 // colado é recusado: este PC nunca deve guardar poder total.
                 if (!Cloud.IntakeRules.IsPairingCode(token))
                 {
-                    Log(L10n.T("log.pairing.codeonly"));
+                    NotifyUser(L10n.T("log.pairing.codeonly"));
                     return;
                 }
                 Log(L10n.T("log.pairing"));
                 var (pOk, pToken, pShop, pErr) = await _cloud.RedeemPairingAsync(token);
-                if (!pOk) { Log(L10n.F("log.pairing.fail", pErr)); return; }
-                Log(L10n.F("log.pairing.ok", pShop));
+                if (!pOk) { NotifyUser(L10n.F("log.pairing.fail", pErr)); return; }
+                NotifyUser(L10n.F("log.pairing.ok", pShop));
                 token = pToken;
                 if (tdlg.Remember)
                 {
@@ -190,12 +193,12 @@ public partial class MainWindow : Window
                     // checklist sem scan não tem «próximo scan» a repetir.
                     var scanned = report.Results.Keys.Any(k => !k.StartsWith("checklist.", StringComparison.Ordinal));
                     if (report.Platform == "android" && scanned)
-                        Log(L10n.T("log.pairing.rescan"));
+                        NotifyUser(L10n.T("log.pairing.rescan"));
                 }
             }
-            Log(L10n.T("log.ai.gen"));
+            NotifyUser(L10n.T("log.ai.gen"));
             var (ok, text) = await _cloud.GenerateAiReportAsync(token!, report, lang, purpose);
-            if (!ok) { Log(L10n.F("log.ai.fail", text)); return; }
+            if (!ok) { NotifyUser(L10n.F("log.ai.fail", text)); return; }
             // O relatório de manutenção é para o técnico/sala; não sobrescreve o
             // diagnóstico que viaja no envio ao cliente.
             if (purpose is null && ReferenceEquals(_report, report)) _lastAiReport = text;
@@ -209,7 +212,7 @@ public partial class MainWindow : Window
                     File.WriteAllText(dlg.FileName, ReportBuilder.AiReportToHtml(report, text, ThemeManager.Current));
                 }
                 catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); return; }
-                Log(L10n.F("log.ai.saved", dlg.FileName));
+                NotifyUser(L10n.F("log.ai.saved", dlg.FileName));
                 OpenHtmlFile(dlg.FileName);
             }
         }
@@ -234,8 +237,11 @@ public partial class MainWindow : Window
     {
         try
         {
-            var enviados = await Fila.DrenarAsync();
-            if (enviados > 0) Log(L10n.F("log.outbox.enviados", enviados));
+            var destino = _cloud.BaseUri;
+            var enviados = await Fila.DrenarAsync(cloudDestino: destino.AbsoluteUri,
+                enviar: (code, corpo, chave, ct) =>
+                    _cloud.SendIntakePayloadAsync(code, corpo, chave, ct, destino));
+            if (enviados > 0) NotifyUser(L10n.F("log.outbox.enviados", enviados));
         }
         catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); }
     }

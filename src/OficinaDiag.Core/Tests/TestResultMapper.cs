@@ -119,6 +119,8 @@ public static class TestResultMapper
             else if (v == "no-data")
                 report.Set("sensor.vibrate", "fail", L10n.T("sensor.vibrate.fail"),
                     L10n.T("sensor.vibrate.fail.detail"));
+            else if (v == "skip")
+                report.Set("sensor.vibrate", "skipped", L10n.T("status.skipped"));
         }
 
         // ── testes avançados (Fase B do plano Diag Pro) ─────────────────

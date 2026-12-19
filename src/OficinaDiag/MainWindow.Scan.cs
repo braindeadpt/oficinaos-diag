@@ -20,7 +20,7 @@ public partial class MainWindow : Window
         // na ordem de tabulação e o Tab chegava ao «Começar diagnóstico»
         // atrás dela. O arranque automático já respeitava a entrada; o
         // manual passa a respeitar também.
-        if (EntradaEmCurso) return;
+        if (EntradaEmCurso || !LeaveInspection()) return;
         if (_current is null)
         {
             Log(L10n.T("log.nodev"));
@@ -32,6 +32,10 @@ public partial class MainWindow : Window
         // _current depois do prompt recolhia iOS com serial Android.
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
+        // Tanto o clique manual como o arranque automático consomem a tentativa
+        // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
+        // voltar a abrir o consentimento. O botão manual continua disponível.
+        _autoScanAttempted.Add(scannedId);
         // Auditoria de segurança das apps é Pro (decisão do dono): sem
         // token Pro na máquina o scan gratuito não a corre.
         var securityAudit = _config.GetShopToken() is not null;
@@ -63,7 +67,7 @@ public partial class MainWindow : Window
         // resposta» que substituía o diagnóstico do aparelho NOVO entretanto
         // ligado — e o scan automático deste ficava gasto. Aborta-se a
         // recolha do aparelho que já cá não está e reavalia-se o atual.
-        if (_current is null || !DeviceIds.Same(_current.Id, scannedId))
+        if (_current?.State != "ready" || !DeviceIds.Same(_current.Id, scannedId))
         {
             Log(L10n.T("scan.consent.devswap"));
             if (_current is not null) MaybeQueueAutoScan(_current);
@@ -88,6 +92,8 @@ public partial class MainWindow : Window
                 ? await Task.Run(() => new AndroidCollector(_adbPath, securityAudit, bugreportConsent)
                     .CollectAsync(scannedId.TrimEnd('!'), ct, progress))
                 : await Task.Run(() => new IosCollector().CollectAsync(scannedId, ct));
+            ct.ThrowIfCancellationRequested();
+            if (_current?.Id != scannedId) return;
             // O scan substitui o relatório mas há resultados que ele não
             // volta a produzir — checklist manual, teste no ecrã e bancada.
             // PreserveManualFrom copia só esses: arrastar chaves USB/
@@ -117,6 +123,16 @@ public partial class MainWindow : Window
                 else
                     Log(L10n.T("scan.manual.discard"));
             }
+            ct.ThrowIfCancellationRequested();
+            CloseCustomerView();
+            StopPhoneTest();
+            _notice = null;
+            if (!DeviceIds.Same(_reportDeviceId, scannedId))
+            {
+                InstallScreen.ClearSession();
+                _reference = null;
+            }
+            _verifyReport = null;
             _report = fresh;
             _reportDeviceId = scannedId;
             // O parecer de IA era do relatório anterior — só se invalida
@@ -149,8 +165,8 @@ public partial class MainWindow : Window
             // próximo clique em Comparar.
             VerificarStatus.Text = "";
         }
-        catch (OperationCanceledException) { Log(L10n.T("busy.cancelled")); }
-        catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); }
+        catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
+        catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
         finally { EndBusy(); }
     }
 

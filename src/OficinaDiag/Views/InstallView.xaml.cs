@@ -7,14 +7,39 @@ using OficinaDiag.Presentation;
 namespace OficinaDiag.Views;
 
 /// <summary>
-/// Separador Instalar (ecrã 4) — cartão da Coruja tal como na maqueta e o
-/// cartão da TV Bela (apresentação + deteção da box). Não muda dados e é
-/// reversível; a instalação real é o DG-6 — o botão chama o ICorujaInstaller,
-/// que nesta fase diz «Disponível em breve» sem tocar no aparelho.
+/// Preparação da Coruja. A confirmação e a execução ficam na janela da sessão.
 /// </summary>
 public partial class InstallView : UserControl
 {
     public event EventHandler<string?>? InstallRequested;
+    public event EventHandler? ShopRequested;
+    private bool _hasAccess;
+    public void ClearSession()
+    {
+        VoucherBox.Clear();
+        InstallResult.Text = "";
+        InstallResult.Visibility = Visibility.Collapsed;
+        CompatCloudLine.Visibility = Visibility.Collapsed;
+    }
+
+    public void SetAccess(bool hasAccess)
+    {
+        _hasAccess = hasAccess;
+        UpdateAccess();
+    }
+
+    private void UpdateAccess()
+    {
+        if (ShopButton is null || VoucherBox is null || InstallButton is null || ResetWarning is null) return;
+        var access = _hasAccess || (!string.IsNullOrWhiteSpace(VoucherBox.Text)
+            && VoucherFormat.IsValidOrEmpty(VoucherBox.Text));
+        ShopButton.Visibility = _hasAccess ? Visibility.Collapsed : Visibility.Visible;
+        ResetWarning.Visibility = access ? Visibility.Visible : Visibility.Collapsed;
+        InstallButton.IsEnabled = access && _plan.Compatibility
+            is CorujaCompatibility.Compatible or CorujaCompatibility.UnknownVersion;
+    }
+
+    private void Shop_Click(object sender, RoutedEventArgs e) => ShopRequested?.Invoke(this, EventArgs.Empty);
 
     private InstallPlan _plan = new(CorujaCompatibility.NoDevice, "", null, TvBoxVerdict.Unknown);
 
@@ -45,20 +70,23 @@ public partial class InstallView : UserControl
 
         BuildBullets();
 
-        PriceLabel.Text = L10n.T("install.price");
-        PromoText.Text = L10n.T("state.ai.promo");
-        ReinstallsText.Text = L10n.T("install.reinstalls");
+        PriceLabel.Text = L10n.T("install.price.pending");
+        PromoText.Visibility = Visibility.Collapsed;
+        ShopButton.Content = L10n.T("install.shop");
+        ResetWarningText.Text = L10n.T("install.reset.warning");
+        ReinstallsText.Visibility = Visibility.Collapsed;
         VoucherLabel.Text = L10n.T("install.voucher");
-        VoucherNote.Text = L10n.T("install.voucher.note");
+        VoucherNote.Text = L10n.T("install.voucher.access");
         VoucherError.Text = L10n.T("install.voucher.invalid");
-        InstallButton.Content = L10n.T("install.primary");
+        InstallButton.Content = L10n.T("install.requirements");
         // A instalação real não é uma operação de «2 minutos»: o texto antigo
         // ficava ao lado de um botão que não correspondia ao trabalho real.
         InstallHint.Visibility = Visibility.Collapsed;
 
         BuildSteps();
 
-        TvTitle.Text = L10n.T("install.tv.title");
+        TvExpander.Visibility = _plan.TvBox == TvBoxVerdict.NotBox ? Visibility.Collapsed : Visibility.Visible;
+        TvExpander.Header = L10n.T("install.tv.title");
         TvDesc.Text = L10n.T("install.tv.desc");
         TvUnavailable.Text = L10n.T("install.unavailable");
         PaintTvVerdict();
@@ -66,24 +94,33 @@ public partial class InstallView : UserControl
 
     private static void PaintSampleTile(Border tile, string text, bool whiteText, bool centered)
     {
-        tile.Child = new TextBlock
+        var brush = whiteText ? Brushes.White : (Brush)Application.Current.FindResource("CorujaSampleTileTextBrush");
+        var icon = tile.Name switch
         {
-            Text = text,
-            FontSize = centered ? 15 : 11,
-            FontWeight = FontWeights.Bold,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = centered ? VerticalAlignment.Center : VerticalAlignment.Bottom,
-            HorizontalAlignment = centered ? HorizontalAlignment.Center : HorizontalAlignment.Left,
-            Foreground = whiteText
-                ? Brushes.White
-                : (Brush)Application.Current.FindResource("CorujaSampleTileTextBrush"),
+            "SamplePhotos" => "M4,3 H20 Q22,3 22,5 V19 Q22,21 20,21 H4 Q2,21 2,19 V5 Q2,3 4,3 Z M2,18 L8,12 L12,16 L17,11 L22,16 M9,8 A2,2 0 1 1 5,8 A2,2 0 1 1 9,8 Z",
+            "SampleMessages" => "M5,3 H19 Q22,3 22,6 V15 Q22,18 19,18 H10 L4,22 V18 Q2,18 2,15 V6 Q2,3 5,3 Z M7,9 H17 M7,13 H13",
+            "SampleHelp" => "M12,2 A10,10 0 1 1 11.99,2 Z M12,7 V13 M12,16 V17",
+            _ => "M3,3 Q1,6 5,13 Q10,21 18,22 L22,18 L16,13 L13,16 Q9,14 8,11 L11,8 L6,2 Z"
         };
+        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        panel.Children.Add(new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(icon), Stroke = brush, StrokeThickness = 2,
+            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round, Width = 27, Height = 27, Stretch = Stretch.Uniform,
+            Margin = new Thickness(0, 0, 0, 9)
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = text, TextAlignment = TextAlignment.Center, FontSize = centered ? 15 : 12,
+            FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = brush
+        });
+        tile.Child = panel;
     }
 
     private void BuildBullets()
     {
         BulletsPanel.Children.Clear();
-        AddBullet("install.bullet.safe");
         AddBullet("install.bullet.revert");
         // O terceiro ponto é o da compatibilidade — e não é sempre boa notícia.
         // Um ✓ verde ao lado de «precisa de Android 9» mentia: os estados que
@@ -104,8 +141,7 @@ public partial class InstallView : UserControl
         // O botão só se oferece onde a instalação pode correr: compatível, ou
         // versão por confirmar. Android velho, box, não-Android ou nenhum
         // aparelho — o botão desligado é a resposta honesta.
-        InstallButton.IsEnabled = _plan.Compatibility
-            is CorujaCompatibility.Compatible or CorujaCompatibility.UnknownVersion;
+        UpdateAccess();
     }
 
     private void AddBullet(string key) => AddBulletText(L10n.T(key), positive: true);
@@ -197,6 +233,7 @@ public partial class InstallView : UserControl
     {
         var valid = VoucherFormat.IsValidOrEmpty(VoucherBox.Text);
         VoucherError.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+        UpdateAccess();
     }
 
     private void Install_Click(object sender, RoutedEventArgs e)

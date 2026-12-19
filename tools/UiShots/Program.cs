@@ -289,6 +289,9 @@ internal static partial class Program
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
                 Path.Combine(destino, $"estado-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal);
+            Capturar(() => ComRelatorio(new MainWindow(), relatorio),
+                Path.Combine(destino, $"estado-{tema}-960.png"), 960, 640,
+                areaEcra: areaPrincipal);
             // Largura mínima: a coluna do mapa passa para cima em vez de
             // empurrar o conteúdo para fora — o wrap das maquetas.
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
@@ -546,6 +549,8 @@ internal static partial class Program
         ProvarDpi();
         Marcar("dois telemóveis no seletor");
         ProvarDoisTelemoveis();
+        Marcar("fim de sessão");
+        ProvarFimDeSessao();
         Marcar("primeira utilização sem scan escondido");
         ProvarPrimeiraUtilizacaoSemScanEscondido(destino);
         Marcar("ligação USB visível no redesenho");
@@ -1272,6 +1277,32 @@ internal static partial class Program
         return resultado;
     }
 
+    private static void ProvarFimDeSessao()
+    {
+        Console.WriteLine("== terminar sessão com relatório fictício ==");
+        var historico = new ScanHistory(Path.Combine(Path.GetTempPath(),
+            $"ui-shots-sessao-{Guid.NewGuid():N}.jsonl"));
+        var janela = ComHistorico(historico);
+        Abrir(janela);
+        try
+        {
+            var aparelho = new DetectedDevice(DeviceKind.Android, "SESSAO-TESTE", "Pixel de teste", "ready");
+            ChamarMainWindow(janela, "AttachDevice", aparelho);
+            Definir(janela, "_report", RelatorioAtual());
+            Definir(janela, "_reportDeviceId", aparelho.Id);
+            Definir(janela, "_reference", RelatorioAnterior());
+            typeof(MainWindow).GetMethod("EndSession", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(janela, null);
+            object? Ler(string campo) => typeof(MainWindow)
+                .GetField(campo, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(janela);
+            Verificar("sessão: terminar limpa o relatório visível", Ler("_report") is null);
+            Verificar("sessão: terminar limpa a referência anterior", Ler("_reference") is null);
+            Verificar("sessão: terminar limpa a associação do relatório", Ler("_reportDeviceId") is null);
+            Verificar("sessão: terminar permite uma nova sessão no aparelho ligado", Ativo(janela)?.Id == aparelho.Id);
+        }
+        finally { Fechar(janela); }
+    }
+
     /// <summary>
     /// Dois telemóveis no seletor, **sem hardware**: `AttachDevice` e
     /// `DetachDevice` são exactamente o que o `DeviceDetector` chama quando um
@@ -1458,7 +1489,7 @@ internal static partial class Program
         {
             var home = janela.FindName("HomeScreen") as HomeView;
             var scanHome = home?.FindName("ScanButton") as Button;
-            var phone = home?.FindName("PhonePlaceholder") as TextBlock;
+            var phone = (home?.FindName("PreviewPhone") as FrameworkElement)?.FindName("DisplayCaption") as TextBlock;
             var consola = janela.FindName("Console") as TextBox;
             Verificar("ligação: os controlos do Início existem",
                 home is not null && scanHome is not null && phone is not null && consola is not null);
@@ -1476,9 +1507,9 @@ internal static partial class Program
             Verificar("ligação: aparelho pronto mostra começar diagnóstico",
                 scanHome.Visibility == Visibility.Visible);
 
-            // A nova tentativa é por ligação física: sair do USB limpa a
-            // tentativa consumida, mas um scan concluído continua protegido
-            // pelo _reportDeviceId — não há ciclo automático.
+            // A nova tentativa é por ligação física com ausência real: sair
+            // do USB marca a saída e só uma ausência longa rearma; um scan
+            // concluído continua protegido pelo _reportDeviceId — não há ciclo.
             var tentativas = (HashSet<string>)typeof(MainWindow)
                 .GetField("_autoScanAttempted", BindingFlags.NonPublic | BindingFlags.Instance)!
                 .GetValue(janela)!;
@@ -2039,7 +2070,9 @@ internal static partial class Program
         var opcoes = new SettingsDialog(config);
         var guardou = AbrirModal(opcoes, janela =>
         {
-            if (janela.FindName("LangEn") is RadioButton ingles) Clicar(ingles);
+            if (janela.FindName("LangBox") is ComboBox idiomas)
+                idiomas.SelectedItem = idiomas.Items.OfType<ComboBoxItem>()
+                    .FirstOrDefault(i => i.Tag?.ToString() == "en");
             if (janela.FindName("SaveBtn") is Button salvar) Clicar(salvar);
         }, "commit: opções GUARDAR");
         Verificar("commit: opções GUARDAR devolveu OK", guardou == true);
@@ -2056,7 +2089,9 @@ internal static partial class Program
         var opcoes2 = new SettingsDialog(config2);
         var fechou = AbrirModal(opcoes2, janela =>
         {
-            if (janela.FindName("LangEn") is RadioButton ingles) Clicar(ingles);
+            if (janela.FindName("LangBox") is ComboBox idiomas)
+                idiomas.SelectedItem = idiomas.Items.OfType<ComboBoxItem>()
+                    .FirstOrDefault(i => i.Tag?.ToString() == "en");
             janela.Close(); // Esc/X: fecha sem guardar
         }, "commit: opções fechar sem guardar");
         Verificar("commit: fechar sem guardar não devolve OK", fechou != true);
@@ -3239,23 +3274,33 @@ internal static partial class Program
         {
             var cabecalho = opcoes.FindName("HeaderText") as TextBlock;
             var antes = cabecalho?.Text;
-            if (opcoes.FindName("LangEn") is RadioButton ingles)
+            static void Escolher(ComboBox combo, string tag) =>
+                combo.SelectedItem = combo.Items.OfType<ComboBoxItem>()
+                    .FirstOrDefault(i => i.Tag?.ToString() == tag);
+            static string? Selecionado(ComboBox? combo) =>
+                (combo?.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+
+            if (opcoes.FindName("LangBox") is ComboBox idiomas)
+            {
+                Escolher(idiomas, "en");
                 Verificar("clique: opções 'English' muda o idioma",
-                    Clicar(ingles) && L10n.Current == "en" && cabecalho?.Text != antes);
-            else Verificar("clique: opções tem o botão 'English'", false);
+                    L10n.Current == "en" && cabecalho?.Text != antes);
+                Escolher(idiomas, "pt");
+                Verificar("clique: opções 'Português' volta ao PT", L10n.Current == "pt");
+            }
+            else Verificar("clique: opções tem a lista de idiomas", false);
 
-            if (opcoes.FindName("LangPt") is RadioButton portugues)
-                Verificar("clique: opções 'Português' volta ao PT",
-                    Clicar(portugues) && L10n.Current == "pt");
-            else Verificar("clique: opções tem o botão 'Português'", false);
-
-            if (opcoes.FindName("ThemeEscuro") is RadioButton escuro)
+            if (opcoes.FindName("ThemeBox") is ComboBox temas)
+            {
+                Escolher(temas, "escuro");
                 Verificar("clique: opções muda o tema a quente",
-                    Clicar(escuro) && ThemeManager.Current == ThemeManager.Escuro);
-            else Verificar("clique: opções tem o botão do tema escuro", false);
-            Verificar("clique: idioma e tema são grupos independentes",
-                (opcoes.FindName("LangPt") as RadioButton)?.IsChecked == true
-                && (opcoes.FindName("ThemeEscuro") as RadioButton)?.IsChecked == true);
+                    ThemeManager.Current == ThemeManager.Escuro);
+                Verificar("clique: idioma e tema são grupos independentes",
+                    Selecionado(opcoes.FindName("LangBox") as ComboBox) == "pt"
+                    && Selecionado(temas) == "escuro");
+                Escolher(temas, "claro");
+            }
+            else Verificar("clique: opções tem a lista de temas", false);
         }
         finally
         {

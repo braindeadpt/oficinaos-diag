@@ -6,6 +6,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- cabeçalho próprio: o shell normal ainda não existe para quem entra -->
@@ -18,8 +19,8 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource AccentBrush}">
-                        <TextBlock Text="▣" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   FontSize="15" Foreground="{DynamicResource OnAccentBrush}"/>
+                        <Border Width="11" Height="19" CornerRadius="3" BorderThickness="2"
+                                BorderBrush="{DynamicResource OnAccentBrush}"/>
                     </Border>
                     <TextBlock Text="OficinaOS Diag" VerticalAlignment="Center" Margin="10,0,0,0"
                                FontFamily="{DynamicResource TitleFont}" FontSize="17" FontWeight="Bold"
@@ -35,13 +36,13 @@
         </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel MaxWidth="980" Margin="36,28" HorizontalAlignment="Center">
-                <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="36"
+            <StackPanel MaxWidth="980" Margin="24,16" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="32"
                            FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
                 <TextBlock x:Name="SubText" Margin="0,8,0,0" FontSize="15" LineHeight="22"
                            Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
 
-                <UniformGrid x:Name="CardsGrid" Columns="3" Margin="0,26,0,0">
+                <UniformGrid x:Name="CardsGrid" Columns="3" Margin="0,16,0,0">
                     <Button x:Name="CardPersonal" Margin="0,0,9,0" Style="{DynamicResource TermButton}"
                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                             Click="Card_Click" Tag="particular"/>
@@ -53,13 +54,16 @@
                             Click="Card_Click" Tag="tecnico"/>
                 </UniformGrid>
 
-                <WrapPanel Margin="0,24,0,10" VerticalAlignment="Center">
-                    <Button x:Name="ContinueButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
-                            Padding="26,12" FontSize="15" FontWeight="Bold" Click="Continue_Click"/>
-                    <TextBlock x:Name="NoteText" VerticalAlignment="Center" Margin="14,4,0,4" FontSize="13"
-                               Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-                </WrapPanel>
             </StackPanel>
         </ScrollViewer>
+        <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" Padding="24,10" BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource LineBrush}">
+            <DockPanel MaxWidth="980">
+                <Button x:Name="ContinueButton" Style="{DynamicResource TermStageButton}" Tag="ativo" DockPanel.Dock="Right"
+                        Padding="24,10" FontSize="15" FontWeight="SemiBold" Click="Continue_Click"/>
+                <TextBlock x:Name="NoteText" VerticalAlignment="Center" Margin="0,0,16,0" FontSize="14"
+                           Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
+            </DockPanel>
+        </Border>
     </Grid>
 </UserControl>

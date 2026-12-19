@@ -143,17 +143,22 @@ public sealed partial class CloudClient
             return (false, L10n.T("send.err.email"));
         if (!IntakeRules.NotesWithinLimit(report.Notes))
             return (false, L10n.F("err.notes.long", IntakeRules.NotesMaxLength));
-        // Uma chave por envio, igual em todas as tentativas: se o 1.º POST
-        // chegou e só a resposta se perdeu, o retry não cria um 2.º pedido.
-        var idempotencyKey = IntakeRules.NewIdempotencyKey();
         var json = Reports.ReportBuilder.ToIntakeJson(report, name, phone, email?.Trim(), aiReport, purpose);
-        var (ok, message, falhaDeRede) = await PostIntakeAsync(shopCode, json, idempotencyKey);
+        var destinoUri = BaseUri;
+        var destino = destinoUri.AbsoluteUri;
+        // A fila conserva a chave original se a resposta do primeiro POST se perdeu.
+        // O corpo completo distingue alterações ao cliente, propósito e relatório.
+        if (fila is not null && await fila.ProcurarAsync(shopCode, json, destino) is not null)
+            return (false, L10n.T("cloud.send.queued"));
+        var idempotencyKey = IntakeRules.NewIdempotencyKey();
+        var (ok, message, falhaDeRede) = await PostIntakeAsync(shopCode, json, idempotencyKey, destino: destinoUri);
         if (!ok && falhaDeRede && fila is not null)
         {
             // Sem rede: guarda-se o corpo já construído (com a chave) para
             // sair sozinho quando a ligação voltar. O relatório do cliente não
             // se perde por o Wi-Fi da loja ter caído no segundo do envio.
-            await fila.GuardarAsync(shopCode.Trim().ToUpperInvariant(), json, idempotencyKey);
+            await fila.GuardarAsync(shopCode.Trim().ToUpperInvariant(), json, idempotencyKey,
+                cloudDestino: destino);
             return (false, L10n.T("cloud.send.queued"));
         }
         return (ok, message);
@@ -165,9 +170,10 @@ public sealed partial class CloudClient
     /// pedido na loja.
     /// </summary>
     public async Task<(bool ok, string message)> SendIntakePayloadAsync(
-        string shopCode, string json, string idempotencyKey, CancellationToken ct = default)
+        string shopCode, string json, string idempotencyKey, CancellationToken ct = default,
+        Uri? destino = null)
     {
-        var (ok, message, _) = await PostIntakeAsync(shopCode, json, idempotencyKey, ct);
+        var (ok, message, _) = await PostIntakeAsync(shopCode, json, idempotencyKey, ct, destino);
         return (ok, message);
     }
 
@@ -198,13 +204,15 @@ public sealed partial class CloudClient
     }
 
     private async Task<(bool ok, string message, bool falhaDeRede)> PostIntakeAsync(
-        string shopCode, string json, string idempotencyKey, CancellationToken ct = default)
+        string shopCode, string json, string idempotencyKey, CancellationToken ct = default,
+        Uri? destino = null)
     {
+        var baseUri = destino ?? BaseUri;
         try
         {
             using var res = await SendWithRetryAsync(() => new HttpRequestMessage(
                 HttpMethod.Post,
-                new Uri(BaseUri, $"intake/{Uri.EscapeDataString(shopCode.Trim().ToUpperInvariant())}"))
+                new Uri(baseUri, $"intake/{Uri.EscapeDataString(shopCode.Trim().ToUpperInvariant())}"))
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             }.WithIdempotencyKey(idempotencyKey), _fastAttempt, ct: ct);

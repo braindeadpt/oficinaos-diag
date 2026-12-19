@@ -41,7 +41,12 @@ public sealed record DeviceStatePresentation(
     string? AiOfferDescription,
     string ReportId,
     DateTimeOffset CollectedAt,
-    IReadOnlyList<string> RestrictedTokens);
+    IReadOnlyList<string> RestrictedTokens)
+{
+    public int Tested { get; init; }
+    public int Total { get; init; }
+    public int Approved { get; init; }
+}
 
 /// <summary>Problema que pode ser mostrado ao cliente — sem identificadores nem detalhes internos.</summary>
 public sealed record CustomerIssue(int Number, string Title, string Summary);
@@ -183,8 +188,7 @@ public static class DeviceStatePresenter
             functionalEntries.Count(i => i.Status == "fail"),
             functionalEntries.Count(i => IsCritical(i.Key, i.Status))));
         var aspect = GradeCalculator.Aspect(AspectMarks(report));
-        var headline = Headline(attention.Count(i => i.Status == "warn"),
-            attention.Count(i => i.Status == "fail"), functional.Provisional);
+        var headline = Headline(attention, functional.Provisional);
         var missing = items.FirstOrDefault(i => i.Status == "skipped");
         var subtitle = Subtitle(tested, total, missing);
         var (aiTitle, aiDescription) = AiOffer(items);
@@ -206,7 +210,12 @@ public static class DeviceStatePresenter
             AiOfferDescription: aiDescription,
             ReportId: ReportId(report),
             CollectedAt: report.CollectedAt,
-            RestrictedTokens: RestrictedTokens(report));
+            RestrictedTokens: RestrictedTokens(report))
+        {
+            Tested = tested,
+            Total = total,
+            Approved = functionalEntries.Count(e => e.Status == "pass"),
+        };
     }
 
 
@@ -248,10 +257,18 @@ public static class DeviceStatePresenter
         var batteryPercent = BatteryPercent(state);
         var batterySummary = batteryPercent is null ? null : BatteryCustomerSummary(batteryPercent.Value);
         var failCount = physical.Count(i => i.Status == "fail");
-        var headline = failCount > 0
+        var needsValidation = state.Items.Any(i =>
+            (i.Status is "warn" or "fail" && !physical.Contains(i))
+            || (i.Status == "skipped" && i.Key.StartsWith("security.", StringComparison.Ordinal)));
+        var incomplete = state.FunctionalGrade.Provisional || state.Items.Any(i => i.Status == "skipped");
+        var headline = needsValidation
+            ? L10n.T("client.headline.validation")
+            : failCount > 0
             ? L10n.T("client.headline.fail")
-            : L10n.T("client.headline.ok");
-        var subtitle = failCount > 0
+            : incomplete || issues.Count > 0 ? L10n.T("client.headline.completed") : L10n.T("client.headline.ok");
+        var subtitle = needsValidation || incomplete
+            ? ""
+            : failCount > 0
             ? L10n.T("client.subtitle.fail")
             : issues.Count == 0
                 ? L10n.T("client.subtitle.clean")
@@ -528,11 +545,16 @@ public static class DeviceStatePresenter
         }
     }
 
-    private static string Headline(int warns, int fails, bool provisional)
+    private static string Headline(List<DeviceStateItem> attention, bool provisional)
     {
-        if (fails > 0) return L10n.T("state.headline.fail");
-        if (warns == 1) return L10n.T("state.headline.warn.one");
-        if (warns > 1) return L10n.F("state.headline.warn.many", warns);
+        // O título diz o problema, não o nome do teste nem a contagem:
+        // «Encontrámos um problema» ou «Verifique Ecrã e toque» mandavam o
+        // operador procurar sem saber o quê. A frase nasce do achado — o
+        // resumo do item é o texto da pior leitura («canto inferior direito
+        // não responde ao toque») — em frase corrida, sem maiúsculas a meio.
+        var top = attention.FirstOrDefault();
+        if (top is not null && !string.IsNullOrWhiteSpace(top.Summary))
+            return char.ToUpperInvariant(top.Summary[0]) + top.Summary[1..];
         if (provisional) return L10n.T("state.headline.provisional");
         return L10n.T("state.headline.ok");
     }

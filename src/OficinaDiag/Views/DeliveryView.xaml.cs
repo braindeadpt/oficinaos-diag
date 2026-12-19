@@ -14,6 +14,8 @@ public sealed partial class DeliveryView : UserControl
 {
     private DeliveryPlan _plan = new(false, null, DateTimeOffset.Now, []);
     private bool _hasReport;
+    private bool _personal;
+    public event EventHandler? NextDeviceRequested;
 
     public event EventHandler? DeliverRequested;
     public event EventHandler? QrRequested;
@@ -34,8 +36,13 @@ public sealed partial class DeliveryView : UserControl
         Unloaded += (_, _) => L10n.Changed -= ApplyStaticTexts;
     }
 
-    public void SetPlan(DeliveryPlan plan, bool hasReport)
+    public void SetPlan(DeliveryPlan plan, bool hasReport, bool personal = false)
     {
+        if (_personal != personal)
+        {
+            _personal = personal;
+            BuildSidebar();
+        }
         _plan = plan;
         _hasReport = hasReport;
         Build();
@@ -63,7 +70,11 @@ public sealed partial class DeliveryView : UserControl
         }
         else if (_plan.HasPrevious)
         {
-            TitleText.Text = L10n.T("delivery.title.confirmed");
+            bool Has(DeliveryVerdict verdict) => _plan.Rows.Any(r => r.Verdict == verdict);
+            TitleText.Text = L10n.T(Has(DeliveryVerdict.Worsened) ? "ux.worse"
+                : Has(DeliveryVerdict.Persistent) ? "ux.persistent"
+                : Has(DeliveryVerdict.RetestNeeded) ? "ux.retest"
+                : _plan.HasVerifiedImprovement ? "delivery.title.improved" : "delivery.title.compare");
             SubtitleText.Text = L10n.F("delivery.subtitle.compare",
                 _plan.CurrentAt.LocalDateTime, _plan.PreviousAt?.LocalDateTime ?? _plan.CurrentAt.LocalDateTime);
         }
@@ -89,9 +100,10 @@ public sealed partial class DeliveryView : UserControl
                 RowsPanel.Children.Add(ComparisonRow(row));
         }
 
-        DeliverButton.IsEnabled = _hasReport && !_plan.Delivered;
+        DeliverButton.Visibility = DeliverHint.Visibility = _personal ? Visibility.Collapsed : Visibility.Visible;
+        DeliverButton.IsEnabled = _hasReport;
         DeliverButton.Content = _plan.Delivered
-            ? L10n.T("delivery.delivered.button")
+            ? L10n.T("ux.next.device")
             : L10n.T("delivery.primary");
         DeliverHint.Text = _plan.Delivered
             ? L10n.F("delivery.delivered.hint", _plan.DeliveredAt ?? "—")
@@ -109,9 +121,21 @@ public sealed partial class DeliveryView : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var label = new TextBlock
         {
-            Text = L10n.T(row.LabelKey),
+            Text = row.TestKey switch
+            {
+                "test.touch" => L10n.T("delivery.metric.touch"),
+                "test.screen" => L10n.T("delivery.metric.image"),
+                "test.edges" => L10n.T("delivery.metric.edges"),
+                "perf.thermal" => L10n.T("delivery.metric.performanceheat"),
+                "power.thermal" => L10n.T("delivery.metric.powerheat"),
+                "battery.temperature" or "battery.temp" => L10n.T("delivery.metric.batteryheat"),
+                "battery.health" => L10n.T("delivery.metric.batteryhealth"),
+                "battery.capacity" => L10n.T("delivery.metric.batterycapacity"),
+                _ => L10n.T(row.LabelKey),
+            },
             FontSize = 13.5,
             FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("FgBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -123,16 +147,7 @@ public sealed partial class DeliveryView : UserControl
             Foreground = (Brush)FindResource("DimBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var nowPanel = new StackPanel { Orientation = Orientation.Horizontal };
-        if (row.Improved)
-            nowPanel.Children.Add(new TextBlock
-            {
-                Text = "✓",
-                Margin = new Thickness(0, 0, 7, 0),
-                FontWeight = FontWeights.Bold,
-                Foreground = (Brush)FindResource("SuccessTextBrush"),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+        var nowPanel = new StackPanel();
         nowPanel.Children.Add(new TextBlock
         {
             Text = row.Now,
@@ -142,6 +157,15 @@ public sealed partial class DeliveryView : UserControl
             Foreground = (Brush)FindResource(row.Improved ? "FgBrush" : "DimBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         });
+        if (row.Verdict != DeliveryVerdict.Unchanged)
+            nowPanel.Children.Add(new TextBlock
+            {
+                Text = L10n.T("delivery.verdict." + row.Verdict.ToString().ToLowerInvariant()),
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12,
+                Foreground = (Brush)FindResource(row.Verdict == DeliveryVerdict.Verified
+                    ? "SuccessTextBrush" : "DimBrush"),
+            });
         Grid.SetColumn(before, 1);
         Grid.SetColumn(nowPanel, 2);
         grid.Children.Add(label);
@@ -159,11 +183,12 @@ public sealed partial class DeliveryView : UserControl
     {
         if (ActionsPanel is null) return;
         ActionsPanel.Children.Clear();
-        AddSection(L10n.T("delivery.customer"));
+        AddSection(L10n.T(_personal ? "ux.personal.share" : "delivery.customer"));
         AddAction(L10n.T("delivery.report.title"), L10n.T("delivery.report.desc"),
             L10n.T("delivery.report.action"), (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty));
-        AddAction(L10n.T("delivery.qr.title"), L10n.T("delivery.qr.desc"),
+        AddAction(L10n.T("delivery.qr.title"), L10n.T(_personal ? "ux.personal.qr" : "delivery.qr.desc"),
             L10n.T("delivery.qr.action"), (_, _) => QrRequested?.Invoke(this, EventArgs.Empty));
+        if (_personal) return;
         AddSection(L10n.T("delivery.shop"));
         AddAction(L10n.T("delivery.label.title"), L10n.T("delivery.label.desc"),
             L10n.T("delivery.label.action"), (_, _) => LabelRequested?.Invoke(this, EventArgs.Empty));
@@ -236,7 +261,10 @@ public sealed partial class DeliveryView : UserControl
         SidebarCard.Margin = compact ? new Thickness(0, 14, 0, 8) : new Thickness(0);
     }
 
-    private void Deliver_Click(object sender, RoutedEventArgs e) =>
-        DeliverRequested?.Invoke(this, EventArgs.Empty);
+    private void Deliver_Click(object sender, RoutedEventArgs e)
+    {
+        if (_plan.Delivered) NextDeviceRequested?.Invoke(this, EventArgs.Empty);
+        else DeliverRequested?.Invoke(this, EventArgs.Empty);
+    }
 
 }

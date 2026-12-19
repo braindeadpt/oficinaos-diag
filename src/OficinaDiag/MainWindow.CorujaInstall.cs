@@ -54,18 +54,37 @@ public partial class MainWindow
     /// </summary>
     private async Task OpenCorujaInstallAsync(string? voucher)
     {
-        if (_current is null || _current.Kind != Devices.DeviceKind.Android || _current.State != "ready")
+        if (_busy) return;
+        var target = _current;
+        var report = _report;
+        var reportId = _reportDeviceId;
+        bool TargetStillValid() => target is not null && _current is not null
+            && _current.Kind == Devices.DeviceKind.Android && _current.State == "ready"
+            && Devices.DeviceIds.Same(target.Id, _current.Id)
+            && ReferenceEquals(report, _report)
+            && Devices.DeviceIds.Same(reportId, _current.Id);
+        if (!TargetStillValid() || target is null)
         {
-            InstallScreen.ShowInstallResult("coruja.err.nodevice");
+            InstallScreen.ShowInstallResult("install.target.changed");
             return;
         }
-
+        var token = _config.GetShopToken();
+        if (token is null && string.IsNullOrWhiteSpace(voucher))
+        {
+            InstallScreen.ShowInstallResult("coruja.err.auth");
+            return;
+        }
         _busy = true;
         try
         {
-            var serial = _current.Id.TrimEnd('!');
+            var serial = target.Id.TrimEnd('!');
             var exec = new DeviceExec(_adbPath);
             var precheck = await CorujaInstallPrechecks.RunAsync(exec, serial);
+            if (!TargetStillValid())
+            {
+                InstallScreen.ShowInstallResult("install.target.changed");
+                return;
+            }
             if (!precheck.Ok)
             {
                 InstallScreen.ShowInstallResult(precheck.ErrorKey ?? "coruja.err.nodevice");
@@ -73,22 +92,20 @@ public partial class MainWindow
             }
 
             var reset = MessageBox.Show(this,
-                L10n.T("coruja.reset.instructions"),
+                L10n.F("install.reset.confirm", target.Label, serial),
                 L10n.T("coruja.reset.title"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
                 MessageBoxResult.No);
             if (reset != MessageBoxResult.Yes) return;
 
-            var token = _config.GetShopToken();
-            if (token is null && string.IsNullOrWhiteSpace(voucher))
+            if (!TargetStillValid())
             {
-                InstallScreen.ShowInstallResult("coruja.err.auth");
+                InstallScreen.ShowInstallResult("install.target.changed");
                 return;
             }
-
-            var model = _report?.Device.Model;
-            if (string.IsNullOrWhiteSpace(model)) model = _current.Label;
+            var model = report?.Device.Model;
+            if (string.IsNullOrWhiteSpace(model)) model = target.Label;
             var deviceKey = RecipeDeviceKey.Compute("coruja", serial, model);
             var diagVersion = DiagVersionText();
             var claimResult = await _cloud.ClaimInstallAsync("coruja", deviceKey, diagVersion, token, voucher);
@@ -99,6 +116,12 @@ public partial class MainWindow
             }
 
             var claim = claimResult.Claim;
+            if (!TargetStillValid())
+            {
+                await AbortInstallQuietlyAsync(claim);
+                InstallScreen.ShowInstallResult("install.target.changed");
+                return;
+            }
             var envelope = claim.License.RecipeEnvelope;
             if (envelope is null)
             {
@@ -187,6 +210,12 @@ public partial class MainWindow
                 Platform = RecipePlatform.Android,
                 ArtifactResolver = artifacts,
             }, preset, () => new DeviceExec(_adbPath)) { Owner = this };
+            if (!TargetStillValid())
+            {
+                await AbortInstallQuietlyAsync(claim);
+                InstallScreen.ShowInstallResult("install.target.changed");
+                return;
+            }
             window.ShowDialog();
             if (!gate.Claimed && !gate.Completed && !gate.Aborted)
                 await AbortInstallQuietlyAsync(claim);

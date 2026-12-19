@@ -34,9 +34,23 @@ public partial class MainWindow
             && HomeScreen.Visibility == Visibility.Visible;
         BusyBar.Visibility = homeHandlesOperation ? Visibility.Collapsed : Visibility.Visible;
         HomeScreen.SetOperation(true, text);
+        Workspace.IsEnabled = HomeScreen.Visibility == Visibility.Visible;
+        RedesignNav.IsEnabled = false;
+        UpdateSessionBar();
         DeviceSelector.IsEnabled = false;
 
         foreach (var b in BusyBlockedButtons()) b.IsEnabled = false;
+    }
+
+    /// <summary>
+    /// Fecho da janela durante um scan: cancela a operação e para o relógio.
+    /// Sem isto o DispatcherTimer continuava a disparar depois de fechada e
+    /// a referência do Tick mantinha a janela viva no GC.
+    /// </summary>
+    private void StopBusyOnClose()
+    {
+        _opCts?.Cancel();
+        _scanProgressTimer?.Stop();
     }
 
     private void EndBusy()
@@ -52,6 +66,8 @@ public partial class MainWindow
         _opCts?.Dispose();
         _opCts = null;
         _busy = false;
+        Workspace.IsEnabled = true;
+        RedesignNav.IsEnabled = true;
         DeviceSelector.IsEnabled = true;
 
         SelectDevice(_current, announce: false);
@@ -112,17 +128,6 @@ public partial class MainWindow
         HomeScreen.SetOperation(true, cancelling,
             BusyProgress.IsIndeterminate ? null : BusyProgress.Value);
         HomeScreen.MarkOperationCancelling();
-    }
-
-    /// <summary>
-    /// Fecho da janela durante um scan: cancela a operação e para o relógio.
-    /// Sem isto o DispatcherTimer continuava a disparar depois de fechada e
-    /// a referência do Tick mantinha a janela viva no GC.
-    /// </summary>
-    private void StopBusyOnClose()
-    {
-        _opCts?.Cancel();
-        _scanProgressTimer?.Stop();
     }
 
     private IEnumerable<Button> BusyBlockedButtons()
