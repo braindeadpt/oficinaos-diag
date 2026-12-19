@@ -15,6 +15,12 @@ public partial class MainWindow : Window
         // tinha dados viciados das duas colunas.
         CompareHost.Content = null;
         if (_busy || _scanConsentOpen) return;
+        // A primeira utilização/consentimento técnico é uma sobreposição na
+        // mesma janela, não um diálogo modal — os botões do shell continuam
+        // na ordem de tabulação e o Tab chegava ao «Começar diagnóstico»
+        // atrás dela. O arranque automático já respeitava a entrada; o
+        // manual passa a respeitar também.
+        if (EntradaEmCurso) return;
         if (_current is null)
         {
             Log(L10n.T("log.nodev"));
@@ -50,6 +56,18 @@ public partial class MainWindow : Window
         // consentimento (por exemplo um scan automático que já estava na fila).
         // Sem esta segunda verificação ela corria às cegas atrás do primeiro.
         if (_busy) return;
+        // O consentimento é modal mas a janela continua a processar as
+        // notificações USB. Se o aparelho foi trocado/desligado com o diálogo
+        // aberto, recolher o ID capturado produzia um relatório «sem
+        // resposta» que substituía o diagnóstico do aparelho NOVO entretanto
+        // ligado — e o scan automático deste ficava gasto. Aborta-se a
+        // recolha do aparelho que já cá não está e reavalia-se o atual.
+        if (_current is null || !DeviceIds.Same(_current.Id, scannedId))
+        {
+            Log(L10n.T("scan.consent.devswap"));
+            if (_current is not null) MaybeQueueAutoScan(_current);
+            return;
+        }
 
         BeginBusy(L10n.T("busy.scan"), cancellable: true);
         Log(L10n.T("log.scan.run"));
