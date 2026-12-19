@@ -87,13 +87,14 @@ public sealed class AndroidCollector
         return digits.Length is >= 14 and <= 17 ? digits[..15] : null;
     }
 
-    public async Task<DeviceReport> CollectAsync(string serial, CancellationToken ct = default)
+    public async Task<DeviceReport> CollectAsync(string serial, CancellationToken ct = default,
+        IProgress<AndroidScanProgress>? progress = null)
     {
         _ct = ct;
         ct.ThrowIfCancellationRequested();
         try
         {
-            return await CollectCoreAsync(serial);
+            return await CollectCoreAsync(serial, progress);
         }
         finally
         {
@@ -101,10 +102,62 @@ public sealed class AndroidCollector
         }
     }
 
-    private async Task<DeviceReport> CollectCoreAsync(string serial)
+    private async Task<DeviceReport> CollectCoreAsync(string serial,
+        IProgress<AndroidScanProgress>? progress)
     {
         var r = new DeviceReport { Platform = "android" };
         r.Device.Serial = serial;
+
+        // Passos grandes e compreensíveis — o operador não precisa de saber
+        // que um `dumpsys` correu; precisa de ver que a recolha avança.
+        var totalSteps = 5 + (_securityAudit ? 1 : 0) + (_bugreportConsent ? 1 : 0);
+        var stepNumber = 0;
+        async Task RunStepAsync(string id, Func<Task> work)
+        {
+            stepNumber++;
+            progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps));
+            await work();
+        }
+        async Task<T> RunValueStepAsync<T>(string id, Func<Task<T>> work)
+        {
+            stepNumber++;
+            progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps));
+            return await work();
+        }
+
+        var props = await RunValueStepAsync("identity", () => CollectIdentityAsync(r, serial));
+        await RunStepAsync("security", () => CollectSecurityAsync(r, serial, props));
+
+        // Auditoria de segurança das apps (pacote Pro): origem dos installs,
+        // permissões sensíveis, acessibilidade, verificação de pacotes.
+        if (_securityAudit)
+            await RunStepAsync("apps", () => CollectAppAuditAsync(r, serial));
+
+        await RunStepAsync("battery", () => CollectBatteryAsync(r, serial));
+        await RunStepAsync("hardware", () => CollectHardwareAsync(r, serial));
+
+        // Logs de crash/ANR — o buffer -b crash do logcat guarda falhas de apps;
+        // o dropbox acumula crashes/ANRs/WTFs contados por tag. São quase sempre
+        // software (informativo) — falhas repetidas de componentes de sistema
+        // é que sugerem hardware.
+        await RunStepAsync("logs", () => CollectLogsAsync(r, serial));
+
+        if (_bugreportConsent)
+            await RunStepAsync("bugreport", () => CollectBugreportCountsAsync(r, serial));
+
+        // Se nem modelo nem OS vieram, o aparelho não respondeu (unauthorized,
+        // adb morto, driver) — reportar "completo" aqui escondia uma recolha vazia.
+        if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
+            r.Set("scan", "fail", "sem resposta",
+                "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
+        else
+            r.Set("scan", "pass", "completo",
+                $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
+        return r;
+    }
+
+    private async Task<Dictionary<string, string>> CollectIdentityAsync(DeviceReport r, string serial)
+    {
         var props = await PropsAsync(serial);
         string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
         r.Device.Brand = Prop("ro.product.brand");
@@ -154,6 +207,13 @@ public sealed class AndroidCollector
                     : simLocked ? "cartão pede PIN/PUK — não é defeito do telefone" : null,
                 string.IsNullOrWhiteSpace(carrier) ? null : $"operadora: {carrier}",
                 }.Where(s => s is not null)));
+
+        return props;
+    }
+
+    private async Task CollectSecurityAsync(DeviceReport r, string serial, Dictionary<string, string> props)
+    {
+        string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
 
         // IMEI — service call funciona no shell de muitos dispositivos;
         // quando o fabricante bloqueia, sai como "info" sem quebrar o scan.
@@ -227,12 +287,10 @@ public sealed class AndroidCollector
                 "software modificável — afeta garantia e valor de retoma");
         else if (flashLocked == "1" || oemUnlock == "0")
             r.Set("security.oemunlock", "pass", "bootloader bloqueado");
+    }
 
-        // Auditoria de segurança das apps (pacote Pro): origem dos installs,
-        // permissões sensíveis, acessibilidade, verificação de pacotes.
-        if (_securityAudit)
-            await CollectAppAuditAsync(r, serial);
-
+    private async Task CollectHardwareAsync(DeviceReport r, string serial)
+    {
         // Desgaste NAND (eMMC life_time / pre_eol) — raro sem root, mas quando
         // exposto é um aviso "vai morrer" que nenhuma app de cliente mostra.
         var nandProbe = (await AdbAsync(serial, AdbCommands.ProbeEmmcLife()))?.Trim();
@@ -253,8 +311,6 @@ public sealed class AndroidCollector
         else
             r.Set("storage.wear", "unavailable", "não disponível neste aparelho",
                 "UFS e a maioria dos eMMC modernos não expõem life_time ao shell");
-
-        await CollectBatteryAsync(r, serial);
 
         // Storage
         var df = await AdbAsync(serial, AdbCommands.DfData());
@@ -291,25 +347,6 @@ public sealed class AndroidCollector
         var uptime = (await AdbAsync(serial, AdbCommands.Uptime()))?.Trim();
         if (!string.IsNullOrWhiteSpace(uptime))
             r.Raw["uptime"] = uptime;
-
-        // Logs de crash/ANR — o buffer -b crash do logcat guarda falhas de apps;
-        // o dropbox acumula crashes/ANRs/WTFs contados por tag. São quase sempre
-        // software (informativo) — falhas repetidas de componentes de sistema
-        // é que sugerem hardware.
-        await CollectLogsAsync(r, serial);
-
-        if (_bugreportConsent)
-            await CollectBugreportCountsAsync(r, serial);
-
-        // Se nem modelo nem OS vieram, o aparelho não respondeu (unauthorized,
-        // adb morto, driver) — reportar "completo" aqui escondia uma recolha vazia.
-        if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
-            r.Set("scan", "fail", "sem resposta",
-                "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
-        else
-            r.Set("scan", "pass", "completo",
-                $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
-        return r;
     }
 
     /// <summary>

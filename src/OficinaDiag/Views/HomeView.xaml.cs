@@ -199,7 +199,7 @@ public partial class HomeView : UserControl
     }
 
     /// <summary>Mostra uma operação real da bancada no rodapé, com cancelamento quando existe.</summary>
-    public void SetOperation(bool running, string label)
+    public void SetOperation(bool running, string label, double? percent = null)
     {
         if (!running)
         {
@@ -207,9 +207,18 @@ public partial class HomeView : UserControl
             return;
         }
         ToolStatusText.Text = label;
-        ToolProgress.IsIndeterminate = true;
+        ToolProgress.IsIndeterminate = percent is null;
+        if (percent is { } value)
+        {
+            ToolProgress.Value = value;
+            ToolPercentText.Text = $"{value:0} %";
+            ToolPercentText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ToolPercentText.Visibility = Visibility.Collapsed;
+        }
         ToolProgress.Visibility = Visibility.Visible;
-        ToolPercentText.Visibility = Visibility.Collapsed;
         CancelOperationButton.Visibility = Visibility.Visible;
     }
 
