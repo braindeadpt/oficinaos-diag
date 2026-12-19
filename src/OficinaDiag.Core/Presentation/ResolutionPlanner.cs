@@ -61,6 +61,17 @@ public static class ResolutionPlanner
         "resolver.action.clearcache.title", "resolver.action.clearcache.summary",
         TechnicianOnly: true);
 
+    /// <summary>
+    /// Cópia do estado vazio do Resolver. «Sem scan» e «scan feito, nada a
+    /// resolver» são situações diferentes — mostrar a mesma frase nas duas
+    /// fazia um telemóvel são (100/100) dizer «execute um scan primeiro»
+    /// logo a seguir ao scan (bug visto no Samsung A10).
+    /// </summary>
+    public static (string TitleKey, string DescKey) EmptyStateCopy(bool hasScan) =>
+        hasScan
+            ? ("resolver.empty.clean.title", "resolver.empty.clean.desc")
+            : ("resolver.empty.title", "resolver.empty.desc");
+
     public static ResolutionPlan Build(DeviceReport? report)
     {
         if (report is null) return ResolutionPlan.Empty;

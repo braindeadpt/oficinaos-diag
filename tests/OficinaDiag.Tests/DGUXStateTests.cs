@@ -173,6 +173,78 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
+    public void LeituraIndisponivelNesteAparelhoNaoContaComoTesteEmFalta()
+    {
+        // Cenário real do Samsung A10 (scan de 2026-12-19): battery.cycles e
+        // storage.wear são «skipped» porque o hardware não os expõe — nunca
+        // vão poder ser testados neste aparelho. Se contassem para a
+        // cobertura, a nota ficava provisória para sempre e o cartão da
+        // bateria dizia «Não testado» apesar de a bateria ter sido testada.
+        var r = RelatorioBase();
+        r.Set("battery.cycles", "skipped", "não disponível neste aparelho",
+            "este aparelho não expõe contagem de ciclos ao shell");
+        r.Set("storage.wear", "skipped", "não disponível neste aparelho",
+            "UFS e a maioria dos eMMC modernos não expõem life_time ao shell");
+
+        var state = DeviceStatePresenter.Build(r);
+
+        // O grupo da bateria fica com o veredicto do que foi mesmo medido.
+        var battery = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.battery"));
+        Assert.Equal("pass", battery.Status);
+        Assert.False(battery.CanTest);
+        Assert.DoesNotContain("Não testado", battery.Summary);
+
+        // Cobertura: base = capacity, charge, wifi, bluetooth (4 testados)
+        // + test.screen sintetizado (1 em falta) = «4 de 5». As leituras
+        // indisponíveis não entram no denominador — antes do fix era «4 de 7».
+        Assert.Contains("4 de 5", state.Subtitle);
+
+        // O que falta é o teste interativo do ecrã — único completável — ,
+        // nunca a bateria.
+        Assert.DoesNotContain(L10n.T("state.item.battery"), state.Subtitle);
+        Assert.Contains(L10n.T("state.item.screen"), state.Subtitle);
+
+        // A linha técnica continua disponível para o técnico — só a camada
+        // de veredicto é que não a trata como falta.
+        Assert.Contains(state.TechnicalLines, l => l.StartsWith("battery.cycles", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GrupoSoComLeiturasIndisponiveisNaoApareceComoNaoTestado()
+    {
+        // Se um grupo só tiver leituras indisponíveis neste aparelho, não há
+        // nada para mostrar — nem «está bem» nem «não testado».
+        var r = RelatorioBase();
+        r.Set("power.resistance", "skipped", "não disponível neste aparelho",
+            "o medidor de resistência da célula não existe neste hardware");
+        var semFake = DeviceStatePresenter.Build(r);
+        Assert.Equal("pass", Assert.Single(semFake.Items,
+            i => i.Title == L10n.T("state.item.battery")).Status);
+
+        // Sem a leitura boa da capacidade, o grupo da bateria ficaria vazio —
+        // e grupos vazios não se mostram como «por testar».
+        var r2 = new DeviceReport { Platform = "android" };
+        r2.Set("power.resistance", "skipped", "não disponível neste aparelho", "sem hardware");
+        r2.Set("device.wifi", "pass", "sim", "Wi-Fi responde");
+        var state2 = DeviceStatePresenter.Build(r2);
+        Assert.DoesNotContain(state2.Items, i => i.Title == L10n.T("state.item.battery"));
+    }
+
+    [Fact]
+    public void SaltoTestavelContinuaAContarComoEmFalta()
+    {
+        // A exceção não engole os testes que o utilizador pode mesmo correr:
+        // checklist e testes interativos continuam «por testar».
+        var r = RelatorioBase();
+        r.Set("checklist.sim_tray", "skipped", "não testado", "gaveta SIM");
+        r.Set("battery.cycles", "skipped", "não disponível neste aparelho", "sem contador");
+        var state = DeviceStatePresenter.Build(r);
+        var sim = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.sim"));
+        Assert.Equal("skipped", sim.Status);
+        Assert.True(sim.CanTest);
+    }
+
+    [Fact]
     public void SegurancaVerdeNaoApareceComoEstaBem()
     {
         var r = RelatorioBase();

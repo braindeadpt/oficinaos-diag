@@ -278,7 +278,7 @@ public partial class MainWindow : Window
         InstallScreen.Visibility = Visibility.Collapsed;
         var canApply = _current is { Kind: DeviceKind.Android, State: "ready" } && !_busy;
         ResolverScreen.SetPlan(ResolutionPlanner.Build(_report),
-            _profile == UserProfile.Tecnico, canApply);
+            _profile == UserProfile.Tecnico, canApply, _report is not null);
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();

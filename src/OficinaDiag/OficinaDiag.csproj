@@ -3,6 +3,13 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Sem RID o NuGet copia a fachada de System.Management (74 KB, só
+         lança PlatformNotSupported) em vez da implementação Windows
+         (runtimes/win, 315 KB) — a deteção de modos de serviço (EDL/Odin/
+         DFU) morria em silêncio em qualquer build dev e o log enchia-se de
+         erros de carregamento. A app é WPF, só corre em Windows: fixar o
+         RID faz a seleção de assets certa em build e publish. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>

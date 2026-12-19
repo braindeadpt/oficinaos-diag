@@ -22,6 +22,7 @@ public sealed partial class ResolverView : UserControl
     private ResolutionPlan _plan = ResolutionPlan.Empty;
     private bool _technician;
     private bool _canApply;
+    private bool _hasScan;
 
     public event EventHandler<IReadOnlyList<ResolverAction>>? ApplyRequested;
     public event EventHandler<string>? BudgetRequested;
@@ -40,11 +41,12 @@ public sealed partial class ResolverView : UserControl
         Unloaded += (_, _) => L10n.Changed -= ApplyStaticTexts;
     }
 
-    public void SetPlan(ResolutionPlan plan, bool technician, bool canApply)
+    public void SetPlan(ResolutionPlan plan, bool technician, bool canApply, bool hasScan)
     {
         _plan = plan;
         _technician = technician;
         _canApply = canApply;
+        _hasScan = hasScan;
         Build();
     }
 
@@ -74,8 +76,9 @@ public sealed partial class ResolverView : UserControl
 
         if (!hasFindings)
         {
+            var (titleKey, descKey) = ResolutionPlanner.EmptyStateCopy(_hasScan);
             FindingsPanel.Children.Add(SimpleCard(
-                L10n.T("resolver.empty.title"), L10n.T("resolver.empty.desc")));
+                L10n.T(titleKey), L10n.T(descKey)));
         }
         else
         {

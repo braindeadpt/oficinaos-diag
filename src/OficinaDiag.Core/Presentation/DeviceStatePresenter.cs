@@ -84,6 +84,16 @@ public static class DeviceStatePresenter
         {
             if (IsMeta(key)) continue;
             if (!TryGroup(key, out var group)) continue;
+            // Leituras que o aparelho não expõe («não disponível neste
+            // aparelho», «requer root») nunca vão poder ser testadas nele —
+            // tratá-las como falta tornava a nota provisória para sempre e
+            // punha «Não testado» em grupos medidos (bug visto no Samsung
+            // A10: bateria testada marcada como não testada porque a
+            // contagem de ciclos não existe no hardware). São transparentes
+            // no veredicto; continuam nas linhas técnicas para o técnico.
+            // Os saltos testáveis (test./sensor./checklist.) ficam — esses
+            // o utilizador pode mesmo correr.
+            if (check.Status == "skipped" && !IsTestableKey(key)) continue;
             var text = HumanText(check);
             if (string.IsNullOrWhiteSpace(text)) continue;
             if (!grouped.TryGetValue(group, out var entries)) grouped[group] = entries = [];
