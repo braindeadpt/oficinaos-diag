@@ -29,6 +29,9 @@ public static class AdbCommands
     public static DeviceCommand StartServer() =>
         Cmd("adb.start-server", DeviceRisk.Reversivel, ["start-server"], requiresTarget: false);
 
+    public static DeviceCommand KillServer() =>
+        Cmd("adb.kill-server", DeviceRisk.Reversivel, ["kill-server"], requiresTarget: false);
+
     public static DeviceCommand FastbootDevices() =>
         new("fastboot.devices", DeviceRisk.Leitura, DeviceCommandTool.Fastboot,
             ["devices"], new Dictionary<string, string?>(), requiresTarget: false);
