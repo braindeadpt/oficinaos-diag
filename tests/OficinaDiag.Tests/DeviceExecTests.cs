@@ -359,6 +359,43 @@ public sealed class DeviceExecTests
         finally { dir.Delete(true); }
     }
 
+    [Fact]
+    public async Task Collector_OrcamentoEsgotadoDevolveParcialHonesto()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
+            {
+                if (arguments.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+
+                // Um passo hostil fica à espera do token: o orçamento do scan
+                // (não o operador) é quem o acorda antes do teto defensivo.
+                token.WaitHandle.WaitOne(5000);
+                return new ToolProcessResult(null, "", null, false, true, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false,
+                bugreportConsent: false, scanBudgetMs: 500);
+
+            var report = await collector.CollectAsync(Serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(report.Results.ContainsKey("identity.model"));
+            var scan = report.Results["scan"];
+            Assert.Equal("warn", scan.Status);
+            Assert.Equal("incompleto", scan.Value);
+            Assert.Contains("segurança e bloqueios", scan.Detail);
+            Assert.Contains("bateria", scan.Detail);
+            Assert.Contains("registos de crashes", scan.Detail);
+        }
+        finally { dir.Delete(true); }
+    }
+
     private sealed class ImmediateProgress<T> : IProgress<T>
     {
         private readonly Action<T> _report;
