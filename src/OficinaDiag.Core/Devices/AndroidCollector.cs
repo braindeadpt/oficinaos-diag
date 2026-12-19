@@ -607,6 +607,14 @@ public sealed class AndroidCollector
             r.Set("battery.charge_now", "info", $"{cc / 1000} mAh",
                 "carga atual medida pelo fuel gauge");
 
+        // Samsung OneUI: mSavedBatteryAsoc já veio no primeiro dumpsys —
+        // gravação provisória ANTES dos probes em baixo. Se o orçamento
+        // expirar no sysfs/batterystats, o relatório parcial não deita fora
+        // uma leitura que já estava na mão; a capacidade real, quando
+        // existe, sobrescreve esta entrada mais abaixo.
+        if (AndroidDecisions.CapacityFromSavedAsoc(AdbParsing.ParseSavedAsoc(batt)) is { } savedEarly)
+            r.Set("battery.capacity", savedEarly.Status, savedEarly.Value, savedEarly.Note);
+
         // Ciclos + capacidade real onde o fabricante expõe (Samsung, Pixel…).
         // Um só shell para todos os nós sysfs — cada `adb shell cat` custava
         // um roundtrip inteiro. Xiaomi/Qualcomm expõem a capacidade no nó
@@ -668,11 +676,9 @@ public sealed class AndroidCollector
                 (pct < 80 ? "bateria degradada" : "saúde boa"));
         }
 
-        // Samsung OneUI sem charge_full no sysfs: mSavedBatteryAsoc é a saúde
-        // calculada pelo fuel gauge (86 = 86%) — melhor que nada.
-        if (!r.Results.ContainsKey("battery.capacity")
-            && AndroidDecisions.CapacityFromSavedAsoc(AdbParsing.ParseSavedAsoc(batt)) is { } saved)
-            r.Set("battery.capacity", saved.Status, saved.Value, saved.Note);
+        // A leitura Samsung (mSavedBatteryAsoc) já foi gravada
+        // provisoriamente antes do probe sysfs — se a capacidade real não
+        // apareceu, é ela que fica.
 
         // Capacidade aprendida pelo Android (batterystats) — fallback quando o
         // fabricante não expõe charge_full. O 1000 mAh que o Android estima
@@ -911,6 +917,17 @@ public sealed class AndroidCollector
         var appCrashes = crashBuf?.Split('\n')
             .Count(l => l.Contains("FATAL EXCEPTION")) ?? 0;
 
+        if (crashBuf is not null && crashBuf.Length > 0)
+            r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
+
+        // Gravação incremental: o logcat já foi lido — se o orçamento expirar
+        // no dropbox a seguir, o relatório parcial fica com os crashes de
+        // apps em vez de deitar fora o que já estava na mão. A contagem
+        // completa sobrescreve esta entrada quando o dropbox responde.
+        r.Set("logs.crashes", "info",
+            $"{appCrashes} app crashes — ANRs/sistema por recolher",
+            "crashes de apps = software, informativo — não é defeito de hardware");
+
         var drop = await AdbAsync(serial, AdbCommands.ReadDropboxCrashCounts(), 10000);
         var anrs = 0; var sysCrashes = 0;
         if (drop is not null)
@@ -922,9 +939,6 @@ public sealed class AndroidCollector
                 .Where(l => l.Contains("system_"))
                 .Sum(l => int.TryParse(l.Trim().Split(' ')[0], out var n) ? n : 0);
         }
-
-        if (crashBuf is not null && crashBuf.Length > 0)
-            r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
 
         r.Set("logs.crashes",
             sysCrashes > 3 ? "warn" : "info",
@@ -940,6 +954,28 @@ public sealed class AndroidCollector
     /// saem apenas contagens e tipos; o zip é sempre apagado no fim.
     /// </summary>
     private async Task<bool> CollectBugreportCountsAsync(DeviceReport r, string serial)
+    {
+        try
+        {
+            await CollectBugreportCountsCoreAsync(r, serial);
+        }
+        finally
+        {
+            // A limpeza é independente do cancelamento de propósito — um
+            // dumpstate a correr no aparelho não pode ficar preso por o
+            // operador ter desistido. Mas o cancelamento não se perde por
+            // causa disso: verifica-se DEPOIS da limpeza, no fim.
+            await CleanupBugreportSlotAsync(serial);
+            try { File.Delete(BugreportMarkerPath(serial, Environment.ProcessId)); } catch { }
+        }
+        // Sem esta verificação, um cancelamento que chegasse durante a
+        // limpeza final era engolido: o relatório voltava «completo» e o
+        // diagnóstico cancelado era gravado no histórico. O filtro do
+        // orçamento em CollectCoreAsync distingue operador de tempo limite.
+        _ct.ThrowIfCancellationRequested();
+    }
+
+    private async Task CollectBugreportCountsCoreAsync(DeviceReport r, string serial)
     {
         // Pasta dedicada: se a app morrer a meio da recolha, o zip com dados
         // pessoais não fica esquecido no temp comum — a recolha seguinte
@@ -1015,7 +1051,8 @@ public sealed class AndroidCollector
         }
         finally
         {
-            await CleanupBugreportSlotAsync(serial);
+            // O slot é limpo pelo chamador depois deste método — aqui fica
+            // só o zip, que é deste escopo.
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
         }
     }
