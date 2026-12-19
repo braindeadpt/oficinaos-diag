@@ -31,11 +31,11 @@
                 <StackPanel>
                     <TextBlock x:Name="Instr" FontFamily="{DynamicResource UiFont}" FontSize="14"
                                Foreground="{DynamicResource WarnBrush}"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                        <TextBlock x:Name="Phase1" FontFamily="{DynamicResource UiFont}" FontSize="11"/>
-                        <TextBlock x:Name="Phase2" Margin="18,0,0,0" FontFamily="{DynamicResource UiFont}" FontSize="11"/>
-                        <TextBlock x:Name="Phase3" Margin="18,0,0,0" FontFamily="{DynamicResource UiFont}" FontSize="11"/>
-                    </StackPanel>
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock x:Name="Phase1" Margin="0,0,18,4" FontFamily="{DynamicResource UiFont}" FontSize="14"/>
+                        <TextBlock x:Name="Phase2" Margin="0,0,18,4" FontFamily="{DynamicResource UiFont}" FontSize="14"/>
+                        <TextBlock x:Name="Phase3" Margin="0,0,0,4" FontFamily="{DynamicResource UiFont}" FontSize="14"/>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 
@@ -43,8 +43,11 @@
             <Border Grid.Row="2" Margin="16,4" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="1" Padding="6" Background="{DynamicResource PanelBrush}">
                 <Grid>
-                    <local:ScopeView x:Name="Scope"/>
-                    <TextBlock VerticalAlignment="Top" HorizontalAlignment="Right" Margin="6"
+                    <local:ScopeView x:Name="Scope" Visibility="Hidden"/>
+                    <TextBlock x:Name="ScopeWaiting" VerticalAlignment="Center" HorizontalAlignment="Center"
+                               FontFamily="{DynamicResource UiFont}" FontSize="16" TextWrapping="Wrap"
+                               TextAlignment="Center" Margin="12" Foreground="{DynamicResource BodyDimBrush}"/>
+                    <TextBlock x:Name="ScopeLegend" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="6"
                                FontFamily="{DynamicResource MonoFont}" FontSize="11">
                         <Run Text="— mA" Foreground="{DynamicResource FgBrush}"/><Run Text="   "/>
                         <Run Text="— mV" Foreground="{DynamicResource DimBrush}"/><Run Text="   "/>

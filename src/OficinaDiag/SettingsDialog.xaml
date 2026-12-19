@@ -1,7 +1,7 @@
 <Window x:Class="OficinaDiag.SettingsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Settings" Width="400" SizeToContent="Height"
+        Title="Settings" Width="480" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
         FontFamily="{DynamicResource UiFont}">
@@ -54,25 +54,27 @@
         <TextBlock x:Name="HeaderText" FontSize="14" Foreground="{DynamicResource FgBrush}"
                    Margin="0,0,0,4"/>
 
+        <TextBlock x:Name="PersonalSection" FontSize="17" FontWeight="Bold"
+                   Foreground="{DynamicResource FgBrush}" Margin="0,14,0,2"/>
         <TextBlock x:Name="LangLabel"/>
         <RadioButton x:Name="LangPt" GroupName="Idioma" Content="Português"/>
         <RadioButton x:Name="LangEn" GroupName="Idioma" Content="English"/>
         <RadioButton x:Name="LangEs" GroupName="Idioma" Content="Español"/>
         <RadioButton x:Name="LangFr" GroupName="Idioma" Content="Français"/>
 
-        <TextBlock x:Name="ThemeLabel"/>
-        <RadioButton x:Name="ThemeSystem" GroupName="Tema"/>
-        <RadioButton x:Name="ThemeClaro" GroupName="Tema"/>
-        <RadioButton x:Name="ThemeEscuro" GroupName="Tema"/>
-
         <TextBlock x:Name="ProfileLabel"/>
         <RadioButton x:Name="ProfileParticular" GroupName="Perfil"/>
         <RadioButton x:Name="ProfileBalcao" GroupName="Perfil"/>
         <RadioButton x:Name="ProfileTecnico" GroupName="Perfil"/>
 
-        <TextBlock x:Name="CloudLabel"/>
-        <TextBox x:Name="CloudBox" MaxLength="300"/>
+        <TextBlock x:Name="ThemeLabel" FontSize="17" FontWeight="Bold"
+                   Foreground="{DynamicResource FgBrush}" Margin="0,18,0,2"/>
+        <RadioButton x:Name="ThemeSystem" GroupName="Tema"/>
+        <RadioButton x:Name="ThemeClaro" GroupName="Tema"/>
+        <RadioButton x:Name="ThemeEscuro" GroupName="Tema"/>
 
+        <TextBlock x:Name="ShopSection" FontSize="17" FontWeight="Bold"
+                   Foreground="{DynamicResource FgBrush}" Margin="0,18,0,2"/>
         <TextBlock x:Name="AttendantLabel"/>
         <TextBox x:Name="AttendantBox" MaxLength="80"/>
 
@@ -80,6 +82,14 @@
         <PasswordBox x:Name="TokenBox" MaxLength="200"/>
         <TextBlock x:Name="TokenHint" FontSize="10" Margin="0,2,0,0"/>
 
+        <Expander x:Name="AdvancedSection" Margin="0,12,0,0" Foreground="{DynamicResource FgBrush}">
+            <StackPanel>
+                <TextBlock x:Name="CloudLabel"/>
+                <TextBox x:Name="CloudBox" MaxLength="300"/>
+            </StackPanel>
+        </Expander>
+        <TextBlock x:Name="PrivacySection" FontSize="17" FontWeight="Bold"
+                   Foreground="{DynamicResource FgBrush}" Margin="0,18,0,2"/>
         <TextBlock x:Name="RetentionLabel"/>
         <ComboBox x:Name="RetentionBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Left">
             <ComboBoxItem Tag="30"/>

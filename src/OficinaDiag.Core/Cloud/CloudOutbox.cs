@@ -16,7 +16,8 @@ public sealed class CloudOutbox
 {
     /// <summary>Um envio à espera. O corpo é o JSON do /intake, tal como sairia.</summary>
     public sealed record Envio(
-        string ShopCode, string Corpo, string Chave, DateTimeOffset CriadoEm, int Tentativas);
+        string ShopCode, string Corpo, string Chave, DateTimeOffset CriadoEm, int Tentativas,
+        string? CloudDestino = null);
 
     public delegate Task<(bool ok, string mensagem)> Enviador(
         string shopCode, string corpo, string chave, CancellationToken ct);
@@ -53,16 +54,18 @@ public sealed class CloudOutbox
     /// Grava um envio falhado. Escrita atómica (tmp + move): um corte de
     /// corrente a meio não deixa um JSON pela metade na fila.
     /// </summary>
-    public async Task GuardarAsync(string shopCode, string corpo, string chave, CancellationToken ct = default)
+    public async Task GuardarAsync(string shopCode, string corpo, string chave, CancellationToken ct = default,
+        string? cloudDestino = null)
     {
         await _gate.WaitAsync(ct);
         try
         {
+            if (await ProcurarSemBloqueioAsync(shopCode, corpo, cloudDestino, ct) is not null) return;
             Directory.CreateDirectory(_dir);
             var agora = _agora();
             var nome = agora.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture)
                 + "-" + Guid.NewGuid().ToString("N")[..8] + ".json";
-            var envio = new Envio(shopCode, corpo, chave, agora, 0);
+            var envio = new Envio(shopCode, corpo, chave, agora, 0, cloudDestino);
             var destino = Path.Combine(_dir, nome);
             var tmp = destino + ".tmp";
             await File.WriteAllTextAsync(tmp, SerializeProtected(envio), ct);
@@ -72,12 +75,39 @@ public sealed class CloudOutbox
         finally { _gate.Release(); }
     }
 
+    public async Task<Envio?> ProcurarAsync(string shopCode, string corpo, string? cloudDestino,
+        CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try { return await ProcurarSemBloqueioAsync(shopCode, corpo, cloudDestino, ct); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<Envio?> ProcurarSemBloqueioAsync(string shopCode, string corpo,
+        string? cloudDestino, CancellationToken ct)
+    {
+        foreach (var ficheiro in Listar())
+        {
+            Envio? envio;
+            try { envio = DeserializeProtected(await File.ReadAllTextAsync(ficheiro, ct)); }
+            catch (Exception) when (!ct.IsCancellationRequested) { continue; }
+            if (envio is not null
+                && _agora() - envio.CriadoEm <= TimeSpan.FromDays(IdadeMaximaDias)
+                && string.Equals(envio.ShopCode.Trim(), shopCode.Trim(), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(envio.CloudDestino, cloudDestino, StringComparison.Ordinal)
+                && string.Equals(envio.Corpo, corpo, StringComparison.Ordinal))
+                return envio;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Tenta enviar o que está em fila, do mais antigo para o mais recente, e
     /// devolve quantos saíram. Pára no primeiro que falhar: se a rede está em
     /// baixo, insistir nos outros 49 só gasta tempo do técnico.
     /// </summary>
-    public async Task<int> DrenarAsync(CancellationToken ct = default)
+    public async Task<int> DrenarAsync(CancellationToken ct = default, string? cloudDestino = null,
+        Enviador? enviar = null)
     {
         await _gate.WaitAsync(ct);
         try
@@ -99,8 +129,14 @@ public sealed class CloudOutbox
                     continue;
                 }
 
+                // Uma alteração de configuração não pode entregar dados de clientes
+                // à Cloud nova. Os itens antigos sem origem mantêm o comportamento anterior.
+                if (envio.CloudDestino is not null &&
+                    !string.Equals(envio.CloudDestino, cloudDestino, StringComparison.Ordinal))
+                    continue;
+
                 bool ok;
-                try { (ok, _) = await _enviar(envio.ShopCode, envio.Corpo, envio.Chave, ct); }
+                try { (ok, _) = await (enviar ?? _enviar)(envio.ShopCode, envio.Corpo, envio.Chave, ct); }
                 catch (Exception) when (!ct.IsCancellationRequested) { ok = false; }
 
                 if (ok) { Apagar(ficheiro); enviados++; continue; }

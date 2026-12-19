@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OficinaOS — teste de ecrã, toque e sensores</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monospace}
@@ -33,57 +33,105 @@
   #camVideo{width:100%;max-height:40vh;background:#111;border:1px solid #033;display:block}
   #camStage button{margin:4px 8px 4px 0}
   #done{display:none;position:fixed;inset:0;background:#000;color:#0f0;align-items:center;justify-content:center;text-align:center}
+  *{box-sizing:border-box}
+  #sensors,#advanced,#mtouch{font-family:system-ui,sans-serif;font-size:1rem;line-height:1.45;
+    padding: max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+  #sensors h2,#advanced h2{font-size:1.25rem}
+  .srow,#advanced .srow{gap:12px;flex-wrap:wrap;font-size:1rem;padding:10px 0}
+  #sensors button,#mtouch button,#advanced button,#gridNext{min-height:48px;
+    font-family:system-ui,sans-serif;font-size:1rem;line-height:1.3;white-space:normal;
+    border-radius:6px;cursor:pointer}
+  #gridNext{padding:10px;max-width:65%}
+  #gridUi .row{gap:8px}
+  #grid{touch-action:none}
+  #mtouch{overflow-y:auto}
+  #stage{font:600 1.15rem/1.5 system-ui,sans-serif}
+  #stage.intro,#sensors,#advanced,#mtouch,#done{
+    background:#0c1629;color:#edf3ff;font-family:system-ui,sans-serif;line-height:1.45}
+  #stage.intro,#done{flex-direction:column;gap:14px;padding:24px;overflow:auto;cursor:pointer}
+  .intro strong,#doneTitle{font-size:clamp(23px,6vw,32px);line-height:1.2}
+  .intro small,#doneNote{max-width:28em;font-size:1rem;color:#c0cfe9}
+  .intro svg{width:72px;height:72px;color:#90b3ff}
+  #sensors h2,#advanced h2{margin:8px 0 12px;font-size:1.5rem}
+  #sensors p{margin:0 0 12px;color:#c0cfe9}
+  #sensors>*,#advanced>*{flex-shrink:0}
+  #sensors .srow,#advanced .srow{border-color:#324563}
+  .srow .st{color:#c0cfe9}.srow .ok{color:#71e6bf}.srow .warn{color:#ffd17d}.srow .no{color:#ffaaa5}
+  #sensors button,#advanced button,#mtouch button,#done button,.intro span{
+    font:600 1rem/1.35 system-ui,sans-serif;padding:13px 16px;min-height:48px;
+    color:#e7efff;background:#182949;border:1px solid #476087;border-radius:10px}
+  #sensors #advBtn,#advanced #endBtn,#mtouch #mtNext,#done button,.intro span{
+    background:#2154d5;color:white;border:1px solid #6995ff;margin-top:16px}
+  button:focus-visible,#stage:focus-visible{outline:3px solid #97c4ff;outline-offset:-3px}
+  #sensors button:active,#advanced button:active,#mtouch button:active,#done button:active{
+    background:#284b87}
+  #mtouch .count{color:#90b3ff;font-weight:700;font-variant-numeric:tabular-nums}
+  @media(prefers-reduced-motion:no-preference){
+    button{transition:background-color .15s,transform .15s}
+    button:active{transform:scale(.98)}
+  }
 </style>
 </head>
 <body>
-<div id="stage">TOCA PARA COMEÇAR<br><small>teste de cores + toque + sensores</small></div>
+<div id="stage" class="intro" role="button" tabindex="0">
+  <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="15" y="3" width="34" height="58" rx="8"/><path d="M27 10h10M28 54h8M6 32h17l5-9 7 18 5-9h18"/>
+  </svg>
+  <strong>Teste do telemóvel</strong>
+  <small>Comece pelas 13 cores do ecrã. Depois, verifique o toque, o som e os sensores.</small>
+  <span>Toque para começar</span>
+</div>
 <div id="grid"></div>
 <div id="gridUi"><div class="row">
   <span id="gridCount">0/60 zonas</span>
-  <button id="gridNext">NÃO CONSIGO COBRIR TUDO → CONTINUAR</button>
+  <button id="gridNext">Continuar com as zonas testadas</button>
 </div></div>
 <div id="mtouch">
-  <div>COLOCA 5 DEDOS NO ECRÃ<br><small>deteta multi-toque e zonas mortas</small></div>
+  <div>Coloque 5 dedos no ecrã<br><small>Teste de toque múltiplo</small></div>
   <div class="count" id="mtCount">0</div>
   <div id="mtLive">…</div>
-  <button id="mtNext">CONTINUAR</button>
+  <button id="mtNext">Continuar</button>
 </div>
 <div id="sensors">
-  <h2>SENSORES — abana e inclina o telefone</h2>
+  <h2>Sensores</h2>
+  <p>Abane e incline o telemóvel para verificar os sensores.</p>
   <div class="srow"><span>Acelerómetro</span><span class="st" id="s-accel">…</span></div>
   <div class="srow"><span>Giroscópio</span><span class="st" id="s-gyro">…</span></div>
   <div class="srow"><span>Orientação (bússola)</span><span class="st" id="s-orient">…</span></div>
   <div class="srow"><span>Luz ambiente</span><span class="st" id="s-light">…</span></div>
   <div class="srow"><span>Multi-toque</span><span class="st" id="s-touch">…</span></div>
   <div class="srow"><span>Bateria (API)</span><span class="st" id="s-batt">…</span></div>
-  <button id="spkBtn">TOCAR TOM — ouviste?</button>
-  <div id="spkHint" style="font-size:.85em;opacity:.8">No iPhone: desativa o botão lateral de Silêncio e sobe o volume antes de tocar.</div>
+  <button id="spkBtn">Testar altifalante</button>
+  <div id="spkHint" style="font-size:.85em;opacity:.8">No iPhone, desative o modo silencioso e aumente o volume.</div>
   <div id="spkAsk" style="display:none">
     <button id="spkYes">SIM, ouvi</button>
     <button id="spkNo">NÃO ouvi</button>
+    <button id="spkSkip">Não consegui testar</button>
   </div>
-  <button id="earBtn">TOM GRAVE (AURICULAR) — ouviste?</button>
+  <button id="earBtn">Testar auricular</button>
   <div id="earAsk" style="display:none">
     <button id="earYes">SIM, ouvi</button>
     <button id="earNo">NÃO ouvi</button>
+    <button id="earSkip">Não consegui testar</button>
   </div>
   <div class="srow"><span>Microfone</span><span class="st" id="s-mic">…</span></div>
-  <div id="micHint" style="font-size:.85em;opacity:.8">Fala, assobia ou bate palmas durante os 5 segundos de escuta.</div>
+  <div id="micHint" style="font-size:.85em;opacity:.8">Fale, assobie ou bata palmas durante 5 segundos.</div>
   <button id="micBtn" style="display:none">TESTAR MICROFONE</button>
-  <button id="vibBtn">VIBRAR — sentiste?</button>
+  <button id="vibBtn">Testar vibração</button>
   <div id="vibAsk" style="display:none">
     <button id="vibYes">SIM, vibrou</button>
     <button id="vibNo">NÃO vibrou</button>
+    <button id="vibSkip">Não consegui testar</button>
   </div>
-  <button id="permBtn" style="display:none">PERMITIR SENSORES (iPhone)</button>
-  <button id="advBtn">TESTES AVANÇADOS →</button>
+  <button id="permBtn" style="display:none">Permitir sensores no iPhone</button>
+  <button id="advBtn">Continuar para os testes avançados →</button>
 </div>
 <div id="advanced">
-  <h2>TESTES AVANÇADOS</h2>
+  <h2>Testes avançados</h2>
   <div class="srow"><span>Câmara frontal</span><span class="st" id="a-camf">…</span></div>
-  <button id="camFBtn">TESTAR CÂMARA FRONTAL</button>
+  <button id="camFBtn">Testar câmara frontal</button>
   <div class="srow"><span>Câmara traseira</span><span class="st" id="a-camb">…</span></div>
-  <button id="camBBtn">TESTAR CÂMARA TRASEIRA</button>
+  <button id="camBBtn">Testar câmara traseira</button>
   <div id="camStage" style="display:none">
     <video id="camVideo" autoplay playsinline muted></video>
     <div>
@@ -94,12 +142,15 @@
   </div>
   <div class="srow"><span>GPU — stress WebGL</span><span class="st" id="a-gpu">…</span></div>
   <div class="srow"><span>Localização</span><span class="st" id="a-gps">…</span></div>
-  <button id="gpsBtn">TESTAR LOCALIZAÇÃO</button>
+  <button id="gpsBtn">Testar localização</button>
   <div class="srow"><span>Brilho do ecrã (API)</span><span class="st" id="a-bright">…</span></div>
   <div class="srow"><span>Taxa de toque</span><span class="st" id="a-touchhz">…</span></div>
-  <button id="endBtn">TERMINAR TESTE</button>
+  <button id="endBtn">Enviar resultados ao PC</button>
 </div>
-<div id="done">✓ TESTE COMPLETO<br><small id="doneNote">podes voltar ao PC</small></div>
+<div id="done" role="status" aria-live="polite">
+  <strong id="doneTitle"></strong><small id="doneNote"></small>
+  <button id="retryDelivery" hidden>Tentar enviar novamente</button>
+</div>
 <script src="decisions.js"></script>
 <script>
 /* Decisões puras (cores, grelha, limiares, estado dos sensores) vivem em
@@ -109,6 +160,9 @@
    ficheiro. */
 const D = window.DeviceTestDecisions;
 const stage = document.getElementById('stage');
+stage.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stage.click(); }
+});
 const grid = document.getElementById('grid');
 /* cores cheias (pixeis mortos) + cinzentos (burn-in / uniformidade) */
 const colors = D.COLORS;
@@ -207,15 +261,17 @@ function computeTouchHz() {
 
 /* ── fase 1: cores + cinzentos ── */
 stage.onclick = () => {
+  stage.classList.remove('intro');
   step++;
   if (step < colors.length) {
     seenColors.add(colors[step]);
     stage.style.background = colors[step];
     const isGrey = D.isGrey(colors[step]);
     stage.style.color = D.stageInk(colors[step]);
-    stage.innerHTML = isGrey
-      ? 'cinzento — procura manchas ou imagem fantasma (burn-in)'
-      : 'procura pixeis mortos — toca para avançar';
+    const instruction = isGrey
+      ? 'Procure manchas ou imagens fantasma (burn-in). Toque para avançar.'
+      : 'Procure píxeis mortos. Toque para avançar.';
+    stage.textContent = `Cor ${step + 1}/${colors.length} — ${instruction}`;
   }
   else { stage.style.display='none'; startGrid(); }
 };
@@ -731,6 +787,16 @@ document.getElementById('gpsBtn').onclick = () => {
     { enableHighAccuracy: true, timeout: D.GPS_TIMEOUT_MS, maximumAge: 0 });
 };
 
+for (const id of ['spk','ear','vib']) {
+  document.getElementById(id+'Skip').onclick = () => {
+    if (id === 'ear') result.sensors.earpiece = 'skip';
+    else result[id === 'spk' ? 'speaker' : 'vibrate'] = 'skip';
+    document.getElementById(id+'Ask').style.display = 'none';
+    const name = {spk:'altifalante',ear:'auricular',vib:'vibração'}[id];
+    document.getElementById(id+'Btn').textContent = 'Repetir teste de ' + name;
+  };
+}
+
 document.getElementById('endBtn').onclick=()=>{ finish(); };
 
 function finish(){
@@ -754,18 +820,34 @@ function finish(){
   // "completo" e o relatório ficava sem os testes. Retry até entregar; se
   // esgotar, avisa para reenviar em vez de fingir sucesso.
   const body = JSON.stringify(result);
+  const title = document.getElementById('doneTitle');
+  const retry = document.getElementById('retryDelivery');
   let tries = 0;
-  const send = ()=>{
+  const failed = () => {
+    if (D.shouldRetryDelivery(tries)) {
+      setTimeout(send, D.DELIVERY.delayMs);
+      return;
+    }
+    title.textContent = 'Entrega por confirmar';
+    note.textContent = 'Verifique a ligação ao PC e confirme que o teste continua aberto.';
+    retry.hidden = false;
+  };
+  const send = () => {
     tries++;
-    note.textContent = 'a enviar o resultado ao PC…';
+    retry.hidden = true;
+    title.textContent = 'A enviar resultados…';
+    note.textContent = 'Mantenha esta página aberta.';
     fetch('result',{method:'POST',headers:{'Content-Type':'application/json'},body})
-      .then(r=>{
-        if(r.ok){ note.textContent='resultado entregue — podes voltar ao PC'; }
-        else if(D.shouldRetryDelivery(tries)){ setTimeout(send,D.DELIVERY.delayMs); }
-        else{ note.textContent='NÃO consegui entregar — aproxima o telefone do PC e volta a abrir a página'; }
-      })
-      .catch(()=>{ if(D.shouldRetryDelivery(tries)){ setTimeout(send,D.DELIVERY.delayMs); }
-        else{ note.textContent='NÃO consegui entregar — aproxima o telefone do PC e volta a abrir a página'; } });
+      .then(r => {
+        if (!r.ok) { failed(); return; }
+        title.textContent = 'Resultados entregues';
+        note.textContent = 'Pode voltar ao PC.';
+      }).catch(failed);
+  };
+  retry.onclick = () => {
+    if (retry.hidden) return;
+    tries = 0;
+    send();
   };
   send();
 }

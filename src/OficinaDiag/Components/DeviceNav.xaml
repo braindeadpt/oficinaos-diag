@@ -8,7 +8,7 @@
             <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="MinHeight" Value="44"/>
-            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Padding" Value="12,9"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -42,25 +42,26 @@
             BorderThickness="0,0,0,1" Padding="20,0">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto" MaxWidth="305"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,24,12">
-                <TextBlock x:Name="DeviceNameText" FontSize="15" FontWeight="Bold"
+            <DockPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                <TextBlock x:Name="DeviceNameText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="158" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="15" FontWeight="Bold"
                            Foreground="{DynamicResource FgBrush}"/>
-                <TextBlock x:Name="DeviceStatusText" FontSize="13" Margin="7,0,0,0"
+                <TextBlock x:Name="DeviceStatusText" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13" Margin="7,0,0,0"
                            Foreground="{DynamicResource DimBrush}"/>
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+            </DockPanel>
+            <WrapPanel Grid.Column="1" VerticalAlignment="Bottom">
                 <Button x:Name="EstadoButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Estado_Click"/>
                 <Button x:Name="ResolverButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Resolver_Click"/>
-                <Button x:Name="InstalarButton" Style="{StaticResource NavTabButton}" Margin="0"
-                        Click="Instalar_Click"/>
                 <Button x:Name="EntregarButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Entregar_Click"/>
-            </StackPanel>
+                <Border Width="1" Height="18" Margin="6,0" VerticalAlignment="Center" Background="{DynamicResource LineBrush}"/>
+                <Button x:Name="InstalarButton" Style="{StaticResource NavTabButton}" Margin="0"
+                        Click="Instalar_Click"/>
+            </WrapPanel>
         </Grid>
     </Border>
 </UserControl>

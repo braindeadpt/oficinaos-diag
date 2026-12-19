@@ -74,11 +74,15 @@ public partial class SettingsDialog : Window
     {
         Title = L10n.T("set.title");
         HeaderText.Text = L10n.T("set.header");
+        PersonalSection.Text = L10n.T("set.section.personal");
+        ShopSection.Text = L10n.T("set.section.shop");
+        PrivacySection.Text = L10n.T("set.section.privacy");
+        AdvancedSection.Header = L10n.T("set.section.advanced");
         LangLabel.Text = L10n.T("set.lang");
         ThemeLabel.Text = L10n.T("set.theme");
         CloudLabel.Text = L10n.T("set.cloud");
         AttendantLabel.Text = L10n.T("set.attendant");
-        TokenLabel.Text = L10n.T("set.token");
+        TokenLabel.Text = L10n.T("set.pairing.label");
         TokenHint.Text = _config.ShopTokenProtected is not null
             ? L10n.T("set.token.set") : L10n.T("set.token.unset");
         ThemeSystem.Content = L10n.T("theme.system");
@@ -150,6 +154,8 @@ public partial class SettingsDialog : Window
             var url = CloudBox.Text.Trim();
             if (!DiagConfig.TryValidateCloudUrl(url, out var uri))
             {
+                AdvancedSection.IsExpanded = true;
+                CloudBox.Focus();
                 MessageBox.Show(this, L10n.T("set.err.url"),
                     Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -159,6 +165,8 @@ public partial class SettingsDialog : Window
             // testes passa (IsInsecureUrl já os exclui).
             if (DiagConfig.IsInsecureUrl(uri))
             {
+                AdvancedSection.IsExpanded = true;
+                CloudBox.Focus();
                 MessageBox.Show(this, L10n.T("set.warn.http"), Title,
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;

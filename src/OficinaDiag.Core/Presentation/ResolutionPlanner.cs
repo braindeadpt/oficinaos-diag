@@ -38,12 +38,21 @@ public sealed record ResolutionPlan(
     public static readonly ResolutionPlan Empty = new([], [], false);
 };
 
+public sealed record ResolverActionGroup(ResolverActionPlan Action, IReadOnlyList<ResolverFinding> Findings);
+
 /// <summary>
 /// Decide o que o Resolver mostra a partir do relatório. Não inventa causa:
 /// cada cartão nasce de checks medidos; sem evidência não há passo proposto.
 /// </summary>
 public static class ResolutionPlanner
 {
+    public static IReadOnlyList<ResolverActionGroup> ActionGroups(ResolutionPlan plan, bool technician) =>
+        plan.Software.SelectMany(f => f.Actions.Select(a => (Finding: f, Action: a)))
+            .Where(x => !x.Action.TechnicianOnly || technician)
+            .GroupBy(x => x.Action.Action)
+            .Select(g => new ResolverActionGroup(g.First().Action, g.Select(x => x.Finding).Distinct().ToList()))
+            .ToList();
+
     private static readonly ResolverActionPlan Trim = new(
         ResolverAction.TrimCaches,
         "resolver.action.trim.title", "resolver.action.trim.summary");
@@ -115,13 +124,13 @@ public static class ResolutionPlanner
         var hardware = new List<ResolverHardwareFinding>();
         if (Bad("test.touch", "test.screen", "test.edges", "checklist.screen_visual"))
             hardware.Add(new ResolverHardwareFinding("screen",
-                "resolver.hardware.screen.title", "resolver.hardware.screen.summary"));
+                "resolver.hardware.screen.title", "resolver.evidence.screen"));
         if (Bad("power.charge", "usb.stability", "perf.usb", "checklist.charge_port"))
             hardware.Add(new ResolverHardwareFinding("port",
-                "resolver.hardware.port.title", "resolver.hardware.port.summary"));
+                "resolver.hardware.port.title", "resolver.evidence.port"));
         if (Bad("battery.capacity", "battery.health"))
             hardware.Add(new ResolverHardwareFinding("battery",
-                "resolver.hardware.battery.title", "resolver.hardware.battery.summary"));
+                "resolver.hardware.battery.title", "resolver.evidence.battery"));
 
         return new ResolutionPlan(software, hardware, software.Count > 0);
     }

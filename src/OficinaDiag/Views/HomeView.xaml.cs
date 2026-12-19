@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media.Animation;
 
 namespace OficinaDiag.Views;
 
@@ -16,6 +15,7 @@ public partial class HomeView : UserControl
     private string? _deviceLabel;
     private bool _deviceCanScan;
     private bool _operationRunning;
+    private double? _operationPercent;
 
     public HomeView()
     {
@@ -25,7 +25,7 @@ public partial class HomeView : UserControl
             L10n.Changed -= ApplyStrings;
             L10n.Changed += ApplyStrings;
             ApplyStrings();
-            StartPortPulse();
+            ApplyResponsiveLayout();
         };
         Unloaded += (_, _) => L10n.Changed -= ApplyStrings;
     }
@@ -45,6 +45,7 @@ public partial class HomeView : UserControl
         FooterGrid.ColumnDefinitions.Clear();
         FooterGrid.RowDefinitions.Clear();
 
+        PhonePanel.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         if (narrow)
         {
             ContentLayout.ColumnDefinitions.Add(new ColumnDefinition());
@@ -102,7 +103,7 @@ public partial class HomeView : UserControl
     {
         TitleText.Text = L10n.T("home.title");
         SubtitleText.Text = L10n.T("home.subtitle");
-        PhonePlaceholder.Text = _deviceLabel ?? L10n.T("home.phone.placeholder");
+        PaintDevice();
         ScanButton.Content = L10n.T("home.scan.action");
         AndroidTab.Content = L10n.T("home.tab.android");
         IphoneTab.Content = L10n.T("home.tab.iphone");
@@ -125,6 +126,7 @@ public partial class HomeView : UserControl
 
     private void ApplyPlatformSteps()
     {
+        PreviewPhone.DeviceFamily = _iphone ? "iphone" : "holepunch";
         var prefix = _iphone ? "home.step.iphone." : "home.step.android.";
         Step1Text.Text = L10n.T(prefix + "1");
         Step2Text.Text = L10n.T(prefix + "2");
@@ -140,18 +142,6 @@ public partial class HomeView : UserControl
         button.SetResourceReference(Control.BorderBrushProperty, active ? "AccentTextBrush" : "LineBrush");
         button.SetResourceReference(Control.ForegroundProperty, active ? "AccentTextBrush" : "BodyDimBrush");
         button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-    }
-
-    private void StartPortPulse()
-    {
-        // A porta é a única animação do ecrã: chama a atenção para onde o cabo
-        // entra, sem movimento decorativo no resto da página.
-        var animation = new DoubleAnimation(1, 0.25, new Duration(TimeSpan.FromSeconds(1.2)))
-        {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever,
-        };
-        PortPulse.BeginAnimation(UIElement.OpacityProperty, animation);
     }
 
     public void SetToolProgress(int percent, string label)
@@ -179,6 +169,7 @@ public partial class HomeView : UserControl
 
     private void PaintToolProgress()
     {
+        ToolStatusText.SetResourceReference(TextBlock.ForegroundProperty, _toolMissing is null ? "DimBrush" : "WarningTextBrush");
         ToolProgress.IsIndeterminate = false;
         CancelOperationButton.Visibility = Visibility.Collapsed;
         if (_toolReady)
@@ -214,7 +205,7 @@ public partial class HomeView : UserControl
 
     private void PaintDevice()
     {
-        PhonePlaceholder.Text = _deviceLabel ?? L10n.T("home.phone.placeholder");
+        PreviewPhone.ShowConnection(_operationRunning, _deviceLabel ?? L10n.T("home.phone.placeholder"), _operationPercent);
         ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -224,6 +215,7 @@ public partial class HomeView : UserControl
     public void SetOperation(bool running, string label, double? percent = null)
     {
         _operationRunning = running;
+        _operationPercent = running ? percent : null;
         PaintDevice();
         if (!running)
         {
@@ -232,7 +224,7 @@ public partial class HomeView : UserControl
             return;
         }
         ToolStatusText.Text = label;
-        ToolProgress.IsIndeterminate = percent is null;
+        ToolProgress.IsIndeterminate = percent is null && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
         if (percent is { } value)
         {
             ToolProgress.Value = value;

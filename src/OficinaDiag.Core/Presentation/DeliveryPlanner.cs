@@ -2,41 +2,32 @@ using OficinaDiag.Devices;
 
 namespace OficinaDiag.Presentation;
 
-/// <summary>Linha simples «antes / agora» do ecrã Entregar.</summary>
-public sealed record DeliveryRow(string LabelKey, string Before, string Now, bool Improved);
+public enum DeliveryVerdict { NoComparison, RetestNeeded, Persistent, Worsened, Improved, Verified, Unchanged }
 
-/// <summary>Plano puro do ecrã Entregar — sem WPF, para a comparação ser testável.</summary>
-public sealed record DeliveryPlan(
-    bool HasPrevious,
-    DateTimeOffset? PreviousAt,
-    DateTimeOffset CurrentAt,
-    IReadOnlyList<DeliveryRow> Rows,
-    bool Delivered = false,
-    string? DeliveredAt = null);
+public sealed record DeliveryRow(string LabelKey, string Before, string Now, bool Improved,
+    DeliveryVerdict Verdict = DeliveryVerdict.Unchanged, string? TestKey = null);
 
-/// <summary>
-/// Resume a comparação de entrada/saída nas quatro linhas que o cliente
-/// entende. Não inventa melhoria: só marca verde quando a severidade ou o
-/// número de verificações boas melhora mesmo.
-/// </summary>
+public sealed record DeliveryPlan(bool HasPrevious, DateTimeOffset? PreviousAt,
+    DateTimeOffset CurrentAt, IReadOnlyList<DeliveryRow> Rows,
+    bool Delivered = false, string? DeliveredAt = null)
+{
+    public bool HasVerifiedImprovement => Rows.Any(r => r.Improved);
+}
+
 public static class DeliveryPlanner
 {
-    private static readonly Dictionary<string, int> Severity = new(StringComparer.OrdinalIgnoreCase)
+    // Only completed verdicts can establish a change. Informational and
+    // unavailable results cannot prove a repair.
+    private static int? Severity(string status) => status.ToLowerInvariant() switch
     {
-        ["fail"] = 3,
-        ["warn"] = 2,
-        ["skipped"] = 1,
-        ["unavailable"] = 1,
-        ["info"] = 0,
-        ["pass"] = 0,
+        "pass" => 0, "warn" => 1, "fail" => 2, _ => null
     };
 
     public static DeliveryPlan Build(DeviceReport current, DeviceReport? previous)
     {
         current.Results.TryGetValue("service.delivery", out var delivery);
         if (previous is null)
-            return new DeliveryPlan(false, null, current.CollectedAt, [],
-                delivery is not null, delivery?.Value);
+            return new(false, null, current.CollectedAt, [], delivery is not null, delivery?.Value);
 
         var rows = new List<DeliveryRow>();
         AddMetric(rows, previous, current, "delivery.row.screen",
@@ -45,59 +36,47 @@ public static class DeliveryPlanner
             "perf.thermal", "power.thermal", "battery.temperature", "battery.temp");
         AddMetric(rows, previous, current, "delivery.row.battery",
             "battery.capacity", "battery.health");
-        AddTests(rows, previous, current);
-        return new DeliveryPlan(true, previous.CollectedAt, current.CollectedAt, rows,
+        var oldTests = DeviceStatePresenter.Build(previous);
+        var newTests = DeviceStatePresenter.Build(current);
+        if (oldTests.Total > 0 || newTests.Total > 0)
+        {
+            // Counts describe coverage only. Compare individual test evidence
+            // in the metric rows instead of inferring a repair from totals.
+            rows.Add(new("delivery.row.tests",
+                L10n.F("delivery.tests.coverage", oldTests.Tested, oldTests.Total, oldTests.Approved),
+                L10n.F("delivery.tests.coverage", newTests.Tested, newTests.Total, newTests.Approved), false));
+        }
+        return new(true, previous.CollectedAt, current.CollectedAt, rows,
             delivery is not null, delivery?.Value);
     }
 
     private static void AddMetric(List<DeliveryRow> rows, DeviceReport before, DeviceReport now,
         string labelKey, params string[] keys)
     {
-        var oldCheck = keys.Select(k => before.Results.TryGetValue(k, out var c) ? c : null)
-            .FirstOrDefault(c => c is not null);
-        var newCheck = keys.Select(k => now.Results.TryGetValue(k, out var c) ? c : null)
-            .FirstOrDefault(c => c is not null);
-        if (oldCheck is null && newCheck is null) return;
-        var oldSev = oldCheck is null ? -1 : Severity.GetValueOrDefault(oldCheck.Status);
-        var newSev = newCheck is null ? -1 : Severity.GetValueOrDefault(newCheck.Status);
-        rows.Add(new DeliveryRow(
-            labelKey,
-            Text(oldCheck),
-            Text(newCheck),
-            oldCheck is not null && newCheck is not null && newSev < oldSev));
+        foreach (var key in keys)
+        {
+            before.Results.TryGetValue(key, out var oldCheck);
+            now.Results.TryGetValue(key, out var newCheck);
+            if (oldCheck is null && newCheck is null) continue;
+            var oldSeverity = oldCheck is null ? null : Severity(oldCheck.Status);
+            var newSeverity = newCheck is null ? null : Severity(newCheck.Status);
+            // PreserveManualFrom copies CheckResult references into a fresh
+            // scan. Such a result has not been measured again.
+            var carried = DeviceReport.IsManualKey(key) && oldCheck is not null
+                && (now.WasCarriedOver(key) || ReferenceEquals(oldCheck, newCheck));
+            var verdict = oldSeverity is null ? DeliveryVerdict.NoComparison
+                : carried ? DeliveryVerdict.RetestNeeded
+                : newSeverity is null ? DeliveryVerdict.RetestNeeded
+                : newSeverity > oldSeverity ? DeliveryVerdict.Worsened
+                : oldSeverity > 0 && newSeverity == 0 ? DeliveryVerdict.Verified
+                : oldSeverity > newSeverity ? DeliveryVerdict.Improved
+                : newSeverity > 0 ? DeliveryVerdict.Persistent : DeliveryVerdict.Unchanged;
+            // Keep each measurement separate even when the display group
+            // contains several tests.
+            rows.Add(new(labelKey, Text(oldCheck), Text(newCheck),
+                verdict is DeliveryVerdict.Verified or DeliveryVerdict.Improved, verdict, key));
+        }
     }
 
-    private static void AddTests(List<DeliveryRow> rows, DeviceReport before, DeviceReport now)
-    {
-        var (oldGood, oldTotal) = TestScore(before);
-        var (newGood, newTotal) = TestScore(now);
-        if (oldTotal == 0 || newTotal == 0) return;
-        rows.Add(new DeliveryRow(
-            "delivery.row.tests",
-            L10n.F("delivery.tests.count", oldGood, oldTotal),
-            L10n.F("delivery.tests.count", newGood, newTotal),
-            newGood > oldGood && newTotal >= oldTotal));
-    }
-
-    private static (int Good, int Total) TestScore(DeviceReport report)
-    {
-        var checks = report.Results.Where(kv => CountsAsDiagnostic(kv.Key)).ToList();
-        return (checks.Count(kv => kv.Value.Status is "pass" or "info"), checks.Count);
-    }
-
-    private static bool CountsAsDiagnostic(string key) =>
-        !key.StartsWith("grade.", StringComparison.Ordinal)
-        && !key.StartsWith("suggest.", StringComparison.Ordinal)
-        && !key.StartsWith("health.", StringComparison.Ordinal)
-        && !key.StartsWith("tpl.", StringComparison.Ordinal)
-        && !key.StartsWith("service.", StringComparison.Ordinal)
-        && key != "scan";
-
-    private static string Text(CheckResult? check)
-    {
-        if (check is null) return "—";
-        // O estado técnico já está na cor/marca da comparação; esta vista é
-        // para o cliente e não mostra enums internos («[fail]») em inglês.
-        return check.Value ?? check.Status;
-    }
+    private static string Text(CheckResult? check) => check is null ? "—" : check.Value ?? check.Status;
 }

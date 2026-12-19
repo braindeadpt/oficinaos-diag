@@ -44,15 +44,19 @@ public partial class MainWindow : Window
         RedesignHeader.ShowProfileSwitch = _profile != UserProfile.Particular;
         RedesignHeader.SettingsRequested += (_, _) =>
         {
+            if (_busy) return;
+            var tab = RedesignNav.CurrentTab;
             // O perfil gravado nas Definições é aplicado no próprio
             // Config_Click — vale para todos os caminhos que abrem o diálogo.
             Config_Click(ConfigButton, new RoutedEventArgs());
             UpdateHomeFooter();
+            RestoreTab(tab);
         };
-        RedesignHeader.ProfileRequested += (_, profile) => ApplyProfile(profile);
+        RedesignHeader.ProfileRequested += (_, profile) => { if (!_busy) ApplyProfile(profile); };
         RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
         RedesignNav.TabRequested += (_, tab) =>
         {
+            if (_busy || !LeaveInspection()) return;
             if (tab == "estado") { ShowRedesign(); return; }
             if (tab == "resolver") { ShowResolver(); return; }
             if (tab == "instalar") { ShowInstall(); return; }
@@ -61,6 +65,20 @@ public partial class MainWindow : Window
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
         HomeScreen.CancelOperationRequested += (_, _) => RequestCancel();
         HomeScreen.ScanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
+        StateScreen.NextRequested += (_, next) =>
+        {
+            if (_busy) return;
+            if (next == "tests")
+            {
+                if (CanUseDevice) Test_Click(TestButton, new RoutedEventArgs());
+                else NotifyUser(L10n.T("log.test.mismatch"));
+            }
+            else if (next == "resolver") ShowResolver();
+            else if (next == "inspect") ShowZoneChecklist();
+            else if (next == "rescan") StartReading();
+            else if (next == "client") ShowCustomerMode();
+            else Client_Click(ClientButton, new RoutedEventArgs());
+        };
         StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
         StateScreen.RescanRequested += (_, _) => RescanFromState();
@@ -77,7 +95,11 @@ public partial class MainWindow : Window
         ResolverScreen.ApplyRequested += (_, actions) =>
         {
             if (OpenMaintenance(ResolutionPlanner.RecipeInputs(actions)))
+            {
+                _verifyReport = _report;
                 ShowResolver();
+                UpdateSessionBar();
+            }
         };
         ResolverScreen.BudgetRequested += (_, key) => AddHardwareToQuote(key);
         ResolverScreen.HistoryRequested += (_, _) => OpenRecipeAuditFolder();
@@ -87,6 +109,7 @@ public partial class MainWindow : Window
         {
             if (ShowTechnicianConsent()) ApplyProfile(UserProfile.Tecnico, consentGiven: true);
         };
+        DeliveryScreen.NextDeviceRequested += (_, _) => EndSession();
         DeliveryScreen.DeliverRequested += (_, _) => MarkDelivered();
         DeliveryScreen.QrRequested += (_, _) => ShowReportQr();
         DeliveryScreen.ExportRequested += (_, _) => Client_Click(ClientButton, new RoutedEventArgs());
@@ -99,6 +122,11 @@ public partial class MainWindow : Window
                 ShowZoneChecklist();
             else
                 Test_Click(TestButton, new RoutedEventArgs());
+        };
+        InstallScreen.ShopRequested += (_, _) =>
+        {
+            Config_Click(ConfigButton, new RoutedEventArgs());
+            ShowInstall();
         };
         InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
         FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);
@@ -136,11 +164,13 @@ public partial class MainWindow : Window
                 return;
             }
         }
+        var tab = RedesignNav.CurrentTab;
         _profile = profile;
         RedesignHeader.CurrentProfile = profile;
         RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
         ProfileStore.Save(_config, profile);
         RefreshResults();
+        RestoreTab(tab);
     }
 
     /// <summary>Diálogo modal próprio do modo técnico — nunca MessageBox.</summary>
@@ -168,6 +198,7 @@ public partial class MainWindow : Window
     /// <summary>Primeira utilização: cobre tudo até haver perfil escolhido.</summary>
     private void ShowFirstRun()
     {
+        RedesignShell.IsEnabled = false;
         _firstRunOpen = true;
         FirstRunScreen.Visibility = Visibility.Visible;
     }
@@ -185,6 +216,7 @@ public partial class MainWindow : Window
         _profile = profile;
         RedesignHeader.CurrentProfile = profile;
         RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
+        RedesignShell.IsEnabled = true;
         _firstRunOpen = false;
         FirstRunScreen.Visibility = Visibility.Collapsed;
         RefreshResults();
@@ -208,9 +240,9 @@ public partial class MainWindow : Window
         InstallScreen.Visibility = Visibility.Visible;
         var installPlan = InstallPlanner.Build(_report);
         InstallScreen.SetPlan(installPlan);
+        InstallScreen.SetAccess(_config.GetShopToken() is not null);
         _ = UpdateCorujaCompatAsync(installPlan);
-        if (_report is not null)
-            RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
+        RedesignNav.DeviceName = _report is not null ? DeviceStatePresenter.Build(_report).DeviceName : "";
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "instalar";
         RedesignNav.Visibility = Visibility.Visible;
@@ -249,7 +281,9 @@ public partial class MainWindow : Window
     private void UpdateHomeFooter()
     {
         var paired = _config.GetShopToken() is not null;
-        var today = _history.All().Count(r => r.CollectedAt.LocalDateTime.Date == DateTime.Today);
+        var today = _history.All().Where(r => r.CollectedAt.LocalDateTime.Date == DateTime.Today)
+            .Select(r => r.Device.Serial ?? r.CollectedAt.UtcTicks.ToString(CultureInfo.InvariantCulture))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count();
         var shop = _config.PairedShopName ?? _config.ShopName;
         HomeScreen.SetShop(paired, shop, today);
     }
@@ -265,6 +299,12 @@ public partial class MainWindow : Window
     /// <summary>Checklist físico dentro do separador Estado — não é um separador novo.</summary>
     private void ShowZoneChecklist()
     {
+        if (_busy) return;
+        if (_current is not null && _report is not null && !MatchesReport)
+        {
+            UpdateSessionBar();
+            return;
+        }
         if (!EnsureChecklistReport() || _report is null) return;
         _zoneChecklistOpen = true;
         RedesignShell.Visibility = Visibility.Visible;
@@ -303,7 +343,8 @@ public partial class MainWindow : Window
         ResolverScreen.Visibility = Visibility.Visible;
         DeliveryScreen.Visibility = Visibility.Collapsed;
         InstallScreen.Visibility = Visibility.Collapsed;
-        var canApply = _current is { Kind: DeviceKind.Android, State: "ready" } && !_busy;
+        var canApply = CanUseDevice && _current?.Kind == DeviceKind.Android;
+        ResolverScreen.SetContext(_statePresentation, _report);
         ResolverScreen.SetPlan(ResolutionPlanner.Build(_report),
             _profile == UserProfile.Tecnico, canApply, _report is not null);
         if (_report is not null)
@@ -329,13 +370,14 @@ public partial class MainWindow : Window
         DeviceReport? previous = null;
         if (_report?.Device.Serial is { Length: > 0 } serial)
         {
-            previous = _history.ForSerial(serial)
-                .Where(p => p.CollectedAt != _report.CollectedAt)
+            previous = _reference is not null && _reference.Device.Serial == serial &&
+                _reference.CollectedAt < _report.CollectedAt ? _reference : _history.ForSerial(serial)
+                .Where(p => p.CollectedAt < _report.CollectedAt)
                 .LastOrDefault();
         }
         DeliveryScreen.SetPlan(_report is null
             ? new DeliveryPlan(false, null, DateTimeOffset.Now, [])
-            : DeliveryPlanner.Build(_report, previous), _report is not null);
+            : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular);
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();
@@ -370,12 +412,14 @@ public partial class MainWindow : Window
     {
         if (_report is null) return;
         var titleKey = $"resolver.hardware.{hardwareKey}.title";
-        var summaryKey = $"resolver.hardware.{hardwareKey}.summary";
-        _report.Set(ResolutionPlanner.QuoteKey(hardwareKey), "info",
-            L10n.T(titleKey), L10n.T(summaryKey));
+        // A nota fica apenas neste diagnóstico.
+        var removed = _report.Results.Remove(ResolutionPlanner.QuoteKey(hardwareKey));
+        if (!removed) _report.Set(ResolutionPlanner.QuoteKey(hardwareKey), "info",
+            L10n.T(titleKey), L10n.T($"resolver.evidence.{hardwareKey}"));
         _history.Update(_report);
         SyncReportButtons();
-        Log(L10n.F("resolver.hardware.added", L10n.T(titleKey)));
+        NotifyUser(L10n.F(removed ? "ux.removed" : "resolver.hardware.added", L10n.T(titleKey)));
+        ShowResolver();
     }
 
     private static void OpenRecipeAuditFolder()
@@ -401,10 +445,13 @@ public partial class MainWindow : Window
     /// <summary>Mostra Início até haver relatório; depois mostra o Estado do relatório atual.</summary>
     private void UpdateRedesignReport()
     {
-        RedesignHeader.ShowClientAvailable = _report is not null;
+        UpdateSessionBar();
+        RedesignNav.SetPersonal(_profile == UserProfile.Particular);
+        RedesignHeader.ShowClientAvailable = _report is not null && _profile != UserProfile.Particular;
         if (_report is null)
         {
             _statePresentation = null;
+            SyncRedesignConnection();
             HomeScreen.Visibility = Visibility.Visible;
             StateScreen.Visibility = Visibility.Collapsed;
             ChecklistScreen.Visibility = Visibility.Collapsed;
@@ -435,6 +482,7 @@ public partial class MainWindow : Window
         var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
         StateScreen.SetState(_statePresentation, Console.Text, _config.AttendantName, version,
             family, _profile == UserProfile.Tecnico);
+        StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile);
         RedesignNav.DeviceName = _statePresentation.DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "estado";
@@ -451,6 +499,7 @@ public partial class MainWindow : Window
         if (_reportDeviceId is not null
             && (_current is null || !DeviceIds.Same(_reportDeviceId, _current.Id)))
             return L10n.T("state.device.disconnected");
+        if (_report is not null && _reportDeviceId is null) return L10n.T("ux.saved");
         if (_current is null || _deviceConnectedSince is not { } since) return "";
         var minutes = Math.Max(0, (int)(DateTimeOffset.Now - since).TotalMinutes);
         return minutes == 0 ? L10n.T("state.connected.now") : L10n.F("state.connected.min", minutes);
@@ -481,17 +530,17 @@ public partial class MainWindow : Window
     {
         if (_current is null)
         {
-            Log(L10n.T("log.nodev"));
+            NotifyUser(L10n.T("log.nodev"));
             return;
         }
         if (_current.State != "ready")
         {
-            Log(L10n.T("scan.rescan.notready"));
+            NotifyUser(L10n.T("scan.rescan.notready"));
             return;
         }
         if (_reportDeviceId is not null && !DeviceIds.Same(_reportDeviceId, _current.Id))
         {
-            Log(L10n.T("scan.rescan.otherdev"));
+            NotifyUser(L10n.T("scan.rescan.otherdev"));
             return;
         }
         Scan_Click(ScanButton, new RoutedEventArgs());
@@ -504,11 +553,12 @@ public partial class MainWindow : Window
         // recusar o consentimento do bugreport ou se a recolha falhar.
         if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible || EntradaEmCurso) return;
         if (device.State != "ready" || _busy || _scanConsentOpen) return;
-        if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
+        if (_zoneChecklistOpen || _reportDeviceId is not null) return;
         if (_autoScanAttempted.Contains(device.Id)) return;
         Dispatcher.InvokeAsync(() =>
         {
             if (_current?.Id == device.Id && !_busy && !_scanConsentOpen
+                && !_zoneChecklistOpen && _reportDeviceId is null
                 && RedesignShell.Visibility == Visibility.Visible && !EntradaEmCurso)
             {
                 // A tentativa marca-se AQUI, depois de todas as guardas e
@@ -533,7 +583,9 @@ public partial class MainWindow : Window
         var customer = DeviceStatePresenter.BuildCustomer(_statePresentation, shop);
         var family = _report?.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) == true
             ? "iphone" : "holepunch";
-        var window = new CustomerWindow { Owner = this };
+        CloseCustomerView();
+        var window = _customerView = new CustomerWindow { Owner = this };
+        window.Closed += (_, _) => { if (_customerView == window) _customerView = null; };
         window.SetPresentation(customer, family);
         PositionOnSecondMonitorIfPresent(window);
         window.Show();
@@ -599,63 +651,5 @@ public partial class MainWindow : Window
         return rects;
     }
 
-    private void ShowTodayDialog()
-    {
-        var today = _history.All()
-            .Where(r => r.CollectedAt.LocalDateTime.Date == DateTime.Today)
-            .OrderByDescending(r => r.CollectedAt)
-            .ToList();
-        var window = new Window
-        {
-            Owner = this,
-            Title = L10n.T("home.today.title"),
-            Width = 430,
-            SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = (System.Windows.Media.Brush)Application.Current.FindResource("BgBrush"),
-        };
-        var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock
-        {
-            Text = L10n.T("home.today.title"),
-            FontSize = 18,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 12),
-        });
-        if (today.Count == 0)
-        {
-            panel.Children.Add(new TextBlock
-            {
-                Text = L10n.T("home.today.empty"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 14),
-            });
-        }
-        else
-        {
-            foreach (var report in today)
-            {
-                var name = report.Device.MarketingName
-                    ?? string.Join(' ', new[] { report.Device.Brand, report.Device.Model }
-                        .Where(p => !string.IsNullOrWhiteSpace(p)));
-                if (string.IsNullOrWhiteSpace(name)) name = L10n.T("state.device.unknown");
-                panel.Children.Add(new TextBlock
-                {
-                    Text = $"{report.CollectedAt.LocalDateTime:HH:mm}   {name}",
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 0, 0, 8),
-                });
-            }
-        }
-        var close = new Button
-        {
-            Content = L10n.T("home.today.close"),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Style = (Style)Application.Current.FindResource("TermButton"),
-        };
-        close.Click += (_, _) => window.Close();
-        panel.Children.Add(close);
-        window.Content = panel;
-        window.ShowDialog();
-    }
+    private void ShowTodayDialog() => ShowHistory(todayOnly: true);
 }

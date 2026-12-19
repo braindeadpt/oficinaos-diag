@@ -29,6 +29,9 @@ public partial class MainWindow
             && HomeScreen.Visibility == Visibility.Visible;
         BusyBar.Visibility = homeHandlesOperation ? Visibility.Collapsed : Visibility.Visible;
         HomeScreen.SetOperation(true, text);
+        Workspace.IsEnabled = HomeScreen.Visibility == Visibility.Visible;
+        RedesignNav.IsEnabled = false;
+        UpdateSessionBar();
         DeviceSelector.IsEnabled = false;
 
         foreach (var b in BusyBlockedButtons()) b.IsEnabled = false;
@@ -46,6 +49,8 @@ public partial class MainWindow
         _opCts?.Dispose();
         _opCts = null;
         _busy = false;
+        Workspace.IsEnabled = true;
+        RedesignNav.IsEnabled = true;
         DeviceSelector.IsEnabled = true;
 
         SelectDevice(_current, announce: false);

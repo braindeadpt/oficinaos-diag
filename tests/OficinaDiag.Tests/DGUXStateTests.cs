@@ -358,6 +358,16 @@ public sealed class DGUXStateTests
         var customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
         Assert.Empty(customer.Issues);
         Assert.Empty(customer.Markers);
+        Assert.Equal(L10n.T("client.headline.validation"), customer.Headline);
+    }
+
+    [Fact]
+    public void VistaClienteComCoberturaIncompletaNaoGaranteFuncionamento()
+    {
+        var r = new DeviceReport();
+        r.Set("battery.health", "pass", "100%");
+        var customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
+        Assert.Equal(L10n.T("client.headline.completed"), customer.Headline);
     }
 
 

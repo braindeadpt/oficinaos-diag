@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using OficinaDiag.Components;
 using OficinaDiag.Presentation;
+using OficinaDiag.Profiles;
 
 namespace OficinaDiag.Views;
 
@@ -24,6 +25,33 @@ public partial class StateView : UserControl
         Verdict.AspectActionRequested += (_, _) => ChecklistRequested?.Invoke(this, EventArgs.Empty);
         AiOffer.ActionRequested += (_, _) => AiRequested?.Invoke(this, EventArgs.Empty);
         LogDetails.Opened += (_, _) => LogRefreshRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private string? _reportId;
+    private string _next = "export";
+    public event EventHandler<string>? NextRequested;
+
+    private void Next_Click(object sender, RoutedEventArgs e) => NextRequested?.Invoke(this, _next);
+
+    internal void ConfigureNext(DeviceStatePresentation state, bool connected, bool editable, UserProfile profile)
+    {
+        var problem = state.Items.FirstOrDefault(i => i.Status is "fail" or "warn");
+        var missing = state.Items.FirstOrDefault(i => i.CanTest);
+        var needsTouch = problem?.Key is "test.touch" or "test.screen" or "test.edges";
+        (_next, var label) = connected && needsTouch ? ("tests", "ux.repeat")
+            : problem is not null && profile != UserProfile.Particular ? ("resolver", "ux.action")
+            : connected && missing is not null && !missing.Key.StartsWith("checklist.", StringComparison.Ordinal)
+                ? ("tests", "ux.tests")
+            : editable && state.AspectGrade.Provisional && profile != UserProfile.Particular ? ("inspect", "ux.inspect")
+            : profile == UserProfile.Particular ? ("export", "state.action.save")
+            : ("client", "header.showclient");
+        NextLabel.Text = L10n.T(label);
+        AutomationProperties.SetName(NextButton, NextLabel.Text);
+        if (problem is not null) Verdict.Headline = L10n.F("ux.problem", problem.Title);
+        Verdict.ShowAspectAction = editable && state.AspectGrade.Provisional && _next != "inspect" && profile != UserProfile.Particular;
+        SaveButton.Visibility = profile == UserProfile.Particular ? Visibility.Collapsed : Visibility.Visible;
+        if (_reportId != state.ReportId) PageScroll.ScrollToTop();
+        _reportId = state.ReportId;
     }
 
     public event EventHandler? RepairRequested;
@@ -112,6 +140,7 @@ public partial class StateView : UserControl
         Verdict.ShowAspectAction = state.AspectGrade.Provisional;
 
         Map.DeviceFamily = deviceFamily;
+        Map.ShowProgress(state.Tested, state.Total);
         Map.Markers = state.Markers
             .Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label, m.X, m.Y))
             .ToList();
@@ -145,10 +174,8 @@ public partial class StateView : UserControl
             AiOffer.Visibility = Visibility.Visible;
             AiOffer.Title = state.AiOfferTitle;
             AiOffer.Description = state.AiOfferDescription ?? "";
-            // TODO preço — a Cloud ainda não devolve o estado de trial/entitlement;
-            // até lá a decisão aprovada manda mostrar o texto genérico da promoção.
-            AiOffer.PriceText = L10n.T("state.ai.promo");
-            AiOffer.IsPromotionalPrice = true;
+            AiOffer.PriceText = L10n.T("btn.ai");
+            AiOffer.IsPromotionalPrice = false;
             AiOffer.ActionText = L10n.T("state.ai.action");
         }
 

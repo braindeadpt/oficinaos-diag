@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using OficinaDiag.Presentation;
+using OficinaDiag.Devices;
 
 namespace OficinaDiag.Views;
 
@@ -23,6 +24,17 @@ public sealed partial class ResolverView : UserControl
     private bool _technician;
     private bool _canApply;
     private bool _hasScan;
+    private DeviceStatePresentation? _state;
+    private DeviceReport? _report;
+    private readonly Dictionary<ResolverAction, bool> _selection = [];
+
+    public void SetContext(DeviceStatePresentation? state, DeviceReport? report)
+    {
+        if (_report?.CollectedAt != report?.CollectedAt || _report?.Device.Serial != report?.Device.Serial)
+            _selection.Clear();
+        _state = state;
+        _report = report;
+    }
 
     public event EventHandler<IReadOnlyList<ResolverAction>>? ApplyRequested;
     public event EventHandler<string>? BudgetRequested;
@@ -86,6 +98,18 @@ public sealed partial class ResolverView : UserControl
                 FindingsPanel.Children.Add(SoftwareCard(finding));
             foreach (var finding in _plan.Hardware)
                 FindingsPanel.Children.Add(HardwareCard(finding));
+            var actions = ResolutionPlanner.ActionGroups(_plan, _technician);
+            if (actions.Count > 0)
+            {
+                var card = Card();
+                var panel = (StackPanel)card.Child;
+                foreach (var group in actions)
+                {
+                    var names = string.Join(", ", group.Findings.Select(x => L10n.T(x.TitleKey)).Distinct());
+                    panel.Children.Add(ActionLine(group.Action, names));
+                }
+                FindingsPanel.Children.Add(card);
+            }
         }
 
         LockedCard.Visibility = !_technician && _plan.HasTechnicianOnlySuggestion
@@ -119,8 +143,7 @@ public sealed partial class ResolverView : UserControl
     {
         var card = Card();
         var panel = (StackPanel)card.Child;
-        var visibleCount = finding.Actions.Count(a => !a.TechnicianOnly || _technician);
-        panel.Children.Add(HeaderLine(finding.TitleKey, visibleCount));
+        panel.Children.Add(HeaderLine(finding.TitleKey, MarkerNumber(finding.Key)));
         panel.Children.Add(new TextBlock
         {
             Text = L10n.T(finding.SummaryKey),
@@ -130,11 +153,6 @@ public sealed partial class ResolverView : UserControl
             Foreground = (Brush)FindResource("DimBrush"),
         });
 
-        foreach (var action in finding.Actions)
-        {
-            if (action.TechnicianOnly && !_technician) continue;
-            panel.Children.Add(ActionLine(action));
-        }
         return card;
     }
 
@@ -142,7 +160,7 @@ public sealed partial class ResolverView : UserControl
     {
         var card = Card();
         var panel = (StackPanel)card.Child;
-        panel.Children.Add(HeaderLine(finding.TitleKey, 1));
+        panel.Children.Add(HeaderLine(finding.TitleKey, MarkerNumber(finding.Key)));
         var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -156,7 +174,8 @@ public sealed partial class ResolverView : UserControl
         });
         var budget = new Button
         {
-            Content = L10n.T("resolver.hardware.budget"),
+            Content = L10n.T(_report?.Results.ContainsKey(ResolutionPlanner.QuoteKey(finding.Key)) == true
+                ? "resolver.budget.remove" : "resolver.hardware.budget"),
             Style = (Style)FindResource("TermButton"),
             Margin = new Thickness(16, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
@@ -179,7 +198,21 @@ public sealed partial class ResolverView : UserControl
         Child = new StackPanel(),
     };
 
-    private Grid HeaderLine(string titleKey, int count)
+    private int? MarkerNumber(string key)
+    {
+        var titleKey = key switch
+        {
+            "screen" => "state.item.screen",
+            "port" => "state.item.charging",
+            "battery" or "battery-drain" => "state.item.battery",
+            "thermal" => "state.item.thermal",
+            "storage" => "state.item.storage",
+            _ => ""
+        };
+        return titleKey.Length == 0 ? null : _state?.Markers.FirstOrDefault(m => m.Label == L10n.T(titleKey))?.Number;
+    }
+
+    private Grid HeaderLine(string titleKey, int? number)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -194,13 +227,14 @@ public sealed partial class ResolverView : UserControl
             Margin = new Thickness(0, 0, 10, 0),
             Child = new TextBlock
             {
-                Text = count.ToString(),
+                Text = number?.ToString() ?? "",
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 FontWeight = FontWeights.Bold,
                 Foreground = (Brush)FindResource("OnAccentBrush"),
             },
         };
+        badge.Visibility = number is null ? Visibility.Collapsed : Visibility.Visible;
         grid.Children.Add(badge);
         var title = new TextBlock
         {
@@ -216,7 +250,7 @@ public sealed partial class ResolverView : UserControl
         return grid;
     }
 
-    private Border ActionLine(ResolverActionPlan action)
+    private Border ActionLine(ResolverActionPlan action, string findings)
     {
         var border = new Border
         {
@@ -231,7 +265,7 @@ public sealed partial class ResolverView : UserControl
 
         var box = new CheckBox
         {
-            IsChecked = !action.TechnicianOnly,
+            IsChecked = _selection.GetValueOrDefault(action.Action, !action.TechnicianOnly),
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 0, 0, 2),
         };
@@ -246,14 +280,14 @@ public sealed partial class ResolverView : UserControl
         });
         text.Children.Add(new TextBlock
         {
-            Text = L10n.T(action.SummaryKey),
+            Text = L10n.T(action.SummaryKey) + " — " + findings,
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),
         });
         box.Content = text;
-        box.Checked += (_, _) => UpdateApplyState();
-        box.Unchecked += (_, _) => UpdateApplyState();
+        box.Checked += (_, _) => { _selection[action.Action] = true; UpdateApplyState(); };
+        box.Unchecked += (_, _) => { _selection[action.Action] = false; UpdateApplyState(); };
         grid.Children.Add(box);
 
         var reversible = new TextBlock
@@ -280,6 +314,9 @@ public sealed partial class ResolverView : UserControl
             ? L10n.T("resolver.apply.one")
             : L10n.F("resolver.apply.many", count);
         ApplyButton.IsEnabled = _canApply;
+        ApplyButton.ToolTip = _canApply ? null : L10n.T("ux.blocked");
+        RemeasureText.Text = L10n.T(_canApply ? "resolver.remeasure" : "ux.blocked");
+        AutomationProperties.SetName(ApplyButton, ApplyButton.Content.ToString());
     }
 
     private void Apply_Click(object sender, RoutedEventArgs e)
