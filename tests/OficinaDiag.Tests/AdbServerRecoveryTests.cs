@@ -149,7 +149,11 @@ public sealed class AdbServerRecoveryTests
                     return new ToolProcessResult("List of devices attached\n", "", 0, false, false, true);
                 return new ToolProcessResult("List of devices attached\nR58MTEST\tdevice\n", "", 0, false, false, true);
             });
-            var det = new DeviceDetector(adb, exec);
+            // Sem adb alheio a correr: sem a injeção o teste dependia de
+            // nenhum adb.exe real existir na máquina — com um vivo (um scan
+            // real da loja, outro teste) a recuperação recusava-se a tocar
+            // no servidor e o aparelho nunca aparecia.
+            var det = new DeviceDetector(adb, exec, foreignAdbRunning: () => false);
             var anexados = new List<string>();
             det.Attached += d => anexados.Add(d.Id);
 

@@ -57,6 +57,18 @@ public partial class MainWindow : Window
         // um scan automático que já estava na fila), este scan não lhe
         // sobrescreve o estado nem corre em paralelo com ela.
         if (_busy || BusyBar.Visibility == Visibility.Visible) return;
+        // O consentimento é modal mas a janela continua a processar as
+        // notificações USB. Se o aparelho foi trocado/desligado com o diálogo
+        // aberto, recolher o ID capturado produzia um relatório «sem
+        // resposta» que substituía o diagnóstico do aparelho NOVO entretanto
+        // ligado — e o scan automático deste ficava gasto. Aborta-se a
+        // recolha do aparelho que já cá não está e reavalia-se o atual.
+        if (_current is null || !DeviceIds.Same(_current.Id, scannedId))
+        {
+            Log(L10n.T("scan.consent.devswap"));
+            if (_current is not null) MaybeQueueAutoScan(_current);
+            return;
+        }
 
         BeginBusy(L10n.T("busy.scan"), cancellable: true);
         Log(L10n.T("log.scan.run"));

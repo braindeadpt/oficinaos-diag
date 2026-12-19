@@ -466,6 +466,13 @@ public partial class MainWindow : Window
         // «só sem relatório» o botão de scan do Início morria no primeiro
         // scan e nunca mais aparecia.
         HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy);
+        // Sem aparelho ligado a repetição fica disponível: o «Repetir
+        // diagnóstico» trata ele próprio do caso «nada ligado» — escondê-lo
+        // aqui punha o relatório aberto sem saída quando o operador tirava
+        // o cabo antes de repetir.
+        StateScreen.ScanCapable = _current is null
+            ? !_busy
+            : _current.State == "ready" && !_busy;
         if (RedesignNav.Visibility == Visibility.Visible)
             RedesignNav.DeviceStatus = ConnectedText();
     }

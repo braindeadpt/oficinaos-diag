@@ -307,27 +307,106 @@ public sealed class AndroidCollector
         return false;
     }
 
-    /// <summary>Liberta o único slot de bugreport do Android antes de o ocupar.
-    /// Quando não fica livre — incluindo quando nem sequer se conseguiu ler o
-    /// estado — a nota diz porquê, para o relatório ser honesto.</summary>
+    /// <summary>Veredito de posse do slot de bugreport — ver comentário em FreeBugreportSlotAsync.</summary>
+    internal enum BugreportSlotVerdict { NoMarkers, OwnOrphan, BusyOther }
+
+    private static string BugreportDirPath =>
+        Path.Combine(Path.GetTempPath(), "oficinadiag-bugreport");
+
+    private static string SanitizeSerial(string serial)
+    {
+        var chars = serial.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray();
+        return new string(chars);
+    }
+
+    /// <summary>
+    /// Marcador de posse: a app grava `slot-<serial>-<pid>.active` antes de
+    /// ocupar o slot e apaga-o na limpeza. É a única forma de distinguir um
+    /// dumpstate órfão DESTA aplicação (o adb morreu mas o serviço Android
+    /// continuou) de uma recolha alheia — `adb bugreport` manual ou outra
+    /// instância viva da app — que não é nossa para interromper.
+    /// </summary>
+    internal static string BugreportMarkerPath(string serial, int pid) =>
+        Path.Combine(BugreportDirPath, $"slot-{SanitizeSerial(serial)}-{pid}.active");
+
+    /// <summary>
+    /// Classifica os marcadores existentes para um serial. BusyOther quando
+    /// algum pid vivo de OUTRA instância tem o slot; OwnOrphan quando só há
+    /// marcadores de processos mortos (ou do próprio — uma recolha anterior
+    /// interrompida neste processo sem finally limpo); NoMarkers quando não
+    /// há prova de posse da aplicação — o dumpstate ativo é alheio.
+    /// </summary>
+    internal static BugreportSlotVerdict ClassifyBugreportMarkers(
+        IEnumerable<string> markerFiles, int ourPid, Func<int, bool> pidAlive)
+    {
+        var sawOrphan = false;
+        foreach (var file in markerFiles)
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            var dash = name.LastIndexOf('-');
+            if (dash < 0 || !int.TryParse(name[(dash + 1)..], out var pid)) continue;
+            if (pid == ourPid || !pidAlive(pid)) sawOrphan = true;
+            else return BugreportSlotVerdict.BusyOther;   // instância viva — busy ganha sempre
+        }
+        return sawOrphan ? BugreportSlotVerdict.OwnOrphan : BugreportSlotVerdict.NoMarkers;
+    }
+
+    private IEnumerable<string> BugreportMarkersFor(string serial)
+    {
+        try
+        {
+            return Directory.Exists(BugreportDirPath)
+                ? Directory.GetFiles(BugreportDirPath, $"slot-{SanitizeSerial(serial)}-*.active")
+                : Array.Empty<string>();
+        }
+        catch { return Array.Empty<string>(); }
+    }
+
+    private static bool PidAlive(int pid)
+    {
+        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return !p.HasExited; }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Liberta o único slot de bugreport do Android antes de o ocupar —
+    /// mas só de um órfão confirmado da própria aplicação. Uma recolha
+    /// alheia em curso (manual ou de outra instância viva) não é interrompida:
+    /// o relatório fica honestamente ocupado em vez de roubar o serviço.
+    /// E um probe em falha nunca vale «slot livre» — desconhecido não é não.
+    /// </summary>
     private async Task<(bool free, string? busyNote)> FreeBugreportSlotAsync(string serial)
     {
         var running = await DumpstateRunningAsync(serial, _ct);
         if (running is null)
             return (false, "não foi possível verificar o estado do dumpstate no aparelho");
         if (running == false) return (true, null);
-        if (await StopDumpstateAndWaitAsync(serial)) return (true, null);
-        return (false, "há um dumpstate que não foi possível terminar");
+        var verdict = ClassifyBugreportMarkers(
+            BugreportMarkersFor(serial), Environment.ProcessId, PidAlive);
+        if (verdict != BugreportSlotVerdict.OwnOrphan)
+            return (false, "outra recolha de bugreport em curso no aparelho");
+        // Órfão confirmado: limpa os marcadores mortos e termina o serviço.
+        foreach (var stale in BugreportMarkersFor(serial))
+            try { File.Delete(stale); } catch { }
+        return await StopDumpstateAndWaitAsync(serial)
+            ? (true, null)
+            : (false, "há um dumpstate que não foi possível terminar");
     }
 
     /// <summary>Melhor-esforço depois de sucesso, falha, timeout ou cancelamento.
     /// Teto total próprio: o cancelamento é a operação que o operador espera
     /// ser imediata e, sem ele, uma limpeza contra um aparelho lento ou já
-    /// desligado podia somar ~15 s de UI presa em «a cancelar».</summary>
+    /// desligado podia somar ~15 s de UI presa em «a cancelar». E o alcance é
+    /// só o nosso slot — ver o marcador de posse dentro.</summary>
     private async Task CleanupBugreportSlotAsync(string serial)
     {
         try
         {
+            // Só se mexe no serviço quando fomos nós a ocupar o slot (o
+            // marcador existe) — parar aqui um dumpstate alheio teria o
+            // mesmo roubo que se evita à entrada.
+            var marker = BugreportMarkerPath(serial, Environment.ProcessId);
+            if (!File.Exists(marker)) return;
             using var teto = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             // Desconhecido (null) também tenta parar: parar um dumpstate que
             // não existe é inócuo; não parar um que existe deixa o slot preso.
@@ -955,9 +1034,10 @@ public sealed class AndroidCollector
     /// </summary>
     private async Task<bool> CollectBugreportCountsAsync(DeviceReport r, string serial)
     {
+        bool? produziu = null;
         try
         {
-            await CollectBugreportCountsCoreAsync(r, serial);
+            produziu = await CollectBugreportCountsCoreAsync(r, serial);
         }
         finally
         {
@@ -973,9 +1053,10 @@ public sealed class AndroidCollector
         // diagnóstico cancelado era gravado no histórico. O filtro do
         // orçamento em CollectCoreAsync distingue operador de tempo limite.
         _ct.ThrowIfCancellationRequested();
+        return produziu == true;
     }
 
-    private async Task CollectBugreportCountsCoreAsync(DeviceReport r, string serial)
+    private async Task<bool> CollectBugreportCountsCoreAsync(DeviceReport r, string serial)
     {
         // Pasta dedicada: se a app morrer a meio da recolha, o zip com dados
         // pessoais não fica esquecido no temp comum — a recolha seguinte
@@ -999,8 +1080,25 @@ public sealed class AndroidCollector
             var (slotFree, slotBusyNote) = await FreeBugreportSlotAsync(serial);
             if (!slotFree)
             {
-                r.Set("logs.bugreport", "skipped", "bugreport anterior preso",
+                r.Set("logs.bugreport", "skipped", "slot de bugreport ocupado",
                     $"{slotBusyNote} — contagens profundas indisponíveis");
+                return false;
+            }
+
+            // Marcador de posse ANTES de ocupar o slot: é o que distingue um
+            // órfão nosso de uma recolha alheia num scan futuro — ver
+            // BugreportMarkerPath. Apagado no finally do chamador. Se nem o
+            // marcador se consegue escrever, o zip (na mesma pasta) também
+            // não nasceria — ocupar o slot era desperdício certo.
+            try
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(BugreportMarkerPath(serial, Environment.ProcessId), "");
+            }
+            catch
+            {
+                r.Set("logs.bugreport", "skipped", "pasta temporária inacessível",
+                    "não foi possível escrever na pasta temporária — contagens profundas indisponíveis");
                 return false;
             }
 
