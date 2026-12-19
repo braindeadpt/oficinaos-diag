@@ -11,6 +11,11 @@ public partial class MainWindow
     private AndroidScanProgress? _scanProgress;
     private DateTimeOffset _scanProgressStarted;
     private DispatcherTimer? _scanProgressTimer;
+    // Identidade da operação em curso: os eventos de Progress<T> chegam por
+    // dispatcher e podem atrasar-se — sem ela, o progresso de um scan morto
+    // pintava o rodapé do scan seguinte (e, ao ressuscitar _scanProgress,
+    // impedia o relógio de reiniciar).
+    private int _scanProgressGeneration;
 
     private void BeginBusy(string text, bool cancellable)
     {
@@ -32,6 +37,7 @@ public partial class MainWindow
         if (BusyBar.Visibility != Visibility.Visible) return;
         BusyBar.Visibility = Visibility.Collapsed;
         _scanProgress = null;
+        _scanProgressStarted = default;
         _scanProgressTimer?.Stop();
         HomeScreen.SetOperation(false, "");
         BusyText.Text = "";
@@ -79,6 +85,17 @@ public partial class MainWindow
     }
 
     private void BusyCancel_Click(object sender, RoutedEventArgs e) => _opCts?.Cancel();
+
+    /// <summary>
+    /// Fecho da janela durante um scan: cancela a operação e para o relógio.
+    /// Sem isto o DispatcherTimer continuava a disparar depois de fechada e
+    /// a referência do Tick mantinha a janela viva no GC.
+    /// </summary>
+    private void StopBusyOnClose()
+    {
+        _opCts?.Cancel();
+        _scanProgressTimer?.Stop();
+    }
 
     private IEnumerable<Button> BusyBlockedButtons()
     {

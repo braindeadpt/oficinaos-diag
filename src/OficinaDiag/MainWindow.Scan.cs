@@ -38,6 +38,10 @@ public partial class MainWindow : Window
             && MessageBox.Show(this, L10n.T("scan.bugreport.prompt"),
                 L10n.T("scan.bugreport.title"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        // O diálogo modal não bloqueia os outros botões da janela: se outra
+        // operação arrancou entretanto (teste no ecrã, bancada), o scan não
+        // lhe sobrescreve o rodapé nem corre em paralelo com ela.
+        if (BusyBar.Visibility == Visibility.Visible) return;
 
         BeginBusy(L10n.T("busy.scan"), cancellable: true);
         Log(L10n.T("log.scan.run"));
@@ -47,7 +51,12 @@ public partial class MainWindow : Window
             // Task.Run cada chamada adb bloqueava a UI thread e a janela
             // congelava durante o scan inteiro.
             var ct = _opCts?.Token ?? CancellationToken.None;
-            var progress = new Progress<AndroidScanProgress>(UpdateScanProgress);
+            // Cada scan ganha uma geração: os eventos que chegarem atrasados
+            // de uma operação anterior são descartados em vez de pintarem o
+            // rodapé desta (o dispatcher não garante ordem de entrega vs EndBusy).
+            var geracao = ++_scanProgressGeneration;
+            var progress = new Progress<AndroidScanProgress>(
+                ponto => { if (geracao == _scanProgressGeneration) UpdateScanProgress(ponto); });
             var fresh = scannedKind == DeviceKind.Android
                 ? await Task.Run(() => new AndroidCollector(_adbPath, securityAudit, bugreportConsent)
                     .CollectAsync(scannedId.TrimEnd('!'), ct, progress))
