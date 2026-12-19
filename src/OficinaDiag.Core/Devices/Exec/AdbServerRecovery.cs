@@ -38,11 +38,25 @@ internal static class AdbServerRecovery
     /// sonda; se continuar enfiado, mata os processos adb do NOSSO caminho
     /// de tools (o servidor é sem estado e renasce no próximo comando) e
     /// sonda outra vez. Devolve true quando a sonda final já responde.
+    ///
+    /// O servidor adb é um singleton na porta 5037 — pode ter sido arrancado
+    /// por outro software (Android Studio, scrcpy side-by-side). Nesse caso
+    /// não é nosso para matar: com um adb.exe alheio em execução a
+    /// recuperação falha honestamente no log em vez de deitar abaixo as
+    /// sessões de depuração de outra aplicação. A posse é fiável porque o
+    /// próprio servidor é um processo adb.exe persistente — se é alheio,
+    /// um adb.exe alheio está garantidamente a correr.
     /// </summary>
-    internal static bool TryRecover(DeviceExec exec, string adbPath)
+    internal static bool TryRecover(DeviceExec exec, string adbPath, Func<bool>? foreignAdbRunning = null)
     {
         try
         {
+            foreignAdbRunning ??= () => ForeignAdbRunning(adbPath);
+            if (foreignAdbRunning())
+            {
+                AppLog.Write("AdbServerRecovery: servidor adb pertence a outra aplicação — não se interrompe");
+                return false;
+            }
             exec.ExecuteAsync(AdbCommands.KillServer(), 4000).GetAwaiter().GetResult();
             if (Probe(exec)) return true;
 
@@ -55,6 +69,26 @@ internal static class AdbServerRecovery
             AppLog.Exception("AdbServerRecovery", ex);
             return false;
         }
+    }
+
+    /// <summary>True se algum adb.exe a correr NÃO é o nosso — ver comentário de posse acima.</summary>
+    private static bool ForeignAdbRunning(string adbPath)
+    {
+        string? ourFull = null;
+        try { ourFull = Path.GetFullPath(adbPath); } catch { }
+        foreach (var p in Process.GetProcessesByName("adb"))
+        {
+            try
+            {
+                var path = p.MainModule?.FileName;
+                if (path is null || ourFull is null
+                    || !string.Equals(Path.GetFullPath(path), ourFull, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            catch { /* processo saiu entre a enumeração e a leitura — ignora */ }
+            finally { p.Dispose(); }
+        }
+        return false;
     }
 
     private static bool Probe(DeviceExec exec)
