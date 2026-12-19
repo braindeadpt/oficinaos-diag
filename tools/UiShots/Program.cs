@@ -1434,7 +1434,11 @@ internal static partial class Program
             Verificar("ligação: o botão do Início aceita o clique", Clicar(scanHome));
             Verificar("ligação: o botão do Início arranca um scan real",
                 consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
-            CancelarOperacao(janela);
+            var cancelarInicio = home.FindName("CancelOperationButton") as Button;
+            Verificar("ligação: scan do Início mostra operação viva e cancelamento",
+                cancelarInicio?.Visibility == Visibility.Visible);
+            Verificar("ligação: scan do Início cancela mesmo",
+                CancelarOperacao(janela));
         }
         finally { Fechar(janela); }
 
@@ -1479,18 +1483,28 @@ internal static partial class Program
             Verificar("ligação: repetir diagnóstico aceita o clique", Clicar(repetir));
             Verificar("ligação: repetir diagnóstico arranca um scan real",
                 consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
-            CancelarOperacao(janelaRelatorio);
+            var barraPartilhada = janelaRelatorio.FindName("BusyBar") as Border;
+            var cancelarPartilhado = janelaRelatorio.FindName("BusyCancelButton") as Button;
+            Verificar("ligação: repetir diagnóstico mostra operação viva fora do Início",
+                barraPartilhada?.Visibility == Visibility.Visible
+                && cancelarPartilhado?.Visibility == Visibility.Visible);
+            Verificar("ligação: repetir diagnóstico cancela mesmo",
+                CancelarOperacao(janelaRelatorio));
         }
         finally { Fechar(janelaRelatorio); }
     }
 
-    private static void CancelarOperacao(MainWindow janela)
+    private static bool CancelarOperacao(MainWindow janela)
     {
-        if (janela.FindName("BusyCancelButton") is Button cancelar && cancelar.Visibility == Visibility.Visible)
-            Clicar(cancelar);
-        Esperar(() => typeof(MainWindow)
+        var cancelar = janela.FindName("BusyCancelButton") as Button;
+        if (cancelar?.Visibility != Visibility.Visible
+            && janela.FindName("HomeScreen") is HomeView home)
+            cancelar = home.FindName("CancelOperationButton") as Button;
+        var clicou = cancelar?.Visibility == Visibility.Visible && Clicar(cancelar);
+        var saiu = Esperar(() => typeof(MainWindow)
             .GetField("_busy", BindingFlags.NonPublic | BindingFlags.Instance)!
             .GetValue(janela) is false, 8_000);
+        return clicou && saiu;
     }
 
     /// <summary>

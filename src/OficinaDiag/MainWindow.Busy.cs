@@ -20,7 +20,13 @@ public partial class MainWindow
         BusyProgress.IsIndeterminate = true;
         BusyProgress.Value = 0;
         BusyCancelButton.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
-        BusyBar.Visibility = Visibility.Visible;
+        // O Início já tem o cartão/rodapé de operação do redesenho. Nos outros
+        // ecrãs — sobretudo Estado → «Repetir diagnóstico» — a barra partilhada
+        // é a única prova de vida; sem ela um bugreport consentido parecia
+        // congelar a janela durante minutos.
+        var homeHandlesOperation = RedesignShell.Visibility == Visibility.Visible
+            && HomeScreen.Visibility == Visibility.Visible;
+        BusyBar.Visibility = homeHandlesOperation ? Visibility.Collapsed : Visibility.Visible;
         HomeScreen.SetOperation(true, text);
         DeviceSelector.IsEnabled = false;
 
@@ -29,7 +35,7 @@ public partial class MainWindow
 
     private void EndBusy()
     {
-        if (BusyBar.Visibility != Visibility.Visible) return;
+        if (!_busy) return;
         BusyBar.Visibility = Visibility.Collapsed;
         _scanProgress = null;
         _scanProgressTimer?.Stop();
@@ -50,7 +56,7 @@ public partial class MainWindow
     {
         // O Progress<T> entra por dispatcher e pode chegar depois do EndBusy —
         // um evento atrasado não ressuscita o rodapé de uma operação fechada.
-        if (!_busy || BusyBar.Visibility != Visibility.Visible) return;
+        if (!_busy) return;
         if (_scanProgress is null) _scanProgressStarted = DateTimeOffset.UtcNow;
         _scanProgress = progress;
         if (_scanProgressTimer is null)

@@ -10,7 +10,7 @@ public partial class MainWindow : Window
 {
     private async void Test_Click(object sender, RoutedEventArgs e)
     {
-        if (BusyBar.Visibility == Visibility.Visible) return;
+        if (_busy) return;
         try
         {
             // O resultado só pode aterrar num relatório DESTE aparelho.
