@@ -357,16 +357,27 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <components:AppHeader x:Name="RedesignHeader"/>
+            <components:AppHeader x:Name="RedesignHeader" MenuRequested="SessionMenu_Click"/>
             <components:DeviceNav x:Name="RedesignNav" Grid.Row="1" Visibility="Collapsed"/>
-            <Grid Grid.Row="2">
+            <DockPanel Grid.Row="2">
+                <Border DockPanel.Dock="Top" x:Name="SessionBar" Background="{DynamicResource AccentSoftBrush}"
+                        Visibility="Collapsed" Padding="18,5">
+                    <DockPanel>
+                        <Button x:Name="SessionCommand" DockPanel.Dock="Right" Style="{DynamicResource TermButton}"
+                                Margin="8,0,0,0" Click="SessionCommand_Click"/>
+                        <TextBlock x:Name="SessionText" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
+                    </DockPanel>
+                </Border>
+                <Grid x:Name="Workspace">
                 <views:HomeView x:Name="HomeScreen"/>
                 <views:StateView x:Name="StateScreen" Visibility="Collapsed"/>
                 <views:ChecklistView x:Name="ChecklistScreen" Visibility="Collapsed"/>
                 <views:ResolverView x:Name="ResolverScreen" Visibility="Collapsed"/>
                 <views:DeliveryView x:Name="DeliveryScreen" Visibility="Collapsed"/>
                 <views:InstallView x:Name="InstallScreen" Visibility="Collapsed"/>
-            </Grid>
+                </Grid>
+            </DockPanel>
         </Grid>
 
         <!-- primeira utilização (ecrã 8): cobre os dois shells até haver perfil -->

@@ -415,6 +415,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (!LeaveInspection()) { e.Cancel = true; return; }
         // Uma sessão interativa a medir não morre em silêncio com o X: em
         // Android a fase de carga deixa brilho máximo e stay-on ligados no
         // aparelho do cliente se ninguém os repuser. Confirma-se a saída e

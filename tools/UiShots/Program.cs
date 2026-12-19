@@ -286,6 +286,9 @@ internal static partial class Program
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
                 Path.Combine(destino, $"estado-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal);
+            Capturar(() => ComRelatorio(new MainWindow(), relatorio),
+                Path.Combine(destino, $"estado-{tema}-960.png"), 960, 640,
+                areaEcra: areaPrincipal);
             // Largura mínima: a coluna do mapa passa para cima em vez de
             // empurrar o conteúdo para fora — o wrap das maquetas.
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),

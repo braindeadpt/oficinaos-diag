@@ -14,7 +14,7 @@ public partial class MainWindow : Window
         // painel continuaria a mostrar o scan anterior — a prova da reparação
         // tinha dados viciados das duas colunas.
         CompareHost.Content = null;
-        if (BusyBar.Visibility == Visibility.Visible) return;
+        if (_busy || BusyBar.Visibility == Visibility.Visible || !LeaveInspection()) return;
         if (_current is null)
         {
             Log(L10n.T("log.nodev"));
@@ -44,9 +44,12 @@ public partial class MainWindow : Window
                 && MessageBox.Show(this, L10n.T("scan.bugreport.prompt"),
                     L10n.T("scan.bugreport.title"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            ct.ThrowIfCancellationRequested();
             var fresh = scannedKind == DeviceKind.Android
                 ? await Task.Run(() => new AndroidCollector(_adbPath, securityAudit, bugreportConsent).CollectAsync(scannedId.TrimEnd('!'), ct))
                 : await Task.Run(() => new IosCollector().CollectAsync(scannedId, ct));
+            ct.ThrowIfCancellationRequested();
+            if (_current?.Id != scannedId) return;
             // O scan substitui o relatório mas há resultados que ele não
             // volta a produzir — checklist manual, teste no ecrã e bancada.
             // PreserveManualFrom copia só esses: arrastar chaves USB/
@@ -76,6 +79,10 @@ public partial class MainWindow : Window
                 else
                     Log(L10n.T("scan.manual.discard"));
             }
+            ct.ThrowIfCancellationRequested();
+            CloseCustomerView();
+            StopPhoneTest();
+            _notice = null;
             _report = fresh;
             _reportDeviceId = scannedId;
             // O parecer de IA era do relatório anterior — só se invalida
@@ -104,8 +111,8 @@ public partial class MainWindow : Window
             // próximo clique em Comparar.
             VerificarStatus.Text = "";
         }
-        catch (OperationCanceledException) { Log(L10n.T("busy.cancelled")); }
-        catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); }
+        catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
+        catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
         finally { EndBusy(); }
     }
 

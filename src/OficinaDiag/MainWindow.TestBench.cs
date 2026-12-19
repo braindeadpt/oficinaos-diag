@@ -10,25 +10,16 @@ public partial class MainWindow : Window
 {
     private async void Test_Click(object sender, RoutedEventArgs e)
     {
-        if (BusyBar.Visibility == Visibility.Visible) return;
+        if (_busy || BusyBar.Visibility == Visibility.Visible) return;
+        if (_current?.State != "ready" || (_report is not null && !MatchesReport))
+        {
+            NotifyUser(L10n.T("log.test.mismatch"));
+            return;
+        }
         try
         {
-            // O resultado só pode aterrar num relatório DESTE aparelho.
-            // Se o aberto pertence a outro cliente, bloquear antes de ligar
-            // a sessão — o telemóvel não pode completar o teste, entregar ao
-            // vazio e sair a achar que foi aceite.
-            if (_report is not null && !DeviceIds.Same(_reportDeviceId, _current?.Id))
-            {
-                Log(L10n.T("log.test.mismatch"));
-                return;
-            }
             if (_report is null)
             {
-                if (_current is null)
-                {
-                    Log(L10n.T("log.test.mismatch"));
-                    return;
-                }
                 // Sem relatório aberto, criar um para o aparelho selecionado —
                 // como na bancada: o resultado tem sempre onde aterrar.
                 _report = new DeviceReport
@@ -38,40 +29,49 @@ public partial class MainWindow : Window
                 };
                 _reportDeviceId = _current.Id;
             }
+            var target = _current;
+            var testedId = target.Id;
+            BeginBusy(L10n.T("busy.test"), cancellable: false);
+            StopPhoneTest();
             await _tunnel.ClearAsync(); // túnel da sessão anterior não fica pendurado
             _testServer?.Dispose(); // sessão anterior abandonada — liberta a porta
             var server = _testServer = new TestServer();
-            BeginBusy(L10n.T("busy.test"), cancellable: false);
+            if (_current?.Id != testedId || _current.State != "ready") { StopPhoneTest(); return; }
             if (!server.Start())
             {
                 _testServer = null;
                 server.Dispose();
-                Log(L10n.F("log.test.fail", L10n.T("err.test.htmlmissing")));
+                NotifyUser(L10n.F("log.test.fail", L10n.T("err.test.htmlmissing")));
                 return;
             }
             // InvokeAsync + await: a UI atualiza já e a limpeza do túnel espera
             // fora do dispatcher, sem prender a janela 3 s.
-            var testedId = _current?.Id;
+            if (server.IsLoopbackOnly && _current.Kind == DeviceKind.Ios)
+            {
+                StopPhoneTest();
+                NotifyUser(L10n.T("ux.lan"));
+                return;
+            }
             // O ACK ao telemóvel só sai se houver um relatório DESTE aparelho
             // a receber o resultado — sem ele a página mostrava «entregue» e
             // nada era gravado. Por identidade (não instância): um rescan do
             // mesmo aparelho durante a sessão não condena o retry a 409.
             server.AcceptResult = _ =>
-                _report is not null && DeviceIds.Same(_reportDeviceId, testedId);
-            server.ResultReceived += data => Dispatcher.InvokeAsync(async () =>
+                ReferenceEquals(server, _testServer) && _report is not null && DeviceIds.Same(_reportDeviceId, testedId);
+            server.ResultReceived += data => Dispatcher.InvokeAsync(() =>
             {
                 try
                 {
                     // O resultado pertence ao aparelho em teste — se o relatório
                     // aberto descreve outro dispositivo, recusar em vez de
                     // contaminar o diagnóstico do cliente seguinte.
-                    if (_report is null || !DeviceIds.Same(_reportDeviceId, testedId))
+                    if (!ReferenceEquals(server, _testServer) || _report is null || !DeviceIds.Same(_reportDeviceId, testedId))
                     {
                         Log(L10n.T("log.test.wrongdev"));
                         return;
                     }
                     TestResultMapper.Apply(_report, data);
-                    Log(L10n.T("log.test.received"));
+                    NotifyUser(L10n.T("log.test.received"));
                     ApplyGrade();
                     // O teste pode correr antes do primeiro scan — os botões
                     // do relatório têm de acordar como no scan/bancada, senão
@@ -82,9 +82,7 @@ public partial class MainWindow : Window
                 {
                     // O túnel e a porta fecham mesmo quando o resultado é
                     // recusado — antes o return saltava a limpeza.
-                    await _tunnel.ClearAsync(); // o telefone não precisa mais do túnel
-                    server.Dispose();
-                    if (ReferenceEquals(_testServer, server)) _testServer = null;
+                    if (ReferenceEquals(_testServer, server)) StopPhoneTest();
                 }
             });
 
@@ -97,23 +95,39 @@ public partial class MainWindow : Window
             // SafeUrl: o log pode ir para a cloud — o token da sessão é a
             // autorização ativa da página e não pode ficar gravado em claro.
             Log(L10n.F("log.test.url", server.SafeUrl));
-            if (_current?.Kind == DeviceKind.Android)
+            if (target.Kind == DeviceKind.Android)
             {
                 // O cabo USB já está ligado: `adb reverse` faz o telefone chegar
                 // a 127.0.0.1 sem Wi-Fi nenhum e em contexto seguro — o que
                 // também destranca o teste de microfone no browser.
-                var serial = _current.Id.TrimEnd('!');
+                var serial = testedId.TrimEnd('!');
                 var loop = server.LoopbackUrl;
                 if (await RunDeviceAsync(serial, AdbCommands.ReverseAdd(server.Port)))
                 {
                     _tunnel.Mount(serial, server.Port);
-                    await RunDeviceAsync(serial, AdbCommands.OpenUrl(loop));
+                    if (!ReferenceEquals(server, _testServer) || _current?.Id != testedId)
+                    {
+                        await _tunnel.ClearAsync();
+                        return;
+                    }
+                    if (!await RunDeviceAsync(serial, AdbCommands.OpenUrl(loop)))
+                    {
+                        StopPhoneTest();
+                        NotifyUser(L10n.T("ux.try"));
+                        return;
+                    }
                     Log(L10n.T("log.test.reverse"));
                 }
                 else
                 {
                     // adb sem reverse: fica o caminho LAN (Wi-Fi) como antes.
-                    await RunDeviceAsync(serial, AdbCommands.OpenUrl(url));
+                    if (!ReferenceEquals(server, _testServer) || _current?.Id != testedId) return;
+                    if (server.IsLoopbackOnly || !await RunDeviceAsync(serial, AdbCommands.OpenUrl(url)))
+                    {
+                        StopPhoneTest();
+                        NotifyUser(L10n.T("ux.lan"));
+                        return;
+                    }
                 }
                 Log(L10n.T("log.test.android"));
             }
@@ -122,11 +136,12 @@ public partial class MainWindow : Window
                 // iPhone: QR para o cliente ler com a câmara
                 var gen = new QRCodeGenerator();
                 var qr = gen.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
-                new QrWindow(qr).Show();
+                _phoneQr = new QrWindow(qr) { Owner = this };
+                _phoneQr.Show();
                 Log(L10n.T("log.test.qr"));
             }
         }
-        catch (Exception ex) { Log(L10n.F("log.test.fail", ex.Message)); }
+        catch (Exception ex) { StopPhoneTest(); NotifyUser(L10n.F("log.test.fail", ex.Message)); }
         finally { EndBusy(); }
     }
 

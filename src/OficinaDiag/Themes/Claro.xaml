@@ -9,8 +9,8 @@
     <sys:Double x:Key="PhoneGlassReflectionOpacity">0.07</sys:Double>
     <sys:Double x:Key="PhoneGlassReflectionSoftOpacity">0.045</sys:Double>
 
-    <SolidColorBrush x:Key="BgBrush" Color="#F3F3F3"/>
-    <SolidColorBrush x:Key="DetailPanelBrush" Color="#F3F3F3"/>
+    <SolidColorBrush x:Key="BgBrush" Color="#F3F6FB"/>
+    <SolidColorBrush x:Key="DetailPanelBrush" Color="#F3F6FB"/>
     <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="FgBrush" Color="#0E1B33"/>
     <SolidColorBrush x:Key="TextBrush" Color="#0E1B33"/>
@@ -36,7 +36,7 @@
     <SolidColorBrush x:Key="HeaderBgBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="HeaderFgBrush" Color="#0E1B33"/>
     <SolidColorBrush x:Key="HeaderDimBrush" Color="#4E5D75"/>
-    <SolidColorBrush x:Key="SubtleBrush" Color="#F7F7F7"/>
+    <SolidColorBrush x:Key="SubtleBrush" Color="#EDF2F9"/>
     <SolidColorBrush x:Key="MarkerBrush" Color="#A65A00"/>
     <SolidColorBrush x:Key="MarkerTextBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF"/>

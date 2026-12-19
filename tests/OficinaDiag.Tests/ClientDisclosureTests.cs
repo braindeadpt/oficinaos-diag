@@ -1,0 +1,46 @@
+using OficinaDiag.Devices;
+using OficinaDiag.Reports;
+using Xunit;
+
+namespace OficinaDiag.Tests;
+
+public class ClientDisclosureTests
+{
+    [Fact]
+    public void DefaultsExcludePrivateFieldsAndIdentifiers()
+    {
+        var report = new DeviceReport();
+        report.Device.Serial = "SERIAL_PRIVATE_123";
+        report.Notes = "NOTE_PRIVATE_456";
+        report.PhotoPaths.Add("PHOTO_PRIVATE_789.png");
+        report.Set("identity.imei", "info", "IMEI_PRIVATE_987");
+        var html = ReportBuilder.ToClientHtml(report, new ReportBuilder.ClientDisclosure());
+        Assert.DoesNotContain("SERIAL_PRIVATE_123", html);
+        Assert.DoesNotContain("NOTE_PRIVATE_456", html);
+        Assert.DoesNotContain("PHOTO_PRIVATE_789", html);
+        Assert.DoesNotContain("IMEI_PRIVATE_987", html);
+    }
+
+    [Fact]
+    public void SerialAndNotesRequireOptIn()
+    {
+        var report = new DeviceReport();
+        report.Device.Serial = "SERIAL_PRIVATE_123";
+        report.Notes = "NOTE_PRIVATE_456";
+        var html = ReportBuilder.ToClientHtml(report, new ReportBuilder.ClientDisclosure(Serial: true, Notes: true));
+        Assert.Contains("SERIAL_PRIVATE_123", html);
+        Assert.Contains("NOTE_PRIVATE_456", html);
+    }
+
+    [Fact]
+    public void PublicChecksDoNotExposeFreeFormDetailsOrKnownIdentifiers()
+    {
+        var report = new DeviceReport();
+        report.Device.Serial = "SERIAL_PRIVATE_123";
+        report.Set("battery.health", "pass", "Good", "Contact: person@example.com");
+        report.Set("battery.capacity", "pass", "SERIAL_PRIVATE_123");
+        var html = ReportBuilder.ToClientHtml(report, new ReportBuilder.ClientDisclosure());
+        Assert.DoesNotContain("person@example.com", html);
+        Assert.DoesNotContain("SERIAL_PRIVATE_123", html);
+    }
+}

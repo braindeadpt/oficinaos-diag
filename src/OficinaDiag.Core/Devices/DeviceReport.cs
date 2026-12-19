@@ -107,6 +107,13 @@ public sealed class DeviceReport
     // o gate torna essa escrita segura e o snapshot dá uma cópia estável.
     private readonly object _gate = new();
 
+    // Uma leitura manual recuperada ainda precisa de ser repetida para
+    // poder provar uma mudança. Não altera o contrato enviado para a Cloud.
+    private readonly Dictionary<string, CheckResult> _inherited = new(StringComparer.OrdinalIgnoreCase);
+    public bool WasCarriedOver(string key) =>
+        _inherited.TryGetValue(key, out var saved) && Results.TryGetValue(key, out var current)
+        && ReferenceEquals(saved, current);
+
     public void Set(string key, string status, string? value, string? detail = null)
     {
         lock (_gate)
@@ -163,7 +170,7 @@ public sealed class DeviceReport
             // service.delivery é um evento do scan em que foi marcado — um
             // re-scan significa trabalho em curso e não pode nascer «entregue».
             if (kv.Key != "service.delivery" && !Results.ContainsKey(kv.Key) && IsManualKey(kv.Key))
-                Results[kv.Key] = kv.Value;
+                _inherited[kv.Key] = Results[kv.Key] = kv.Value;
         Notes ??= previous.Notes;
         foreach (var kv in previous.ChecklistNotes)
             ChecklistNotes.TryAdd(kv.Key, kv.Value);

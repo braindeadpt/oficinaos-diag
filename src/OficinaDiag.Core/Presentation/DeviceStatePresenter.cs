@@ -41,7 +41,12 @@ public sealed record DeviceStatePresentation(
     string? AiOfferDescription,
     string ReportId,
     DateTimeOffset CollectedAt,
-    IReadOnlyList<string> RestrictedTokens);
+    IReadOnlyList<string> RestrictedTokens)
+{
+    public int Tested { get; init; }
+    public int Total { get; init; }
+    public int Approved { get; init; }
+}
 
 /// <summary>Problema que pode ser mostrado ao cliente — sem identificadores nem detalhes internos.</summary>
 public sealed record CustomerIssue(int Number, string Title, string Summary);
@@ -206,7 +211,12 @@ public static class DeviceStatePresenter
             AiOfferDescription: aiDescription,
             ReportId: ReportId(report),
             CollectedAt: report.CollectedAt,
-            RestrictedTokens: RestrictedTokens(report));
+            RestrictedTokens: RestrictedTokens(report))
+        {
+            Tested = tested,
+            Total = total,
+            Approved = functionalEntries.Count(e => e.Status == "pass"),
+        };
     }
 
 
@@ -248,10 +258,18 @@ public static class DeviceStatePresenter
         var batteryPercent = BatteryPercent(state);
         var batterySummary = batteryPercent is null ? null : BatteryCustomerSummary(batteryPercent.Value);
         var failCount = physical.Count(i => i.Status == "fail");
-        var headline = failCount > 0
+        var needsValidation = state.Items.Any(i =>
+            (i.Status is "warn" or "fail" && !physical.Contains(i))
+            || (i.Status == "skipped" && i.Key.StartsWith("security.", StringComparison.Ordinal)));
+        var incomplete = state.FunctionalGrade.Provisional || state.Items.Any(i => i.Status == "skipped");
+        var headline = needsValidation
+            ? L10n.T("client.headline.validation")
+            : failCount > 0
             ? L10n.T("client.headline.fail")
-            : L10n.T("client.headline.ok");
-        var subtitle = failCount > 0
+            : incomplete || issues.Count > 0 ? L10n.T("client.headline.completed") : L10n.T("client.headline.ok");
+        var subtitle = needsValidation || incomplete
+            ? ""
+            : failCount > 0
             ? L10n.T("client.subtitle.fail")
             : issues.Count == 0
                 ? L10n.T("client.subtitle.clean")

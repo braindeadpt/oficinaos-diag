@@ -3,25 +3,27 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:components="clr-namespace:OficinaDiag.Components">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="24,20">
+        <Grid x:Name="LayoutGrid" Margin="24,20" SizeChanged="Layout_Changed">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="250"/>
-                <ColumnDefinition Width="28"/>
+                <ColumnDefinition x:Name="SideColumn" Width="250"/>
+                <ColumnDefinition x:Name="GapColumn" Width="28"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
+                <RowDefinition Height="0"/>
+                <RowDefinition Height="0"/>
             </Grid.RowDefinitions>
 
-            <StackPanel>
+            <StackPanel x:Name="HeaderPanel">
                 <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
                            FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
                 <TextBlock x:Name="DescText" Margin="0,7,0,0" FontSize="14" TextWrapping="Wrap"
                            Foreground="{DynamicResource DimBrush}"/>
             </StackPanel>
 
-            <Grid Grid.Column="2" Margin="0,5,0,0">
+            <Grid x:Name="ProgressPanel" Grid.Column="2" Margin="0,5,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
@@ -36,7 +38,7 @@
                         Padding="4" Click="MarkRest_Click"/>
             </Grid>
 
-            <StackPanel Grid.Row="1" Margin="0,18,0,0">
+            <StackPanel x:Name="MapPanel" Grid.Row="1" Margin="0,18,0,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -70,7 +72,7 @@
                 </Border>
             </StackPanel>
 
-            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,10,0,0">
+            <StackPanel x:Name="ChecksPanel" Grid.Row="1" Grid.Column="2" Margin="0,10,0,0">
                 <Border x:Name="ZoneCard" Padding="0" CornerRadius="8"
                         Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">

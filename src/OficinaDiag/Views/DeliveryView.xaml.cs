@@ -63,7 +63,10 @@ public sealed partial class DeliveryView : UserControl
         }
         else if (_plan.HasPrevious)
         {
-            TitleText.Text = L10n.T("delivery.title.confirmed");
+            var unresolved = _plan.Rows.Any(r => r.Verdict is DeliveryVerdict.Persistent
+                or DeliveryVerdict.RetestNeeded or DeliveryVerdict.Worsened);
+            TitleText.Text = L10n.T(unresolved ? "ux.mixed" : _plan.HasVerifiedImprovement
+                ? "delivery.title.improved" : "delivery.title.compare");
             SubtitleText.Text = L10n.F("delivery.subtitle.compare",
                 _plan.CurrentAt.LocalDateTime, _plan.PreviousAt?.LocalDateTime ?? _plan.CurrentAt.LocalDateTime);
         }
@@ -109,9 +112,21 @@ public sealed partial class DeliveryView : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var label = new TextBlock
         {
-            Text = L10n.T(row.LabelKey),
+            Text = row.TestKey switch
+            {
+                "test.touch" => L10n.T("delivery.metric.touch"),
+                "test.screen" => L10n.T("delivery.metric.image"),
+                "test.edges" => L10n.T("delivery.metric.edges"),
+                "perf.thermal" => L10n.T("delivery.metric.performanceheat"),
+                "power.thermal" => L10n.T("delivery.metric.powerheat"),
+                "battery.temperature" or "battery.temp" => L10n.T("delivery.metric.batteryheat"),
+                "battery.health" => L10n.T("delivery.metric.batteryhealth"),
+                "battery.capacity" => L10n.T("delivery.metric.batterycapacity"),
+                _ => L10n.T(row.LabelKey),
+            },
             FontSize = 13.5,
             FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("FgBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -123,16 +138,7 @@ public sealed partial class DeliveryView : UserControl
             Foreground = (Brush)FindResource("DimBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var nowPanel = new StackPanel { Orientation = Orientation.Horizontal };
-        if (row.Improved)
-            nowPanel.Children.Add(new TextBlock
-            {
-                Text = "✓",
-                Margin = new Thickness(0, 0, 7, 0),
-                FontWeight = FontWeights.Bold,
-                Foreground = (Brush)FindResource("SuccessTextBrush"),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+        var nowPanel = new StackPanel();
         nowPanel.Children.Add(new TextBlock
         {
             Text = row.Now,
@@ -142,6 +148,15 @@ public sealed partial class DeliveryView : UserControl
             Foreground = (Brush)FindResource(row.Improved ? "FgBrush" : "DimBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         });
+        if (row.Verdict != DeliveryVerdict.Unchanged)
+            nowPanel.Children.Add(new TextBlock
+            {
+                Text = L10n.T("delivery.verdict." + row.Verdict.ToString().ToLowerInvariant()),
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12,
+                Foreground = (Brush)FindResource(row.Verdict == DeliveryVerdict.Verified
+                    ? "SuccessTextBrush" : "DimBrush"),
+            });
         Grid.SetColumn(before, 1);
         Grid.SetColumn(nowPanel, 2);
         grid.Children.Add(label);

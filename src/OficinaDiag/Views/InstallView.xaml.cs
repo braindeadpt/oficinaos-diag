@@ -15,6 +15,26 @@ namespace OficinaDiag.Views;
 public partial class InstallView : UserControl
 {
     public event EventHandler<string?>? InstallRequested;
+    public event EventHandler? ShopRequested;
+    private bool _hasAccess;
+    public void SetAccess(bool hasAccess)
+    {
+        _hasAccess = hasAccess;
+        UpdateAccess();
+    }
+
+    private void UpdateAccess()
+    {
+        if (ShopButton is null || VoucherBox is null || InstallButton is null || ResetWarning is null) return;
+        var access = _hasAccess || (!string.IsNullOrWhiteSpace(VoucherBox.Text)
+            && VoucherFormat.IsValidOrEmpty(VoucherBox.Text));
+        ShopButton.Visibility = _hasAccess ? Visibility.Collapsed : Visibility.Visible;
+        ResetWarning.Visibility = access ? Visibility.Visible : Visibility.Collapsed;
+        InstallButton.IsEnabled = access && _plan.Compatibility
+            is CorujaCompatibility.Compatible or CorujaCompatibility.UnknownVersion;
+    }
+
+    private void Shop_Click(object sender, RoutedEventArgs e) => ShopRequested?.Invoke(this, EventArgs.Empty);
 
     private InstallPlan _plan = new(CorujaCompatibility.NoDevice, "", null, TvBoxVerdict.Unknown);
 
@@ -45,20 +65,22 @@ public partial class InstallView : UserControl
 
         BuildBullets();
 
-        PriceLabel.Text = L10n.T("install.price");
-        PromoText.Text = L10n.T("state.ai.promo");
-        ReinstallsText.Text = L10n.T("install.reinstalls");
+        PriceLabel.Text = L10n.T("install.price.pending");
+        PromoText.Visibility = Visibility.Collapsed;
+        ShopButton.Content = L10n.T("install.shop");
+        ResetWarningText.Text = L10n.T("install.reset.warning");
+        ReinstallsText.Visibility = Visibility.Collapsed;
         VoucherLabel.Text = L10n.T("install.voucher");
-        VoucherNote.Text = L10n.T("install.voucher.note");
+        VoucherNote.Text = L10n.T("install.voucher.access");
         VoucherError.Text = L10n.T("install.voucher.invalid");
-        InstallButton.Content = L10n.T("install.primary");
+        InstallButton.Content = L10n.T("install.requirements");
         // A instalação real não é uma operação de «2 minutos»: o texto antigo
         // ficava ao lado de um botão que não correspondia ao trabalho real.
         InstallHint.Visibility = Visibility.Collapsed;
 
         BuildSteps();
 
-        TvTitle.Text = L10n.T("install.tv.title");
+        TvExpander.Header = L10n.T("install.tv.title");
         TvDesc.Text = L10n.T("install.tv.desc");
         TvUnavailable.Text = L10n.T("install.unavailable");
         PaintTvVerdict();
@@ -83,7 +105,6 @@ public partial class InstallView : UserControl
     private void BuildBullets()
     {
         BulletsPanel.Children.Clear();
-        AddBullet("install.bullet.safe");
         AddBullet("install.bullet.revert");
         // O terceiro ponto é o da compatibilidade — e não é sempre boa notícia.
         // Um ✓ verde ao lado de «precisa de Android 9» mentia: os estados que
@@ -104,8 +125,7 @@ public partial class InstallView : UserControl
         // O botão só se oferece onde a instalação pode correr: compatível, ou
         // versão por confirmar. Android velho, box, não-Android ou nenhum
         // aparelho — o botão desligado é a resposta honesta.
-        InstallButton.IsEnabled = _plan.Compatibility
-            is CorujaCompatibility.Compatible or CorujaCompatibility.UnknownVersion;
+        UpdateAccess();
     }
 
     private void AddBullet(string key) => AddBulletText(L10n.T(key), positive: true);
@@ -197,6 +217,7 @@ public partial class InstallView : UserControl
     {
         var valid = VoucherFormat.IsValidOrEmpty(VoucherBox.Text);
         VoucherError.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+        UpdateAccess();
     }
 
     private void Install_Click(object sender, RoutedEventArgs e)

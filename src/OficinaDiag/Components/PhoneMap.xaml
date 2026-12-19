@@ -34,6 +34,37 @@
             <Canvas x:Name="FrontDetails">
                 <Path Data="{StaticResource PhoneScreenGeometry}" Fill="{DynamicResource DeviceScreenBrush}"
                       Stroke="{DynamicResource FaintBrush}" StrokeThickness="1"/>
+                <!-- Vidro e camadas vetoriais. As zonas continuam em coordenadas reais do mapa. -->
+                <Canvas Clip="{StaticResource PhoneScreenGeometry}" Width="220" Height="440" IsHitTestVisible="False">
+                    <Ellipse Canvas.Left="-110" Canvas.Top="178" Width="380" Height="380"
+                             Fill="{DynamicResource AccentTextBrush}" Opacity="0.08"/>
+                    <Path Data="M0,338 C54,224 140,334 220,177 V440 H0 Z"
+                          Fill="{DynamicResource AccentTextBrush}" Opacity="0.13"/>
+                    <Path Data="M0,382 C115,253 157,395 220,250 V440 H0 Z"
+                          Fill="{DynamicResource AccentTextBrush}" Opacity="0.14"/>
+                    <Path Data="M0,383 C115,254 157,396 220,251"
+                          Stroke="{DynamicResource OnAccentBrush}" Opacity="0.42" StrokeThickness="1.5"/>
+                    <Path Data="M52,279 H76 L85,262 L99,298 L111,237 L126,283 L135,270 L143,279 H168"
+                          Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="3" Opacity=".7"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    <Border Canvas.Top="415" Canvas.Left="78" Width="64" Height="4" CornerRadius="2"
+                            Background="{DynamicResource FgBrush}" Opacity=".48"/>
+                    <StackPanel Canvas.Left="28" Canvas.Top="54" Width="164" x:Name="Readout" Visibility="Collapsed">
+                        <TextBlock x:Name="DisplayValue" HorizontalAlignment="Center" FontFamily="{DynamicResource TitleFont}"
+                                   FontSize="32" FontWeight="Bold" Foreground="{DynamicResource FgBrush}"/>
+                        <TextBlock x:Name="DisplayCaption" FontFamily="{DynamicResource UiFont}" FontSize="13"
+                                   TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource BodyDimBrush}"/>
+                        <Border x:Name="Meter" Height="5" Margin="4,10,4,0" CornerRadius="3" Background="{DynamicResource FaintBrush}">
+                            <Border x:Name="MeterFill" CornerRadius="3" Background="{DynamicResource AccentTextBrush}">
+                                <Border.RenderTransform><ScaleTransform x:Name="MeterScale" ScaleX="0"/></Border.RenderTransform>
+                            </Border>
+                        </Border>
+                    </StackPanel>
+                    <Rectangle x:Name="ScanLine" Width="202" Height="3" Canvas.Left="9" Canvas.Top="48"
+                               Fill="{DynamicResource AccentTextBrush}" Visibility="Collapsed">
+                        <Rectangle.RenderTransform><TranslateTransform x:Name="Sweep"/></Rectangle.RenderTransform>
+                    </Rectangle>
+                </Canvas>
                 <Path Data="{StaticResource PhoneGlassReflectionGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="{DynamicResource PhoneGlassReflectionOpacity}"/>
                 <Path Data="{StaticResource PhoneGlassReflectionSoftGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="{DynamicResource PhoneGlassReflectionSoftOpacity}"/>
                 <Path Data="{StaticResource PhoneEarpieceGeometry}" Fill="{DynamicResource DeviceScreenBrush}" Opacity="0.45"/>
@@ -64,7 +95,7 @@
                 <Path Data="{StaticResource PhonePortGeometry}" Fill="{DynamicResource DeviceScreenBrush}" Opacity="0.35"/>
             </Canvas>
 
-            <Canvas x:Name="MarkerLayer"/>
+            <Canvas x:Name="MarkerLayer" Width="220" Height="440"/>
         </Canvas>
 
         <ItemsControl x:Name="Legend" Grid.Row="1" Margin="0,14,0,0" HorizontalAlignment="Center">

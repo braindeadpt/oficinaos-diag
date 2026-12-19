@@ -10,6 +10,16 @@ namespace OficinaDiag;
 
 public partial class MainWindow : Window
 {
+    private QrWindow? _reportQrWindow;
+
+    private void CloseReportShare()
+    {
+        _reportQrWindow?.Close();
+        _reportQrWindow = null;
+        _reportShareServer?.Dispose();
+        _reportShareServer = null;
+    }
+
     /// <summary>Etiqueta de balcão — modelo, serial, grau e QR; cola no saco do aparelho.</summary>
     private void Label_Click(object sender, RoutedEventArgs e)
     {
@@ -27,18 +37,20 @@ public partial class MainWindow : Window
     private void Client_Click(object sender, RoutedEventArgs e)
     {
         if (_report is null) return;
+        var preview = new ClientPreviewDialog(_report, false) { Owner = this };
+        if (preview.ShowDialog() != true) return;
         var dlg = new SaveFileDialog
         {
             Filter = L10n.T("dlg.client.filter"),
-            FileName = $"cliente-{Reports.ReportBuilder.SafeFileToken(_report.Device.Serial)}-{_report.CollectedAt:yyyyMMdd-HHmm}.html",
+            FileName = $"cliente-{_report.CollectedAt:yyyyMMdd-HHmm}.html",
         };
         if (dlg.ShowDialog() != true) return;
         try
         {
-            File.WriteAllText(dlg.FileName, ReportBuilder.ToClientHtml(_report));
+            File.WriteAllText(dlg.FileName, preview.Html);
         }
-        catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); return; }
-        Log(L10n.F("log.client.saved", dlg.FileName));
+        catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); return; }
+        NotifyUser(L10n.F("log.client.saved", dlg.FileName));
         OpenHtmlFile(dlg.FileName);
     }
 
@@ -50,31 +62,40 @@ public partial class MainWindow : Window
     private void ShowReportQr()
     {
         if (_report is null) return;
+        var preview = new ClientPreviewDialog(_report, true) { Owner = this };
+        if (preview.ShowDialog() != true) return;
         try
         {
-            _reportShareServer?.Dispose();
+            CloseReportShare();
             var server = new TestServer(TestSession.StaticPage,
-                ReportBuilder.ToClientHtml(_report));
+                preview.Html);
             if (!server.Start())
             {
                 server.Dispose();
-                Log(L10n.T("delivery.qr.fail"));
+                NotifyUser(L10n.T("delivery.qr.fail"));
+                return;
+            }
+            if (server.IsLoopbackOnly)
+            {
+                server.Dispose();
+                NotifyUser(L10n.T("delivery.qr.nolan"));
                 return;
             }
             _reportShareServer = server;
             using var generator = new QRCodeGenerator();
             using var data = generator.CreateQrCode(server.LanUrl, QRCodeGenerator.ECCLevel.M);
             var window = new QrWindow(data) { Owner = this };
+            _reportQrWindow = window;
             window.Closed += (_, _) =>
             {
                 server.Dispose();
+                if (ReferenceEquals(_reportQrWindow, window)) _reportQrWindow = null;
                 if (ReferenceEquals(_reportShareServer, server)) _reportShareServer = null;
             };
             window.Show();
-            if (server.IsLoopbackOnly) Log(L10n.T("delivery.qr.nolan"));
-            Log(L10n.T("delivery.qr.log"));
+            NotifyUser(L10n.T("delivery.qr.log"));
         }
-        catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); }
+        catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
     }
 
     /// <summary>

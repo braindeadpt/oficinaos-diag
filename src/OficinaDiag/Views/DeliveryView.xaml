@@ -20,8 +20,8 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Border Width="58" Height="58" CornerRadius="14" Background="{DynamicResource AccentSoftBrush}">
-                        <TextBlock Text="✓" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   FontSize="30" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}"/>
+                        <TextBlock Text="↔" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
                     </Border>
                     <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="29"

@@ -1,0 +1,282 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
+using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
+using OficinaDiag.Profiles;
+using OficinaDiag.Views;
+
+namespace OficinaDiag;
+
+public partial class MainWindow
+{
+    private DeviceReport? _reference;
+    private CustomerWindow? _customerView;
+    private Window? _phoneQr;
+    private string? _notice;
+    private Action? _sessionAction;
+    private bool MatchesReport => _report is not null && _current is not null &&
+        DeviceIds.Same(_reportDeviceId, _current.Id);
+    private bool CanUseDevice => !_busy && MatchesReport && _current?.State == "ready";
+
+    private void NotifyUser(string message)
+    {
+        Log(message);
+        _notice = message;
+        UpdateSessionBar();
+    }
+
+    private void UpdateSessionBar()
+    {
+        if (SessionBar is null) return;
+        RedesignNav.DeviceStatus = ConnectedText();
+        void Show(string message, string? action = null, Action? execute = null)
+        {
+            SessionText.Text = message;
+            SessionBar.Visibility = Visibility.Visible;
+            SessionCommand.Content = action;
+            SessionCommand.Visibility = execute is null ? Visibility.Collapsed : Visibility.Visible;
+            _sessionAction = execute;
+        }
+        if (BusyBar.Visibility == Visibility.Visible)
+        {
+            if (_report is null) SessionBar.Visibility = Visibility.Collapsed;
+            else Show(BusyText.Text, L10n.T("busy.cancel"), BusyCancelButton.Visibility == Visibility.Visible
+                ? () => _opCts?.Cancel() : null);
+            return;
+        }
+        // A identidade tem precedência sobre as notificações.
+        if (_current is { State: not "ready" } waiting)
+        {
+            Show((_report is null ? "" : L10n.T("ux.saved") + " — ") + StatusFor(waiting));
+            return;
+        }
+        if (_current is not null && _report is not null && !MatchesReport)
+        {
+            Show(L10n.F("ux.other", _current.Label), L10n.T("btn.scan"), StartReading);
+            return;
+        }
+        if (_testServer is not null)
+        {
+            Show(L10n.T("ux.phone.continue"), L10n.T("busy.cancel"), StopPhoneTest);
+            return;
+        }
+        if (_notice is not null)
+        {
+            Show(_notice, L10n.T("btn.close"), () => { _notice = null; UpdateSessionBar(); });
+            return;
+        }
+        if (_current is not null && _report is null)
+        {
+            Show(StatusFor(_current), L10n.T("btn.scan"), StartReading);
+            return;
+        }
+        if (_devices.Count > 1)
+        {
+            Show(L10n.F("ux.devices", _devices.Count, _current?.Label ?? ""), L10n.T("ux.switch"),
+                () => SessionMenu_Click(SessionCommand, new RoutedEventArgs()));
+            return;
+        }
+        SessionBar.Visibility = Visibility.Collapsed;
+    }
+
+    private void StartReading()
+    {
+        if (_current?.State == "ready" && !_busy && ScanButton.IsEnabled)
+            Scan_Click(ScanButton, new RoutedEventArgs());
+    }
+
+    private void SessionCommand_Click(object sender, RoutedEventArgs e) => _sessionAction?.Invoke();
+
+    private bool LeaveInspection()
+    {
+        if (!_zoneChecklistOpen || !ChecklistScreen.IsDirty) return true;
+        var answer = MessageBox.Show(this, L10n.T("ux.draft"), L10n.T("chk.title"),
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+        if (answer == MessageBoxResult.Cancel) return false;
+        if (answer == MessageBoxResult.Yes) ChecklistScreen.SaveDraft();
+        else ChecklistScreen.DiscardDraft();
+        return true;
+    }
+
+    private void RestoreTab(string tab)
+    {
+        if (_report is null || _zoneChecklistOpen) return;
+        if (tab == "resolver") ShowResolver();
+        else if (tab == "instalar") ShowInstall();
+        else if (tab == "entregar") ShowDelivery();
+    }
+
+    private void CloseCustomerView()
+    {
+        _customerView?.Close();
+        _customerView = null;
+        CloseReportShare();
+    }
+
+    private void StopPhoneTest()
+    {
+        if (_testServer is null) return;
+        _testServer.Dispose();
+        _testServer = null;
+        _phoneQr?.Close();
+        _phoneQr = null;
+        _ = _tunnel.ClearAsync();
+        UpdateSessionBar();
+    }
+
+    private void EndSession()
+    {
+        if (_busy || _sendBusy || _aiBusy || !LeaveInspection()) return;
+        CloseCustomerView();
+        StopPhoneTest();
+        _reference = null;
+        _sessionAction = null;
+        _report = null;
+        _reportDeviceId = null;
+        _lastAiReport = null;
+        _notice = null;
+        CompareHost.Content = null;
+        ResultsList.ItemsSource = null;
+        Console.Clear();
+        ShowRedesign();
+        SyncReportButtons();
+    }
+
+    private void SessionMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom,
+            MaxHeight = Math.Max(240, ActualHeight - 80), FontSize = 14 };
+        void Add(string label, Action run, bool enabled = true)
+        {
+            var item = new MenuItem { Header = label, IsEnabled = enabled, Padding = new Thickness(12, 8, 18, 8) };
+            item.Click += (_, _) => { if (!_busy) run(); };
+            menu.Items.Add(item);
+        }
+        void Tool(Button button, bool allowed)
+        {
+            var label = button == BenchButton ? L10n.T("ux.power")
+                : button == PerfButton ? L10n.T("ux.perf") : button.Content?.ToString() ?? "";
+            Add(label, () =>
+            {
+                if (!button.IsEnabled || !LeaveInspection()) return;
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }, allowed && button.IsEnabled);
+        }
+
+        foreach (var device in _devices)
+        {
+            var suffix = device.Id.Length > 4 ? device.Id[^4..] : device.Id;
+            Add($"{device.Label}   —   …{suffix}", () =>
+            {
+                if (_devices.Contains(device) && LeaveInspection())
+                {
+                    SelectDevice(device, true);
+                    SyncSelector();
+                    ShowRedesign();
+                }
+            }, _current?.Id != device.Id);
+        }
+        if (_devices.Count > 0) menu.Items.Add(new Separator());
+        Add(L10n.T(_report is null ? "btn.scan" : "ux.rescan"), StartReading, _current?.State == "ready");
+        Add(L10n.T("ux.history"), () => ShowHistory(false));
+        if (_report is not null)
+        {
+            Add(L10n.T("ux.tests"), () => { if (CanUseDevice && LeaveInspection()) Test_Click(TestButton, e); }, CanUseDevice);
+            Add(L10n.T("chk.title"), () => { if (!_zoneChecklistOpen) ShowZoneChecklist(); }, MatchesReport || _current is null);
+            Add(L10n.T("ux.compare"), () =>
+            {
+                if (_report is null || !LeaveInspection()) return;
+                _reference = _report; // Mantém a entrada durante as leituras desta sessão.
+                NotifyUser(L10n.T("ux.reference"));
+            }, MatchesReport && _report.Device.Serial is { Length: > 0 });
+            Add(L10n.T("ux.export"), () => Export_Click(ExportButton, e));
+            if (_customerView is not null) Add(L10n.T("ux.customer.close"), CloseCustomerView);
+        }
+        if (_profile != UserProfile.Particular)
+        {
+            menu.Items.Add(new Separator());
+            Tool(ServiceButton, _report is null || MatchesReport || _current is null);
+            Tool(ChecklistButton, _report is null || MatchesReport || _current is null);
+        }
+        if (_profile == UserProfile.Tecnico)
+        {
+            menu.Items.Add(new Separator());
+            var target = _report is null || CanUseDevice;
+            Tool(BenchButton, target);
+            Tool(PerfButton, target);
+            Tool(MirrorButton, target);
+            Tool(AppsButton, target);
+            Tool(MaintenanceButton, target);
+            Tool(CompareButton, _report is not null);
+            Tool(MaintenanceAiButton, _report is not null);
+            Tool(LogButton, true);
+            Add(L10n.T("ux.workbench"), () =>
+            {
+                if (LeaveInspection()) ShowLegacyStage(PipelineStage.Diagnosticar);
+            }, target);
+        }
+        if (UpdateButton.Visibility == Visibility.Visible) Tool(UpdateButton, true);
+        if (_report is not null)
+        {
+            menu.Items.Add(new Separator());
+            Add(L10n.T("ux.end"), EndSession, !_sendBusy && !_aiBusy);
+        }
+        menu.IsOpen = true;
+    }
+
+    // Os resultados históricos são consultados em separado. Nunca substituem o alvo USB.
+    private void ShowHistory(bool todayOnly)
+    {
+        var reports = _history.All().Where(r => !todayOnly || r.CollectedAt.LocalDateTime.Date == DateTime.Today)
+            .OrderByDescending(r => r.CollectedAt).ToArray();
+        var dialog = new Window
+        {
+            Title = L10n.T(todayOnly ? "home.today.title" : "ux.history"), Owner = this,
+            Width = Math.Min(700, ActualWidth), Height = Math.Min(570, ActualHeight),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        dialog.SetResourceReference(BackgroundProperty, "BgBrush");
+        dialog.SetResourceReference(ForegroundProperty, "FgBrush");
+        var root = new DockPanel { Margin = new Thickness(20) };
+        var search = new TextBox { Padding = new Thickness(9), Margin = new Thickness(0,0,0,12) };
+        AutomationProperties.SetName(search, L10n.T("ux.search"));
+        var title = new TextBlock { Text = L10n.T("ux.search"), Margin = new Thickness(0,0,0,6) };
+        var list = new ListBox { MaxHeight = 155, Margin = new Thickness(0,0,0,12) };
+        var details = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(12),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontSize = 14 };
+        foreach (Control control in new Control[] { list, search, details })
+        {
+            control.SetResourceReference(BackgroundProperty, "PanelBrush");
+            control.SetResourceReference(ForegroundProperty, "FgBrush");
+            control.SetResourceReference(BorderBrushProperty, "LineBrush");
+        }
+        foreach (var item in new FrameworkElement[] { title, search, list })
+        {
+            DockPanel.SetDock(item, Dock.Top);
+            root.Children.Add(item);
+        }
+        root.Children.Add(details);
+        dialog.Content = root;
+        string Label(DeviceReport r) => $"{r.CollectedAt.LocalDateTime:dd-MM-yyyy HH:mm}    {r.Device.MarketingName ?? r.Device.Model}    {r.Device.Serial}";
+        list.SelectionChanged += (_, _) =>
+        {
+            if (list.SelectedItem is not ListBoxItem { Tag: DeviceReport report }) return;
+            var state = DeviceStatePresenter.Build(report);
+            details.Text = string.Join(Environment.NewLine, new[] { state.Headline, state.Subtitle, "" }
+                .Concat(state.Items.Select(i => $"{ResultStatusLabel(i.Status)} — {i.Title} — {i.Summary}")));
+        };
+        void Filter()
+        {
+            list.Items.Clear();
+            foreach (var r in reports.Where(r => Label(r).Contains(search.Text, StringComparison.CurrentCultureIgnoreCase)))
+                list.Items.Add(new ListBoxItem { Content = Label(r), Tag = r, Padding = new Thickness(6) });
+            if (list.Items.Count > 0) list.SelectedIndex = 0;
+            else details.Text = L10n.T("ux.empty");
+        }
+        search.TextChanged += (_, _) => Filter();
+        Filter();
+        dialog.ShowDialog();
+    }
+}

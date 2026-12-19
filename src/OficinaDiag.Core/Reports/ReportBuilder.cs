@@ -328,11 +328,10 @@ public static class ReportBuilder
     /// A mesma limpeza na vista cliente — sem chaves técnicas, com estados
     /// em linguagem simples. Só aparece quando houve manutenção neste relatório.
     /// </summary>
-    private static void AppendClientMaintenance(StringBuilder sb, DeviceReport r)
+    private static void AppendClientMaintenance(StringBuilder sb, DeviceReport r, Func<string?, string> e)
     {
         var m = r.Maintenance;
         if (m is null || (m.Actions.Count == 0 && m.Deltas.Count == 0)) return;
-        var e = (string? s) => System.Net.WebUtility.HtmlEncode(s ?? "");
 
         sb.AppendLine("<h2>Manutenção realizada</h2>");
         if (m.Actions.Count > 0)
@@ -640,9 +639,33 @@ public static class ReportBuilder
     /// destaque, checklist físico e fotos. Sem chaves técnicas nem logs:
     /// é o papel que sai com o cliente, não a grelha da bancada.
     /// </summary>
-    public static string ToClientHtml(DeviceReport r)
+    public sealed record ClientDisclosure(bool Serial = false, bool Notes = false,
+        bool Photos = false, bool Restricted = false);
+
+    // Only measurements intended for customer delivery are included by default.
+    private static bool IsPublicClientCheck(string key) =>
+        key is "battery.capacity" or "battery.health" or "battery.cycles" or "battery.level"
+            or "battery.temperature" or "battery.temp" or "battery.voltage"
+            or "display.resolution" or "display.refresh" or "storage.total"
+            or "storage.free" or "cpu.arch";
+
+    public static string ToClientHtml(DeviceReport r) =>
+        ToClientHtml(r, new ClientDisclosure(true, true, true, true));
+
+    public static string ToClientHtml(DeviceReport r, ClientDisclosure disclosure)
     {
-        var e = (string? s) => System.Net.WebUtility.HtmlEncode(s ?? "");
+        var sensitive = CloudSensitiveValues(r).ToArray();
+        string e(string? s)
+        {
+            if (!disclosure.Restricted || !disclosure.Serial)
+            {
+                if (!disclosure.Serial && s is not null)
+                    foreach (var value in sensitive.Where(v => !string.IsNullOrWhiteSpace(v) && v!.Length >= 3))
+                        s = s.Replace(value!, "[omitido]", StringComparison.OrdinalIgnoreCase);
+                s = Redactor.RedactText(s, sensitive);
+            }
+            return System.Net.WebUtility.HtmlEncode(s ?? "");
+        }
         var model = string.IsNullOrWhiteSpace(r.Device.MarketingName)
             ? r.Device.Model
             : r.Device.MarketingName;
@@ -677,7 +700,7 @@ public static class ReportBuilder
 
         sb.AppendLine("<h1>Relatório do equipamento</h1>");
         sb.AppendLine($"<div class=\"meta\">{e(r.Device.Brand)} {e(model)} — " +
-            $"s/n {e(r.Device.Serial)} — inspecionado {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
+            $"{(disclosure.Serial ? $"s/n {System.Net.WebUtility.HtmlEncode(r.Device.Serial)} — " : "")}inspecionado {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
 
         if (grade is not null)
         {
@@ -696,7 +719,8 @@ public static class ReportBuilder
 
         // Verificações relevantes para o cliente — agrupadas por estado.
         var shown = r.Results
-            .Where(kv => !kv.Key.StartsWith("logs.", StringComparison.Ordinal)
+            .Where(kv => (disclosure.Restricted || IsPublicClientCheck(kv.Key))
+                      && !kv.Key.StartsWith("logs.", StringComparison.Ordinal)
                       && !kv.Key.StartsWith("grade.", StringComparison.Ordinal)
                       && !kv.Key.StartsWith("suggest.", StringComparison.Ordinal)
                       && !kv.Key.StartsWith("health.", StringComparison.Ordinal)
@@ -722,19 +746,20 @@ public static class ReportBuilder
                     "fail" => "problem",
                     _ => "unknown",
                 };
-                var obs = string.Join(" — ", new[] { c.Value, c.Detail }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                var obs = string.Join(" — ", new[] { c.Value, disclosure.Restricted ? c.Detail : null }
+                    .Where(s => !string.IsNullOrWhiteSpace(s)));
                 sb.AppendLine($"<tr><td>{e(FriendlyLabel(key))}</td>" +
                     $"<td class=\"{cls}\">{ClientStatus(c.Status)}</td><td>{e(obs)}</td></tr>");
             }
             sb.AppendLine("</table>");
         }
 
-        AppendClientMaintenance(sb, r);
+        if (disclosure.Restricted) AppendClientMaintenance(sb, r, e);
 
-        if (!string.IsNullOrWhiteSpace(r.Notes))
+        if (disclosure.Notes && !string.IsNullOrWhiteSpace(r.Notes))
             sb.AppendLine($"<h2>Notas do técnico</h2><p>{e(r.Notes)}</p>");
 
-        if (r.PhotoPaths.Count > 0)
+        if (disclosure.Photos && r.PhotoPaths.Count > 0)
         {
             var (imgs, ilegiveis) = FotosEmbutidas(r);
             if (imgs.Length > 0)

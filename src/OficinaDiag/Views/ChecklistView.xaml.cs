@@ -32,6 +32,20 @@ public sealed partial class ChecklistView : UserControl
     private DeviceReport? _report;
     private int _selectedIndex;
     private bool _loadingNote;
+    private string _savedState = "";
+    private List<string> _draftPhotos = [];
+    private List<string> _restMarked = [];
+    private string _deviceFamily = "";
+
+    private string StateSnapshot() => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        State = _state.OrderBy(p => p.Key).ToArray(),
+        Notes = _notes.OrderBy(p => p.Key).ToArray(),
+        Sale = SaleBox.IsChecked == true,
+        Photos = _draftPhotos.ToArray()
+    });
+
+    public bool IsDirty => _report is not null && StateSnapshot() != _savedState;
 
     public event EventHandler? Saved;
 
@@ -51,6 +65,7 @@ public sealed partial class ChecklistView : UserControl
     public void SetReport(DeviceReport report, string deviceFamily)
     {
         _report = report;
+        _deviceFamily = deviceFamily;
         _state.Clear();
         _notes.Clear();
         foreach (var kv in report.ChecklistNotes) _notes[kv.Key] = kv.Value;
@@ -64,9 +79,36 @@ public sealed partial class ChecklistView : UserControl
         FrontMap.DeviceFamily = deviceFamily;
         BackMap.DeviceFamily = deviceFamily;
         SaleBox.IsChecked = report.Purpose == "sale";
+        _restMarked.Clear();
         var firstDefect = FirstDefectIndex();
         _selectedIndex = firstDefect >= 0 ? firstDefect : 0;
+        _draftPhotos = report.PhotoPaths.ToList();
+        MarkRestButton.Content = L10n.T("chk.zone.restgood");
         RefreshAll();
+        _savedState = StateSnapshot();
+    }
+
+    public void DiscardDraft()
+    {
+        if (_report is null) return;
+        var family = _deviceFamily;
+        SetReport(_report, family);
+    }
+
+    private void Layout_Changed(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 850;
+        SideColumn.Width = new GridLength(narrow ? 0 : 250);
+        GapColumn.Width = new GridLength(narrow ? 0 : 28);
+        LayoutGrid.RowDefinitions[1].Height = narrow ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        LayoutGrid.RowDefinitions[2].Height = narrow ? GridLength.Auto : new GridLength(0);
+        LayoutGrid.RowDefinitions[3].Height = narrow ? GridLength.Auto : new GridLength(0);
+        Grid.SetRow(ProgressPanel, narrow ? 1 : 0);
+        Grid.SetColumn(ProgressPanel, 2);
+        Grid.SetColumn(HeaderPanel, narrow ? 2 : 0);
+        Grid.SetRow(MapPanel, narrow ? 3 : 1);
+        Grid.SetColumn(MapPanel, narrow ? 2 : 0);
+        Grid.SetRow(ChecksPanel, narrow ? 2 : 1);
     }
 
     private void ApplyTexts()
@@ -75,7 +117,7 @@ public sealed partial class ChecklistView : UserControl
         DescText.Text = L10n.T("chk.zone.desc");
         FrontLabel.Text = L10n.T("chk.zone.front");
         BackLabel.Text = L10n.T("chk.zone.backside");
-        MarkRestButton.Content = L10n.T("chk.zone.restgood");
+        MarkRestButton.Content = L10n.T(_restMarked.Count > 0 ? "chk.undoRest" : "chk.zone.restgood");
         PhotoButton.Content = L10n.T("chk.zone.photo");
         SaveButton.Content = L10n.T("chk.zone.save");
         ShortcutsText.Text = L10n.T("chk.zone.shortcuts");
@@ -120,6 +162,8 @@ public sealed partial class ChecklistView : UserControl
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
         title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
@@ -144,6 +188,15 @@ public sealed partial class ChecklistView : UserControl
         buttons.Children.Add(notApplicable);
         Grid.SetColumn(buttons, 1);
         grid.Children.Add(buttons);
+        grid.SizeChanged += (_, e) =>
+        {
+            var narrow = e.NewSize.Width < 620;
+            Grid.SetColumnSpan(labels, narrow ? 2 : 1);
+            Grid.SetRow(buttons, narrow ? 1 : 0);
+            Grid.SetColumn(buttons, narrow ? 0 : 1);
+            Grid.SetColumnSpan(buttons, narrow ? 2 : 1);
+            buttons.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        };
         root.Child = grid;
 
         var row = new Row
@@ -197,6 +250,8 @@ public sealed partial class ChecklistView : UserControl
 
     private void Mark(Row row, int value)
     {
+        _restMarked.Clear();
+        MarkRestButton.Content = L10n.T("chk.zone.restgood");
         var index = IndexOf(row);
         _selectedIndex = index;
         ChecklistMarks.Toggle(_state, row.Item.Key, value);
@@ -361,9 +416,21 @@ public sealed partial class ChecklistView : UserControl
 
     private void MarkRest_Click(object sender, RoutedEventArgs e)
     {
+        if (_restMarked.Count > 0)
+        {
+            foreach (var key in _restMarked) _state[key] = 0;
+            _restMarked.Clear();
+            MarkRestButton.Content = L10n.T("chk.zone.restgood");
+            RefreshAll();
+            return;
+        }
         foreach (var row in _rows)
             if (_state.GetValueOrDefault(row.Item.Key) == 0)
+            {
                 _state[row.Item.Key] = ChecklistMarks.Good;
+                _restMarked.Add(row.Item.Key);
+            }
+        MarkRestButton.Content = L10n.T(_restMarked.Count > 0 ? "chk.undoRest" : "chk.zone.restgood");
         RefreshAll();
     }
 
@@ -377,20 +444,26 @@ public sealed partial class ChecklistView : UserControl
         };
         if (dlg.ShowDialog() != true) return;
         foreach (var file in dlg.FileNames)
-            if (!_report.PhotoPaths.Contains(file))
-                _report.PhotoPaths.Add(file);
+            if (!_draftPhotos.Contains(file))
+                _draftPhotos.Add(file);
         RefreshPhotoCount();
     }
 
     private void RefreshPhotoCount() =>
-        PhotoCount.Text = _report is null || _report.PhotoPaths.Count == 0
-            ? "" : L10n.F("chk.photos", _report.PhotoPaths.Count);
+        PhotoCount.Text = _report is null || _draftPhotos.Count == 0
+            ? "" : L10n.F("chk.photos", _draftPhotos.Count);
 
     private void Save_Click(object sender, RoutedEventArgs e)
+        => SaveDraft();
+
+    public void SaveDraft()
     {
         if (_report is null) return;
         ChecklistMarks.ApplyZones(_report, _state, _notes, item => L10n.T(item.TitleKey));
         _report.Purpose = SaleBox.IsChecked == true ? "sale" : null;
+        _report.PhotoPaths.Clear();
+        _report.PhotoPaths.AddRange(_draftPhotos);
+        _savedState = StateSnapshot();
         Saved?.Invoke(this, EventArgs.Empty);
     }
 

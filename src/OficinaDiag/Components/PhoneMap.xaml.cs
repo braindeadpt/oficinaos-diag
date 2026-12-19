@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using OficinaDiag.Zones;
 
 namespace OficinaDiag.Components;
@@ -39,6 +40,7 @@ public partial class PhoneMap : UserControl
     public PhoneMap()
     {
         InitializeComponent();
+        IsVisibleChanged += (_, _) => UpdateSweep();
         Loaded += (_, _) =>
         {
             L10n.Changed -= Render;
@@ -46,6 +48,40 @@ public partial class PhoneMap : UserControl
             Render();
         };
         Unloaded += (_, _) => L10n.Changed -= Render;
+    }
+
+    private bool _reading;
+
+    public void ShowProgress(int completed, int total)
+    {
+        Readout.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Meter.Visibility = Visibility.Visible;
+        DisplayValue.Text = $"{completed} / {total}";
+        DisplayCaption.Text = L10n.T("ux.coverage");
+        MeterScale.ScaleX = total > 0 ? Math.Clamp((double)completed / total, 0, 1) : 0;
+    }
+
+    public void ShowConnection(bool reading, string label)
+    {
+        _reading = reading;
+        Readout.Visibility = Visibility.Visible;
+        Meter.Visibility = Visibility.Collapsed;
+        DisplayValue.Text = reading ? L10n.T("ux.analyse") : "USB";
+        DisplayCaption.Text = label;
+        UpdateSweep();
+    }
+
+    private void UpdateSweep()
+    {
+        Sweep.BeginAnimation(TranslateTransform.YProperty, null);
+        var animate = IsVisible && _reading && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+        ScanLine.Visibility = animate ? Visibility.Visible : Visibility.Collapsed;
+        if (animate)
+            Sweep.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, 343, TimeSpan.FromSeconds(1.2))
+            {
+                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            });
     }
 
     public string DeviceFamily
@@ -110,7 +146,7 @@ public partial class PhoneMap : UserControl
             var x = item.X is { } nx ? PhoneWidth * Math.Clamp(nx, 0, 1) : zx;
             var y = item.Y is { } ny ? PhoneHeight * Math.Clamp(ny, 0, 1) : zy;
             Canvas.SetLeft(marker, x - 18);
-            Canvas.SetTop(marker, y - 18 + ordinal * 28);
+            Canvas.SetTop(marker, Math.Clamp(y - 18 + ordinal * 28, 0, PhoneHeight - 36));
             MarkerLayer.Children.Add(marker);
         }
     }
@@ -137,7 +173,7 @@ public partial class PhoneMap : UserControl
         };
         label.SetResourceReference(TextBlock.ForegroundProperty, "MarkerTextBrush");
         tag.Child = label;
-        var grid = new Grid { Width = 36, Height = 36 };
+        var grid = new Grid { Width = 36, Height = 36, ToolTip = item.Label };
         grid.Children.Add(halo);
         grid.Children.Add(tag);
         AutomationProperties.SetName(grid, $"{item.Number}. {item.Label}");

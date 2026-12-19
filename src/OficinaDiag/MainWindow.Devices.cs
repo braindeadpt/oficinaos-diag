@@ -68,16 +68,18 @@ public partial class MainWindow : Window
         else _devices.Add(d);
         SyncSelector();
         // Um segundo telemóvel ligado não rouba a bancada de quem lá está.
-        if (_current is null) SelectDevice(d, announce: false);
+        if (_current is null || _current.Id == d.Id) SelectDevice(d, announce: false);
+        UpdateSessionBar();
     }
 
     private void DetachDevice(Devices.DetectedDevice d)
     {
         var existing = _devices.FirstOrDefault(x => x.Id == d.Id);
+        _autoScanAttempted.Remove(d.Id);
         if (existing is not null) _devices.Remove(existing);
         SyncSelector();
         // Só o aparelho ativo manda no estado.
-        if (_current?.Id != d.Id) return;
+        if (_current?.Id != d.Id) { UpdateSessionBar(); return; }
         // Fica outro ligado? Passa-se para ele em vez de deixar a bancada morta.
         var next = _devices.FirstOrDefault(x => x.State == "ready") ?? _devices.FirstOrDefault();
         if (next is not null) SelectDevice(next, announce: true);
@@ -104,9 +106,19 @@ public partial class MainWindow : Window
     private void SelectDevice(Devices.DetectedDevice? d, bool announce)
     {
         var sameDevice = d is not null && DeviceIds.Same(_current?.Id, d.Id);
+        if (!sameDevice && _current is not null)
+        {
+            CloseCustomerView();
+            StopPhoneTest();
+            _opCts?.Cancel();
+        }
         _current = d;
         if (!sameDevice)
             _deviceConnectedSince = d is null ? null : DateTimeOffset.Now;
+        UpdateSessionBar();
+        if (_statePresentation is not null)
+            StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile);
+        if (ResolverScreen.Visibility == Visibility.Visible) ShowResolver();
         var busy = BusyBar.Visibility == Visibility.Visible;
         // O espelho é Android-only e precisa de OS completo — a regra vive
         // no partial Mirror para o estado «a correr» também a respeitar.

@@ -105,6 +105,8 @@ public partial class MainWindow : Window
             Log(L10n.T("log.interactive.busy"));
             return;
         }
+        if (RedesignShell.Visibility == Visibility.Visible)
+            ShowLegacyStage(PipelineStage.Diagnosticar);
         _interactive = panel;
         InteractiveContent.Content = panel;
         InteractiveHost.Visibility = Visibility.Visible;
@@ -118,6 +120,7 @@ public partial class MainWindow : Window
         InteractiveContent.Content = null;
         InteractiveHost.Visibility = Visibility.Collapsed;
         _interactive = null;
+        ShowRedesign();
     }
 
     private void InteractiveBack_Click(object sender, RoutedEventArgs e)
