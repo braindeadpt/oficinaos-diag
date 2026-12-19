@@ -385,12 +385,15 @@ public sealed class AndroidCollector
             BugreportMarkersFor(serial), Environment.ProcessId, PidAlive);
         if (verdict != BugreportSlotVerdict.OwnOrphan)
             return (false, "outra recolha de bugreport em curso no aparelho");
-        // Órfão confirmado: limpa os marcadores mortos e termina o serviço.
+        // Órfão confirmado: termina o serviço e SÓ DEPOIS limpa os marcadores
+        // mortos. Na ordem inversa, morrer (ou falhar o stop) a meio deixava
+        // o dumpstate vivo sem prova de posse — o scan seguinte classificava-o
+        // como alheio e o slot ficava ocupado para sempre.
+        if (!await StopDumpstateAndWaitAsync(serial))
+            return (false, "há um dumpstate que não foi possível terminar");
         foreach (var stale in BugreportMarkersFor(serial))
             try { File.Delete(stale); } catch { }
-        return await StopDumpstateAndWaitAsync(serial)
-            ? (true, null)
-            : (false, "há um dumpstate que não foi possível terminar");
+        return (true, null);
     }
 
     /// <summary>Melhor-esforço depois de sucesso, falha, timeout ou cancelamento.
@@ -398,22 +401,26 @@ public sealed class AndroidCollector
     /// ser imediata e, sem ele, uma limpeza contra um aparelho lento ou já
     /// desligado podia somar ~15 s de UI presa em «a cancelar». E o alcance é
     /// só o nosso slot — ver o marcador de posse dentro.</summary>
-    private async Task CleanupBugreportSlotAsync(string serial)
+    private async Task<bool> CleanupBugreportSlotAsync(string serial)
     {
         try
         {
             // Só se mexe no serviço quando fomos nós a ocupar o slot (o
             // marcador existe) — parar aqui um dumpstate alheio teria o
-            // mesmo roubo que se evita à entrada.
+            // mesmo roubo que se evita à entrada. Sem marcador não há nada
+            // nosso para limpar: livre por definição.
             var marker = BugreportMarkerPath(serial, Environment.ProcessId);
-            if (!File.Exists(marker)) return;
+            if (!File.Exists(marker)) return true;
             using var teto = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             // Desconhecido (null) também tenta parar: parar um dumpstate que
             // não existe é inócuo; não parar um que existe deixa o slot preso.
             if (await DumpstateRunningAsync(serial, teto.Token) != false)
                 await StopDumpstateAndWaitAsync(serial, teto.Token);
+            // Confirmação final: só se reporta livre quando a sonda o prova.
+            return await DumpstateRunningAsync(serial, teto.Token) == false;
         }
         catch { /* a limpeza não pode substituir o resultado do scan por uma exceção */ }
+        return false;
     }
 
     private async Task<Dictionary<string, string>> CollectIdentityAsync(DeviceReport r, string serial)
@@ -1045,8 +1052,13 @@ public sealed class AndroidCollector
             // dumpstate a correr no aparelho não pode ficar preso por o
             // operador ter desistido. Mas o cancelamento não se perde por
             // causa disso: verifica-se DEPOIS da limpeza, no fim.
-            await CleanupBugreportSlotAsync(serial);
-            try { File.Delete(BugreportMarkerPath(serial, Environment.ProcessId)); } catch { }
+            // O marcador só se apaga quando o slot ficou confirmado livre:
+            // se a limpeza não conseguiu parar o dumpstate (ou nem o sondou),
+            // a prova de posse tem de sobreviver — sem ela o scan seguinte
+            // classificava o nosso próprio dumpstate como alheio e nunca
+            // mais o libertava.
+            if (await CleanupBugreportSlotAsync(serial))
+                try { File.Delete(BugreportMarkerPath(serial, Environment.ProcessId)); } catch { }
         }
         // Sem esta verificação, um cancelamento que chegasse durante a
         // limpeza final era engolido: o relatório voltava «completo» e o

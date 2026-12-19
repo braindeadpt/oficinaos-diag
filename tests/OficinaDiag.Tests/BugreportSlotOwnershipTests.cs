@@ -47,4 +47,96 @@ public sealed class BugreportSlotOwnershipTests
         Assert.Equal(AndroidCollector.BugreportSlotVerdict.BusyOther,
             AndroidCollector.ClassifyBugreportMarkers(files, ourPid: 9999, Vivo));
     }
+
+    [Fact]
+    public async Task Orfao_StopFalha_MarcadorMortoSobrevive()
+    {
+        // PR-Agent: os marcadores órfãos eram apagados ANTES do stop — se o
+        // stop falhasse, o dumpstate ficava vivo sem prova de posse e o scan
+        // seguinte classificava-o como alheio para sempre. Agora só se apagam
+        // depois de o serviço desaparecer.
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-slot-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        const string serial = "SLOTORD1";
+        var marcadorMorto = AndroidCollector.BugreportMarkerPath(serial, 3999996); // pid morto
+        try
+        {
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                    // Sempre vivo: o stop nunca consegue terminar o serviço.
+                    return new ToolProcessResult("running=1\nsvcz=running\nsvc=stopped\n", "", 0, false, false, true);
+                if (line.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            Directory.CreateDirectory(Path.GetDirectoryName(marcadorMorto)!);
+            File.WriteAllText(marcadorMorto, "");
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true);
+
+            await collector.CollectAsync(serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.True(File.Exists(marcadorMorto), "o marcador órfão não podia ser apagado com o stop falhado");
+        }
+        finally
+        {
+            try { File.Delete(marcadorMorto); } catch { }
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task LimpezaFalha_ProprioMarcadorSobreviveParaOScanSeguinte()
+    {
+        // PR-Agent: o finally apagava o marcador de posse mesmo quando a
+        // limpeza não conseguia parar o dumpstate — a prova de posse morria
+        // com ela e o nosso próprio dumpstate ficava «alheio» para sempre.
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-slot-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        const string serial = "SLOTORD2";
+        var marcadorProprio = AndroidCollector.BugreportMarkerPath(serial, Environment.ProcessId);
+        try
+        {
+            var sondas = 0;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                {
+                    sondas++;
+                    // 1.ª sonda (verificação do slot à entrada): livre.
+                    // Todas as seguintes (limpeza): o serviço não morre.
+                    return sondas == 1
+                        ? new ToolProcessResult("running=0\nsvcz=stopped\nsvc=stopped\n", "", 0, false, false, true)
+                        : new ToolProcessResult("running=1\nsvcz=running\nsvc=stopped\n", "", 0, false, false, true);
+                }
+                if (line.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                if (line.Contains("bugreport"))
+                    return new ToolProcessResult("", "", 0, false, false, true);
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            try { File.Delete(marcadorProprio); } catch { }
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true);
+
+            await collector.CollectAsync(serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.True(File.Exists(marcadorProprio),
+                "com a limpeza falhada o marcador de posse tem de sobreviver para o scan seguinte o libertar");
+        }
+        finally
+        {
+            try { File.Delete(marcadorProprio); } catch { }
+            dir.Delete(true);
+        }
+    }
 }
