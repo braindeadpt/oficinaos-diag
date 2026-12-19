@@ -26,7 +26,7 @@ public sealed partial class ComparePanel : UserControl
 
     private static readonly Dictionary<string, int> Severity = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["fail"] = 3, ["warn"] = 2, ["skipped"] = 1, ["info"] = 0, ["pass"] = 0,
+        ["fail"] = 3, ["warn"] = 2, ["skipped"] = 1, ["unavailable"] = 1, ["info"] = 0, ["pass"] = 0,
     };
 
     /// <summary>Entrada da lista: scan anterior + etiqueta legível.</summary>

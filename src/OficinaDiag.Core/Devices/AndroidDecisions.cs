@@ -50,7 +50,7 @@ internal static class AndroidDecisions
     /// temperatura ou tensão é medível. `null` = há bateria, seguir a recolha.
     /// </summary>
     internal static Reading? BatteryPresence(bool? present) => present == false
-        ? new Reading("skipped", "sem bateria exposta",
+        ? new Reading("unavailable", "sem bateria exposta",
             "dumpsys battery reporta present=false — nível, temperatura e tensão não são medíveis aqui")
         : null;
 

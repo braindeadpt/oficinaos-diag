@@ -218,8 +218,8 @@ public sealed class IosAppsTests
 
         Assert.Equal("info", checks["ios.apps.count"].Status);
         Assert.Equal("1 de utilizador, 0 de sistema", checks["ios.apps.count"].Note);
-        Assert.Equal("skipped", checks["ios.apps.space"].Status);
-        Assert.Equal("skipped", checks["ios.apps.top"].Status);
+        Assert.Equal("unavailable", checks["ios.apps.space"].Status);
+        Assert.Equal("unavailable", checks["ios.apps.top"].Status);
     }
 
     [Theory]

@@ -371,7 +371,7 @@ public static class HealthScore
                 // skipped nunca pontua — guarda uniforme aqui para os
                 // scorers que leem Value (capacity, health, storage)
                 // não interpretarem um valor de uma medição que não houve.
-                if (c?.Status == "skipped") continue;
+                if (c?.Status is "skipped" or "unavailable") continue;
                 var pts = s.Score(s.Key, c);
                 if (pts is not { } p) continue; // ausente/info-contexto
                 contribs.Add((s.Weight, p,

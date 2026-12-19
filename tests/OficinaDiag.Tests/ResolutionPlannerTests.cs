@@ -8,6 +8,23 @@ namespace OficinaDiag.Tests;
 public sealed class ResolutionPlannerTests
 {
     [Fact]
+    public void EstadoVazioDistingueScanFeitoDeScanPorFazer()
+    {
+        // Um telemóvel são mostrava «execute um scan primeiro» logo a seguir
+        // ao scan — as duas situações têm de dizer coisas diferentes.
+        var (semScanTitulo, semScanDesc) = ResolutionPlanner.EmptyStateCopy(false);
+        var (comScanTitulo, comScanDesc) = ResolutionPlanner.EmptyStateCopy(true);
+
+        Assert.NotEqual(semScanTitulo, comScanTitulo);
+        Assert.NotEqual(semScanDesc, comScanDesc);
+        // As chaves existem mesmo no dicionário — uma chave em falta caía
+        // para o texto da chave crua no ecrã.
+        foreach (var key in new[] { semScanTitulo, semScanDesc, comScanTitulo, comScanDesc })
+            Assert.NotEqual(key, L10n.T(key));
+        Assert.Contains("scan", L10n.T(semScanDesc), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void SemEvidenciaNaoInventaPassos()
     {
         var plan = ResolutionPlanner.Build(new DeviceReport());

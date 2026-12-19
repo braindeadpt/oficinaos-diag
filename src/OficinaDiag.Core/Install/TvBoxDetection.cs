@@ -38,7 +38,7 @@ public static class TvBoxDetection
         {
             if (report.Results.TryGetValue(key, out var check)
                 && !string.IsNullOrWhiteSpace(check.Value)
-                && check.Status != "skipped")
+                && check.Status is not ("skipped" or "unavailable"))
                 return TvBoxVerdict.NotBox;
         }
 

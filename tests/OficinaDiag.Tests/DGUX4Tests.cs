@@ -115,7 +115,7 @@ public sealed class DGUX4Tests
     public void AndroidSemBateriaExpostaEBoxProvavel()
     {
         var report = Android();
-        report.Set("battery.present", "skipped", "sem bateria exposta");
+        report.Set("battery.present", "unavailable", "sem bateria exposta");
         Assert.Equal(TvBoxVerdict.Box, TvBoxDetection.Evaluate(report));
     }
 
@@ -214,7 +214,7 @@ public sealed class DGUX4Tests
         // Box com Android novo: a Coruja é para telemóveis, aponta-se a TV Bela.
         var report = Android();
         report.Device.OsVersion = "12";
-        report.Set("battery.present", "skipped", "sem bateria exposta");
+        report.Set("battery.present", "unavailable", "sem bateria exposta");
         var plan = InstallPlanner.Build(report);
         Assert.Equal(TvBoxVerdict.Box, plan.TvBox);
         Assert.Equal(CorujaCompatibility.TvBox, plan.Compatibility);
