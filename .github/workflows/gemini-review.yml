@@ -57,6 +57,8 @@ jobs:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           gemini_model: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
           gemini_cli_version: '0.74.1'
+          gemini_debug: ${{ fromJSON(vars.GEMINI_DEBUG || 'false') }}
+          upload_artifacts: ${{ vars.GEMINI_DEBUG || 'false' }}
           workflow_name: gemini-review
           github_pr_number: ${{ github.event.pull_request.number || github.event.issue.number }}
           settings: |-
