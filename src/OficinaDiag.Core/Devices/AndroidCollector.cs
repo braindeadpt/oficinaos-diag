@@ -185,7 +185,7 @@ public sealed class AndroidCollector
                 .ToArray();
             if (missing.Length > 0)
                 r.Set("scan", "warn", "incompleto",
-                    $"tempo limite da recolha ({_scanBudgetMs / 1000} s) — não foi possível recolher: " +
+                    $"tempo limite da recolha ({_scanBudgetMs / 1000} s) — não foi possível concluir: " +
                     string.Join(", ", missing));
             else if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
                 r.Set("scan", "fail", "sem resposta",
@@ -841,13 +841,16 @@ public sealed class AndroidCollector
             // 165 s de comando dentro dos 180 s do scan (o A10 real mediu 148 s).
             // O DeviceExec mata a árvore do adb em timeout/cancelamento.
             var result = await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), BugreportTimeoutMs, _ct);
+            // Cancelamento/orçamento vence sempre o resultado do processo —
+            // numa corrida aos 165/180 s nenhum timeout local pode engolir o
+            // motivo real da interrupção.
+            _ct.ThrowIfCancellationRequested();
             if (result.TimedOut)
             {
                 r.Set("logs.bugreport", "skipped", "tempo limite",
                     $"o bugreport não terminou em {BugreportTimeoutMs / 1000} s — contagens profundas indisponíveis");
                 return;
             }
-            _ct.ThrowIfCancellationRequested();
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
             {
                 r.Set("logs.bugreport", "skipped", "bugreport não produzido",
