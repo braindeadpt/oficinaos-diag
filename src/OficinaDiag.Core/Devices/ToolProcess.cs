@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace OficinaDiag.Devices;
@@ -55,6 +56,13 @@ internal static class ToolProcess
             if (p is null)
                 return new ToolProcessResult(null, "", null, false, false, false);
 
+            // Em Windows o Kill(entireProcessTree) enumera a árvore DEPOIS de
+            // matar o pai — um neto criado/órfão nessa janela podia escapar.
+            // Um Job agrupa o processo e os descendentes criados
+            // depois da associação; TerminateJobObject mata-os como um conjunto.
+            // Não usa KILL_ON_JOB_CLOSE: no sucesso o Job fecha sem matar nada.
+            using var job = WindowsJob.TryAssign(p);
+
             // Sem `ct` nas leituras de propósito: com ele, cancelar fazia a
             // leitura lançar e o `catch` devolvia null por uma via lateral —
             // a guarda do cancelamento ficava sem dono e o comportamento
@@ -67,6 +75,7 @@ internal static class ToolProcess
             var timeoutFired = 0;
             void KillTree()
             {
+                job?.Terminate();
                 try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
             }
 
@@ -125,6 +134,55 @@ internal static class ToolProcess
         {
             return new ToolProcessResult(null, "", null, false, false, false);
         }
+    }
+
+    private sealed class WindowsJob : IDisposable
+    {
+        private IntPtr _handle;
+
+        private WindowsJob(IntPtr handle) => _handle = handle;
+
+        public static WindowsJob? TryAssign(Process process)
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            var job = CreateJobObject(IntPtr.Zero, null);
+            if (job == IntPtr.Zero) return null;
+            try
+            {
+                if (AssignProcessToJobObject(job, process.Handle))
+                    return new WindowsJob(job);
+            }
+            catch { /* processo já saiu — cai no Kill(entireProcessTree) de fallback */ }
+            CloseHandle(job);
+            return null;
+        }
+
+        public void Terminate()
+        {
+            var handle = Volatile.Read(ref _handle);
+            if (handle != IntPtr.Zero) TerminateJobObject(handle, 1);
+        }
+
+        public void Dispose()
+        {
+            var handle = Interlocked.Exchange(ref _handle, IntPtr.Zero);
+            if (handle != IntPtr.Zero) CloseHandle(handle);
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr CreateJobObject(IntPtr jobAttributes, string? name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr handle);
     }
 
     private static string SafeResult(Task<string> read)
