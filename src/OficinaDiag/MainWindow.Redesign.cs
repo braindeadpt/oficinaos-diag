@@ -457,11 +457,14 @@ public partial class MainWindow : Window
         if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible || EntradaEmCurso) return;
         if (device.State != "ready" || _busy) return;
         if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
-        if (!_autoScanAttempted.Add(device.Id)) return;
+        // A tentativa só se consome dentro do callback, com as guardas todas
+        // revalidadas: consumir aqui fora e o callback correr já com a entrada
+        // aberta (modal de consentimento/1.ª utilização entretanto) queimava
+        // a única tentativa sem scan nenhum — e o scan adiado nunca arrancava.
         Dispatcher.InvokeAsync(() =>
         {
             if (_current?.Id == device.Id && !_busy && RedesignShell.Visibility == Visibility.Visible
-                && !EntradaEmCurso)
+                && !EntradaEmCurso && _autoScanAttempted.Add(device.Id))
                 Scan_Click(ScanButton, new RoutedEventArgs());
         }, DispatcherPriority.Background);
     }
