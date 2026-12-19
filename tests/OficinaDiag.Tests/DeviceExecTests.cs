@@ -75,6 +75,8 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.ResolveHomeActivity(), Targeted("shell", "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"));
         yield return Case(AdbCommands.ResolveHomeActivity(useCmdPackage: false), Targeted("shell", "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"));
         yield return Case(AdbCommands.Bugreport("out/bugreport.zip"), Targeted("bugreport", "out/bugreport.zip"));
+        yield return Case(AdbCommands.ProbeDumpstate(), Targeted("shell", "echo running=$(getprop dumpstate.is_running); echo svcz=$(getprop init.svc.dumpstatez); echo svc=$(getprop init.svc.dumpstate); ps -A -o ARGS 2>/dev/null | grep \"[d]umpstate -S\""));
+        yield return Case(AdbCommands.StopDumpstate(), Targeted("shell", "setprop ctl.stop dumpstatez 2>/dev/null; setprop ctl.stop dumpstate 2>/dev/null"));
 
         // Escritas exigidas pelas receitas futuras e pelas ações já existentes.
         yield return Case(AdbCommands.Install("artifacts/app.apk"), Targeted("install", "-r", "artifacts/app.apk"));
@@ -520,6 +522,131 @@ public sealed class DeviceExecTests
                 "a corrida timeout/orçamento não pode apagar a entrada do passo");
             Assert.Equal("skipped", report.Results["logs.bugreport"].Status);
             Assert.Equal("tempo limite", report.Results["logs.bugreport"].Value);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("running=1\nsvcz=stopped\nsvc=stopped\n", true)]
+    [InlineData("running=0\nsvcz=running\nsvc=stopped\n", true)]
+    [InlineData("running=0\nsvcz=stopped\nsvc=restarting\n", true)]
+    [InlineData("dumpstate -S -d -z\n", true)]
+    [InlineData("running=0\nsvcz=stopped\nsvc=stopped\n", false)]
+    [InlineData(null, false)]
+    public void DumpstateRunning_LeEstadoServicoEProcesso(string? output, bool esperado)
+    {
+        Assert.Equal(esperado, AndroidCollector.ParseDumpstateRunning(output));
+    }
+
+    [Fact]
+    public async Task Collector_CancelamentoBugreportParaDumpstateOrfao()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            var bugreportStarted = false;
+            var stopCalls = 0;
+            var stopSawCancelledToken = true;
+            var started = new TaskCompletionSource<object?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("getprop") && !line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                if (line.Contains("ctl.stop dumpstatez"))
+                {
+                    stopCalls++;
+                    stopSawCancelledToken = token.IsCancellationRequested;
+                    return new ToolProcessResult("", "", 0, false, false, true);
+                }
+                if (line.Contains("dumpstate.is_running"))
+                {
+                    // Antes do bugreport o slot está livre; depois do cliente
+                    // morrer o primeiro probe encontra o serviço órfão vivo e,
+                    // após o ctl.stop, já o encontra parado.
+                    var running = bugreportStarted && stopCalls == 0;
+                    return new ToolProcessResult(
+                        running
+                            ? "running=1\nsvcz=running\nsvc=stopped\n"
+                            : "running=0\nsvcz=stopped\nsvc=stopped\n",
+                        "", 0, false, false, true);
+                }
+                if (arguments.Contains("bugreport"))
+                {
+                    bugreportStarted = true;
+                    started.TrySetResult(null);
+                    token.WaitHandle.WaitOne(5000);
+                    return new ToolProcessResult(null, "", null, false,
+                        token.IsCancellationRequested, true);
+                }
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true);
+            var collect = collector.CollectAsync(Serial, cts.Token);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+            cts.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(
+                () => collect.WaitAsync(TimeSpan.FromSeconds(4)));
+
+            Assert.True(stopCalls >= 1, "o cancelamento tem de parar o dumpstate órfão no aparelho");
+            Assert.False(stopSawCancelledToken,
+                "a limpeza não pode herdar o token já cancelado — senão nem chega ao adb");
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Collector_BugreportAnteriorELibertadoAntesDeNovaRecolha()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var stopped = false;
+            var events = new List<string>();
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("getprop") && !line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                if (line.Contains("ctl.stop dumpstatez"))
+                {
+                    stopped = true;
+                    events.Add("stop");
+                    return new ToolProcessResult("", "", 0, false, false, true);
+                }
+                if (line.Contains("dumpstate.is_running"))
+                {
+                    events.Add("probe");
+                    return new ToolProcessResult(
+                        stopped
+                            ? "running=0\nsvcz=stopped\nsvc=stopped\n"
+                            : "running=1\nsvcz=running\nsvc=stopped\n",
+                        "", 0, false, false, true);
+                }
+                if (arguments.Contains("bugreport"))
+                    events.Add("bugreport");
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true);
+
+            await collector.CollectAsync(Serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+
+            var stopAt = events.IndexOf("stop");
+            var bugreportAt = events.IndexOf("bugreport");
+            Assert.True(stopAt >= 0, "um dumpstate já vivo tem de ser parado antes da nova recolha");
+            Assert.True(bugreportAt > stopAt, $"ordem errada: {string.Join(',', events)}");
         }
         finally { dir.Delete(true); }
     }

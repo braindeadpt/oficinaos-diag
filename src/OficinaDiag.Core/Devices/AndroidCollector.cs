@@ -240,6 +240,76 @@ public sealed class AndroidCollector
         _ => step,
     };
 
+    /// <summary>
+    /// Interpreta o probe do dumpstate. A propriedade é a fonte principal; o
+    /// ps é fallback porque há builds em que o serviço fica órfão depois de
+    /// init já ter perdido o estado «running».
+    /// </summary>
+    internal static bool ParseDumpstateRunning(string? output)
+    {
+        if (output is null) return false;
+        foreach (var raw in output.Split('\n'))
+        {
+            var line = raw.Trim().TrimEnd('\r');
+            if (line == "running=1") return true;
+            if ((line.StartsWith("svcz=", StringComparison.Ordinal)
+                    || line.StartsWith("svc=", StringComparison.Ordinal))
+                && line.Split('=', 2)[^1] is "running" or "restarting" or "stopping")
+                return true;
+            if (line.Contains("dumpstate -S", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    private async Task<bool> DumpstateRunningAsync(string serial, CancellationToken ct)
+    {
+        try
+        {
+            var probe = await _exec.ExecuteAsync(serial, AdbCommands.ProbeDumpstate(), 2000, ct);
+            return ParseDumpstateRunning(probe.StandardOutput);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Pára um dumpstate órfão e espera pouco tempo pela saída. Usa
+    /// CancellationToken.None de propósito: é precisamente no cancelamento do
+    /// operador que esta limpeza tem de correr até ao fim.
+    /// </summary>
+    private async Task<bool> StopDumpstateAndWaitAsync(string serial)
+    {
+        try
+        {
+            await _exec.ExecuteAsync(serial, AdbCommands.StopDumpstate(), 3000, CancellationToken.None);
+            for (var i = 0; i < 5; i++)
+            {
+                if (!await DumpstateRunningAsync(serial, CancellationToken.None)) return true;
+                await Task.Delay(150);
+            }
+        }
+        catch { /* limpeza melhor-esforço — o relatório honesto fala por si */ }
+        return false;
+    }
+
+    /// <summary>Liberta o único slot de bugreport do Android antes de o ocupar.</summary>
+    private async Task<bool> FreeBugreportSlotAsync(string serial)
+    {
+        if (!await DumpstateRunningAsync(serial, _ct)) return true;
+        return await StopDumpstateAndWaitAsync(serial);
+    }
+
+    /// <summary>Melhor-esforço depois de sucesso, falha, timeout ou cancelamento.</summary>
+    private async Task CleanupBugreportSlotAsync(string serial)
+    {
+        try
+        {
+            if (await DumpstateRunningAsync(serial, CancellationToken.None))
+                await StopDumpstateAndWaitAsync(serial);
+        }
+        catch { /* a limpeza não pode substituir o resultado do scan por uma exceção */ }
+    }
+
     private async Task<Dictionary<string, string>> CollectIdentityAsync(DeviceReport r, string serial)
     {
         var props = await PropsAsync(serial);
@@ -858,6 +928,18 @@ public sealed class AndroidCollector
         var tmp = Path.Combine(dir, $"br-{Guid.NewGuid():N}.zip");
         try
         {
+            // Um dumpstate anterior fica vivo no aparelho quando o cliente adb
+            // é morto — o processo host desaparece mas o serviço Android
+            // continua e o bugreport seguinte sai imediatamente com
+            // «Previous sys dump ... is running». O slot é único: libertamo-lo
+            // antes de ocupar, e o finally volta a limpar no cancelamento.
+            if (!await FreeBugreportSlotAsync(serial))
+            {
+                r.Set("logs.bugreport", "skipped", "bugreport anterior preso",
+                    "há um dumpstate que não foi possível terminar — contagens profundas indisponíveis");
+                return;
+            }
+
             // O bugreport domina o orçamento quando o operador o consente:
             // 165 s de comando dentro dos 180 s do scan (o A10 real mediu 148 s).
             // O DeviceExec mata a árvore do adb em timeout/cancelamento.
@@ -903,6 +985,7 @@ public sealed class AndroidCollector
         }
         finally
         {
+            await CleanupBugreportSlotAsync(serial);
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
         }
     }
