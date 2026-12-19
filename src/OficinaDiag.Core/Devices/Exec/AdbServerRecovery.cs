@@ -62,7 +62,12 @@ internal static class AdbServerRecovery
         try
         {
             var probe = exec.ExecuteAsync(AdbCommands.ListDevices(), 5000).GetAwaiter().GetResult();
-            return probe.StandardOutput is not null
+            // ExitOk cobre as três mentiras de uma vez: exit code != 0 com
+            // stdout parcial, timeout a meio da listagem e cancelamento —
+            // qualquer uma delas com stdout presente passava por «servidor
+            // são» e a recuperação terminava sem ter recuperado nada.
+            return probe.ExitOk
+                && probe.StandardOutput is not null
                 && !LooksLikeServerFailure(probe.StandardError);
         }
         catch { return false; }
@@ -89,7 +94,15 @@ internal static class AdbServerRecovery
                     continue;
                 p.Kill(entireProcessTree: true);
             }
-            catch { /* processo já saiu ou acesso negado — a sonda decide */ }
+            catch (Exception ex)
+            {
+                // Um adb nosso que não se consegue matar (protegido, acesso
+                // negado) condena a recuperação inteira — e o log tem de o
+                // dizer com nome próprio, senão o operador lê só «continua
+                // sem resposta» sem saber que o abate falhou e é preciso
+                // intervenção manual.
+                AppLog.Exception("AdbServerRecovery: não foi possível matar o adb do tools/", ex);
+            }
             finally { p.Dispose(); }
         }
     }

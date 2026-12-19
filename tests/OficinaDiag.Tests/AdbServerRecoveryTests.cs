@@ -93,4 +93,70 @@ public sealed class AdbServerRecoveryTests
             throw new InvalidOperationException("simulação de falha de processo"));
         Assert.False(AdbServerRecovery.TryRecover(exec, adb));
     }
+
+    [Fact]
+    public void Recuperacao_SondaComExitCodeErroENovidadeNoStderr_NaoContaComoSucesso()
+    {
+        // stdout presente, stderr com um erro FORA das assinaturas e exit != 0:
+        // um servidor ainda enfiado com sintoma novo. Se a sonda o aceitasse,
+        // a recuperação terminava logo após o kill-server sem ter recuperado
+        // nada — «desconhecido» tratado como «são».
+        var (exec, adb, _) = ExecCom(arguments =>
+        {
+            if (arguments.Contains("kill-server")) return new ToolProcessResult("", "", 0, false, false, true);
+            return new ToolProcessResult("List of devices attached\n", "error: sintoma desconhecido", 1, false, false, true);
+        });
+
+        Assert.False(AdbServerRecovery.TryRecover(exec, adb));
+    }
+
+    [Fact]
+    public void Recuperacao_SondaEmTimeoutComStdoutParcial_NaoContaComoSucesso()
+    {
+        var (exec, adb, _) = ExecCom(arguments =>
+        {
+            if (arguments.Contains("kill-server")) return new ToolProcessResult("", "", 0, false, false, true);
+            return new ToolProcessResult("List of devices attached\n", "", null, true, false, true);
+        });
+
+        Assert.False(AdbServerRecovery.TryRecover(exec, adb));
+    }
+
+    [Fact]
+    public void Recuperacao_BemSucedida_AparelhoApareceNaMesmaRonda()
+    {
+        // Sem a releitura, a ronda que recupera o servidor devolvia a lista
+        // vazia da leitura falhada — o aparelho ligado era anunciado como
+        // desligado por uma ronda inteira (2 s de «desligado do USB» falso).
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-recovery-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var leituras = 0;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                if (arguments.Contains("kill-server")) return new ToolProcessResult("", "", 0, false, false, true);
+                if (arguments.Contains("fastboot")) return new ToolProcessResult("", "", 1, false, false, true);
+                leituras++;
+                // 1.ª leitura da ronda: enfiado. 2.ª (sonda do kill-server):
+                // já responde mas ainda sem aparelho. 3.ª (releitura da
+                // ronda): o aparelho já lá está.
+                if (leituras == 1)
+                    return new ToolProcessResult("",
+                        "error: protocol fault (couldn't read status): connection reset", 1, false, false, true);
+                if (leituras == 2)
+                    return new ToolProcessResult("List of devices attached\n", "", 0, false, false, true);
+                return new ToolProcessResult("List of devices attached\nR58MTEST\tdevice\n", "", 0, false, false, true);
+            });
+            var det = new DeviceDetector(adb, exec);
+            var anexados = new List<string>();
+            det.Attached += d => anexados.Add(d.Id);
+
+            det.Poll();
+
+            Assert.Contains("R58MTEST", anexados);
+        }
+        finally { dir.Delete(true); }
+    }
 }
