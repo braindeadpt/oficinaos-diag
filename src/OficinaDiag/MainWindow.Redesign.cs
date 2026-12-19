@@ -62,7 +62,7 @@ public partial class MainWindow : Window
             else if (tab == "entregar") ShowDelivery();
         };
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
-        HomeScreen.CancelOperationRequested += (_, _) => _opCts?.Cancel();
+        HomeScreen.CancelOperationRequested += (_, _) => RequestCancel();
         HomeScreen.ScanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
         StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());

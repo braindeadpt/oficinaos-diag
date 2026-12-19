@@ -227,6 +227,7 @@ public partial class HomeView : UserControl
         PaintDevice();
         if (!running)
         {
+            CancelOperationButton.IsEnabled = true;
             PaintToolProgress();
             return;
         }
@@ -245,6 +246,9 @@ public partial class HomeView : UserControl
         ToolProgress.Visibility = Visibility.Visible;
         CancelOperationButton.Visibility = Visibility.Visible;
     }
+
+    /// <summary>Cancelamento pedido — o botão morre para não haver segundo clique no escuro.</summary>
+    public void MarkOperationCancelling() => CancelOperationButton.IsEnabled = false;
 
     public void SetShop(bool paired, string? shopName, int diagnosticsToday)
     {
