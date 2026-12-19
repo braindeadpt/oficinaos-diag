@@ -56,6 +56,8 @@ public partial class StateView : UserControl
 
     public event EventHandler? RepairRequested;
     public event EventHandler? SaveRequested;
+    public event EventHandler? RescanRequested;
+    public event EventHandler? WorkbenchRequested;
     public event EventHandler? AiRequested;
     public event EventHandler? ChecklistRequested;
     public event EventHandler<StatusRowData>? TestRequested;
@@ -101,11 +103,27 @@ public partial class StateView : UserControl
     {
         RepairButton.Content = L10n.T("state.action.repair");
         SaveButton.Content = L10n.T("state.action.save");
+        RescanButton.Content = L10n.T("state.action.rescan");
+        WorkbenchButton.Content = L10n.T("state.action.workbench");
         AutomationProperties.SetName(RepairButton, L10n.T("state.action.repair"));
         AutomationProperties.SetName(SaveButton, L10n.T("state.action.save"));
+        AutomationProperties.SetName(RescanButton, L10n.T("state.action.rescan"));
+        AutomationProperties.SetName(WorkbenchButton, L10n.T("state.action.workbench"));
     }
 
     public bool LogIsOpen => LogDetails.IsOpen;
+
+    /// <summary>
+    /// Disponibilidade do «Repetir diagnóstico» — sincronizada pela janela
+    /// nas transições USB. Sem isto o botão ficava clicável com o aparelho
+    /// em fastboot/recovery e a repetição substituía o relatório aberto por
+    /// uma leitura «sem resposta».
+    /// </summary>
+    public bool ScanCapable
+    {
+        get => RescanButton.IsEnabled;
+        set => RescanButton.IsEnabled = value;
+    }
 
     public void SetLogText(string logText) => LogDetails.DetailsText = logText;
 
@@ -168,6 +186,7 @@ public partial class StateView : UserControl
         LogDetails.DetailsText = logText;
         LogDetails.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
         LogDetails.IsOpen = false;
+        WorkbenchButton.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
 
         ReportIdText.Text = L10n.F("state.footer.report", state.ReportId);
         OperatorText.Text = string.IsNullOrWhiteSpace(operatorName)
@@ -183,5 +202,11 @@ public partial class StateView : UserControl
 
     private void Save_Click(object sender, RoutedEventArgs e) =>
         SaveRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Rescan_Click(object sender, RoutedEventArgs e) =>
+        RescanRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Workbench_Click(object sender, RoutedEventArgs e) =>
+        WorkbenchRequested?.Invoke(this, EventArgs.Empty);
 
 }

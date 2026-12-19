@@ -61,14 +61,16 @@ public partial class PhoneMap : UserControl
         MeterScale.ScaleX = total > 0 ? Math.Clamp((double)completed / total, 0, 1) : 0;
     }
 
-    public void ShowConnection(bool reading, string label)
+    public void ShowConnection(bool reading, string label, double? percent = null)
     {
+        var changed = reading != _reading;
         _reading = reading;
         Readout.Visibility = Visibility.Visible;
-        Meter.Visibility = Visibility.Collapsed;
-        DisplayValue.Text = reading ? L10n.T("ux.analyse") : "USB";
+        Meter.Visibility = reading && percent.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        MeterScale.ScaleX = Math.Clamp(percent.GetValueOrDefault() / 100, 0, 1);
+        DisplayValue.Text = !reading ? "USB" : percent is { } value ? $"{value:0} %" : L10n.T("ux.analyse");
         DisplayCaption.Text = label;
-        UpdateSweep();
+        if (changed) UpdateSweep();
     }
 
     private void UpdateSweep()

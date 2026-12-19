@@ -102,6 +102,9 @@
                            Foreground="{DynamicResource FgBrush}"/>
                 <TextBlock x:Name="SubtitleText" Margin="0,10,0,0" FontSize="16" LineHeight="23"
                            TextWrapping="Wrap" Foreground="{DynamicResource BodyDimBrush}"/>
+                <Button x:Name="ScanButton" Style="{DynamicResource TermButton}" Margin="0,18,0,0"
+                        Padding="22,10" MinHeight="44" FontSize="15" FontWeight="Bold"
+                        HorizontalAlignment="Left" Visibility="Collapsed" Click="Scan_Click"/>
 
                 <StackPanel Orientation="Horizontal" Margin="0,18,0,16">
                     <Button x:Name="AndroidTab" Style="{StaticResource HomeTab}" Click="Android_Click"/>
@@ -172,16 +175,28 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <StackPanel x:Name="ToolPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Grelha em vez de StackPanel: a mensagem cede espaço
+                     (reticências) e a barra é estreita — o «Cancelar» fica
+                     sempre dentro da coluna, mesmo com o nome de passo mais
+                     comprido na vista larga emparelhada. Na StackPanel sem
+                     quebra era o botão o primeiro a ficar cortado. -->
+                <Grid x:Name="ToolPanel" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
                     <TextBlock x:Name="ToolStatusText" VerticalAlignment="Center" FontSize="14"
+                               TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource BodyDimBrush}"/>
-                    <ProgressBar x:Name="ToolProgress" Width="160" Height="8" Margin="12,0,8,0"
+                    <ProgressBar x:Name="ToolProgress" Grid.Column="1" Width="100" Height="8" Margin="12,0,8,0"
                                  Minimum="0" Maximum="100" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="ToolPercentText" VerticalAlignment="Center" FontSize="13"
+                    <TextBlock x:Name="ToolPercentText" Grid.Column="2" VerticalAlignment="Center" FontSize="13"
                                Foreground="{DynamicResource BodyDimBrush}"/>
-                    <Button x:Name="CancelOperationButton" Style="{StaticResource HomeLink}" Margin="8,0,0,0"
+                    <Button x:Name="CancelOperationButton" Grid.Column="3" Style="{StaticResource HomeLink}" Margin="8,0,0,0"
                             MinHeight="24" Visibility="Collapsed" Click="CancelOperation_Click"/>
-                </StackPanel>
+                </Grid>
                 <TextBlock x:Name="ShopStatusText" Grid.Column="1" VerticalAlignment="Center" Margin="24,0,0,0"
                            FontSize="14" Foreground="{DynamicResource BodyDimBrush}"/>
                 <StackPanel x:Name="TodayPanel" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"

@@ -40,11 +40,11 @@ public partial class MainWindow
             SessionCommand.Visibility = execute is null ? Visibility.Collapsed : Visibility.Visible;
             _sessionAction = execute;
         }
-        if (BusyBar.Visibility == Visibility.Visible)
+        if (_opCts is not null)
         {
-            if (_report is null) SessionBar.Visibility = Visibility.Collapsed;
-            else Show(BusyText.Text, L10n.T("busy.cancel"), BusyCancelButton.Visibility == Visibility.Visible
-                ? () => _opCts?.Cancel() : null);
+            // O rodapé do Início e a barra partilhada já apresentam o progresso e o cancelamento.
+            SessionBar.Visibility = Visibility.Collapsed;
+            _sessionAction = null;
             return;
         }
         // A identidade tem precedência sobre as notificações.
@@ -73,7 +73,7 @@ public partial class MainWindow
             Show(L10n.T("ux.afterwork"), L10n.T("ux.rescan"), StartReading);
             return;
         }
-        if (_current is not null && _report is null)
+        if (_current is not null && _report is null && HomeScreen.Visibility != Visibility.Visible)
         {
             Show(StatusFor(_current), L10n.T("btn.scan"), StartReading);
             return;
@@ -138,6 +138,8 @@ public partial class MainWindow
         CloseCustomerView();
         StopPhoneTest();
         InstallScreen.ClearSession();
+        VerificarStatus.Text = "";
+        EmptyState.Visibility = Visibility.Visible;
         HealthText.Text = "";
         HealthText.Visibility = Visibility.Collapsed;
         RedesignNav.DeviceName = "";
@@ -190,7 +192,8 @@ public partial class MainWindow
             }, _current?.Id != device.Id);
         }
         if (_devices.Count > 0) menu.Items.Add(new Separator());
-        Add(L10n.T(_report is null ? "btn.scan" : "ux.rescan"), StartReading, _current?.State == "ready");
+        Add(L10n.T(_report is null || !MatchesReport ? "btn.scan" : "ux.rescan"),
+            _report is null || !MatchesReport ? StartReading : RescanFromState, _current?.State == "ready");
         Add(L10n.T("ux.prepare"), () => { if (LeaveInspection()) ShowInstall(); });
         Add(L10n.T("ux.history"), () => ShowHistory(false));
         if (_report is not null)

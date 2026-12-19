@@ -24,6 +24,13 @@ public partial class MainWindow : Window
         // detalhes e as restantes etapas antigas ficam acessíveis pela nav.
         SelectStage(PipelineStage.Diagnosticar);
         ShowRedesign();
+        // Um aparelho ligado/encontrado enquanto a bancada escondia o
+        // redesenho não teve o diagnóstico automático agendado — e o detetor
+        // não repete o evento de ligação de um aparelho que já conhece. Ao
+        // voltar, reavalia-se o aparelho ativo; as guardas internas continuam
+        // a impedir repetição do mesmo diagnóstico ou arranque durante outra
+        // operação.
+        if (_current is not null) MaybeQueueAutoScan(_current);
     }
 
     private void StageReparar_Click(object sender, RoutedEventArgs e) => ShowLegacyStage(PipelineStage.Reparar);

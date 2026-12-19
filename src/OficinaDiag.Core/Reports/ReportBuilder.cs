@@ -706,16 +706,16 @@ public static class ReportBuilder
         {
             var cls = $"grade-{SafeCssToken(grade.Value, "d")}";
             sb.AppendLine($"<div class=\"grade {cls}\"><span class=\"letter\">Grau {e(grade.Value)}</span>" +
-                $"<div class=\"verdict\">{e(grade.Detail)}</div></div>");
+                $"<div class=\"verdict\">{e(disclosure.Restricted ? grade.Detail : null)}</div></div>");
         }
 
-        if (parts is not null)
+        if (disclosure.Restricted && parts is not null)
             sb.AppendLine($"<p><b>Peças prováveis para reparação:</b> {e(parts)}</p>");
 
         // Saúde do aparelho — o número de vitrine vai proeminente; as linhas
         // health.* ficam fora da tabela (são derivadas, não verificações).
         if (r.Results.TryGetValue("health.score", out var health) && health.Status != "skipped")
-            sb.AppendLine($"<p><b>Saúde do aparelho:</b> {e(health.Value)} — {e(health.Detail)}</p>");
+            sb.AppendLine($"<p><b>Saúde do aparelho:</b> {e(health.Value)}{(disclosure.Restricted ? " — " + e(health.Detail) : "")}</p>");
 
         // Verificações relevantes para o cliente — agrupadas por estado.
         var shown = r.Results

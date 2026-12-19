@@ -23,6 +23,13 @@ public partial class MainWindow : Window
     private UserProfile _profile = UserProfile.Balcao;
     private DeviceStatePresentation? _statePresentation;
     private bool _zoneChecklistOpen;
+    // A entrada na app (primeira utilização ou consentimento do modo técnico)
+    // é um momento modal: ligar o cabo aqui não pode abrir o prompt do
+    // bugreport por baixo/à frente dela. O scan automático espera e arranca
+    // quando a entrada fecha — o aparelho continua ligado, não se perde nada.
+    private bool _firstRunOpen;
+    private bool _technicianConsentOpen;
+    private bool EntradaEmCurso => _firstRunOpen || _technicianConsentOpen;
     private DateTimeOffset? _deviceConnectedSince;
     private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
     // Costura do harness: ligar aparelhos sintéticos não pode abrir o prompt
@@ -39,15 +46,13 @@ public partial class MainWindow : Window
         {
             if (_busy) return;
             var tab = RedesignNav.CurrentTab;
+            // O perfil gravado nas Definições é aplicado no próprio
+            // Config_Click — vale para todos os caminhos que abrem o diálogo.
             Config_Click(ConfigButton, new RoutedEventArgs());
             UpdateHomeFooter();
-            // O perfil também se muda nas Definições — entra pelo mesmo
-            // portão do consentimento que o toggle do cabeçalho.
-            var chosen = ProfileStore.Load(_config);
-            if (chosen is not null && chosen != _profile) ApplyProfile(chosen.Value);
             RestoreTab(tab);
         };
-        RedesignHeader.ProfileRequested += (_, profile) => ApplyProfile(profile);
+        RedesignHeader.ProfileRequested += (_, profile) => { if (!_busy) ApplyProfile(profile); };
         RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
         RedesignNav.TabRequested += (_, tab) =>
         {
@@ -58,7 +63,8 @@ public partial class MainWindow : Window
             else if (tab == "entregar") ShowDelivery();
         };
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
-        HomeScreen.CancelOperationRequested += (_, _) => _opCts?.Cancel();
+        HomeScreen.CancelOperationRequested += (_, _) => RequestCancel();
+        HomeScreen.ScanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
         StateScreen.NextRequested += (_, next) =>
         {
             if (_busy) return;
@@ -75,6 +81,8 @@ public partial class MainWindow : Window
         };
         StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
+        StateScreen.RescanRequested += (_, _) => RescanFromState();
+        StateScreen.WorkbenchRequested += (_, _) => ShowLegacyStage(PipelineStage.Diagnosticar);
         StateScreen.AiRequested += (_, _) => Ai_Click(AiButton, new RoutedEventArgs());
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
@@ -118,8 +126,6 @@ public partial class MainWindow : Window
         InstallScreen.ShopRequested += (_, _) =>
         {
             Config_Click(ConfigButton, new RoutedEventArgs());
-            var profile = ProfileStore.Load(_config);
-            if (profile is not null && profile != _profile) ApplyProfile(profile.Value);
             ShowInstall();
         };
         InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
@@ -171,15 +177,29 @@ public partial class MainWindow : Window
     private bool ShowTechnicianConsent()
     {
         var dialog = new TechnicianConsentDialog { Owner = this };
-        if (dialog.ShowDialog() != true) return false;
-        TechnicianConsent.Accept(_config);
-        return true;
+        _technicianConsentOpen = true;
+        try
+        {
+            if (dialog.ShowDialog() != true) return false;
+            TechnicianConsent.Accept(_config);
+            return true;
+        }
+        finally
+        {
+            _technicianConsentOpen = false;
+            // Um aparelho ligado durante o consentimento foi adiado; com o
+            // modal fechado, o scan automático volta a poder arrancar. Se a
+            // primeira utilização ainda estiver por cima, o MaybeQueue sai
+            // logo e quem retoma é o CompleteFirstRun.
+            if (_current is not null) MaybeQueueAutoScan(_current);
+        }
     }
 
     /// <summary>Primeira utilização: cobre tudo até haver perfil escolhido.</summary>
     private void ShowFirstRun()
     {
         RedesignShell.IsEnabled = false;
+        _firstRunOpen = true;
         FirstRunScreen.Visibility = Visibility.Visible;
     }
 
@@ -197,8 +217,12 @@ public partial class MainWindow : Window
         RedesignHeader.CurrentProfile = profile;
         RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
         RedesignShell.IsEnabled = true;
+        _firstRunOpen = false;
         FirstRunScreen.Visibility = Visibility.Collapsed;
         RefreshResults();
+        // O aparelho ligado enquanto a pessoa escolhia perfil/idioma não
+        // correu scan nenhum — agora que a entrada fechou, cumpre-se a
+        // promessa do Início («o diagnóstico começa sozinho»).
         if (_current is not null) MaybeQueueAutoScan(_current);
     }
 
@@ -427,6 +451,7 @@ public partial class MainWindow : Window
         if (_report is null)
         {
             _statePresentation = null;
+            SyncRedesignConnection();
             HomeScreen.Visibility = Visibility.Visible;
             StateScreen.Visibility = Visibility.Collapsed;
             ChecklistScreen.Visibility = Visibility.Collapsed;
@@ -468,26 +493,82 @@ public partial class MainWindow : Window
 
     private string ConnectedText()
     {
-        if (_report is not null && !MatchesReport) return L10n.T("ux.saved");
+        // O separador fala do aparelho DO RELATÓRIO. Quando esse aparelho sai
+        // do USB (ou outro toma o lugar ativo), continuar a dizer «ligado»
+        // era uma mentira que sobrevivia até alguém trocar de separador.
+        if (_reportDeviceId is not null
+            && (_current is null || !DeviceIds.Same(_reportDeviceId, _current.Id)))
+            return L10n.T("state.device.disconnected");
+        if (_report is not null && _reportDeviceId is null) return L10n.T("ux.saved");
         if (_current is null || _deviceConnectedSince is not { } since) return "";
         var minutes = Math.Max(0, (int)(DateTimeOffset.Now - since).TotalMinutes);
         return minutes == 0 ? L10n.T("state.connected.now") : L10n.F("state.connected.min", minutes);
     }
 
+    /// <summary>Reflete ligar/desligar USB no Início e no separador já aberto.</summary>
+    private void SyncRedesignConnection()
+    {
+        if (_report is null)
+            HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy);
+        StateScreen.ScanCapable = _current is null
+            ? !_busy
+            : _current.State == "ready" && !_busy;
+        if (RedesignNav.Visibility == Visibility.Visible)
+            RedesignNav.DeviceStatus = ConnectedText();
+    }
+
+    /// <summary>
+    /// «Repetir diagnóstico» é uma repetição DO relatório aberto — não um
+    /// scan qualquer. Sem estas guardas o botão recolhia o aparelho errado
+    /// em dois casos reais: outro aparelho ligado entretanto (o relatório
+    /// aberto era substituído pelo scan de um telemóvel diferente, sem
+    /// aviso) e o mesmo aparelho em fastboot/recovery (a recolha adb falhava
+    /// e o relatório era substituído por uma leitura «sem resposta»). O
+    /// diagnóstico de um aparelho NOVO tem o seu caminho próprio no Início.
+    /// </summary>
+    private void RescanFromState()
+    {
+        if (_current is null)
+        {
+            NotifyUser(L10n.T("log.nodev"));
+            return;
+        }
+        if (_current.State != "ready")
+        {
+            NotifyUser(L10n.T("scan.rescan.notready"));
+            return;
+        }
+        if (_reportDeviceId is not null && !DeviceIds.Same(_reportDeviceId, _current.Id))
+        {
+            NotifyUser(L10n.T("scan.rescan.otherdev"));
+            return;
+        }
+        Scan_Click(ScanButton, new RoutedEventArgs());
+    }
+
     private void MaybeQueueAutoScan(DetectedDevice device)
     {
         // O Início promete — e a maqueta depende — que ligar o cabo chega.
-        // Uma tentativa por aparelho/sessão evita ciclar scans se o técnico
+        // Uma tentativa por ligação física evita ciclar scans se o técnico
         // recusar o consentimento do bugreport ou se a recolha falhar.
-        if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible) return;
-        if (device.State != "ready" || _busy || _zoneChecklistOpen || FirstRunScreen.Visibility == Visibility.Visible) return;
-        if (_report is not null && _reportDeviceId is not null) return;
-        if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
-        if (!_autoScanAttempted.Add(device.Id)) return;
+        if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible || EntradaEmCurso) return;
+        if (device.State != "ready" || _busy || _scanConsentOpen) return;
+        if (_zoneChecklistOpen || _reportDeviceId is not null) return;
+        if (_autoScanAttempted.Contains(device.Id)) return;
         Dispatcher.InvokeAsync(() =>
         {
-            if (_current?.Id == device.Id && !_busy && !_zoneChecklistOpen && _reportDeviceId is null && RedesignShell.Visibility == Visibility.Visible)
-                Scan_Click(ScanButton, new RoutedEventArgs());
+            if (_current?.Id == device.Id && !_busy && !_scanConsentOpen
+                && !_zoneChecklistOpen && _reportDeviceId is null
+                && RedesignShell.Visibility == Visibility.Visible && !EntradaEmCurso)
+            {
+                // A tentativa marca-se AQUI, depois de todas as guardas e
+                // imediatamente antes do arranque. Marcada no agendamento,
+                // um consentimento técnico que abrisse entretanto fazia o
+                // callback ser descartado com a tentativa já gasta — e o
+                // aparelho ficava sem diagnóstico automático o resto da sessão.
+                if (_autoScanAttempted.Add(device.Id))
+                    Scan_Click(ScanButton, new RoutedEventArgs());
+            }
         }, DispatcherPriority.Background);
     }
 

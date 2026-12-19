@@ -10,7 +10,7 @@ public partial class MainWindow : Window
 {
     private async void Test_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || BusyBar.Visibility == Visibility.Visible) return;
+        if (_busy) return;
         if (_current?.State != "ready" || (_report is not null && !MatchesReport))
         {
             NotifyUser(L10n.T("log.test.mismatch"));

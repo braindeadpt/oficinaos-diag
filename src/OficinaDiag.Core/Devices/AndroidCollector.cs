@@ -14,7 +14,17 @@ public sealed class AndroidCollector
     private readonly DeviceExec _exec;
     private readonly bool _securityAudit;
     private readonly bool _bugreportConsent;
+    private readonly int _scanBudgetMs;
     private CancellationToken _ct;
+
+    // Medido no A10 real do dono: o bugreport levou 148 s com o aparelho
+    // fresco e 165 s passadas horas de uso — o dumpstate cresce com os logs
+    // acumulados. 300 s cobrem essa deriva com margem; sem bugreport, 90 s
+    // já cobrem vários comandos hostis de 8–15 s. O teto é do SCAN TODO —
+    // não se somam minutos de bugreport a minutos de leituras.
+    internal const int ScanBudgetMs = 90_000;
+    internal const int ScanWithBugreportBudgetMs = 320_000;
+    internal const int BugreportTimeoutMs = 300_000;
 
     /// <param name="securityAudit">
     /// Falso no scan gratuito: a auditoria de segurança das apps é Pro
@@ -29,11 +39,15 @@ public sealed class AndroidCollector
     public AndroidCollector(string adbPath, bool securityAudit = true, bool bugreportConsent = false)
         : this(new DeviceExec(adbPath), securityAudit, bugreportConsent) { }
 
-    internal AndroidCollector(DeviceExec exec, bool securityAudit = true, bool bugreportConsent = false)
+    internal AndroidCollector(DeviceExec exec, bool securityAudit = true, bool bugreportConsent = false,
+        int? scanBudgetMs = null)
     {
         _exec = exec;
         _securityAudit = securityAudit;
         _bugreportConsent = bugreportConsent;
+        _scanBudgetMs = scanBudgetMs ?? (bugreportConsent
+            ? ScanWithBugreportBudgetMs
+            : ScanBudgetMs);
     }
 
     private async Task<string?> AdbAsync(string serial, DeviceCommand command, int timeoutMs = 8000)
@@ -87,13 +101,16 @@ public sealed class AndroidCollector
         return digits.Length is >= 14 and <= 17 ? digits[..15] : null;
     }
 
-    public async Task<DeviceReport> CollectAsync(string serial, CancellationToken ct = default)
+    public async Task<DeviceReport> CollectAsync(string serial, CancellationToken ct = default,
+        IProgress<AndroidScanProgress>? progress = null)
     {
-        _ct = ct;
         ct.ThrowIfCancellationRequested();
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budgetCts.CancelAfter(_scanBudgetMs);
+        _ct = budgetCts.Token;
         try
         {
-            return await CollectCoreAsync(serial);
+            return await CollectCoreAsync(serial, progress, ct, budgetCts);
         }
         finally
         {
@@ -101,10 +118,261 @@ public sealed class AndroidCollector
         }
     }
 
-    private async Task<DeviceReport> CollectCoreAsync(string serial)
+    private async Task<DeviceReport> CollectCoreAsync(string serial,
+        IProgress<AndroidScanProgress>? progress, CancellationToken operatorToken,
+        CancellationTokenSource budgetCts)
     {
         var r = new DeviceReport { Platform = "android" };
         r.Device.Serial = serial;
+
+        // Passos grandes e compreensíveis — o operador não precisa de saber
+        // que um `dumpsys` correu; precisa de ver que a recolha avança.
+        var plannedSteps = new List<string> { "identity", "security" };
+        if (_securityAudit) plannedSteps.Add("apps");
+        plannedSteps.Add("battery");
+        plannedSteps.Add("hardware");
+        plannedSteps.Add("logs");
+        if (_bugreportConsent) plannedSteps.Add("bugreport");
+        var totalSteps = plannedSteps.Count;
+        var completedSteps = new HashSet<string>(StringComparer.Ordinal);
+        var stepNumber = 0;
+        async Task RunStepAsync(string id, Func<Task> work)
+        {
+            stepNumber++;
+            progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps));
+            await work();
+            completedSteps.Add(id);
+        }
+        async Task<T> RunValueStepAsync<T>(string id, Func<Task<T>> work)
+        {
+            stepNumber++;
+            progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps));
+            var value = await work();
+            completedSteps.Add(id);
+            return value;
+        }
+
+        try
+        {
+            var props = await RunValueStepAsync("identity", () => CollectIdentityAsync(r, serial));
+            await RunStepAsync("security", () => CollectSecurityAsync(r, serial, props));
+
+            // Auditoria de segurança das apps (pacote Pro): origem dos installs,
+            // permissões sensíveis, acessibilidade, verificação de pacotes.
+            if (_securityAudit)
+                await RunStepAsync("apps", () => CollectAppAuditAsync(r, serial));
+
+            await RunStepAsync("battery", () => CollectBatteryAsync(r, serial));
+            await RunStepAsync("hardware", () => CollectHardwareAsync(r, serial));
+
+            // Logs de crash/ANR — o buffer -b crash do logcat guarda falhas de apps;
+            // o dropbox acumula crashes/ANRs/WTFs contados por tag. São quase sempre
+            // software (informativo) — falhas repetidas de componentes de sistema
+            // é que sugerem hardware.
+            await RunStepAsync("logs", () => CollectLogsAsync(r, serial));
+
+            if (_bugreportConsent)
+                await RunStepAsync("bugreport", () => CollectBugreportCountsAsync(r, serial));
+        }
+        catch (OperationCanceledException) when (budgetCts.IsCancellationRequested
+            && !operatorToken.IsCancellationRequested)
+        {
+            // Orçamento do scan, não cancelamento do operador: devolver o que
+            // já foi lido e nomear o que ficou por recolher. Nunca um relatório
+            // «completo» nem uma exceção que deita fora dados úteis.
+            var missing = plannedSteps
+                .Where(step => !completedSteps.Contains(step))
+                .Select(ScanStepLabelPt)
+                .ToArray();
+            if (missing.Length > 0)
+                r.Set("scan", "warn", "incompleto",
+                    $"tempo limite da recolha ({_scanBudgetMs / 1000} s) — não foi possível concluir: " +
+                    string.Join(", ", missing));
+            else if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
+                r.Set("scan", "fail", "sem resposta",
+                    "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
+            else
+                r.Set("scan", "pass", "completo",
+                    $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
+            return r;
+        }
+
+        // Se nem modelo nem OS vieram, o aparelho não respondeu (unauthorized,
+        // adb morto, driver) — reportar "completo" aqui escondia uma recolha vazia.
+        if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
+            r.Set("scan", "fail", "sem resposta",
+                "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
+        else
+            r.Set("scan", "pass", "completo",
+                $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
+        return r;
+    }
+
+    private static string ScanStepLabelPt(string step) => step switch
+    {
+        "identity" => "identidade e sistema",
+        "security" => "segurança e bloqueios",
+        "apps" => "apps e permissões",
+        "battery" => "bateria",
+        "hardware" => "armazenamento, memória e sensores",
+        "logs" => "registos de crashes",
+        "bugreport" => "contagens do bugreport",
+        _ => step,
+    };
+
+    /// <summary>
+    /// Interpreta o probe do dumpstate. A propriedade é a fonte principal; o
+    /// ps é fallback porque há builds em que o serviço fica órfão depois de
+    /// init já ter perdido o estado «running».
+    /// </summary>
+    internal static bool ParseDumpstateRunning(string? output)
+    {
+        if (output is null) return false;
+        foreach (var raw in output.Split('\n'))
+        {
+            var line = raw.Trim().TrimEnd('\r');
+            if (line == "running=1") return true;
+            if ((line.StartsWith("svcz=", StringComparison.Ordinal)
+                    || line.StartsWith("svc=", StringComparison.Ordinal))
+                && line.Split('=', 2)[^1] is "running" or "restarting" or "stopping")
+                return true;
+            if (line.Contains("dumpstate -S", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    private async Task<bool> DumpstateRunningAsync(string serial, CancellationToken ct)
+    {
+        try
+        {
+            var probe = await _exec.ExecuteAsync(serial, AdbCommands.ProbeDumpstate(), 2000, ct);
+            return ParseDumpstateRunning(probe.StandardOutput);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Pára um dumpstate órfão e espera pouco tempo pela saída. Usa
+    /// CancellationToken.None de propósito: é precisamente no cancelamento do
+    /// operador que esta limpeza tem de correr até ao fim.
+    /// </summary>
+    private async Task<bool> StopDumpstateAndWaitAsync(string serial)
+    {
+        try
+        {
+            await _exec.ExecuteAsync(serial, AdbCommands.StopDumpstate(), 3000, CancellationToken.None);
+            for (var i = 0; i < 5; i++)
+            {
+                if (!await DumpstateRunningAsync(serial, CancellationToken.None)) return true;
+                await Task.Delay(150);
+            }
+        }
+        catch { /* limpeza melhor-esforço — o relatório honesto fala por si */ }
+        return false;
+    }
+
+    /// <summary>Veredito de posse do slot de bugreport — ver comentário em FreeBugreportSlotAsync.</summary>
+    internal enum BugreportSlotVerdict { NoMarkers, OwnOrphan, BusyOther }
+
+    private static string BugreportDirPath =>
+        Path.Combine(Path.GetTempPath(), "oficinadiag-bugreport");
+
+    private static string SanitizeSerial(string serial)
+    {
+        var chars = serial.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray();
+        return new string(chars);
+    }
+
+    /// <summary>
+    /// Marcador de posse: a app grava `slot-<serial>-<pid>.active` antes de
+    /// ocupar o slot e apaga-o na limpeza. É a única forma de distinguir um
+    /// dumpstate órfão DESTA aplicação (o adb morreu mas o serviço Android
+    /// continuou) de uma recolha alheia — `adb bugreport` manual ou outra
+    /// instância viva da app — que não é nossa para interromper.
+    /// </summary>
+    internal static string BugreportMarkerPath(string serial, int pid) =>
+        Path.Combine(BugreportDirPath, $"slot-{SanitizeSerial(serial)}-{pid}.active");
+
+    /// <summary>
+    /// Classifica os marcadores existentes para um serial. BusyOther quando
+    /// algum pid vivo de OUTRA instância tem o slot; OwnOrphan quando só há
+    /// marcadores de processos mortos (ou do próprio — uma recolha anterior
+    /// interrompida neste processo sem finally limpo); NoMarkers quando não
+    /// há prova de posse da aplicação — o dumpstate ativo é alheio.
+    /// </summary>
+    internal static BugreportSlotVerdict ClassifyBugreportMarkers(
+        IEnumerable<string> markerFiles, int ourPid, Func<int, bool> pidAlive)
+    {
+        var sawOrphan = false;
+        foreach (var file in markerFiles)
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            var dash = name.LastIndexOf('-');
+            if (dash < 0 || !int.TryParse(name[(dash + 1)..], out var pid)) continue;
+            if (pid == ourPid || !pidAlive(pid)) sawOrphan = true;
+            else return BugreportSlotVerdict.BusyOther;   // instância viva — busy ganha sempre
+        }
+        return sawOrphan ? BugreportSlotVerdict.OwnOrphan : BugreportSlotVerdict.NoMarkers;
+    }
+
+    private IEnumerable<string> BugreportMarkersFor(string serial)
+    {
+        try
+        {
+            return Directory.Exists(BugreportDirPath)
+                ? Directory.GetFiles(BugreportDirPath, $"slot-{SanitizeSerial(serial)}-*.active")
+                : Array.Empty<string>();
+        }
+        catch { return Array.Empty<string>(); }
+    }
+
+    private static bool PidAlive(int pid)
+    {
+        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return !p.HasExited; }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Liberta o único slot de bugreport do Android antes de o ocupar —
+    /// mas só de um órfão confirmado da própria aplicação. Uma recolha
+    /// alheia em curso (manual ou de outra instância viva) não é interrompida:
+    /// o relatório fica honestamente ocupado em vez de roubar o serviço.
+    /// </summary>
+    private async Task<(bool Free, string? BusyNote)> FreeBugreportSlotAsync(string serial)
+    {
+        if (!await DumpstateRunningAsync(serial, _ct)) return (true, null);
+        var verdict = ClassifyBugreportMarkers(
+            BugreportMarkersFor(serial), Environment.ProcessId, PidAlive);
+        if (verdict != BugreportSlotVerdict.OwnOrphan)
+            return (false, "outra recolha de bugreport em curso no aparelho");
+        // Órfão confirmado: limpa os marcadores mortos e termina o serviço.
+        foreach (var stale in BugreportMarkersFor(serial))
+            try { File.Delete(stale); } catch { }
+        return await StopDumpstateAndWaitAsync(serial)
+            ? (true, null)
+            : (false, "há um dumpstate que não foi possível terminar");
+    }
+
+    /// <summary>
+    /// Melhor-esforço depois de sucesso, falha, timeout ou cancelamento. Só
+    /// mexe no serviço quando fomos nós a ocupar o slot (o marcador existe) —
+    /// parar aqui um dumpstate alheio teria o mesmo roubo que se evita à entrada.
+    /// </summary>
+    private async Task CleanupBugreportSlotAsync(string serial)
+    {
+        try
+        {
+            var marker = BugreportMarkerPath(serial, Environment.ProcessId);
+            if (!File.Exists(marker)) return;
+            if (await DumpstateRunningAsync(serial, CancellationToken.None))
+                await StopDumpstateAndWaitAsync(serial);
+        }
+        catch { /* a limpeza não pode substituir o resultado do scan por uma exceção */ }
+    }
+
+    private async Task<Dictionary<string, string>> CollectIdentityAsync(DeviceReport r, string serial)
+    {
         var props = await PropsAsync(serial);
         string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
         r.Device.Brand = Prop("ro.product.brand");
@@ -154,6 +422,13 @@ public sealed class AndroidCollector
                     : simLocked ? "cartão pede PIN/PUK — não é defeito do telefone" : null,
                 string.IsNullOrWhiteSpace(carrier) ? null : $"operadora: {carrier}",
                 }.Where(s => s is not null)));
+
+        return props;
+    }
+
+    private async Task CollectSecurityAsync(DeviceReport r, string serial, Dictionary<string, string> props)
+    {
+        string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
 
         // IMEI — service call funciona no shell de muitos dispositivos;
         // quando o fabricante bloqueia, sai como "info" sem quebrar o scan.
@@ -227,12 +502,10 @@ public sealed class AndroidCollector
                 "software modificável — afeta garantia e valor de retoma");
         else if (flashLocked == "1" || oemUnlock == "0")
             r.Set("security.oemunlock", "pass", "bootloader bloqueado");
+    }
 
-        // Auditoria de segurança das apps (pacote Pro): origem dos installs,
-        // permissões sensíveis, acessibilidade, verificação de pacotes.
-        if (_securityAudit)
-            await CollectAppAuditAsync(r, serial);
-
+    private async Task CollectHardwareAsync(DeviceReport r, string serial)
+    {
         // Desgaste NAND (eMMC life_time / pre_eol) — raro sem root, mas quando
         // exposto é um aviso "vai morrer" que nenhuma app de cliente mostra.
         var nandProbe = (await AdbAsync(serial, AdbCommands.ProbeEmmcLife()))?.Trim();
@@ -253,8 +526,6 @@ public sealed class AndroidCollector
         else
             r.Set("storage.wear", "unavailable", "não disponível neste aparelho",
                 "UFS e a maioria dos eMMC modernos não expõem life_time ao shell");
-
-        await CollectBatteryAsync(r, serial);
 
         // Storage
         var df = await AdbAsync(serial, AdbCommands.DfData());
@@ -291,25 +562,6 @@ public sealed class AndroidCollector
         var uptime = (await AdbAsync(serial, AdbCommands.Uptime()))?.Trim();
         if (!string.IsNullOrWhiteSpace(uptime))
             r.Raw["uptime"] = uptime;
-
-        // Logs de crash/ANR — o buffer -b crash do logcat guarda falhas de apps;
-        // o dropbox acumula crashes/ANRs/WTFs contados por tag. São quase sempre
-        // software (informativo) — falhas repetidas de componentes de sistema
-        // é que sugerem hardware.
-        await CollectLogsAsync(r, serial);
-
-        if (_bugreportConsent)
-            await CollectBugreportCountsAsync(r, serial);
-
-        // Se nem modelo nem OS vieram, o aparelho não respondeu (unauthorized,
-        // adb morto, driver) — reportar "completo" aqui escondia uma recolha vazia.
-        if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
-            r.Set("scan", "fail", "sem resposta",
-                "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
-        else
-            r.Set("scan", "pass", "completo",
-                $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
-        return r;
     }
 
     /// <summary>
@@ -389,6 +641,14 @@ public sealed class AndroidCollector
             r.Set("battery.charge_now", "info", $"{cc / 1000} mAh",
                 "carga atual medida pelo fuel gauge");
 
+        // Samsung OneUI: mSavedBatteryAsoc já veio no primeiro dumpsys —
+        // gravação provisória ANTES dos probes em baixo. Se o orçamento
+        // expirar no sysfs/batterystats, o relatório parcial não deita fora
+        // uma leitura que já estava na mão; a capacidade real, quando
+        // existe, sobrescreve esta entrada mais abaixo.
+        if (AndroidDecisions.CapacityFromSavedAsoc(AdbParsing.ParseSavedAsoc(batt)) is { } savedEarly)
+            r.Set("battery.capacity", savedEarly.Status, savedEarly.Value, savedEarly.Note);
+
         // Ciclos + capacidade real onde o fabricante expõe (Samsung, Pixel…).
         // Um só shell para todos os nós sysfs — cada `adb shell cat` custava
         // um roundtrip inteiro. Xiaomi/Qualcomm expõem a capacidade no nó
@@ -450,11 +710,9 @@ public sealed class AndroidCollector
                 (pct < 80 ? "bateria degradada" : "saúde boa"));
         }
 
-        // Samsung OneUI sem charge_full no sysfs: mSavedBatteryAsoc é a saúde
-        // calculada pelo fuel gauge (86 = 86%) — melhor que nada.
-        if (!r.Results.ContainsKey("battery.capacity")
-            && AndroidDecisions.CapacityFromSavedAsoc(AdbParsing.ParseSavedAsoc(batt)) is { } saved)
-            r.Set("battery.capacity", saved.Status, saved.Value, saved.Note);
+        // A leitura Samsung (mSavedBatteryAsoc) já foi gravada
+        // provisoriamente antes do probe sysfs — se a capacidade real não
+        // apareceu, é ela que fica.
 
         // Capacidade aprendida pelo Android (batterystats) — fallback quando o
         // fabricante não expõe charge_full. O 1000 mAh que o Android estima
@@ -693,6 +951,17 @@ public sealed class AndroidCollector
         var appCrashes = crashBuf?.Split('\n')
             .Count(l => l.Contains("FATAL EXCEPTION")) ?? 0;
 
+        if (crashBuf is not null && crashBuf.Length > 0)
+            r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
+
+        // Gravação incremental: o logcat já foi lido — se o orçamento expirar
+        // no dropbox a seguir, o relatório parcial fica com os crashes de
+        // apps em vez de deitar fora o que já estava na mão. A contagem
+        // completa sobrescreve esta entrada quando o dropbox responde.
+        r.Set("logs.crashes", "info",
+            $"{appCrashes} app crashes — ANRs/sistema por recolher",
+            "crashes de apps = software, informativo — não é defeito de hardware");
+
         var drop = await AdbAsync(serial, AdbCommands.ReadDropboxCrashCounts(), 10000);
         var anrs = 0; var sysCrashes = 0;
         if (drop is not null)
@@ -704,9 +973,6 @@ public sealed class AndroidCollector
                 .Where(l => l.Contains("system_"))
                 .Sum(l => int.TryParse(l.Trim().Split(' ')[0], out var n) ? n : 0);
         }
-
-        if (crashBuf is not null && crashBuf.Length > 0)
-            r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
 
         r.Set("logs.crashes",
             sysCrashes > 3 ? "warn" : "info",
@@ -723,6 +989,28 @@ public sealed class AndroidCollector
     /// </summary>
     private async Task CollectBugreportCountsAsync(DeviceReport r, string serial)
     {
+        try
+        {
+            await CollectBugreportCountsCoreAsync(r, serial);
+        }
+        finally
+        {
+            // A limpeza é independente do cancelamento de propósito — um
+            // dumpstate a correr no aparelho não pode ficar preso por o
+            // operador ter desistido. Mas o cancelamento não se perde por
+            // causa disso: verifica-se DEPOIS da limpeza, no fim.
+            await CleanupBugreportSlotAsync(serial);
+            try { File.Delete(BugreportMarkerPath(serial, Environment.ProcessId)); } catch { }
+        }
+        // Sem esta verificação, um cancelamento que chegasse durante a
+        // limpeza final era engolido: o relatório voltava «completo» e o
+        // diagnóstico cancelado era gravado no histórico. O filtro do
+        // orçamento em CollectCoreAsync distingue operador de tempo limite.
+        _ct.ThrowIfCancellationRequested();
+    }
+
+    private async Task CollectBugreportCountsCoreAsync(DeviceReport r, string serial)
+    {
         // Pasta dedicada: se a app morrer a meio da recolha, o zip com dados
         // pessoais não fica esquecido no temp comum — a recolha seguinte
         // purga qualquer resíduo antes de produzir o seu.
@@ -737,10 +1025,52 @@ public sealed class AndroidCollector
         var tmp = Path.Combine(dir, $"br-{Guid.NewGuid():N}.zip");
         try
         {
-            // O bugreport demora minutos — 4 min de teto. O DeviceExec mata
-            // a árvore do adb em timeout/cancelamento, como fazia o processo dedicado.
-            await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), 240000, _ct);
+            // Um dumpstate anterior fica vivo no aparelho quando o cliente adb
+            // é morto — o processo host desaparece mas o serviço Android
+            // continua e o bugreport seguinte sai imediatamente com
+            // «Previous sys dump ... is running». O slot é único: libertamo-lo
+            // antes de ocupar, e o finally volta a limpar no cancelamento.
+            var slot = await FreeBugreportSlotAsync(serial);
+            if (!slot.Free)
+            {
+                r.Set("logs.bugreport", "skipped", "slot de bugreport ocupado",
+                    $"{slot.BusyNote} — contagens profundas indisponíveis");
+                return;
+            }
+
+            // Marcador de posse ANTES de ocupar o slot: é o que distingue um
+            // órfão nosso de uma recolha alheia num scan futuro — ver
+            // BugreportMarkerPath. Apagado no finally do chamador. Se nem o
+            // marcador se consegue escrever, o zip (na mesma pasta) também
+            // não nasceria — ocupar o slot era desperdício certo.
+            try
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(BugreportMarkerPath(serial, Environment.ProcessId), "");
+            }
+            catch
+            {
+                r.Set("logs.bugreport", "skipped", "pasta temporária inacessível",
+                    "não foi possível escrever na pasta temporária — contagens profundas indisponíveis");
+                return;
+            }
+
+            // O bugreport domina o orçamento quando o operador o consente:
+            // 300 s de comando dentro dos 320 s do scan (o A10 real mediu
+            // 148 s fresco e 165 s depois de horas de uso — a margem cobre
+            // aparelhos mais lentos e com mais logs). O DeviceExec mata a
+            // árvore do adb em timeout/cancelamento.
+            var result = await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), BugreportTimeoutMs, _ct);
+            // Cancelamento/orçamento vence sempre o resultado do processo —
+            // numa corrida aos 165/180 s nenhum timeout local pode engolir o
+            // motivo real da interrupção.
             _ct.ThrowIfCancellationRequested();
+            if (result.TimedOut)
+            {
+                r.Set("logs.bugreport", "skipped", "tempo limite",
+                    $"o bugreport não terminou em {BugreportTimeoutMs / 1000} s — contagens profundas indisponíveis");
+                return;
+            }
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
             {
                 r.Set("logs.bugreport", "skipped", "bugreport não produzido",
@@ -763,6 +1093,8 @@ public sealed class AndroidCollector
         }
         finally
         {
+            // O slot é limpo pelo chamador depois deste método — aqui fica
+            // só o zip, que é deste escopo.
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
         }
     }

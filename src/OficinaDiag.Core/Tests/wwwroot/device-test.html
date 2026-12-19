@@ -82,6 +82,7 @@
     <button id="earNo">NÃO ouvi</button>
   </div>
   <div class="srow"><span>Microfone</span><span class="st" id="s-mic">…</span></div>
+  <div id="micHint" style="font-size:.85em;opacity:.8">Fala, assobia ou bate palmas durante os 5 segundos de escuta.</div>
   <button id="micBtn" style="display:none">TESTAR MICROFONE</button>
   <button id="vibBtn">VIBRAR — sentiste?</button>
   <div id="vibAsk" style="display:none">
@@ -289,7 +290,13 @@ function startMultiTouch(touchHit, edgeHitCount){
     document.getElementById('mtCount').textContent=maxSeen;
     document.getElementById('mtLive').textContent = live>0 ? live+' dedo(s) agora' : '…';
   };
+  const emControlo=e=>e.target && e.target.closest && e.target.closest('button');
   const onDown=e=>{
+    // Só se ignora o toque ISOLADO em cima do «Continuar» — é o operador a
+    // avançar, não um dedo de teste. Com vários dedos ativos o evento conta
+    // todos, mesmo os que estão sobre o botão: sem isto, um quinto dedo
+    // pousado no botão era ignorado e o máximo ficava em 4 conforme a ordem.
+    if(emControlo(e) && (!e.touches || e.touches.length<=1)) return;
     live = e.touches ? e.touches.length : live+1;
     if(live>maxSeen) maxSeen=live;
     paint();
@@ -301,7 +308,12 @@ function startMultiTouch(touchHit, edgeHitCount){
   panel.addEventListener('touchcancel',onUp,{passive:true});
   // rato/pen para desktop
   let ptrs=new Set();
-  panel.addEventListener('pointerdown',e=>{ptrs.add(e.pointerId);live=ptrs.size;if(live>maxSeen)maxSeen=live;paint();});
+  panel.addEventListener('pointerdown',e=>{
+    // mesma regra do toque: clique isolado no botão não é dedo de teste,
+    // mas um ponteiro que se junta a outros já ativos conta sempre
+    if(emControlo(e) && ptrs.size===0) return;
+    ptrs.add(e.pointerId);live=ptrs.size;if(live>maxSeen)maxSeen=live;paint();
+  });
   panel.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);live=ptrs.size;paint();});
   panel.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);live=ptrs.size;paint();});
   document.getElementById('mtNext').onclick=()=>{
@@ -459,6 +471,7 @@ if(D.micAvailability(window)==='available'){
         result.sensors.mic=ok?'ok':'fail';
         setSt('s-mic', ok?'sinal ✓':'sem sinal', ok?'ok':'no');
         mb.textContent=ok?'MICROFONE OK ✓':'NÃO ouviu nada — repetir';
+        if(!ok) mb.disabled=false;
       };
       setSt('s-mic','a ouvir…','warn');
       tick();

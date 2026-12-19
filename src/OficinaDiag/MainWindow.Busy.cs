@@ -1,19 +1,33 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
+using OficinaDiag.Devices;
 
 namespace OficinaDiag;
 
 public partial class MainWindow
 {
     private CancellationTokenSource? _opCts;
+    private AndroidScanProgress? _scanProgress;
+    private DateTimeOffset _scanProgressStarted;
+    private DispatcherTimer? _scanProgressTimer;
 
     private void BeginBusy(string text, bool cancellable)
     {
         _busy = true;
         _opCts = new CancellationTokenSource();
         BusyText.Text = text;
+        BusyProgress.IsIndeterminate = true;
+        BusyProgress.Value = 0;
         BusyCancelButton.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
-        BusyBar.Visibility = Visibility.Visible;
+        BusyCancelButton.IsEnabled = true;
+        // O Início já tem o cartão/rodapé de operação do redesenho. Nos outros
+        // ecrãs — sobretudo Estado → «Repetir diagnóstico» — a barra partilhada
+        // é a única prova de vida; sem ela um bugreport consentido parecia
+        // congelar a janela durante minutos.
+        var homeHandlesOperation = RedesignShell.Visibility == Visibility.Visible
+            && HomeScreen.Visibility == Visibility.Visible;
+        BusyBar.Visibility = homeHandlesOperation ? Visibility.Collapsed : Visibility.Visible;
         HomeScreen.SetOperation(true, text);
         Workspace.IsEnabled = HomeScreen.Visibility == Visibility.Visible;
         RedesignNav.IsEnabled = false;
@@ -25,8 +39,10 @@ public partial class MainWindow
 
     private void EndBusy()
     {
-        if (BusyBar.Visibility != Visibility.Visible) return;
+        if (!_busy) return;
         BusyBar.Visibility = Visibility.Collapsed;
+        _scanProgress = null;
+        _scanProgressTimer?.Stop();
         HomeScreen.SetOperation(false, "");
         BusyText.Text = "";
         BusyCancelButton.Visibility = Visibility.Collapsed;
@@ -42,7 +58,60 @@ public partial class MainWindow
         SyncReportButtons();
     }
 
-    private void BusyCancel_Click(object sender, RoutedEventArgs e) => _opCts?.Cancel();
+    private void UpdateScanProgress(AndroidScanProgress progress)
+    {
+        // O Progress<T> entra por dispatcher e pode chegar depois do EndBusy —
+        // um evento atrasado não ressuscita o rodapé de uma operação fechada.
+        if (!_busy) return;
+        if (_scanProgress is null) _scanProgressStarted = DateTimeOffset.UtcNow;
+        _scanProgress = progress;
+        if (_scanProgressTimer is null)
+        {
+            _scanProgressTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _scanProgressTimer.Tick += (_, _) => PaintScanProgress();
+        }
+        if (!_scanProgressTimer.IsEnabled) _scanProgressTimer.Start();
+        PaintScanProgress();
+    }
+
+    private void PaintScanProgress()
+    {
+        if (_scanProgress is not { } progress) return;
+        // Depois do cancelamento o texto «a cancelar…» é a única verdade útil —
+        // o relógio do passo já não volta a escrever por cima.
+        if (_opCts?.IsCancellationRequested == true) return;
+        var step = L10n.T($"scan.step.{progress.StepId}");
+        var elapsed = DateTimeOffset.UtcNow - _scanProgressStarted;
+        var clock = elapsed.ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
+        var text = L10n.F("busy.scan.step", progress.StepNumber, progress.TotalSteps, step, clock);
+        // Percentagem de passos CONCLUÍDOS: o último passo nunca mostra 100%
+        // enquanto ainda está a correr — uma barra cheia parada era outra mentira.
+        var percent = progress.TotalSteps == 0 ? 0 : (progress.StepNumber - 1) * 100.0 / progress.TotalSteps;
+        BusyText.Text = text;
+        BusyProgress.IsIndeterminate = false;
+        BusyProgress.Value = percent;
+        HomeScreen.SetOperation(true, text, percent);
+    }
+
+    private void BusyCancel_Click(object sender, RoutedEventArgs e) => RequestCancel();
+
+    /// <summary>
+    /// Cancela a operação viva com reação imediata. O unwinding pode demorar
+    /// segundos quando há limpeza do aparelho a correr no fim (ex.: o slot do
+    /// bugreport) — sem feedback o operador clicava outra vez por achar que o
+    /// clique não tinha sido ouvido.
+    /// </summary>
+    private void RequestCancel()
+    {
+        if (_opCts is not { IsCancellationRequested: false } cts) return;
+        cts.Cancel();
+        BusyCancelButton.IsEnabled = false;
+        var cancelling = L10n.T("busy.cancelling");
+        BusyText.Text = cancelling;
+        HomeScreen.SetOperation(true, cancelling,
+            BusyProgress.IsIndeterminate ? null : BusyProgress.Value);
+        HomeScreen.MarkOperationCancelling();
+    }
 
     private IEnumerable<Button> BusyBlockedButtons()
     {

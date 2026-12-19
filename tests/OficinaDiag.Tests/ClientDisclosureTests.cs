@@ -22,6 +22,21 @@ public class ClientDisclosureTests
     }
 
     [Fact]
+    public void DerivedDetailsAlsoRequireOptIn()
+    {
+        var report = new DeviceReport();
+        report.Set("grade.overall", "info", "D", "PRIVATE_GRADE");
+        report.Set("health.score", "info", "60", "PRIVATE_HEALTH");
+        report.Set("suggest.parts", "info", "PRIVATE_REPAIR");
+        var preview = ReportBuilder.ToClientHtml(report, new ReportBuilder.ClientDisclosure());
+        Assert.DoesNotContain("PRIVATE_", preview);
+        var optedIn = ReportBuilder.ToClientHtml(report, new ReportBuilder.ClientDisclosure(Restricted: true));
+        Assert.Contains("PRIVATE_GRADE", optedIn);
+        Assert.Contains("PRIVATE_HEALTH", optedIn);
+        Assert.Contains("PRIVATE_REPAIR", optedIn);
+    }
+
+    [Fact]
     public void SerialAndNotesRequireOptIn()
     {
         var report = new DeviceReport();

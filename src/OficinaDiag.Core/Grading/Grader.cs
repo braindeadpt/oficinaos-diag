@@ -225,8 +225,14 @@ public static class Grader
         // ── scan falhado: recolha incompleta — teto B, nunca A ───────────
         // Um scan que morreu a meio leu só parte do aparelho. E se nem um
         // check crítico foi lido, não há base para grau nenhum ("—" abaixo).
-        var criticalRead = CriticalChecks.Any(r.Results.ContainsKey);
-        var scanFailed = Stat("scan") is "fail";
+        // Leitura crítica exige um RESULTADO — a presença da chave não
+        // chega: security.bootloader gravado como `skipped` (prop ausente
+        // neste modelo) ou bateria `unavailable` não medem nada, e um scan
+        // parcial só com isso não pode sair com grau B — fica sem grau.
+        var criticalRead = CriticalChecks.Any(k =>
+            r.Results.TryGetValue(k, out var critical)
+            && critical.Status is not "skipped" and not "unavailable");
+        var scanFailed = Stat("scan") is "fail" or "warn";
         if (scanFailed && criticalRead)
             Cap(1, "recolha incompleta — o grau reflete só o que foi lido");
 

@@ -12,6 +12,10 @@ public partial class HomeView : UserControl
     private string _toolLabel = "";
     private bool _toolReady;
     private string? _toolMissing;
+    private string? _deviceLabel;
+    private bool _deviceCanScan;
+    private bool _operationRunning;
+    private double? _operationPercent;
 
     public HomeView()
     {
@@ -28,6 +32,7 @@ public partial class HomeView : UserControl
 
     public event EventHandler? TodayRequested;
     public event EventHandler? CancelOperationRequested;
+    public event EventHandler? ScanRequested;
 
 
     private void Home_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
@@ -98,7 +103,8 @@ public partial class HomeView : UserControl
     {
         TitleText.Text = L10n.T("home.title");
         SubtitleText.Text = L10n.T("home.subtitle");
-        PreviewPhone.ShowConnection(false, L10n.T("home.phone.placeholder"));
+        PaintDevice();
+        ScanButton.Content = L10n.T("home.scan.action");
         AndroidTab.Content = L10n.T("home.tab.android");
         IphoneTab.Content = L10n.T("home.tab.iphone");
         HowToButton.Content = L10n.T("home.howto");
@@ -113,6 +119,7 @@ public partial class HomeView : UserControl
         AutomationProperties.SetName(IphoneTab, L10n.T("home.tab.iphone"));
         AutomationProperties.SetName(HowToButton, L10n.T("home.howto"));
         AutomationProperties.SetName(TroubleButton, L10n.T("home.trouble"));
+        AutomationProperties.SetName(ScanButton, L10n.T("home.scan.action"));
         AutomationProperties.SetName(ToolProgress, L10n.T("home.tools.preparing"));
         AutomationProperties.SetName(CancelOperationButton, L10n.T("busy.cancel"));
     }
@@ -188,21 +195,52 @@ public partial class HomeView : UserControl
         }
     }
 
-    /// <summary>Mostra uma operação real da bancada no rodapé, com cancelamento quando existe.</summary>
-    public void SetOperation(bool running, string label)
+    /// <summary>O aparelho ligado, quando existe — o desenho deixa de ser um placeholder mudo.</summary>
+    public void SetDevice(string? label, bool canScan)
     {
-        PreviewPhone.ShowConnection(running, running ? label : L10n.T("home.phone.placeholder"));
+        _deviceLabel = string.IsNullOrWhiteSpace(label) ? null : label;
+        _deviceCanScan = canScan;
+        PaintDevice();
+    }
+
+    private void PaintDevice()
+    {
+        PreviewPhone.ShowConnection(_operationRunning, _deviceLabel ?? L10n.T("home.phone.placeholder"), _operationPercent);
+        ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    /// <summary>Mostra uma operação real da bancada no rodapé, com cancelamento quando existe.</summary>
+    public void SetOperation(bool running, string label, double? percent = null)
+    {
+        _operationRunning = running;
+        _operationPercent = running ? percent : null;
+        PaintDevice();
         if (!running)
         {
+            CancelOperationButton.IsEnabled = true;
             PaintToolProgress();
             return;
         }
         ToolStatusText.Text = label;
-        ToolProgress.IsIndeterminate = SystemParameters.ClientAreaAnimation;
+        ToolProgress.IsIndeterminate = percent is null && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+        if (percent is { } value)
+        {
+            ToolProgress.Value = value;
+            ToolPercentText.Text = $"{value:0} %";
+            ToolPercentText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ToolPercentText.Visibility = Visibility.Collapsed;
+        }
         ToolProgress.Visibility = Visibility.Visible;
-        ToolPercentText.Visibility = Visibility.Collapsed;
         CancelOperationButton.Visibility = Visibility.Visible;
     }
+
+    /// <summary>Cancelamento pedido — o botão morre para não haver segundo clique no escuro.</summary>
+    public void MarkOperationCancelling() => CancelOperationButton.IsEnabled = false;
 
     public void SetShop(bool paired, string? shopName, int diagnosticsToday)
     {
@@ -251,6 +289,9 @@ public partial class HomeView : UserControl
 
     private void Today_Click(object sender, RoutedEventArgs e) =>
         TodayRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Scan_Click(object sender, RoutedEventArgs e) =>
+        ScanRequested?.Invoke(this, EventArgs.Empty);
 
     private void CancelOperation_Click(object sender, RoutedEventArgs e) =>
         CancelOperationRequested?.Invoke(this, EventArgs.Empty);

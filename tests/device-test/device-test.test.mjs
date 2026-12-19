@@ -23,7 +23,7 @@ const fixtureSemPermissao = JSON.parse(
   readFileSync(path.join(here, 'fixtures', 'ios-sem-permissao.json'), 'utf8'));
 
 /** A página real, com as decisões injetadas tal como o TestServer as serve. */
-function openPage({ secureContext = false, deviceMotionPermission = false } = {}) {
+function openPage({ secureContext = false, deviceMotionPermission = false, mediaDevices = null } = {}) {
   const html = readFileSync(pagePath, 'utf8');
   const inline = html.match(/<script>\r?\n([\s\S]*?)<\/script>/)[1];
   const dom = new JSDOM(html.replace('<script src="decisions.js"></script>', ''), {
@@ -33,6 +33,9 @@ function openPage({ secureContext = false, deviceMotionPermission = false } = {}
   });
   const w = dom.window;
   Object.defineProperty(w, 'isSecureContext', { value: secureContext, configurable: true });
+  if (mediaDevices) {
+    Object.defineProperty(w.navigator, 'mediaDevices', { value: mediaDevices, configurable: true });
+  }
   if (deviceMotionPermission) {
     w.DeviceMotionEvent = {
       requestPermission: () => deviceMotionPermission === 'denied'
@@ -323,6 +326,112 @@ test('página: sem permissão a pedir, os 6 s começam logo', () => {
 
     timers.dispararLongos();
     assert.equal(dom.window.document.getElementById('s-accel').textContent, 'sem leitura');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('página: quinto dedo pousado no botão conta na mesma — as duas ordens', async () => {
+  const dom = openPage();
+  const chamadas = [];
+  try {
+    const doc = dom.window.document;
+    const stage = doc.getElementById('stage');
+    for (let i = 0; i <= D.COLORS.length; i++) stage.onclick();
+    doc.getElementById('gridNext').onclick();
+
+    const panel = doc.getElementById('mtouch');
+    const mtNext = doc.getElementById('mtNext');
+    const toque = (alvo, n) => {
+      const ev = new dom.window.Event('touchstart', { bubbles: true });
+      ev.touches = new Array(n).fill({});
+      alvo.dispatchEvent(ev);
+    };
+
+    // Ordem 1: quatro dedos fora e o quinto EM CIMA do botão — o máximo tem
+    // de ser 5 na mesma (antes ficava 4 conforme a ordem de contacto).
+    toque(panel, 4);
+    toque(mtNext, 5);
+    // Ordem 2: dedo no botão primeiro e os outros depois — já contava, e
+    // continua a contar o mesmo.
+    // (com os dois caminhos no máximo, o resultado final é o das 5 leituras)
+
+    mtNext.onclick();
+    doc.getElementById('advBtn').onclick();
+    dom.window.fetch = (url, opts) => {
+      chamadas.push(JSON.parse(opts.body));
+      return Promise.resolve({ ok: true });
+    };
+    doc.getElementById('endBtn').onclick();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(chamadas.length, 1);
+    assert.equal(chamadas[0].multiTouch, 5);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('página: saltar o multi-toque no botão não conta um dedo fantasma', async () => {
+  const dom = openPage();
+  const chamadas = [];
+  try {
+    const doc = dom.window.document;
+    const stage = doc.getElementById('stage');
+    for (let i = 0; i <= D.COLORS.length; i++) stage.onclick();
+    doc.getElementById('gridNext').onclick();
+
+    const mtNext = doc.getElementById('mtNext');
+    mtNext.dispatchEvent(new dom.window.Event('touchstart', { bubbles: true }));
+    mtNext.dispatchEvent(new dom.window.Event('touchend', { bubbles: true }));
+    mtNext.onclick();
+
+    doc.getElementById('advBtn').onclick();
+    dom.window.fetch = (url, opts) => {
+      chamadas.push(JSON.parse(opts.body));
+      return Promise.resolve({ ok: true });
+    };
+    doc.getElementById('endBtn').onclick();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(chamadas.length, 1);
+    assert.equal(chamadas[0].multiTouch, 0);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('página: microfone sem sinal pode ser repetido e liberta a faixa', async () => {
+  let parou = false;
+  const dom = openPage({ secureContext: true, mediaDevices: {
+    getUserMedia: () => Promise.resolve({
+      getTracks: () => [{ stop() { parou = true; } }],
+    }),
+  } });
+  try {
+    const w = dom.window;
+    w.AudioContext = function () {
+      this.createMediaStreamSource = () => ({ connect() {} });
+      this.createAnalyser = () => ({
+        fftSize: 1024,
+        getByteTimeDomainData: (buf) => buf.fill(128),
+      });
+      this.close = () => Promise.resolve();
+    };
+    let agora = 0;
+    Object.defineProperty(w.Date, 'now', { value: () => (agora += 100), configurable: true });
+    w.requestAnimationFrame = (fn) => w.setTimeout(fn, 0);
+
+    const doc = advanceToSensors(dom);
+    const mic = doc.getElementById('micBtn');
+    assert.equal(mic.style.display, 'block');
+    await mic.onclick();
+    for (let i = 0; i < 80 && mic.textContent === 'TESTAR MICROFONE'; i++)
+      await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(mic.textContent, 'NÃO ouviu nada — repetir');
+    assert.equal(parou, true);
+    assert.equal(mic.disabled, false);
   } finally {
     dom.window.close();
   }

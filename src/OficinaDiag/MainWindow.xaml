@@ -278,27 +278,6 @@
             <!-- actions -->
             <Border Grid.Row="3" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,10">
                 <StackPanel>
-                    <Border x:Name="BusyBar" Visibility="Collapsed" Margin="0,0,0,8"
-                            Background="{DynamicResource PanelBrush}"
-                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="10,6">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <ProgressBar IsIndeterminate="True" Height="6" VerticalAlignment="Center"
-                                         Background="{DynamicResource PanelBrush}"
-                                         BorderBrush="{DynamicResource LineBrush}"
-                                         Foreground="{DynamicResource AccentBrush}"/>
-                            <TextBlock x:Name="BusyText" Grid.Column="1" VerticalAlignment="Center"
-                                       Margin="10,0,0,0" FontFamily="{DynamicResource UiFont}"
-                                       FontSize="12" Foreground="{DynamicResource DimBrush}"/>
-                            <Button x:Name="BusyCancelButton" Grid.Column="2" VerticalAlignment="Center"
-                                    Style="{DynamicResource TermButton}" Click="BusyCancel_Click"
-                                    Margin="10,0,0,0"/>
-                        </Grid>
-                    </Border>
                     <!-- WrapPanel: os grupos que não couberem passam para baixo em vez de cortar -->
                     <WrapPanel>
                         <Border x:Name="ActionsDiag" Padding="10,6" Margin="0,0,10,4"
@@ -379,6 +358,33 @@
                 </Grid>
             </DockPanel>
         </Grid>
+
+        <!-- operação viva — uma só barra para os dois shells. No Início o
+             rodapé próprio continua a mostrar o scan; nos restantes ecrãs do
+             redesenho esta barra impede o silêncio de minutos durante um
+             «Repetir diagnóstico» com bugreport. -->
+        <Border x:Name="BusyBar" Visibility="Collapsed" Panel.ZIndex="8"
+                VerticalAlignment="Bottom" Margin="16,0,16,10"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="10,6">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ProgressBar x:Name="BusyProgress" IsIndeterminate="True" Height="6" VerticalAlignment="Center"
+                             Background="{DynamicResource PanelBrush}"
+                             BorderBrush="{DynamicResource LineBrush}"
+                             Foreground="{DynamicResource AccentBrush}"/>
+                <TextBlock x:Name="BusyText" Grid.Column="1" VerticalAlignment="Center"
+                           Margin="10,0,0,0" FontFamily="{DynamicResource UiFont}"
+                           FontSize="12" Foreground="{DynamicResource DimBrush}"/>
+                <Button x:Name="BusyCancelButton" Grid.Column="2" VerticalAlignment="Center"
+                        Style="{DynamicResource TermButton}" Click="BusyCancel_Click"
+                        Margin="10,0,0,0"/>
+            </Grid>
+        </Border>
 
         <!-- primeira utilização (ecrã 8): cobre os dois shells até haver perfil -->
         <views:FirstRunView x:Name="FirstRunScreen" Visibility="Collapsed"/>

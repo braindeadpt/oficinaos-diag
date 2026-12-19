@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using Microsoft.Win32;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Profiles;
 using OficinaDiag.Reports;
 
 namespace OficinaDiag;
@@ -102,6 +103,20 @@ public partial class MainWindow : Window
         AuditLog.Default.PruneNow();
         // «Nome de quem atende» entra no rodapé do Estado sem esperar por scan novo.
         UpdateRedesignReport();
+        // O perfil também se muda nas Definições — e isto vale para TODOS os
+        // caminhos que abrem o diálogo (cabeçalho, bancada, menu clássico):
+        // sem esta aplicação comum, mudar para Balcão a partir das Definições
+        // da bancada gravava a escolha mas o modo Técnico continuava ativo.
+        var chosen = ProfileStore.Load(_config);
+        if (chosen is not null && chosen != _profile)
+        {
+            ApplyProfile(chosen.Value);
+            // Perfil simples não tem bancada — se ela estava aberta quando a
+            // escolha mudou, a saída é para o redesenho, não ficar preso num
+            // ecrã que o perfil novo não conhece.
+            if (_profile != UserProfile.Tecnico && RedesignShell.Visibility != Visibility.Visible)
+                ShowRedesign();
+        }
         // o diálogo valida antes de guardar — aqui é sempre um URI parseable
         if (Cloud.DiagConfig.TryValidateCloudUrl(_config.CloudUrl, out var uri))
             _cloud.BaseUri = new Uri(uri.ToString().TrimEnd('/') + "/");

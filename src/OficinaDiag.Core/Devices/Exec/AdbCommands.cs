@@ -29,6 +29,9 @@ public static class AdbCommands
     public static DeviceCommand StartServer() =>
         Cmd("adb.start-server", DeviceRisk.Reversivel, ["start-server"], requiresTarget: false);
 
+    public static DeviceCommand KillServer() =>
+        Cmd("adb.kill-server", DeviceRisk.Reversivel, ["kill-server"], requiresTarget: false);
+
     public static DeviceCommand FastbootDevices() =>
         new("fastboot.devices", DeviceRisk.Leitura, DeviceCommandTool.Fastboot,
             ["devices"], new Dictionary<string, string?>(), requiresTarget: false);
@@ -221,6 +224,21 @@ public static class AdbCommands
         return Cmd("android.bugreport", DeviceRisk.Leitura, ["bugreport", localPath],
             Audit(("localPath", localPath)));
     }
+
+    /// <summary>Estado do serviço que gera o zip — um cliente adb morto não o mata.</summary>
+    internal static DeviceCommand ProbeDumpstate() =>
+        Shell("android.probe.dumpstate", DeviceRisk.Leitura,
+            "echo running=$(getprop dumpstate.is_running); echo svcz=$(getprop init.svc.dumpstatez); echo svc=$(getprop init.svc.dumpstate); ps -A -o ARGS 2>/dev/null | grep \"[d]umpstate -S\"");
+
+    /// <summary>
+    /// Pede ao init a paragem do serviço de bugreport — o mesmo mecanismo que o
+    /// BugreportManager do Android usa para cancelar. Abortar perde apenas essa
+    /// recolha de diagnóstico; deixar um dumpstate órfão vivo bloqueia todos os
+    /// bugreports seguintes até o serviço sair (o A10 real ficou assim >1 h).
+    /// </summary>
+    internal static DeviceCommand StopDumpstate() =>
+        Shell("android.stop-dumpstate", DeviceRisk.Reversivel,
+            "setprop ctl.stop dumpstatez 2>/dev/null; setprop ctl.stop dumpstate 2>/dev/null");
 
     // ---- escrita / controlo ----
 

@@ -108,9 +108,12 @@ internal static partial class Program
     /// e o `MessageBox` da app ficou aberto a bloquear a thread da UI até ao
     /// vigia. Filtrar pelo PID é o que torna isto determinístico.
     /// </summary>
-    private static IntPtr DialogoDaApp()
+    private static IntPtr DialogoDaApp() => DialogosDaApp().FirstOrDefault();
+
+    /// <summary>Todos os `#32770` visíveis do nosso PID — contar é a prova da pilha de prompts.</summary>
+    private static List<IntPtr> DialogosDaApp()
     {
-        var encontrado = IntPtr.Zero;
+        var encontrados = new List<IntPtr>();
         EnumWindows((hwnd, _) =>
         {
             if (!IsWindowVisible(hwnd)) return true;
@@ -119,10 +122,10 @@ internal static partial class Program
             if (nome.ToString() != "#32770") return true;
             GetWindowThreadProcessId(hwnd, out var pid);
             if (pid != MeuPid) return true;
-            encontrado = hwnd;
-            return false;
+            encontrados.Add(hwnd);
+            return true;
         }, IntPtr.Zero);
-        return encontrado;
+        return encontrados;
     }
 
     private const uint KeyUp = 0x0002;
@@ -546,7 +549,16 @@ internal static partial class Program
         ProvarDpi();
         Marcar("dois telemóveis no seletor");
         ProvarDoisTelemoveis();
+        Marcar("fim de sessão");
         ProvarFimDeSessao();
+        Marcar("primeira utilização sem scan escondido");
+        ProvarPrimeiraUtilizacaoSemScanEscondido(destino);
+        Marcar("ligação USB visível no redesenho");
+        ProvarLigacaoDoRedesenho();
+        Marcar("bancada técnica acessível no redesenho");
+        ProvarBancadaTecnica();
+        Marcar("consentimento único na corrida do scan");
+        ProvarConsentimentoUnicoDeScan();
         Marcar("falha repetida na mesma ação");
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
@@ -743,6 +755,43 @@ internal static partial class Program
     private static Task<string?> ResponderMessageBox(string resposta, int timeoutMs = 15_000)
         => ResponderMessageBoxDetalhado(resposta, timeoutMs)
             .ContinueWith(t => t.Result.Corpo, TaskScheduler.Default);
+
+    /// <summary>
+    /// Responde «Não» a prompts de scan enquanto conta quantos chegam a estar
+    /// abertos ao mesmo tempo. Serve uma corrida manual/automática: se houver
+    /// dois prompts empilhados, responde aos dois para a prova falhar sem
+    /// pendurar o harness — a falha vem da contagem, não de um timeout mudo.
+    /// </summary>
+    private static Task<(int MaximoSimultaneos, int Respondidos)> ResponderDialogosNaoContando(
+        int observarMs = 1000) => Task.Run(() =>
+    {
+        var fim = Environment.TickCount64 + 15_000;
+        while (DialogosDaApp().Count == 0 && Environment.TickCount64 < fim)
+            Thread.Sleep(50);
+        if (DialogosDaApp().Count == 0) return (0, 0);
+
+        var maximo = 0;
+        var fimObservacao = Environment.TickCount64 + observarMs;
+        while (Environment.TickCount64 < fimObservacao)
+        {
+            maximo = Math.Max(maximo, DialogosDaApp().Count);
+            Thread.Sleep(50);
+        }
+
+        var respondidos = 0;
+        for (var tentativas = 0; tentativas < 6; tentativas++)
+        {
+            var hwnd = DialogoDaApp();
+            if (hwnd == IntPtr.Zero) break;
+            PostMessage(hwnd, WmCommand, new IntPtr(IdNo), IntPtr.Zero);
+            respondidos++;
+            if (!Sumiu(hwnd, 1500))
+                PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+            Thread.Sleep(120);
+            maximo = Math.Max(maximo, DialogosDaApp().Count);
+        }
+        return (maximo, respondidos);
+    });
 
     /// <summary>
     /// Igual, mas diz **porquê** quando não há corpo. O run `43929190520` deu
@@ -1334,6 +1383,353 @@ internal static partial class Program
                 Ativo(janela) is null && estado.Text == L10n.T("status.watching") && scan.IsEnabled);
         }
         finally { Fechar(janela); }
+    }
+
+    /// <summary>
+    /// Regressão da bancada real: um telemóvel ligado durante a primeira
+    /// utilização não pode disparar o scan nem o consentimento do bugreport
+    /// por baixo do ecrã de boas-vindas. A prova usa um iOS sintético para
+    /// não abrir MessageBox nenhum quando o scan retomado arranca — o que se
+    /// mede é a ordem da UI, não a recolha.
+    /// </summary>
+    private static void ProvarPrimeiraUtilizacaoSemScanEscondido(string destino)
+    {
+        Console.WriteLine("== primeira utilização não esconde o scan automático ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+        if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
+
+        var campo = typeof(MainWindow).GetField("_autoScanAoLigar", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var anterior = (bool)campo.GetValue(null)!;
+        campo.SetValue(null, true);
+        var serial = $"IOS-FIRST-{Environment.ProcessId}";
+        // Histórico temporário injetado: com `new MainWindow()` o scan
+        // sintético gravava no histórico REAL do utilizador — e a gravação
+        // purga entradas com mais de 90 dias (retenção predefinida do config
+        // limpo), mesmo quando a oficina escolheu retenção sem limite.
+        var historicoPath = Path.Combine(destino, $"firstrun-history-{Environment.ProcessId}.json");
+        try { File.Delete(historicoPath); } catch { }
+        try
+        {
+            var janela = ComHistorico(new ScanHistory(historicoPath));
+            Abrir(janela);
+            try
+            {
+                var primeiroEcrã = janela.FindName("FirstRunScreen") as FrameworkElement;
+                var consola = janela.FindName("Console") as TextBox;
+                Verificar("entrada: primeira utilização abre sem perfil guardado",
+                    primeiroEcrã?.Visibility == Visibility.Visible);
+                if (primeiroEcrã is null || consola is null) return;
+
+                ChamarMainWindow(janela, "AttachDevice",
+                    new DetectedDevice(DeviceKind.Ios, serial, "iPhone de teste (iOS)", "ready"));
+                Respirar();
+                Verificar("entrada: ligar o cabo durante a primeira utilização não arranca scan",
+                    !consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+
+                var cartaoBalcao = Descendentes<Button>(primeiroEcrã).FirstOrDefault(b => b.Name == "CardShop");
+                var continuar = Descendentes<Button>(primeiroEcrã).FirstOrDefault(b => b.Name == "ContinueButton");
+                Verificar("entrada: cartão de balcão e continuar existem",
+                    cartaoBalcao is not null && continuar is not null);
+                if (cartaoBalcao is null || continuar is null) return;
+
+                Clicar(cartaoBalcao);
+                Clicar(continuar);
+                Respirar();
+                Verificar("entrada: continuar fecha a primeira utilização",
+                    primeiroEcrã.Visibility == Visibility.Collapsed);
+                Verificar("entrada: o scan automático arranca depois da entrada fechar",
+                    consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+
+                // Esperar que o scan termine antes de fechar/apagar: a
+                // continuação assíncrona grava o histórico (agora o
+                // temporário) e não pode ficar a correr depois do ficheiro
+                // ir abaixo — nem o fecho da janela a pode cortar a meio.
+                var espera = Environment.TickCount64;
+                while (Environment.TickCount64 - espera < 30_000
+                    && !consola.Text.Contains(L10n.T("log.scan.done"), StringComparison.Ordinal)
+                    && !consola.Text.Contains("scan parcial", StringComparison.Ordinal)
+                    && !File.Exists(historicoPath))
+                    Respirar();
+                // Mesmo sem linha de log, a gravação no ficheiro temporário é
+                // a prova de que a continuação assentou.
+                for (var i = 0; i < 100 && !File.Exists(historicoPath); i++) Respirar();
+            }
+            finally { Fechar(janela); }
+        }
+        finally
+        {
+            try { File.Delete(historicoPath); } catch { }
+            campo.SetValue(null, anterior);
+            SemearPerfilBalcao(destino);
+        }
+    }
+
+    /// <summary>
+    /// Regressão vista no Samsung A10 real: o separador continuava «ligado
+    /// agora» depois de o adb deixar de enumerar o aparelho, e o Início não
+    /// oferecia caminho de volta quando um scan falhava ou era cancelado.
+    /// Usa iOS sintético para o clique não abrir o consentimento do bugreport;
+    /// o scan é cancelado logo — mede-se a ligação da UI, não a recolha.
+    /// </summary>
+    private static void ProvarLigacaoDoRedesenho()
+    {
+        Console.WriteLine("== ligação USB visível no redesenho ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        var serial = $"IOS-LINK-{Environment.ProcessId}";
+        var iphone = new DetectedDevice(DeviceKind.Ios, serial, "iPhone de bancada (iOS)", "ready");
+
+        // Início sem relatório: o aparelho aparece no desenho e há um caminho
+        // explícito para começar/repetir quando o automático já foi consumido.
+        var janela = new MainWindow();
+        Abrir(janela);
+        try
+        {
+            var home = janela.FindName("HomeScreen") as HomeView;
+            var scanHome = home?.FindName("ScanButton") as Button;
+            var phone = (home?.FindName("PreviewPhone") as FrameworkElement)?.FindName("DisplayCaption") as TextBlock;
+            var consola = janela.FindName("Console") as TextBox;
+            Verificar("ligação: os controlos do Início existem",
+                home is not null && scanHome is not null && phone is not null && consola is not null);
+            if (home is null || scanHome is null || phone is null || consola is null) return;
+
+            Verificar("ligação: sem aparelho o Início mostra o placeholder",
+                phone.Text == L10n.T("home.phone.placeholder"));
+            Verificar("ligação: sem aparelho não há botão de scan falso",
+                scanHome.Visibility == Visibility.Collapsed);
+
+            ChamarMainWindow(janela, "AttachDevice", iphone);
+            Respirar();
+            Verificar("ligação: o aparelho aparece no desenho do Início",
+                phone.Text == iphone.Label);
+            Verificar("ligação: aparelho pronto mostra começar diagnóstico",
+                scanHome.Visibility == Visibility.Visible);
+
+            // A nova tentativa é por ligação física: sair do USB limpa a
+            // tentativa consumida, mas um scan concluído continua protegido
+            // pelo _reportDeviceId — não há ciclo automático.
+            var tentativas = (HashSet<string>)typeof(MainWindow)
+                .GetField("_autoScanAttempted", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetValue(janela)!;
+            tentativas.Add(serial);
+            tentativas.Add(serial + "!");
+            ChamarMainWindow(janela, "DetachDevice", iphone);
+            Respirar();
+            Verificar("ligação: desligar limpa a tentativa automática da ligação",
+                !tentativas.Contains(serial) && !tentativas.Contains(serial + "!"));
+            Verificar("ligação: desligar repõe o placeholder do Início",
+                phone.Text == L10n.T("home.phone.placeholder"));
+            Verificar("ligação: desligar esconde o botão de scan",
+                scanHome.Visibility == Visibility.Collapsed);
+
+            ChamarMainWindow(janela, "AttachDevice", iphone);
+            Respirar();
+            consola.Clear();
+            Verificar("ligação: o botão do Início aceita o clique", Clicar(scanHome));
+            Verificar("ligação: o botão do Início arranca um scan real",
+                consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+            var cancelarInicio = home.FindName("CancelOperationButton") as Button;
+            Verificar("ligação: scan do Início mostra operação viva e cancelamento",
+                cancelarInicio?.Visibility == Visibility.Visible);
+            Verificar("ligação: scan do Início cancela mesmo",
+                CancelarOperacao(janela));
+        }
+        finally { Fechar(janela); }
+
+        // Separador do relatório: o estado acompanha attach/detach sem esperar
+        // por uma mudança de separador, e «outro aparelho» não ressuscita o
+        // aparelho do relatório.
+        var relatorio = RelatorioAtual();
+        var janelaRelatorio = ComRelatorio(new MainWindow(), relatorio);
+        Definir(janelaRelatorio, "_reportDeviceId", serial);
+        Abrir(janelaRelatorio);
+        try
+        {
+            var nav = janelaRelatorio.FindName("RedesignNav") as DeviceNav;
+            var estado = janelaRelatorio.FindName("StateScreen") as StateView;
+            var repetir = estado?.FindName("RescanButton") as Button;
+            var consola = janelaRelatorio.FindName("Console") as TextBox;
+            Verificar("ligação: separador e repetir diagnóstico existem",
+                nav is not null && repetir is not null && consola is not null);
+            if (nav is null || repetir is null || consola is null) return;
+
+            Verificar("ligação: relatório sem o aparelho diz desligado",
+                nav.DeviceStatus == L10n.T("state.device.disconnected"));
+            ChamarMainWindow(janelaRelatorio, "AttachDevice", iphone);
+            Respirar();
+            Verificar("ligação: voltar a ligar atualiza o separador",
+                nav.DeviceStatus == L10n.T("state.connected.now"));
+            ChamarMainWindow(janelaRelatorio, "DetachDevice", iphone);
+            Respirar();
+            Verificar("ligação: desligar atualiza o separador sem trocar de ecrã",
+                nav.DeviceStatus == L10n.T("state.device.disconnected"));
+
+            var outro = new DetectedDevice(DeviceKind.Ios, serial + "-OUTRO", "Outro iPhone (iOS)", "ready");
+            ChamarMainWindow(janelaRelatorio, "AttachDevice", outro);
+            Respirar();
+            Verificar("ligação: outro aparelho não ressuscita o aparelho do relatório",
+                nav.DeviceStatus == L10n.T("state.device.disconnected"));
+            ChamarMainWindow(janelaRelatorio, "DetachDevice", outro);
+            ChamarMainWindow(janelaRelatorio, "AttachDevice", iphone);
+            Respirar();
+
+            consola.Clear();
+            Verificar("ligação: repetir diagnóstico aceita o clique", Clicar(repetir));
+            Verificar("ligação: repetir diagnóstico arranca um scan real",
+                consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+            var barraPartilhada = janelaRelatorio.FindName("BusyBar") as Border;
+            var cancelarPartilhado = janelaRelatorio.FindName("BusyCancelButton") as Button;
+            Verificar("ligação: repetir diagnóstico mostra operação viva fora do Início",
+                barraPartilhada?.Visibility == Visibility.Visible
+                && cancelarPartilhado?.Visibility == Visibility.Visible);
+            Verificar("ligação: repetir diagnóstico cancela mesmo",
+                CancelarOperacao(janelaRelatorio));
+        }
+        finally { Fechar(janelaRelatorio); }
+    }
+
+    /// <summary>
+    /// O redesenho escondia o pipeline técnico inteiro atrás de um acidente:
+    /// só um Comparar aberto é que revelava o shell antigo. Em modo técnico o
+    /// Estado tem de dar entrada explícita — e a etapa ① tem de trazer de
+    /// volta, senão o técnico ficava preso no modo avançado.
+    /// </summary>
+    private static void ProvarBancadaTecnica()
+    {
+        Console.WriteLine("== bancada técnica acessível no redesenho ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        var relatorio = RelatorioAtual();
+
+        var balcao = ComRelatorio(new MainWindow(), relatorio);
+        Abrir(balcao);
+        try
+        {
+            var estado = balcao.FindName("StateScreen") as StateView;
+            var botao = estado?.FindName("WorkbenchButton") as Button;
+            Verificar("bancada: em balcão a entrada técnica fica escondida",
+                botao?.Visibility == Visibility.Collapsed);
+        }
+        finally { Fechar(balcao); }
+
+        var janela = ComRelatorio(new MainWindow(), relatorio);
+        Definir(janela, "_profile", UserProfile.Tecnico);
+        Abrir(janela);
+        try
+        {
+            var estado = janela.FindName("StateScreen") as StateView;
+            var botao = estado?.FindName("WorkbenchButton") as Button;
+            var legacy = janela.FindName("LegacyShell") as FrameworkElement;
+            var redesign = janela.FindName("RedesignShell") as FrameworkElement;
+            var reparar = janela.FindName("StageRepararContent") as FrameworkElement;
+            var etapaReparar = janela.FindName("StageRepararButton") as Button;
+            var voltar = janela.FindName("StageDiagButton") as Button;
+            Verificar("bancada: controlos de entrada e navegação existem",
+                botao is not null && legacy is not null && redesign is not null
+                && reparar is not null && voltar is not null);
+            Verificar("bancada: a etapa reparar existe", etapaReparar is not null);
+            if (botao is null || legacy is null || redesign is null || reparar is null
+                || etapaReparar is null || voltar is null) return;
+
+            Verificar("bancada: modo técnico mostra a entrada explícita",
+                botao.Visibility == Visibility.Visible);
+            Verificar("bancada: a entrada aceita o clique", Clicar(botao));
+            Respirar();
+            Verificar("bancada: o clique abre o pipeline técnico",
+                legacy.Visibility == Visibility.Visible && redesign.Visibility == Visibility.Collapsed);
+            Verificar("bancada: as ações técnicas da etapa existem",
+                janela.FindName("TestButton") is Button
+                && janela.FindName("BenchButton") is Button
+                && janela.FindName("PerfButton") is Button
+                && janela.FindName("MirrorButton") is Button
+                && janela.FindName("ServiceButton") is Button);
+
+            Verificar("bancada: a etapa reparar aceita navegação", Clicar(etapaReparar));
+            Respirar();
+            Verificar("bancada: reparações/manutenção ficam visíveis",
+                reparar.Visibility == Visibility.Visible);
+
+            Verificar("bancada: a etapa diagnóstico devolve o redesenho", Clicar(voltar));
+            Respirar();
+            Verificar("bancada: o regresso não deixa o técnico preso no modo avançado",
+                redesign.Visibility == Visibility.Visible && legacy.Visibility == Visibility.Collapsed);
+        }
+        finally { Fechar(janela); }
+    }
+
+    /// <summary>
+    /// Corrida vista no Samsung A10 real: ligar o cabo arma o scan automático;
+    /// um clique manual antes de ele despachar abria o consentimento e, dentro
+    /// do loop modal desse consentimento, o automático abria outro por cima.
+    /// O utilizador respondia duas vezes e dois scans corriam em fila.
+    /// Aqui o automático fica armado, o manual ganha a corrida e só pode haver
+    /// um prompt e um arranque.
+    /// </summary>
+    private static void ProvarConsentimentoUnicoDeScan()
+    {
+        Console.WriteLine("== consentimento único na corrida do scan ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        var campo = typeof(MainWindow).GetField("_autoScanAoLigar", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var anterior = (bool)campo.GetValue(null)!;
+        campo.SetValue(null, true);
+        try
+        {
+            var serial = $"AND-RACE-{Environment.ProcessId}";
+            var android = new DetectedDevice(DeviceKind.Android, serial, "Samsung de corrida (Android)", "ready");
+            var janela = new MainWindow();
+            Abrir(janela);
+            try
+            {
+                var home = janela.FindName("HomeScreen") as HomeView;
+                var scanHome = home?.FindName("ScanButton") as Button;
+                var consola = janela.FindName("Console") as TextBox;
+                Verificar("consentimento: controlos da corrida existem",
+                    home is not null && scanHome is not null && consola is not null);
+                if (home is null || scanHome is null || consola is null) return;
+
+                // Nada de Respirar aqui: é essa ausência de bombeamento que
+                // deixa o automático na fila até o clique manual abrir o modal.
+                ChamarMainWindow(janela, "AttachDevice", android);
+                Verificar("consentimento: a corrida manual/automática fica armada",
+                    scanHome.Visibility == Visibility.Visible);
+
+                var respostas = ResponderDialogosNaoContando();
+                Verificar("consentimento: o scan manual aceita o clique", Clicar(scanHome));
+                var contagem = respostas.GetAwaiter().GetResult();
+                CancelarOperacao(janela);
+
+                var arranques = consola.Text.Split(
+                    new[] { L10n.T("log.scan.run") }, StringSplitOptions.None).Length - 1;
+                Verificar("consentimento: só um prompt esteve aberto",
+                    contagem.MaximoSimultaneos == 1);
+                Verificar("consentimento: só foi preciso responder uma vez",
+                    contagem.Respondidos == 1);
+                Verificar("consentimento: só um scan arrancou", arranques == 1);
+                Pausa(400);
+                Verificar("consentimento: não fica segundo prompt à espreita",
+                    DialogoDaApp() == IntPtr.Zero);
+            }
+            finally { Fechar(janela); }
+        }
+        finally { campo.SetValue(null, anterior); }
+    }
+
+    private static bool CancelarOperacao(MainWindow janela)
+    {
+        var cancelar = janela.FindName("BusyCancelButton") as Button;
+        if (cancelar?.Visibility != Visibility.Visible
+            && janela.FindName("HomeScreen") is HomeView home)
+            cancelar = home.FindName("CancelOperationButton") as Button;
+        var clicou = cancelar?.Visibility == Visibility.Visible && Clicar(cancelar);
+        var saiu = Esperar(() => typeof(MainWindow)
+            .GetField("_busy", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(janela) is false, 8_000);
+        return clicou && saiu;
     }
 
     /// <summary>

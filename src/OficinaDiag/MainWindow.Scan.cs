@@ -14,12 +14,61 @@ public partial class MainWindow : Window
         // painel continuaria a mostrar o scan anterior — a prova da reparação
         // tinha dados viciados das duas colunas.
         CompareHost.Content = null;
-        if (_busy || BusyBar.Visibility == Visibility.Visible || !LeaveInspection()) return;
+        if (_busy || _scanConsentOpen) return;
+        // A primeira utilização/consentimento técnico é uma sobreposição na
+        // mesma janela, não um diálogo modal — os botões do shell continuam
+        // na ordem de tabulação e o Tab chegava ao «Começar diagnóstico»
+        // atrás dela. O arranque automático já respeitava a entrada; o
+        // manual passa a respeitar também.
+        if (EntradaEmCurso || !LeaveInspection()) return;
         if (_current is null)
         {
             Log(L10n.T("log.nodev"));
             return;
         }
+        // O kind é capturado com o id: se o aparelho mudar durante o
+        // pedido de consentimento (Android desligado, iPhone passa a
+        // ativo), o scan continua a recolher o aparelho CERTO — ler o
+        // _current depois do prompt recolhia iOS com serial Android.
+        var scannedId = _current.Id;
+        var scannedKind = _current.Kind;
+        // Auditoria de segurança das apps é Pro (decisão do dono): sem
+        // token Pro na máquina o scan gratuito não a corre.
+        var securityAudit = _config.GetShopToken() is not null;
+        // Consentimento explícito por scan: o bugreport tem dados
+        // pessoais do dono do telefone — só com um "sim" claro é que a
+        // contagem profunda de crashes corre (e daí saem só contagens).
+        // O prompt corre ANTES do busy: caso contrário a UI dizia «a recolher»
+        // enquanto estava apenas parada à espera da resposta do operador.
+        var bugreportConsent = false;
+        if (scannedKind == DeviceKind.Android)
+        {
+            _scanConsentOpen = true;
+            try
+            {
+                bugreportConsent = MessageBox.Show(this, L10n.T("scan.bugreport.prompt"),
+                    L10n.T("scan.bugreport.title"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            }
+            finally { _scanConsentOpen = false; }
+        }
+        // Outra operação pode ter começado dentro do dispatcher bombeado pelo
+        // consentimento (por exemplo um scan automático que já estava na fila).
+        // Sem esta segunda verificação ela corria às cegas atrás do primeiro.
+        if (_busy) return;
+        // O consentimento é modal mas a janela continua a processar as
+        // notificações USB. Se o aparelho foi trocado/desligado com o diálogo
+        // aberto, recolher o ID capturado produzia um relatório «sem
+        // resposta» que substituía o diagnóstico do aparelho NOVO entretanto
+        // ligado — e o scan automático deste ficava gasto. Aborta-se a
+        // recolha do aparelho que já cá não está e reavalia-se o atual.
+        if (_current?.State != "ready" || !DeviceIds.Same(_current.Id, scannedId))
+        {
+            Log(L10n.T("scan.consent.devswap"));
+            if (_current is not null) MaybeQueueAutoScan(_current);
+            return;
+        }
+
         BeginBusy(L10n.T("busy.scan"), cancellable: true);
         Log(L10n.T("log.scan.run"));
         try
@@ -27,26 +76,11 @@ public partial class MainWindow : Window
             // Os WaitForExit dentro dos coletores são síncronos — sem o
             // Task.Run cada chamada adb bloqueava a UI thread e a janela
             // congelava durante o scan inteiro.
-            var scannedId = _current.Id;
-            // O kind é capturado com o id: se o aparelho mudar durante o
-            // pedido de consentimento (Android desligado, iPhone passa a
-            // ativo), o scan continua a recolher o aparelho CERTO — ler o
-            // _current depois do prompt recolhia iOS com serial Android.
-            var scannedKind = _current.Kind;
-            // Auditoria de segurança das apps é Pro (decisão do dono): sem
-            // token Pro na máquina o scan gratuito não a corre.
-            var securityAudit = _config.GetShopToken() is not null;
             var ct = _opCts?.Token ?? CancellationToken.None;
-            // Consentimento explícito por scan: o bugreport tem dados
-            // pessoais do dono do telefone — só com um "sim" claro é que a
-            // contagem profunda de crashes corre (e daí saem só contagens).
-            var bugreportConsent = scannedKind == DeviceKind.Android
-                && MessageBox.Show(this, L10n.T("scan.bugreport.prompt"),
-                    L10n.T("scan.bugreport.title"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
-            ct.ThrowIfCancellationRequested();
+            var progress = new Progress<AndroidScanProgress>(UpdateScanProgress);
             var fresh = scannedKind == DeviceKind.Android
-                ? await Task.Run(() => new AndroidCollector(_adbPath, securityAudit, bugreportConsent).CollectAsync(scannedId.TrimEnd('!'), ct))
+                ? await Task.Run(() => new AndroidCollector(_adbPath, securityAudit, bugreportConsent)
+                    .CollectAsync(scannedId.TrimEnd('!'), ct, progress))
                 : await Task.Run(() => new IosCollector().CollectAsync(scannedId, ct));
             ct.ThrowIfCancellationRequested();
             if (_current?.Id != scannedId) return;
@@ -111,7 +145,11 @@ public partial class MainWindow : Window
             ApplyGrade();
             // histórico guarda o scan já com grau — o antes/depois mostra-o na lista
             _history.Add(_report);
-            Log(L10n.F("log.scan.done", _report.Results.Count));
+            if (_report.Results.TryGetValue("scan", out var scanMeta) && scanMeta.Status == "warn")
+                Log(L10n.F("log.scan.partial", _report.Results.Count,
+                    scanMeta.Detail ?? scanMeta.Value ?? ""));
+            else
+                Log(L10n.F("log.scan.done", _report.Results.Count));
             // O re-scan criou a referência que faltava — o aviso de «sem
             // scans anteriores» na etapa ③ ficava desatualizado até ao
             // próximo clique em Comparar.

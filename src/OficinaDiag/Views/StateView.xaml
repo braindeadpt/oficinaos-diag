@@ -48,6 +48,14 @@
                             Padding="16,9" FontSize="14" FontWeight="SemiBold" Click="Save_Click"/>
                 </WrapPanel>
                 <components:StatusGrid x:Name="Statuses" Margin="0,18,0,0"/>
+                <WrapPanel Margin="0,6,0,0">
+                    <Button x:Name="RescanButton" Style="{DynamicResource TermButton}" MinHeight="43"
+                            Padding="16,9" FontSize="14" FontWeight="SemiBold" Click="Rescan_Click"/>
+                    <Button x:Name="WorkbenchButton" Style="{DynamicResource TermButton}" MinHeight="43"
+                            Padding="16,9" FontSize="14" FontWeight="SemiBold"
+                            Visibility="Collapsed" Click="Workbench_Click"/>
+                </WrapPanel>
+
                 <components:OfferCard x:Name="AiOffer" Margin="0,16,0,0" Visibility="Collapsed"/>
 
                 <components:TechDetails x:Name="TechnicalDetails" Margin="0,16,0,0"/>
