@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace OficinaDiag.Devices;
@@ -55,6 +56,13 @@ internal static class ToolProcess
             if (p is null)
                 return new ToolProcessResult(null, "", null, false, false, false);
 
+            // Em Windows o Kill(entireProcessTree) enumera a árvore DEPOIS de
+            // matar o pai — um neto criado/órfão nessa janela podia escapar.
+            // Um Job agrupa o processo e os descendentes criados
+            // depois da associação; TerminateJobObject mata-os como um conjunto.
+            // Não usa KILL_ON_JOB_CLOSE: no sucesso o Job fecha sem matar nada.
+            using var job = WindowsJob.TryAssign(p);
+
             // Sem `ct` nas leituras de propósito: com ele, cancelar fazia a
             // leitura lançar e o `catch` devolvia null por uma via lateral —
             // a guarda do cancelamento ficava sem dono e o comportamento
@@ -63,17 +71,50 @@ internal static class ToolProcess
             // null» fica num sítio só, depois do `WaitForExit`.
             var stdout = p.StandardOutput.ReadToEndAsync();
             var stderr = p.StandardError.ReadToEndAsync();
-            var clock = Stopwatch.StartNew();
 
-            // Cancelamento mata o filho logo, em vez de deixar órfãos.
-            using var kill = ct.Register(() =>
+            var timeoutFired = 0;
+            void KillTree()
             {
+                // Primeiro a árvore vista pelo .NET (apanha quem nasceu antes da
+                // associação ao Job); depois o Job, que apanha os descendentes
+                // destacados do `cmd` que a árvore não vê.
                 try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
+                job?.Terminate();
+            }
+
+            // O timeout não pode depender do WaitForExit que está a medir:
+            // o temporizador mata a árvore mesmo que a espera do processo
+            // esteja enganada, e a espera com folga continua limitada se o
+            // próprio kill falhar. Antes disto o timeout era uma espera
+            // passiva — uma falha no WaitForExit deixava o scan sem saída.
+            using var timeoutCts = new CancellationTokenSource();
+            timeoutCts.CancelAfter(Math.Max(1, timeoutMs));
+            using var timeoutKill = timeoutCts.Token.Register(() =>
+            {
+                // O callback pode ser despachado mesmo quando o processo já
+                // saiu dentro do prazo. Marcar timeout aí falseava uma corrida
+                // limpa — e o KillTree só interessa se ainda houver raiz viva.
+                var exited = false;
+                try { exited = p.HasExited; } catch { }
+                if (exited) return;
+                Interlocked.Exchange(ref timeoutFired, 1);
+                KillTree();
             });
 
-            if (!p.WaitForExit(timeoutMs))
+            // Cancelamento mata o filho logo, em vez de deixar órfãos. As
+            // registrations são dispostas antes do Job (ordem inversa dos
+            // usings) e o Dispose espera por callbacks em curso — nenhum
+            // callback usa o handle do Job depois de ele fechar.
+            using var kill = ct.Register(KillTree);
+
+            const int killGraceMs = 1500;
+            var hardWaitMs = timeoutMs > int.MaxValue - killGraceMs
+                ? int.MaxValue
+                : Math.Max(1, timeoutMs) + killGraceMs;
+            if (!p.WaitForExit(hardWaitMs))
             {
-                try { p.Kill(entireProcessTree: true); } catch { }
+                Interlocked.Exchange(ref timeoutFired, 1);
+                KillTree();
                 try { p.WaitForExit(1000); } catch { }
                 return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
             }
@@ -86,17 +127,35 @@ internal static class ToolProcess
             // em produção, entregava uma lista vazia em vez de «cancelado».
             if (ct.IsCancellationRequested)
                 return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
+            if (Volatile.Read(ref timeoutFired) != 0)
+                return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
 
-            var remaining = timeoutMs - (int)Math.Min(timeoutMs, clock.ElapsedMilliseconds);
+            // O processo já saiu: drenar os pipes é memória/buffer local, não
+            // trabalho do aparelho. Mesmo assim tem teto próprio — um descendente
+            // que herde o pipe não pode segurar a recolha para sempre.
+            const int drainGraceMs = 2000;
+            bool drained;
             try
             {
-                if (!Task.WaitAll(new Task[] { stdout, stderr }, Math.Max(1, remaining), ct))
-                    return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
+                drained = Task.WaitAll(new Task[] { stdout, stderr }, drainGraceMs, ct);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            catch (OperationCanceledException)
             {
                 return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
             }
+            if (!drained)
+            {
+                // Um descendente que herdou o pipe ainda está vivo — fechar o
+                // Job sem o terminar devolvia o controlo mas deixava a ferramenta
+                // a correr em segundo plano (e a segurar relay/porta/ficheiros).
+                KillTree();
+                if (ct.IsCancellationRequested)
+                    return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
+                return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
+            }
+
+            if (ct.IsCancellationRequested)
+                return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
 
             return new ToolProcessResult(stdout.Result, stderr.Result, p.ExitCode, false, false, true);
         }
@@ -104,6 +163,55 @@ internal static class ToolProcess
         {
             return new ToolProcessResult(null, "", null, false, false, false);
         }
+    }
+
+    private sealed class WindowsJob : IDisposable
+    {
+        private IntPtr _handle;
+
+        private WindowsJob(IntPtr handle) => _handle = handle;
+
+        public static WindowsJob? TryAssign(Process process)
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            var job = CreateJobObject(IntPtr.Zero, null);
+            if (job == IntPtr.Zero) return null;
+            try
+            {
+                if (AssignProcessToJobObject(job, process.Handle))
+                    return new WindowsJob(job);
+            }
+            catch { /* processo já saiu — cai no Kill(entireProcessTree) de fallback */ }
+            CloseHandle(job);
+            return null;
+        }
+
+        public void Terminate()
+        {
+            var handle = Volatile.Read(ref _handle);
+            if (handle != IntPtr.Zero) TerminateJobObject(handle, 1);
+        }
+
+        public void Dispose()
+        {
+            var handle = Interlocked.Exchange(ref _handle, IntPtr.Zero);
+            if (handle != IntPtr.Zero) CloseHandle(handle);
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr CreateJobObject(IntPtr jobAttributes, string? name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr handle);
     }
 
     private static string SafeResult(Task<string> read)
