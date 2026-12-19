@@ -14,7 +14,7 @@ public partial class MainWindow : Window
         // painel continuaria a mostrar o scan anterior — a prova da reparação
         // tinha dados viciados das duas colunas.
         CompareHost.Content = null;
-        if (_busy) return;
+        if (_busy || _scanConsentOpen) return;
         if (_current is null)
         {
             Log(L10n.T("log.nodev"));
@@ -34,10 +34,22 @@ public partial class MainWindow : Window
         // contagem profunda de crashes corre (e daí saem só contagens).
         // O prompt corre ANTES do busy: caso contrário a UI dizia «a recolher»
         // enquanto estava apenas parada à espera da resposta do operador.
-        var bugreportConsent = scannedKind == DeviceKind.Android
-            && MessageBox.Show(this, L10n.T("scan.bugreport.prompt"),
-                L10n.T("scan.bugreport.title"),
-                MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        var bugreportConsent = false;
+        if (scannedKind == DeviceKind.Android)
+        {
+            _scanConsentOpen = true;
+            try
+            {
+                bugreportConsent = MessageBox.Show(this, L10n.T("scan.bugreport.prompt"),
+                    L10n.T("scan.bugreport.title"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            }
+            finally { _scanConsentOpen = false; }
+        }
+        // Outra operação pode ter começado dentro do dispatcher bombeado pelo
+        // consentimento (por exemplo um scan automático que já estava na fila).
+        // Sem esta segunda verificação ela corria às cegas atrás do primeiro.
+        if (_busy) return;
 
         BeginBusy(L10n.T("busy.scan"), cancellable: true);
         Log(L10n.T("log.scan.run"));
