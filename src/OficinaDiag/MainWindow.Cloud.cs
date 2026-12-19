@@ -222,7 +222,10 @@ public partial class MainWindow : Window
     {
         try
         {
-            var enviados = await Fila.DrenarAsync();
+            var destino = _cloud.BaseUri;
+            var enviados = await Fila.DrenarAsync(cloudDestino: destino.AbsoluteUri,
+                enviar: (code, corpo, chave, ct) =>
+                    _cloud.SendIntakePayloadAsync(code, corpo, chave, ct, destino));
             if (enviados > 0) NotifyUser(L10n.F("log.outbox.enviados", enviados));
         }
         catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); }

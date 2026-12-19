@@ -87,7 +87,11 @@ public partial class MainWindow : Window
         ResolverScreen.ApplyRequested += (_, actions) =>
         {
             if (OpenMaintenance(ResolutionPlanner.RecipeInputs(actions)))
+            {
+                _verifyReport = _report;
                 ShowResolver();
+                UpdateSessionBar();
+            }
         };
         ResolverScreen.BudgetRequested += (_, key) => AddHardwareToQuote(key);
         ResolverScreen.HistoryRequested += (_, _) => OpenRecipeAuditFolder();
@@ -97,6 +101,7 @@ public partial class MainWindow : Window
         {
             if (ShowTechnicianConsent()) ApplyProfile(UserProfile.Tecnico, consentGiven: true);
         };
+        DeliveryScreen.NextDeviceRequested += (_, _) => EndSession();
         DeliveryScreen.DeliverRequested += (_, _) => MarkDelivered();
         DeliveryScreen.QrRequested += (_, _) => ShowReportQr();
         DeliveryScreen.ExportRequested += (_, _) => Client_Click(ClientButton, new RoutedEventArgs());
@@ -174,6 +179,7 @@ public partial class MainWindow : Window
     /// <summary>Primeira utilização: cobre tudo até haver perfil escolhido.</summary>
     private void ShowFirstRun()
     {
+        RedesignShell.IsEnabled = false;
         FirstRunScreen.Visibility = Visibility.Visible;
     }
 
@@ -190,6 +196,7 @@ public partial class MainWindow : Window
         _profile = profile;
         RedesignHeader.CurrentProfile = profile;
         RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
+        RedesignShell.IsEnabled = true;
         FirstRunScreen.Visibility = Visibility.Collapsed;
         RefreshResults();
         if (_current is not null) MaybeQueueAutoScan(_current);
@@ -211,8 +218,7 @@ public partial class MainWindow : Window
         InstallScreen.SetPlan(installPlan);
         InstallScreen.SetAccess(_config.GetShopToken() is not null);
         _ = UpdateCorujaCompatAsync(installPlan);
-        if (_report is not null)
-            RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
+        RedesignNav.DeviceName = _report is not null ? DeviceStatePresenter.Build(_report).DeviceName : "";
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "instalar";
         RedesignNav.Visibility = Visibility.Visible;
@@ -269,6 +275,12 @@ public partial class MainWindow : Window
     /// <summary>Checklist físico dentro do separador Estado — não é um separador novo.</summary>
     private void ShowZoneChecklist()
     {
+        if (_busy) return;
+        if (_current is not null && _report is not null && !MatchesReport)
+        {
+            UpdateSessionBar();
+            return;
+        }
         if (!EnsureChecklistReport() || _report is null) return;
         _zoneChecklistOpen = true;
         RedesignShell.Visibility = Visibility.Visible;
@@ -341,7 +353,7 @@ public partial class MainWindow : Window
         }
         DeliveryScreen.SetPlan(_report is null
             ? new DeliveryPlan(false, null, DateTimeOffset.Now, [])
-            : DeliveryPlanner.Build(_report, previous), _report is not null);
+            : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular);
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();
@@ -410,6 +422,7 @@ public partial class MainWindow : Window
     private void UpdateRedesignReport()
     {
         UpdateSessionBar();
+        RedesignNav.SetPersonal(_profile == UserProfile.Particular);
         RedesignHeader.ShowClientAvailable = _report is not null && _profile != UserProfile.Particular;
         if (_report is null)
         {

@@ -56,10 +56,11 @@
                         Click="Estado_Click"/>
                 <Button x:Name="ResolverButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Resolver_Click"/>
-                <Button x:Name="InstalarButton" Style="{StaticResource NavTabButton}" Margin="0"
-                        Click="Instalar_Click"/>
                 <Button x:Name="EntregarButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Entregar_Click"/>
+                <Border Width="1" Height="18" Margin="6,0" VerticalAlignment="Center" Background="{DynamicResource LineBrush}"/>
+                <Button x:Name="InstalarButton" Style="{StaticResource NavTabButton}" Margin="0"
+                        Click="Instalar_Click"/>
             </WrapPanel>
         </Grid>
     </Border>

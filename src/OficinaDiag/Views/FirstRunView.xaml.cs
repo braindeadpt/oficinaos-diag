@@ -25,6 +25,9 @@ public partial class FirstRunView : UserControl
         SizeChanged += (_, _) =>
         {
             var columns = ActualWidth < 840 ? 1 : 3;
+            TitleText.FontSize = columns == 1 ? 26 : 32;
+            SubText.Visibility = columns == 1 && ActualHeight < 525 ? Visibility.Collapsed : Visibility.Visible;
+            CardsGrid.Margin = new Thickness(0, columns == 1 ? 9 : 16, 0, 0);
             if (CardsGrid.Columns != columns) { CardsGrid.Columns = columns; ApplyStrings(); }
         };
         Loaded += (_, _) =>
@@ -74,7 +77,7 @@ public partial class FirstRunView : UserControl
         card.Margin = compact ? new Thickness(0, 3, 0, 3) : new Thickness(6, 0, 6, 0);
         card.Padding = compact ? new Thickness(10, 5, 10, 5) : new Thickness(18);
         var panel = new StackPanel();
-        var body = new DockPanel();
+        var body = new DockPanel { MinWidth = compact ? 480 : 0 };
         System.Windows.Automation.AutomationProperties.SetName(card, L10n.T(titleKey));
         var iconBox = new Border
         {
@@ -100,7 +103,7 @@ public partial class FirstRunView : UserControl
         {
             Text = L10n.T(titleKey),
             Margin = new Thickness(0, compact ? 0 : 14, 0, 0),
-            FontSize = 18,
+            FontSize = compact ? 16 : 18,
             FontWeight = FontWeights.Bold,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.FindResource("FgBrush"),
@@ -108,7 +111,8 @@ public partial class FirstRunView : UserControl
         panel.Children.Add(new TextBlock
         {
             Text = L10n.T(descKey),
-            Margin = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(0, compact ? 2 : 6, 0, 0),
+            FontWeight = FontWeights.Normal,
             FontSize = 13,
             LineHeight = 19,
             TextWrapping = TextWrapping.Wrap,

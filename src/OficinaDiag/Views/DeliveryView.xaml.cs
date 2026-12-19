@@ -14,6 +14,8 @@ public sealed partial class DeliveryView : UserControl
 {
     private DeliveryPlan _plan = new(false, null, DateTimeOffset.Now, []);
     private bool _hasReport;
+    private bool _personal;
+    public event EventHandler? NextDeviceRequested;
 
     public event EventHandler? DeliverRequested;
     public event EventHandler? QrRequested;
@@ -34,8 +36,13 @@ public sealed partial class DeliveryView : UserControl
         Unloaded += (_, _) => L10n.Changed -= ApplyStaticTexts;
     }
 
-    public void SetPlan(DeliveryPlan plan, bool hasReport)
+    public void SetPlan(DeliveryPlan plan, bool hasReport, bool personal = false)
     {
+        if (_personal != personal)
+        {
+            _personal = personal;
+            BuildSidebar();
+        }
         _plan = plan;
         _hasReport = hasReport;
         Build();
@@ -63,10 +70,11 @@ public sealed partial class DeliveryView : UserControl
         }
         else if (_plan.HasPrevious)
         {
-            var unresolved = _plan.Rows.Any(r => r.Verdict is DeliveryVerdict.Persistent
-                or DeliveryVerdict.RetestNeeded or DeliveryVerdict.Worsened);
-            TitleText.Text = L10n.T(unresolved ? "ux.mixed" : _plan.HasVerifiedImprovement
-                ? "delivery.title.improved" : "delivery.title.compare");
+            bool Has(DeliveryVerdict verdict) => _plan.Rows.Any(r => r.Verdict == verdict);
+            TitleText.Text = L10n.T(Has(DeliveryVerdict.Worsened) ? "ux.worse"
+                : Has(DeliveryVerdict.Persistent) ? "ux.persistent"
+                : Has(DeliveryVerdict.RetestNeeded) ? "ux.retest"
+                : _plan.HasVerifiedImprovement ? "delivery.title.improved" : "delivery.title.compare");
             SubtitleText.Text = L10n.F("delivery.subtitle.compare",
                 _plan.CurrentAt.LocalDateTime, _plan.PreviousAt?.LocalDateTime ?? _plan.CurrentAt.LocalDateTime);
         }
@@ -92,9 +100,10 @@ public sealed partial class DeliveryView : UserControl
                 RowsPanel.Children.Add(ComparisonRow(row));
         }
 
-        DeliverButton.IsEnabled = _hasReport && !_plan.Delivered;
+        DeliverButton.Visibility = DeliverHint.Visibility = _personal ? Visibility.Collapsed : Visibility.Visible;
+        DeliverButton.IsEnabled = _hasReport;
         DeliverButton.Content = _plan.Delivered
-            ? L10n.T("delivery.delivered.button")
+            ? L10n.T("ux.next.device")
             : L10n.T("delivery.primary");
         DeliverHint.Text = _plan.Delivered
             ? L10n.F("delivery.delivered.hint", _plan.DeliveredAt ?? "—")
@@ -174,11 +183,12 @@ public sealed partial class DeliveryView : UserControl
     {
         if (ActionsPanel is null) return;
         ActionsPanel.Children.Clear();
-        AddSection(L10n.T("delivery.customer"));
+        AddSection(L10n.T(_personal ? "ux.personal.share" : "delivery.customer"));
         AddAction(L10n.T("delivery.report.title"), L10n.T("delivery.report.desc"),
             L10n.T("delivery.report.action"), (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty));
-        AddAction(L10n.T("delivery.qr.title"), L10n.T("delivery.qr.desc"),
+        AddAction(L10n.T("delivery.qr.title"), L10n.T(_personal ? "ux.personal.qr" : "delivery.qr.desc"),
             L10n.T("delivery.qr.action"), (_, _) => QrRequested?.Invoke(this, EventArgs.Empty));
+        if (_personal) return;
         AddSection(L10n.T("delivery.shop"));
         AddAction(L10n.T("delivery.label.title"), L10n.T("delivery.label.desc"),
             L10n.T("delivery.label.action"), (_, _) => LabelRequested?.Invoke(this, EventArgs.Empty));
@@ -251,7 +261,10 @@ public sealed partial class DeliveryView : UserControl
         SidebarCard.Margin = compact ? new Thickness(0, 14, 0, 8) : new Thickness(0);
     }
 
-    private void Deliver_Click(object sender, RoutedEventArgs e) =>
-        DeliverRequested?.Invoke(this, EventArgs.Empty);
+    private void Deliver_Click(object sender, RoutedEventArgs e)
+    {
+        if (_plan.Delivered) NextDeviceRequested?.Invoke(this, EventArgs.Empty);
+        else DeliverRequested?.Invoke(this, EventArgs.Empty);
+    }
 
 }

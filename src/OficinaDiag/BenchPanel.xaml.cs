@@ -45,6 +45,7 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
         HeaderText.Text = L10n.T("bench.header");
         Instr.Text = L10n.T("bench.instr.idle");
         TempLegend.Text = L10n.T("bench.legend.temp");
+        ScopeWaiting.Text = L10n.T("bench.scope.waiting");
         ResetPhases();
         StartBtn.Content = L10n.Btn("btn.start");
         DoneBtn.Content = L10n.Btn("btn.saveclose");
@@ -79,9 +80,9 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
         {
             2 => (Brush)FindResource("SuccessTextBrush"),
             1 => (Brush)FindResource("WarnBrush"),
-            _ => (Brush)FindResource("FaintBrush"),
+            _ => (Brush)FindResource("BodyDimBrush"),
         };
-        tb.FontWeight = state == 1 ? FontWeights.SemiBold : FontWeights.Normal;
+        tb.FontWeight = state == 1 ? FontWeights.Bold : FontWeights.Normal;
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
@@ -92,6 +93,10 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
         // Uma sessão inconclusiva pode ser repetida — o osciloscópio
         // recomeça limpo em vez de sobrepor as amostras da tentativa morta.
         Scope.Reset(BaseSec + LoadSec + RecoverSec);
+        Scope.Visibility = Visibility.Hidden;
+        ScopeLegend.Visibility = Visibility.Collapsed;
+        ScopeWaiting.Visibility = Visibility.Visible;
+        Live.Text = L10n.T("bench.scope.waiting");
         // E as quedas USB contam-se por tentativa: as da tentativa anterior
         // não podem manchar uma repetição estável.
         _sessionStarted?.Invoke();
@@ -180,6 +185,9 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
                     t.NegotiatedWatts, t.SocTempC);
                 samples.Add(s);
                 Scope.AddSample(s);
+                Scope.Visibility = Visibility.Visible;
+                ScopeLegend.Visibility = Visibility.Visible;
+                ScopeWaiting.Visibility = Visibility.Collapsed;
                 Live.Text = Format(t);
             }
             Elapsed.Text = L10n.F("bench.elapsed",

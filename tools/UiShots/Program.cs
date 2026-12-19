@@ -546,6 +546,7 @@ internal static partial class Program
         ProvarDpi();
         Marcar("dois telemóveis no seletor");
         ProvarDoisTelemoveis();
+        ProvarFimDeSessao();
         Marcar("falha repetida na mesma ação");
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
@@ -1225,6 +1226,32 @@ internal static partial class Program
         Verificar($"{rotulo}: a interação correu dentro do modal", interagiu);
         Verificar($"{rotulo}: fechou em menos de {timeoutMs / 1000} s", !estourou);
         return resultado;
+    }
+
+    private static void ProvarFimDeSessao()
+    {
+        Console.WriteLine("== terminar sessão com relatório fictício ==");
+        var historico = new ScanHistory(Path.Combine(Path.GetTempPath(),
+            $"ui-shots-sessao-{Guid.NewGuid():N}.jsonl"));
+        var janela = ComHistorico(historico);
+        Abrir(janela);
+        try
+        {
+            var aparelho = new DetectedDevice(DeviceKind.Android, "SESSAO-TESTE", "Pixel de teste", "ready");
+            ChamarMainWindow(janela, "AttachDevice", aparelho);
+            Definir(janela, "_report", RelatorioAtual());
+            Definir(janela, "_reportDeviceId", aparelho.Id);
+            Definir(janela, "_reference", RelatorioAnterior());
+            typeof(MainWindow).GetMethod("EndSession", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(janela, null);
+            object? Ler(string campo) => typeof(MainWindow)
+                .GetField(campo, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(janela);
+            Verificar("sessão: terminar limpa o relatório visível", Ler("_report") is null);
+            Verificar("sessão: terminar limpa a referência anterior", Ler("_reference") is null);
+            Verificar("sessão: terminar limpa a associação do relatório", Ler("_reportDeviceId") is null);
+            Verificar("sessão: terminar permite uma nova sessão no aparelho ligado", Ativo(janela)?.Id == aparelho.Id);
+        }
+        finally { Fechar(janela); }
     }
 
     /// <summary>

@@ -100,7 +100,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             var header = new TextBlock
             {
                 Text = L10n.T(group.Key), FontSize = 15, FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, nextRow == 0 ? 0 : 8, 0, 7)
+                Margin = new Thickness(0, nextRow == 0 && attention.Count == 0 ? 0 : 16, 0, 7)
             };
             header.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
             Grid.SetRow(header, nextRow++);

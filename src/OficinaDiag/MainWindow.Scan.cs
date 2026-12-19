@@ -83,6 +83,12 @@ public partial class MainWindow : Window
             CloseCustomerView();
             StopPhoneTest();
             _notice = null;
+            if (!DeviceIds.Same(_reportDeviceId, scannedId))
+            {
+                InstallScreen.ClearSession();
+                _reference = null;
+            }
+            _verifyReport = null;
             _report = fresh;
             _reportDeviceId = scannedId;
             // O parecer de IA era do relatório anterior — só se invalida

@@ -210,7 +210,7 @@ const mutantes = [
   {
     nome: "o 2.º telemóvel rouba a bancada",
     ficheiro: "src/OficinaDiag/MainWindow.Devices.cs",
-    de: "        if (_current is null) SelectDevice(d, announce: false);",
+    de: "        if (_current is null || _current.Id == d.Id) SelectDevice(d, announce: false);",
     para: "        SelectDevice(d, announce: false); // mutante: rouba a bancada",
     guarda: "uishots",
     prova: "seletor: o 2º aparelho não rouba a bancada",

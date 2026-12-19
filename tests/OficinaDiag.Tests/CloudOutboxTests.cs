@@ -34,6 +34,53 @@ public class CloudOutboxTests : IDisposable
         Task.FromResult((true, "ok"));
 
     [Fact]
+    public async Task RepeticaoNaFilaPreservaChaveEIntencoesDiferentes()
+    {
+        var fila = Fila(Falha);
+        await fila.GuardarAsync("LOJA1", "{\"purpose\":\"repair\"}", "original", cloudDestino: "https://a/");
+        await fila.GuardarAsync(" loja1 ", "{\"purpose\":\"repair\"}", "repetida", cloudDestino: "https://a/");
+        await fila.GuardarAsync("LOJA1", "{\"purpose\":\"sale\"}", "venda", cloudDestino: "https://a/");
+        await fila.GuardarAsync("LOJA2", "{\"purpose\":\"repair\"}", "outra-loja", cloudDestino: "https://a/");
+        await fila.GuardarAsync("LOJA1", "{\"purpose\":\"repair\"}", "outra-cloud", cloudDestino: "https://b/");
+        Assert.Equal(4, fila.Pendentes);
+        Assert.Equal("original", (await fila.ProcurarAsync("LOJA1", "{\"purpose\":\"repair\"}", "https://a/"))?.Chave);
+    }
+
+    [Fact]
+    public async Task ClienteNaoRepetePostSeJaEstaEmFila()
+    {
+        var report = new DeviceReport();
+        var fila = Fila(Falha);
+        var cloud = SemRede();
+        await cloud.SendToShopAsync("LOJA1", report, "Cliente", "912345678", null, null, "repair", fila);
+        await cloud.SendToShopAsync("LOJA1", report, "Cliente", "912345678", null, null, "repair", fila);
+        Assert.Equal(1, fila.Pendentes);
+        await cloud.SendToShopAsync("LOJA1", report, "Cliente", "912345678", null, null, "sale", fila);
+        Assert.Equal(2, fila.Pendentes);
+    }
+
+    [Fact]
+    public async Task DrenagemRespeitaOrigemECompativelComHistoricos()
+    {
+        var enviados = new List<string>();
+        var fila = Fila((_, _, chave, _) =>
+        {
+            enviados.Add(chave);
+            return Task.FromResult((true, "ok"));
+        });
+        await fila.GuardarAsync("LOJA", "a", "a", cloudDestino: "https://a/");
+        await fila.GuardarAsync("LOJA", "b", "b", cloudDestino: "https://b/");
+        await fila.GuardarAsync("LOJA", "antigo", "antigo");
+        Assert.Equal(2, await fila.DrenarAsync(cloudDestino: "https://a/"));
+        Assert.Contains("a", enviados);
+        Assert.Contains("antigo", enviados);
+        Assert.DoesNotContain("b", enviados);
+        Assert.Equal(1, fila.Pendentes);
+        Assert.Equal(1, await fila.DrenarAsync(cloudDestino: "https://b/"));
+        Assert.Contains("b", enviados);
+    }
+
+    [Fact]
     public async Task SemRedeORelatorioFicaEmFilaEOTecnicoSabe()
     {
         var report = new DeviceReport

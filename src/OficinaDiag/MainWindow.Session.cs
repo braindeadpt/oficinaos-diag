@@ -12,6 +12,7 @@ namespace OficinaDiag;
 public partial class MainWindow
 {
     private DeviceReport? _reference;
+    private DeviceReport? _verifyReport;
     private CustomerWindow? _customerView;
     private Window? _phoneQr;
     private string? _notice;
@@ -65,6 +66,11 @@ public partial class MainWindow
         if (_notice is not null)
         {
             Show(_notice, L10n.T("btn.close"), () => { _notice = null; UpdateSessionBar(); });
+            return;
+        }
+        if (_verifyReport is not null && ReferenceEquals(_verifyReport, _report) && CanUseDevice)
+        {
+            Show(L10n.T("ux.afterwork"), L10n.T("ux.rescan"), StartReading);
             return;
         }
         if (_current is not null && _report is null)
@@ -131,6 +137,11 @@ public partial class MainWindow
         if (_busy || _sendBusy || _aiBusy || !LeaveInspection()) return;
         CloseCustomerView();
         StopPhoneTest();
+        InstallScreen.ClearSession();
+        HealthText.Text = "";
+        HealthText.Visibility = Visibility.Collapsed;
+        RedesignNav.DeviceName = "";
+        _verifyReport = null;
         _reference = null;
         _sessionAction = null;
         _report = null;
@@ -180,6 +191,7 @@ public partial class MainWindow
         }
         if (_devices.Count > 0) menu.Items.Add(new Separator());
         Add(L10n.T(_report is null ? "btn.scan" : "ux.rescan"), StartReading, _current?.State == "ready");
+        Add(L10n.T("ux.prepare"), () => { if (LeaveInspection()) ShowInstall(); });
         Add(L10n.T("ux.history"), () => ShowHistory(false));
         if (_report is not null)
         {
@@ -188,7 +200,12 @@ public partial class MainWindow
             Add(L10n.T("ux.compare"), () =>
             {
                 if (_report is null || !LeaveInspection()) return;
-                _reference = _report; // Mantém a entrada durante as leituras desta sessão.
+                // A inspeção e os testes ainda podem alterar o relatório em memória.
+                var initial = new DeviceReport { CollectedAt = _report.CollectedAt,
+                    Platform = _report.Platform, Device = new DeviceIdentity { Serial = _report.Device.Serial } };
+                foreach (var (key, result) in _report.SnapshotResults())
+                    initial.Set(key, result.Status, result.Value, result.Detail);
+                _reference = initial;
                 NotifyUser(L10n.T("ux.reference"));
             }, MatchesReport && _report.Device.Serial is { Length: > 0 });
             Add(L10n.T("ux.export"), () => Export_Click(ExportButton, e));

@@ -19,19 +19,19 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Border x:Name="SampleCall1" Grid.Row="0" Grid.Column="0" Margin="5"
-                                    CornerRadius="8" Background="{DynamicResource CorujaSampleCallBrush}" Padding="9"
+                                    CornerRadius="8" Background="{DynamicResource CorujaSampleCallBrush}" Padding="3,9"
                                     VerticalAlignment="Stretch"/>
                             <Border x:Name="SampleCall2" Grid.Row="0" Grid.Column="1" Margin="5"
-                                    CornerRadius="8" Background="{DynamicResource CorujaSampleGreenBrush}" Padding="9"
+                                    CornerRadius="8" Background="{DynamicResource CorujaSampleGreenBrush}" Padding="3,9"
                                     VerticalAlignment="Stretch"/>
                             <Border x:Name="SamplePhotos" Grid.Row="1" Grid.Column="0" Margin="5"
                                     CornerRadius="8" Background="{DynamicResource CorujaSampleTileBrush}" BorderBrush="{DynamicResource CorujaSampleTileLineBrush}"
-                                    BorderThickness="2" Padding="9"/>
+                                    BorderThickness="2" Padding="3,9"/>
                             <Border x:Name="SampleMessages" Grid.Row="1" Grid.Column="1" Margin="5"
                                     CornerRadius="8" Background="{DynamicResource CorujaSampleTileBrush}" BorderBrush="{DynamicResource CorujaSampleTileLineBrush}"
-                                    BorderThickness="2" Padding="9"/>
+                                    BorderThickness="2" Padding="3,9"/>
                             <Border x:Name="SampleHelp" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
-                                    Margin="5" CornerRadius="8" Background="{DynamicResource CorujaSampleHelpBrush}" Padding="9"/>
+                                    Margin="5" CornerRadius="8" Background="{DynamicResource CorujaSampleHelpBrush}" Padding="3,9"/>
                         </Grid>
                     </Border>
                 </Border>
@@ -86,7 +86,7 @@
                 </Border>
 
                 <StackPanel Margin="0,14,0,0">
-                    <Button x:Name="ShopButton" HorizontalAlignment="Left" Padding="14,8" Click="Shop_Click"/>
+                    <Button x:Name="ShopButton" Style="{DynamicResource TermButton}" HorizontalAlignment="Left" Padding="14,8" Click="Shop_Click"/>
                     <Border x:Name="ResetWarning" Margin="0,12,0,0" Padding="14,12" CornerRadius="6"
                             BorderBrush="{DynamicResource WarningTextBrush}" BorderThickness="1">
                         <TextBlock x:Name="ResetWarningText" Foreground="{DynamicResource WarningTextBrush}"

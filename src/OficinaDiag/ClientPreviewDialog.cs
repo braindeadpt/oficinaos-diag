@@ -1,4 +1,5 @@
-using System.Text.RegularExpressions;
+using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using OficinaDiag.Devices;
@@ -65,15 +66,8 @@ public sealed class ClientPreviewDialog : Window
     {
         Html = ReportBuilder.ToClientHtml(_report, new(_serial.IsChecked == true,
             _notes.IsChecked == true, _photos.IsChecked == true, _restricted.IsChecked == true));
-        // NavigateToString has a 2 MB limit. Keep the report in memory and
-        // substitute photo placeholders for the preview when necessary.
-        var preview = Html;
-        if (System.Text.Encoding.UTF8.GetByteCount(preview) > 900_000)
-            preview = Regex.Replace(preview, @"<img\b[^>]*>", "<p>[Foto]</p>",
-                RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
-        if (System.Text.Encoding.UTF8.GetByteCount(preview) > 900_000)
-            preview = "<html><body><pre>" + System.Net.WebUtility.HtmlEncode(
-                preview[..Math.Min(preview.Length, 100_000)]) + "…</pre></body></html>";
-        _browser.NavigateToString(preview);
+        // Usa o mesmo documento completo que segue para o ficheiro ou QR.
+        // O controlo consome o stream de forma assíncrona, sem ficheiro temporário.
+        _browser.NavigateToStream(new MemoryStream(Encoding.UTF8.GetBytes(Html), writable: false));
     }
 }

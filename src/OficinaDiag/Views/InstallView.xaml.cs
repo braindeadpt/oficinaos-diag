@@ -7,16 +7,21 @@ using OficinaDiag.Presentation;
 namespace OficinaDiag.Views;
 
 /// <summary>
-/// Separador Instalar (ecrã 4) — cartão da Coruja tal como na maqueta e o
-/// cartão da TV Bela (apresentação + deteção da box). Não muda dados e é
-/// reversível; a instalação real é o DG-6 — o botão chama o ICorujaInstaller,
-/// que nesta fase diz «Disponível em breve» sem tocar no aparelho.
+/// Preparação da Coruja. A confirmação e a execução ficam na janela da sessão.
 /// </summary>
 public partial class InstallView : UserControl
 {
     public event EventHandler<string?>? InstallRequested;
     public event EventHandler? ShopRequested;
     private bool _hasAccess;
+    public void ClearSession()
+    {
+        VoucherBox.Clear();
+        InstallResult.Text = "";
+        InstallResult.Visibility = Visibility.Collapsed;
+        CompatCloudLine.Visibility = Visibility.Collapsed;
+    }
+
     public void SetAccess(bool hasAccess)
     {
         _hasAccess = hasAccess;
@@ -80,6 +85,7 @@ public partial class InstallView : UserControl
 
         BuildSteps();
 
+        TvExpander.Visibility = _plan.TvBox == TvBoxVerdict.NotBox ? Visibility.Collapsed : Visibility.Visible;
         TvExpander.Header = L10n.T("install.tv.title");
         TvDesc.Text = L10n.T("install.tv.desc");
         TvUnavailable.Text = L10n.T("install.unavailable");
@@ -88,18 +94,28 @@ public partial class InstallView : UserControl
 
     private static void PaintSampleTile(Border tile, string text, bool whiteText, bool centered)
     {
-        tile.Child = new TextBlock
+        var brush = whiteText ? Brushes.White : (Brush)Application.Current.FindResource("CorujaSampleTileTextBrush");
+        var icon = tile.Name switch
         {
-            Text = text,
-            FontSize = centered ? 15 : 11,
-            FontWeight = FontWeights.Bold,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = centered ? VerticalAlignment.Center : VerticalAlignment.Bottom,
-            HorizontalAlignment = centered ? HorizontalAlignment.Center : HorizontalAlignment.Left,
-            Foreground = whiteText
-                ? Brushes.White
-                : (Brush)Application.Current.FindResource("CorujaSampleTileTextBrush"),
+            "SamplePhotos" => "M4,3 H20 Q22,3 22,5 V19 Q22,21 20,21 H4 Q2,21 2,19 V5 Q2,3 4,3 Z M2,18 L8,12 L12,16 L17,11 L22,16 M9,8 A2,2 0 1 1 5,8 A2,2 0 1 1 9,8 Z",
+            "SampleMessages" => "M5,3 H19 Q22,3 22,6 V15 Q22,18 19,18 H10 L4,22 V18 Q2,18 2,15 V6 Q2,3 5,3 Z M7,9 H17 M7,13 H13",
+            "SampleHelp" => "M12,2 A10,10 0 1 1 11.99,2 Z M12,7 V13 M12,16 V17",
+            _ => "M3,3 Q1,6 5,13 Q10,21 18,22 L22,18 L16,13 L13,16 Q9,14 8,11 L11,8 L6,2 Z"
         };
+        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        panel.Children.Add(new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(icon), Stroke = brush, StrokeThickness = 2,
+            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round, Width = 27, Height = 27, Stretch = Stretch.Uniform,
+            Margin = new Thickness(0, 0, 0, 9)
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = text, TextAlignment = TextAlignment.Center, FontSize = centered ? 15 : 12,
+            FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = brush
+        });
+        tile.Child = panel;
     }
 
     private void BuildBullets()

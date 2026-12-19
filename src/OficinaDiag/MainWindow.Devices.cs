@@ -108,6 +108,7 @@ public partial class MainWindow : Window
         var sameDevice = d is not null && DeviceIds.Same(_current?.Id, d.Id);
         if (!sameDevice && _current is not null)
         {
+            InstallScreen.ClearSession();
             CloseCustomerView();
             StopPhoneTest();
             _opCts?.Cancel();
