@@ -45,12 +45,10 @@ public partial class MainWindow : Window
         RedesignHeader.ShowProfileSwitch = _profile != UserProfile.Particular;
         RedesignHeader.SettingsRequested += (_, _) =>
         {
+            // O perfil gravado nas Definições é aplicado no próprio
+            // Config_Click — vale para todos os caminhos que abrem o diálogo.
             Config_Click(ConfigButton, new RoutedEventArgs());
             UpdateHomeFooter();
-            // O perfil também se muda nas Definições — entra pelo mesmo
-            // portão do consentimento que o toggle do cabeçalho.
-            var chosen = ProfileStore.Load(_config);
-            if (chosen is not null && chosen != _profile) ApplyProfile(chosen.Value);
         };
         RedesignHeader.ProfileRequested += (_, profile) => ApplyProfile(profile);
         RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
@@ -66,7 +64,7 @@ public partial class MainWindow : Window
         HomeScreen.ScanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
         StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
-        StateScreen.RescanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
+        StateScreen.RescanRequested += (_, _) => RescanFromState();
         StateScreen.WorkbenchRequested += (_, _) => ShowLegacyStage(PipelineStage.Diagnosticar);
         StateScreen.AiRequested += (_, _) => Ai_Click(AiButton, new RoutedEventArgs());
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
@@ -470,6 +468,35 @@ public partial class MainWindow : Window
         HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy);
         if (RedesignNav.Visibility == Visibility.Visible)
             RedesignNav.DeviceStatus = ConnectedText();
+    }
+
+    /// <summary>
+    /// «Repetir diagnóstico» é uma repetição DO relatório aberto — não um
+    /// scan qualquer. Sem estas guardas o botão recolhia o aparelho errado
+    /// em dois casos reais: outro aparelho ligado entretanto (o relatório
+    /// aberto era substituído pelo scan de um telemóvel diferente, sem
+    /// aviso) e o mesmo aparelho em fastboot/recovery (a recolha adb falhava
+    /// e o relatório era substituído por uma leitura «sem resposta»). O
+    /// diagnóstico de um aparelho NOVO tem o seu caminho próprio no Início.
+    /// </summary>
+    private void RescanFromState()
+    {
+        if (_current is null)
+        {
+            Log(L10n.T("log.nodev"));
+            return;
+        }
+        if (_current.State != "ready")
+        {
+            Log(L10n.T("scan.rescan.notready"));
+            return;
+        }
+        if (_reportDeviceId is not null && !DeviceIds.Same(_reportDeviceId, _current.Id))
+        {
+            Log(L10n.T("scan.rescan.otherdev"));
+            return;
+        }
+        Scan_Click(ScanButton, new RoutedEventArgs());
     }
 
     private void MaybeQueueAutoScan(DetectedDevice device)
