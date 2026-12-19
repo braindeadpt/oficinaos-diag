@@ -22,6 +22,17 @@ public class ClientDisclosureTests
     }
 
     [Fact]
+    public void InteractiveFailureIsVisibleWithoutPrivateObservations()
+    {
+        var report = new DeviceReport();
+        report.Set("test.touch", "fail", "PRIVATE_VALUE", "PRIVATE_DETAIL");
+        var html = ReportBuilder.ToClientHtml(report, new ReportBuilder.ClientDisclosure());
+        Assert.Contains("Toque", html);
+        Assert.Contains("Problema", html);
+        Assert.DoesNotContain("PRIVATE_", html);
+    }
+
+    [Fact]
     public void DerivedDetailsAlsoRequireOptIn()
     {
         var report = new DeviceReport();

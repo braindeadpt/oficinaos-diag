@@ -649,6 +649,14 @@ public static class ReportBuilder
             or "display.resolution" or "display.refresh" or "storage.total"
             or "storage.free" or "cpu.arch";
 
+    // O cliente precisa de ver o resultado do toque e dos sensores. O valor livre
+    // e o detalhe ficam de fora, mesmo que o operador tenha escrito dados pessoais.
+    private static bool IsClientStatusOnly(string key) => key is
+        "test.touch" or "test.screen" or "test.edges" or "test.touchrate"
+        or "test.camera_front" or "test.camera_back" or "checklist.screen_visual"
+        or "sensor.accel" or "sensor.gyro" or "sensor.light" or "sensor.multitouch"
+        or "sensor.orient" or "sensor.vibrate" or "sensor.speaker" or "sensor.earpiece" or "sensor.mic";
+
     public static string ToClientHtml(DeviceReport r) =>
         ToClientHtml(r, new ClientDisclosure(true, true, true, true));
 
@@ -675,6 +683,7 @@ public static class ReportBuilder
         var sb = new StringBuilder();
         sb.AppendLine("""
         <!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Relatório do equipamento</title><style>
         body{font-family:'Segoe UI',Arial,sans-serif;color:#1a1a1a;max-width:720px;margin:2em auto;padding:0 1.5em}
         h1{font-size:1.3em;border-bottom:2px solid #1a1a1a;padding-bottom:.4em}
@@ -692,7 +701,10 @@ public static class ReportBuilder
         td,th{border:1px solid #bbb;padding:.35em .6em;text-align:left}
         th{background:#eee}
         .ok{color:#1a7a1a}.attention{color:#9a6a00}.problem{color:#b00;font-weight:bold}.unknown{color:#888}
-        .photos img{max-width:220px;margin:4px;border:1px solid #ccc}
+        .photos img{width:220px;max-width:100%;margin:4px;border:1px solid #ccc}
+        body{line-height:1.5;color:#14223d;overflow-wrap:anywhere}
+        th{background:#edf3ff}td,th{border-color:#d6e0ef}
+        @media screen and (max-width:540px){body{margin:1em auto;padding:0 12px}td,th{font-size:.92em;padding:.35em}table{table-layout:fixed}}
         .footer{margin-top:2.5em;font-size:.75em;color:#777;border-top:1px solid #ccc;padding-top:.8em}
         @media print{body{margin:0;max-width:none}@page{margin:15mm}}
         </style></head><body>
@@ -719,7 +731,7 @@ public static class ReportBuilder
 
         // Verificações relevantes para o cliente — agrupadas por estado.
         var shown = r.Results
-            .Where(kv => (disclosure.Restricted || IsPublicClientCheck(kv.Key))
+            .Where(kv => (disclosure.Restricted || IsPublicClientCheck(kv.Key) || IsClientStatusOnly(kv.Key))
                       && !kv.Key.StartsWith("logs.", StringComparison.Ordinal)
                       && !kv.Key.StartsWith("grade.", StringComparison.Ordinal)
                       && !kv.Key.StartsWith("suggest.", StringComparison.Ordinal)
@@ -746,7 +758,8 @@ public static class ReportBuilder
                     "fail" => "problem",
                     _ => "unknown",
                 };
-                var obs = string.Join(" — ", new[] { c.Value, disclosure.Restricted ? c.Detail : null }
+                var obs = !disclosure.Restricted && IsClientStatusOnly(key) ? "" :
+                    string.Join(" — ", new[] { c.Value, disclosure.Restricted ? c.Detail : null }
                     .Where(s => !string.IsNullOrWhiteSpace(s)));
                 sb.AppendLine($"<tr><td>{e(FriendlyLabel(key))}</td>" +
                     $"<td class=\"{cls}\">{ClientStatus(c.Status)}</td><td>{e(obs)}</td></tr>");

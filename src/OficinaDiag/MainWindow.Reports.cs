@@ -84,7 +84,7 @@ public partial class MainWindow : Window
             _reportShareServer = server;
             using var generator = new QRCodeGenerator();
             using var data = generator.CreateQrCode(server.LanUrl, QRCodeGenerator.ECCLevel.M);
-            var window = new QrWindow(data) { Owner = this };
+            var window = new QrWindow(data, report: true) { Owner = this };
             _reportQrWindow = window;
             window.Closed += (_, _) =>
             {
@@ -95,7 +95,11 @@ public partial class MainWindow : Window
             window.Show();
             NotifyUser(L10n.T("delivery.qr.log"));
         }
-        catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
+        catch (Exception ex)
+        {
+            CloseReportShare();
+            NotifyUser(L10n.F("log.err", ex.Message));
+        }
     }
 
     /// <summary>

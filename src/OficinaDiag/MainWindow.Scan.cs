@@ -32,6 +32,10 @@ public partial class MainWindow : Window
         // _current depois do prompt recolhia iOS com serial Android.
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
+        // Tanto o clique manual como o arranque automático consomem a tentativa
+        // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
+        // voltar a abrir o consentimento. O botão manual continua disponível.
+        _autoScanAttempted.Add(scannedId);
         // Auditoria de segurança das apps é Pro (decisão do dono): sem
         // token Pro na máquina o scan gratuito não a corre.
         var securityAudit = _config.GetShopToken() is not null;
