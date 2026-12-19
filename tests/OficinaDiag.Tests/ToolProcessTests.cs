@@ -95,6 +95,57 @@ public class ToolProcessTests
     }
 
     [Fact]
+    public async Task PipeHerdadoPorDescendenteTemTetoDepoisDoPaiSair()
+    {
+        // O pai sai já, mas o descendente herda o stdout e fica vivo alguns
+        // segundos. Sem teto próprio na drenagem, `ReadToEndAsync` segurava a
+        // recolha muito depois de o processo adb ter desaparecido.
+        if (OperatingSystem.IsWindows())
+        {
+            var dir = Directory.CreateTempSubdirectory("oficinadiag-pipe-");
+            try
+            {
+                // Em cmd é preciso um neto `cmd /c`: `start /b ping` direto
+                // deixa o pai à espera e não reproduz o caso. O neto herda o
+                // pipe e fica vivo depois de o lançador sair.
+                var filho = Path.Combine(dir.FullName, "child.cmd");
+                File.WriteAllText(filho, "@echo off\nping -n 4 127.0.0.1\n");
+                var lancador = Path.Combine(dir.FullName, "launcher.cmd");
+                File.WriteAllText(lancador, $"@echo off\nstart \"\" /b cmd /c \"{filho}\"\nexit /b\n");
+
+                var clock = Stopwatch.StartNew();
+                var result = await Task.Run(() =>
+                    ToolProcess.RunDetailed("cmd.exe", ["/c", lancador], 10_000));
+                clock.Stop();
+
+                Assert.True(result.TimedOut);
+                Assert.Null(result.Stdout);
+                Assert.True(clock.ElapsedMilliseconds < 8000,
+                    $"a drenagem do pipe ficou presa {clock.ElapsedMilliseconds} ms");
+            }
+            finally
+            {
+                // O neto ainda pode estar dentro do ping quando a asserção já
+                // passou — esperar o fim dele deixa a pasta apagável.
+                await Task.Delay(1600);
+                try { dir.Delete(true); } catch (IOException) { }
+            }
+        }
+        else
+        {
+            var clock = Stopwatch.StartNew();
+            var result = await Task.Run(() =>
+                ToolProcess.RunDetailed("/bin/sh", ["-c", "sleep 4 & exit 0"], 10_000));
+            clock.Stop();
+
+            Assert.True(result.TimedOut);
+            Assert.Null(result.Stdout);
+            Assert.True(clock.ElapsedMilliseconds < 8000,
+                $"a drenagem do pipe ficou presa {clock.ElapsedMilliseconds} ms");
+        }
+    }
+
+    [Fact]
     public async Task CancelamentoTambemMataAFilha()
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-cancel-");

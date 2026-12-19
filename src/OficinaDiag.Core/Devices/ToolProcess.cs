@@ -63,20 +63,40 @@ internal static class ToolProcess
             // null» fica num sítio só, depois do `WaitForExit`.
             var stdout = p.StandardOutput.ReadToEndAsync();
             var stderr = p.StandardError.ReadToEndAsync();
-            var clock = Stopwatch.StartNew();
 
-            // Cancelamento mata o filho logo, em vez de deixar órfãos.
-            using var kill = ct.Register(() =>
+            var timeoutFired = 0;
+            void KillTree()
             {
                 try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
-            });
+            }
 
-            if (!p.WaitForExit(timeoutMs))
+            // O timeout não pode depender do WaitForExit que está a medir:
+            // o temporizador mata a árvore mesmo que a espera do processo
+            // esteja enganada, e a espera com folga continua limitada se o
+            // próprio kill falhar. Antes disto o timeout era uma espera
+            // passiva — uma falha no WaitForExit deixava o scan sem saída.
+            using var timeoutTimer = new Timer(_ =>
             {
-                try { p.Kill(entireProcessTree: true); } catch { }
+                Interlocked.Exchange(ref timeoutFired, 1);
+                KillTree();
+            }, null, Math.Max(1, timeoutMs), Timeout.Infinite);
+
+            // Cancelamento mata o filho logo, em vez de deixar órfãos.
+            using var kill = ct.Register(KillTree);
+
+            const int killGraceMs = 1500;
+            var hardWaitMs = timeoutMs > int.MaxValue - killGraceMs
+                ? int.MaxValue
+                : Math.Max(1, timeoutMs) + killGraceMs;
+            if (!p.WaitForExit(hardWaitMs))
+            {
+                Interlocked.Exchange(ref timeoutFired, 1);
+                KillTree();
                 try { p.WaitForExit(1000); } catch { }
                 return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
             }
+
+            try { timeoutTimer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
 
             // Cancelado a meio: o kill do registo faz o processo sair antes do
             // timeout, e um `WaitForExit` bem-sucedido não distingue «acabou»
@@ -86,17 +106,18 @@ internal static class ToolProcess
             // em produção, entregava uma lista vazia em vez de «cancelado».
             if (ct.IsCancellationRequested)
                 return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
+            if (Volatile.Read(ref timeoutFired) != 0)
+                return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
 
-            var remaining = timeoutMs - (int)Math.Min(timeoutMs, clock.ElapsedMilliseconds);
-            try
-            {
-                if (!Task.WaitAll(new Task[] { stdout, stderr }, Math.Max(1, remaining), ct))
-                    return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
+            // O processo já saiu: drenar os pipes é memória/buffer local, não
+            // trabalho do aparelho. Mesmo assim tem teto próprio — um descendente
+            // que herde o pipe não pode segurar a recolha para sempre.
+            const int drainGraceMs = 2000;
+            if (!Task.WaitAll(new Task[] { stdout, stderr }, drainGraceMs))
+                return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
+
+            if (ct.IsCancellationRequested)
                 return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
-            }
 
             return new ToolProcessResult(stdout.Result, stderr.Result, p.ExitCode, false, false, true);
         }
