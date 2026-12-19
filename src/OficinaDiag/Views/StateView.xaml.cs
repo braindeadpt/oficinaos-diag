@@ -85,6 +85,18 @@ public partial class StateView : UserControl
 
     public bool LogIsOpen => LogDetails.IsOpen;
 
+    /// <summary>
+    /// Disponibilidade do «Repetir diagnóstico» — sincronizada pela janela
+    /// nas transições USB. Sem isto o botão ficava clicável com o aparelho
+    /// em fastboot/recovery e a repetição substituía o relatório aberto por
+    /// uma leitura «sem resposta».
+    /// </summary>
+    public bool ScanCapable
+    {
+        get => RescanButton.IsEnabled;
+        set => RescanButton.IsEnabled = value;
+    }
+
     public void SetLogText(string logText) => LogDetails.DetailsText = logText;
 
     /// <summary>Preenche o ecrã a partir do view-model já reduzido a linguagem simples.</summary>

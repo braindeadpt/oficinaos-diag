@@ -55,7 +55,7 @@ public sealed class AdbServerRecoveryTests
             return Ok(); // a primeira sonda já responde — kill-server chegou
         });
 
-        Assert.True(AdbServerRecovery.TryRecover(exec, adb));
+        Assert.True(AdbServerRecovery.TryRecover(exec, adb, () => false));
         Assert.Equal(["kill-server", "devices"], comandos);
     }
 
@@ -75,7 +75,7 @@ public sealed class AdbServerRecoveryTests
             return sondas == 1 ? Wedged() : Ok();
         });
 
-        Assert.True(AdbServerRecovery.TryRecover(exec, adb));
+        Assert.True(AdbServerRecovery.TryRecover(exec, adb, () => false));
         Assert.Equal(["kill-server", "devices", "devices"], comandos);
     }
 
@@ -83,7 +83,7 @@ public sealed class AdbServerRecoveryTests
     public void Recuperacao_TudoEnfiado_DevolveFalseSemRebentar()
     {
         var (exec, adb, _) = ExecCom(_ => Wedged());
-        Assert.False(AdbServerRecovery.TryRecover(exec, adb));
+        Assert.False(AdbServerRecovery.TryRecover(exec, adb, () => false));
     }
 
     [Fact]
@@ -91,6 +91,6 @@ public sealed class AdbServerRecoveryTests
     {
         var (exec, adb, _) = ExecCom(_ =>
             throw new InvalidOperationException("simulação de falha de processo"));
-        Assert.False(AdbServerRecovery.TryRecover(exec, adb));
+        Assert.False(AdbServerRecovery.TryRecover(exec, adb, () => false));
     }
 }
