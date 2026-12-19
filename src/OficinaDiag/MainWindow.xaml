@@ -287,7 +287,7 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <ProgressBar IsIndeterminate="True" Height="6" VerticalAlignment="Center"
+                            <ProgressBar x:Name="BusyProgress" IsIndeterminate="True" Height="6" VerticalAlignment="Center"
                                          Background="{DynamicResource PanelBrush}"
                                          BorderBrush="{DynamicResource LineBrush}"
                                          Foreground="{DynamicResource AccentBrush}"/>
