@@ -75,8 +75,11 @@ internal static class ToolProcess
             var timeoutFired = 0;
             void KillTree()
             {
-                job?.Terminate();
+                // Primeiro a árvore vista pelo .NET (apanha quem nasceu antes da
+                // associação ao Job); depois o Job, que apanha os descendentes
+                // destacados do `cmd` que a árvore não vê.
                 try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch { }
+                job?.Terminate();
             }
 
             // O timeout não pode depender do WaitForExit que está a medir:
@@ -84,13 +87,24 @@ internal static class ToolProcess
             // esteja enganada, e a espera com folga continua limitada se o
             // próprio kill falhar. Antes disto o timeout era uma espera
             // passiva — uma falha no WaitForExit deixava o scan sem saída.
-            using var timeoutTimer = new Timer(_ =>
+            using var timeoutCts = new CancellationTokenSource();
+            timeoutCts.CancelAfter(Math.Max(1, timeoutMs));
+            using var timeoutKill = timeoutCts.Token.Register(() =>
             {
+                // O callback pode ser despachado mesmo quando o processo já
+                // saiu dentro do prazo. Marcar timeout aí falseava uma corrida
+                // limpa — e o KillTree só interessa se ainda houver raiz viva.
+                var exited = false;
+                try { exited = p.HasExited; } catch { }
+                if (exited) return;
                 Interlocked.Exchange(ref timeoutFired, 1);
                 KillTree();
-            }, null, Math.Max(1, timeoutMs), Timeout.Infinite);
+            });
 
-            // Cancelamento mata o filho logo, em vez de deixar órfãos.
+            // Cancelamento mata o filho logo, em vez de deixar órfãos. As
+            // registrations são dispostas antes do Job (ordem inversa dos
+            // usings) e o Dispose espera por callbacks em curso — nenhum
+            // callback usa o handle do Job depois de ele fechar.
             using var kill = ct.Register(KillTree);
 
             const int killGraceMs = 1500;
@@ -104,8 +118,6 @@ internal static class ToolProcess
                 try { p.WaitForExit(1000); } catch { }
                 return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
             }
-
-            try { timeoutTimer.Change(Timeout.Infinite, Timeout.Infinite); } catch { }
 
             // Cancelado a meio: o kill do registo faz o processo sair antes do
             // timeout, e um `WaitForExit` bem-sucedido não distingue «acabou»
@@ -122,8 +134,25 @@ internal static class ToolProcess
             // trabalho do aparelho. Mesmo assim tem teto próprio — um descendente
             // que herde o pipe não pode segurar a recolha para sempre.
             const int drainGraceMs = 2000;
-            if (!Task.WaitAll(new Task[] { stdout, stderr }, drainGraceMs))
+            bool drained;
+            try
+            {
+                drained = Task.WaitAll(new Task[] { stdout, stderr }, drainGraceMs, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
+            }
+            if (!drained)
+            {
+                // Um descendente que herdou o pipe ainda está vivo — fechar o
+                // Job sem o terminar devolvia o controlo mas deixava a ferramenta
+                // a correr em segundo plano (e a segurar relay/porta/ficheiros).
+                KillTree();
+                if (ct.IsCancellationRequested)
+                    return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
                 return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
+            }
 
             if (ct.IsCancellationRequested)
                 return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);

@@ -108,8 +108,15 @@ public class ToolProcessTests
                 // Em cmd é preciso um neto `cmd /c`: `start /b ping` direto
                 // deixa o pai à espera e não reproduz o caso. O neto herda o
                 // pipe e fica vivo depois de o lançador sair.
+                var beat = Path.Combine(dir.FullName, "pipe-beat.txt");
                 var filho = Path.Combine(dir.FullName, "child.cmd");
-                File.WriteAllText(filho, "@echo off\nping -n 4 127.0.0.1\n");
+                File.WriteAllText(filho, $"""
+                    @echo off
+                    :loop
+                    echo %RANDOM% > "{beat}"
+                    ping -n 2 127.0.0.1 >NUL
+                    goto loop
+                    """);
                 var lancador = Path.Combine(dir.FullName, "launcher.cmd");
                 File.WriteAllText(lancador, $"@echo off\nstart \"\" /b cmd /c \"{filho}\"\nexit /b\n");
 
@@ -122,6 +129,8 @@ public class ToolProcessTests
                 Assert.Null(result.Stdout);
                 Assert.True(clock.ElapsedMilliseconds < 8000,
                     $"a drenagem do pipe ficou presa {clock.ElapsedMilliseconds} ms");
+                Assert.True(await ParouDeBaterAsync(beat),
+                    "o descendente que herdou o pipe continuou vivo depois do teto da drenagem");
             }
             finally
             {
