@@ -1419,17 +1419,37 @@ internal static partial class Program
                 .GetValue(janela)!;
             tentativas.Add(serial);
             tentativas.Add(serial + "!");
+            // A tentativa é por ligação FÍSICA, mas o rearme não é imediato:
+            // o detach só marca a hora da saída e quem decide é o attach —
+            // menos de ~8 s fora é reenumeração do adb/troca de transporte e
+            // NÃO pode disparar scan nem consentimento sem cabo mexido.
             ChamarMainWindow(janela, "DetachDevice", iphone);
             Respirar();
-            Verificar("ligação: desligar limpa a tentativa automática da ligação",
-                !tentativas.Contains(serial) && !tentativas.Contains(serial + "!"));
+            Verificar("ligação: desligar não rearma a tentativa de imediato",
+                tentativas.Contains(serial) && tentativas.Contains(serial + "!"));
             Verificar("ligação: desligar repõe o placeholder do Início",
                 phone.Text == L10n.T("home.phone.placeholder"));
             Verificar("ligação: desligar esconde o botão de scan",
                 scanHome.Visibility == Visibility.Collapsed);
 
+            // Ausência real: o marcador recuado além dos ~8 s simula um cabo
+            // que esteve mesmo fora — o attach seguinte rearma a tentativa.
+            var marcadores = (System.Collections.Generic.Dictionary<string, DateTimeOffset>)typeof(MainWindow)
+                .GetField("_autoScanDetachedUtc", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetValue(janela)!;
+            var canonico = serial.TrimEnd('!');
+            marcadores[canonico] = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(9);
             ChamarMainWindow(janela, "AttachDevice", iphone);
             Respirar();
+            Verificar("ligação: ausência real rearma a tentativa automática",
+                !tentativas.Contains(serial) && !tentativas.Contains(serial + "!"));
+            // Rearmado: o automático arranca sozinho — cancela-se já para a
+            // prova não depender da recolha e o clique manual mede-se depois.
+            Verificar("ligação: o automático arranca depois do rearme",
+                Esperar(() => (home.FindName("CancelOperationButton") as Button)?.Visibility == Visibility.Visible
+                    || (janela.FindName("BusyCancelButton") as Button)?.Visibility == Visibility.Visible, 4000));
+            Verificar("ligação: o scan automático cancela mesmo", CancelarOperacao(janela));
+
             consola.Clear();
             Verificar("ligação: o botão do Início aceita o clique", Clicar(scanHome));
             Verificar("ligação: o botão do Início arranca um scan real",
