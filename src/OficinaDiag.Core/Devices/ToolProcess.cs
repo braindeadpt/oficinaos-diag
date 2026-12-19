@@ -111,6 +111,7 @@ internal static class ToolProcess
             var hardWaitMs = timeoutMs > int.MaxValue - killGraceMs
                 ? int.MaxValue
                 : Math.Max(1, timeoutMs) + killGraceMs;
+            var startedAt = Environment.TickCount64;
             if (!p.WaitForExit(hardWaitMs))
             {
                 Interlocked.Exchange(ref timeoutFired, 1);
@@ -128,6 +129,15 @@ internal static class ToolProcess
             if (ct.IsCancellationRequested)
                 return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
             if (Volatile.Read(ref timeoutFired) != 0)
+                return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
+            // Cobertura da corrida tardia do temporizador: se o callback só
+            // for despachado depois de o processo sair (threadpool cheia, GC),
+            // a flag nunca é marcada — mas o relógio não mente. Um comando
+            // que acabou claramente depois do prazo não pode passar por
+            // pontual: uma receita que conta com o timeout para parar avançava
+            // na mesma. Os ~250 ms de folga absorvem o ruído de agendamento —
+            // abaixo disso ninguém distingue «acabou em cima» de «acabou».
+            if (Environment.TickCount64 - startedAt - Math.Max(1, timeoutMs) > 250)
                 return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
 
             // O processo já saiu: drenar os pipes é memória/buffer local, não
