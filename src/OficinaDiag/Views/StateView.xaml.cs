@@ -29,6 +29,7 @@ public partial class StateView : UserControl
     public event EventHandler? RepairRequested;
     public event EventHandler? SaveRequested;
     public event EventHandler? RescanRequested;
+    public event EventHandler? WorkbenchRequested;
     public event EventHandler? AiRequested;
     public event EventHandler? ChecklistRequested;
     public event EventHandler<StatusRowData>? TestRequested;
@@ -75,9 +76,11 @@ public partial class StateView : UserControl
         RepairButton.Content = L10n.T("state.action.repair");
         SaveButton.Content = L10n.T("state.action.save");
         RescanButton.Content = L10n.T("state.action.rescan");
+        WorkbenchButton.Content = L10n.T("state.action.workbench");
         AutomationProperties.SetName(RepairButton, L10n.T("state.action.repair"));
         AutomationProperties.SetName(SaveButton, L10n.T("state.action.save"));
         AutomationProperties.SetName(RescanButton, L10n.T("state.action.rescan"));
+        AutomationProperties.SetName(WorkbenchButton, L10n.T("state.action.workbench"));
     }
 
     public bool LogIsOpen => LogDetails.IsOpen;
@@ -144,6 +147,7 @@ public partial class StateView : UserControl
         LogDetails.DetailsText = logText;
         LogDetails.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
         LogDetails.IsOpen = false;
+        WorkbenchButton.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
 
         ReportIdText.Text = L10n.F("state.footer.report", state.ReportId);
         OperatorText.Text = string.IsNullOrWhiteSpace(operatorName)
@@ -162,5 +166,8 @@ public partial class StateView : UserControl
 
     private void Rescan_Click(object sender, RoutedEventArgs e) =>
         RescanRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Workbench_Click(object sender, RoutedEventArgs e) =>
+        WorkbenchRequested?.Invoke(this, EventArgs.Empty);
 
 }

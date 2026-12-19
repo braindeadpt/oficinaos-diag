@@ -547,6 +547,8 @@ internal static partial class Program
         ProvarPrimeiraUtilizacaoSemScanEscondido(destino);
         Marcar("ligação USB visível no redesenho");
         ProvarLigacaoDoRedesenho();
+        Marcar("bancada técnica acessível no redesenho");
+        ProvarBancadaTecnica();
         Marcar("falha repetida na mesma ação");
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
@@ -1492,6 +1494,77 @@ internal static partial class Program
                 CancelarOperacao(janelaRelatorio));
         }
         finally { Fechar(janelaRelatorio); }
+    }
+
+    /// <summary>
+    /// O redesenho escondia o pipeline técnico inteiro atrás de um acidente:
+    /// só um Comparar aberto é que revelava o shell antigo. Em modo técnico o
+    /// Estado tem de dar entrada explícita — e a etapa ① tem de trazer de
+    /// volta, senão o técnico ficava preso no modo avançado.
+    /// </summary>
+    private static void ProvarBancadaTecnica()
+    {
+        Console.WriteLine("== bancada técnica acessível no redesenho ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        var relatorio = RelatorioAtual();
+
+        var balcao = ComRelatorio(new MainWindow(), relatorio);
+        Abrir(balcao);
+        try
+        {
+            var estado = balcao.FindName("StateScreen") as StateView;
+            var botao = estado?.FindName("WorkbenchButton") as Button;
+            Verificar("bancada: em balcão a entrada técnica fica escondida",
+                botao?.Visibility == Visibility.Collapsed);
+        }
+        finally { Fechar(balcao); }
+
+        var janela = ComRelatorio(new MainWindow(), relatorio);
+        Definir(janela, "_profile", UserProfile.Tecnico);
+        Abrir(janela);
+        try
+        {
+            var estado = janela.FindName("StateScreen") as StateView;
+            var botao = estado?.FindName("WorkbenchButton") as Button;
+            var legacy = janela.FindName("LegacyShell") as FrameworkElement;
+            var redesign = janela.FindName("RedesignShell") as FrameworkElement;
+            var reparar = janela.FindName("StageRepararContent") as FrameworkElement;
+            var voltar = janela.FindName("StageDiagButton") as Button;
+            Verificar("bancada: controlos de entrada e navegação existem",
+                botao is not null && legacy is not null && redesign is not null
+                && reparar is not null && voltar is not null);
+            if (botao is null || legacy is null || redesign is null || reparar is null || voltar is null) return;
+
+            Verificar("bancada: modo técnico mostra a entrada explícita",
+                botao.Visibility == Visibility.Visible);
+            Verificar("bancada: a entrada aceita o clique", Clicar(botao));
+            Respirar();
+            Verificar("bancada: o clique abre o pipeline técnico",
+                legacy.Visibility == Visibility.Visible && redesign.Visibility == Visibility.Collapsed);
+            Verificar("bancada: as ações técnicas da etapa existem",
+                janela.FindName("TestButton") is Button
+                && janela.FindName("BenchButton") is Button
+                && janela.FindName("PerfButton") is Button
+                && janela.FindName("MirrorButton") is Button
+                && janela.FindName("ServiceButton") is Button);
+
+            if (janela.FindName("StageRepararButton") is Button etapaReparar)
+            {
+                Verificar("bancada: a etapa reparar aceita navegação", Clicar(etapaReparar));
+                Respirar();
+                Verificar("bancada: reparações/manutenção ficam visíveis",
+                    reparar.Visibility == Visibility.Visible);
+            }
+            else Verificar("bancada: a etapa reparar existe", false);
+
+            Verificar("bancada: a etapa diagnóstico devolve o redesenho", Clicar(voltar));
+            Respirar();
+            Verificar("bancada: o regresso não deixa o técnico preso no modo avançado",
+                redesign.Visibility == Visibility.Visible && legacy.Visibility == Visibility.Collapsed);
+        }
+        finally { Fechar(janela); }
     }
 
     private static bool CancelarOperacao(MainWindow janela)
