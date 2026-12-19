@@ -226,7 +226,7 @@ public static class Grader
         // Um scan que morreu a meio leu só parte do aparelho. E se nem um
         // check crítico foi lido, não há base para grau nenhum ("—" abaixo).
         var criticalRead = CriticalChecks.Any(r.Results.ContainsKey);
-        var scanFailed = Stat("scan") is "fail";
+        var scanFailed = Stat("scan") is "fail" or "warn";
         if (scanFailed && criticalRead)
             Cap(1, "recolha incompleta — o grau reflete só o que foi lido");
 

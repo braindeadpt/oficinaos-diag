@@ -103,7 +103,11 @@ public partial class MainWindow : Window
             ApplyGrade();
             // histórico guarda o scan já com grau — o antes/depois mostra-o na lista
             _history.Add(_report);
-            Log(L10n.F("log.scan.done", _report.Results.Count));
+            if (_report.Results.TryGetValue("scan", out var scanMeta) && scanMeta.Status == "warn")
+                Log(L10n.F("log.scan.partial", _report.Results.Count,
+                    scanMeta.Detail ?? scanMeta.Value ?? ""));
+            else
+                Log(L10n.F("log.scan.done", _report.Results.Count));
             // O re-scan criou a referência que faltava — o aviso de «sem
             // scans anteriores» na etapa ③ ficava desatualizado até ao
             // próximo clique em Comparar.

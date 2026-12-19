@@ -14,7 +14,16 @@ public sealed class AndroidCollector
     private readonly DeviceExec _exec;
     private readonly bool _securityAudit;
     private readonly bool _bugreportConsent;
+    private readonly int _scanBudgetMs;
     private CancellationToken _ct;
+
+    // Medido no A10 real do dono: o bugreport sozinho levou 148 s. Sem
+    // bugreport, 90 s já cobrem vários comandos hostis de 8–15 s; com ele,
+    // 180 s dão margem para gerar o zip e contar as entradas. O teto é do
+    // SCAN TODO — não se somam 4 min de bugreport a minutos de leituras.
+    internal const int ScanBudgetMs = 90_000;
+    internal const int ScanWithBugreportBudgetMs = 180_000;
+    internal const int BugreportTimeoutMs = 165_000;
 
     /// <param name="securityAudit">
     /// Falso no scan gratuito: a auditoria de segurança das apps é Pro
@@ -29,11 +38,15 @@ public sealed class AndroidCollector
     public AndroidCollector(string adbPath, bool securityAudit = true, bool bugreportConsent = false)
         : this(new DeviceExec(adbPath), securityAudit, bugreportConsent) { }
 
-    internal AndroidCollector(DeviceExec exec, bool securityAudit = true, bool bugreportConsent = false)
+    internal AndroidCollector(DeviceExec exec, bool securityAudit = true, bool bugreportConsent = false,
+        int? scanBudgetMs = null)
     {
         _exec = exec;
         _securityAudit = securityAudit;
         _bugreportConsent = bugreportConsent;
+        _scanBudgetMs = scanBudgetMs ?? (bugreportConsent
+            ? ScanWithBugreportBudgetMs
+            : ScanBudgetMs);
     }
 
     private async Task<string?> AdbAsync(string serial, DeviceCommand command, int timeoutMs = 8000)
@@ -90,11 +103,13 @@ public sealed class AndroidCollector
     public async Task<DeviceReport> CollectAsync(string serial, CancellationToken ct = default,
         IProgress<AndroidScanProgress>? progress = null)
     {
-        _ct = ct;
         ct.ThrowIfCancellationRequested();
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budgetCts.CancelAfter(_scanBudgetMs);
+        _ct = budgetCts.Token;
         try
         {
-            return await CollectCoreAsync(serial, progress);
+            return await CollectCoreAsync(serial, progress, ct, budgetCts);
         }
         finally
         {
@@ -103,47 +118,83 @@ public sealed class AndroidCollector
     }
 
     private async Task<DeviceReport> CollectCoreAsync(string serial,
-        IProgress<AndroidScanProgress>? progress)
+        IProgress<AndroidScanProgress>? progress, CancellationToken operatorToken,
+        CancellationTokenSource budgetCts)
     {
         var r = new DeviceReport { Platform = "android" };
         r.Device.Serial = serial;
 
         // Passos grandes e compreensíveis — o operador não precisa de saber
         // que um `dumpsys` correu; precisa de ver que a recolha avança.
-        var totalSteps = 5 + (_securityAudit ? 1 : 0) + (_bugreportConsent ? 1 : 0);
+        var plannedSteps = new List<string> { "identity", "security" };
+        if (_securityAudit) plannedSteps.Add("apps");
+        plannedSteps.Add("battery");
+        plannedSteps.Add("hardware");
+        plannedSteps.Add("logs");
+        if (_bugreportConsent) plannedSteps.Add("bugreport");
+        var totalSteps = plannedSteps.Count;
+        var completedSteps = new HashSet<string>(StringComparer.Ordinal);
         var stepNumber = 0;
         async Task RunStepAsync(string id, Func<Task> work)
         {
             stepNumber++;
             progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps));
             await work();
+            completedSteps.Add(id);
         }
         async Task<T> RunValueStepAsync<T>(string id, Func<Task<T>> work)
         {
             stepNumber++;
             progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps));
-            return await work();
+            var value = await work();
+            completedSteps.Add(id);
+            return value;
         }
 
-        var props = await RunValueStepAsync("identity", () => CollectIdentityAsync(r, serial));
-        await RunStepAsync("security", () => CollectSecurityAsync(r, serial, props));
+        try
+        {
+            var props = await RunValueStepAsync("identity", () => CollectIdentityAsync(r, serial));
+            await RunStepAsync("security", () => CollectSecurityAsync(r, serial, props));
 
-        // Auditoria de segurança das apps (pacote Pro): origem dos installs,
-        // permissões sensíveis, acessibilidade, verificação de pacotes.
-        if (_securityAudit)
-            await RunStepAsync("apps", () => CollectAppAuditAsync(r, serial));
+            // Auditoria de segurança das apps (pacote Pro): origem dos installs,
+            // permissões sensíveis, acessibilidade, verificação de pacotes.
+            if (_securityAudit)
+                await RunStepAsync("apps", () => CollectAppAuditAsync(r, serial));
 
-        await RunStepAsync("battery", () => CollectBatteryAsync(r, serial));
-        await RunStepAsync("hardware", () => CollectHardwareAsync(r, serial));
+            await RunStepAsync("battery", () => CollectBatteryAsync(r, serial));
+            await RunStepAsync("hardware", () => CollectHardwareAsync(r, serial));
 
-        // Logs de crash/ANR — o buffer -b crash do logcat guarda falhas de apps;
-        // o dropbox acumula crashes/ANRs/WTFs contados por tag. São quase sempre
-        // software (informativo) — falhas repetidas de componentes de sistema
-        // é que sugerem hardware.
-        await RunStepAsync("logs", () => CollectLogsAsync(r, serial));
+            // Logs de crash/ANR — o buffer -b crash do logcat guarda falhas de apps;
+            // o dropbox acumula crashes/ANRs/WTFs contados por tag. São quase sempre
+            // software (informativo) — falhas repetidas de componentes de sistema
+            // é que sugerem hardware.
+            await RunStepAsync("logs", () => CollectLogsAsync(r, serial));
 
-        if (_bugreportConsent)
-            await RunStepAsync("bugreport", () => CollectBugreportCountsAsync(r, serial));
+            if (_bugreportConsent)
+                await RunStepAsync("bugreport", () => CollectBugreportCountsAsync(r, serial));
+        }
+        catch (OperationCanceledException) when (budgetCts.IsCancellationRequested
+            && !operatorToken.IsCancellationRequested)
+        {
+            // Orçamento do scan, não cancelamento do operador: devolver o que
+            // já foi lido e nomear o que ficou por recolher. Nunca um relatório
+            // «completo» nem uma exceção que deita fora dados úteis.
+            var missing = plannedSteps
+                .Where(step => !completedSteps.Contains(step))
+                .Select(ScanStepLabelPt)
+                .ToArray();
+            if (missing.Length > 0)
+                r.Set("scan", "warn", "incompleto",
+                    $"tempo limite da recolha ({_scanBudgetMs / 1000} s) — não foi possível concluir: " +
+                    string.Join(", ", missing));
+            else if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
+                r.Set("scan", "fail", "sem resposta",
+                    "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
+            else
+                r.Set("scan", "pass", "completo",
+                    $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
+            return r;
+        }
 
         // Se nem modelo nem OS vieram, o aparelho não respondeu (unauthorized,
         // adb morto, driver) — reportar "completo" aqui escondia uma recolha vazia.
@@ -155,6 +206,18 @@ public sealed class AndroidCollector
                 $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
         return r;
     }
+
+    private static string ScanStepLabelPt(string step) => step switch
+    {
+        "identity" => "identidade e sistema",
+        "security" => "segurança e bloqueios",
+        "apps" => "apps e permissões",
+        "battery" => "bateria",
+        "hardware" => "armazenamento, memória e sensores",
+        "logs" => "registos de crashes",
+        "bugreport" => "contagens do bugreport",
+        _ => step,
+    };
 
     private async Task<Dictionary<string, string>> CollectIdentityAsync(DeviceReport r, string serial)
     {
@@ -774,10 +837,20 @@ public sealed class AndroidCollector
         var tmp = Path.Combine(dir, $"br-{Guid.NewGuid():N}.zip");
         try
         {
-            // O bugreport demora minutos — 4 min de teto. O DeviceExec mata
-            // a árvore do adb em timeout/cancelamento, como fazia o processo dedicado.
-            await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), 240000, _ct);
+            // O bugreport domina o orçamento quando o operador o consente:
+            // 165 s de comando dentro dos 180 s do scan (o A10 real mediu 148 s).
+            // O DeviceExec mata a árvore do adb em timeout/cancelamento.
+            var result = await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), BugreportTimeoutMs, _ct);
+            // Cancelamento/orçamento vence sempre o resultado do processo —
+            // numa corrida aos 165/180 s nenhum timeout local pode engolir o
+            // motivo real da interrupção.
             _ct.ThrowIfCancellationRequested();
+            if (result.TimedOut)
+            {
+                r.Set("logs.bugreport", "skipped", "tempo limite",
+                    $"o bugreport não terminou em {BugreportTimeoutMs / 1000} s — contagens profundas indisponíveis");
+                return;
+            }
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
             {
                 r.Set("logs.bugreport", "skipped", "bugreport não produzido",
