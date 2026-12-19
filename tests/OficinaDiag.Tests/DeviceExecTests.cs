@@ -558,13 +558,66 @@ public sealed class DeviceExecTests
             });
             var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true);
 
-            await collector.CollectAsync(Serial, CancellationToken.None)
+            // Marcador de um pid morto: é o que prova que o dumpstate vivo é
+            // órfão DESTA aplicação — sem ele o slot é de outrem e não se toca.
+            const string serialSlot = "SLOTTESTE1";
+            var marker = AndroidCollector.BugreportMarkerPath(serialSlot, int.MaxValue);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+                File.WriteAllText(marker, "");
+
+                await collector.CollectAsync(serialSlot, CancellationToken.None)
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+
+                var stopAt = events.IndexOf("stop");
+                var bugreportAt = events.IndexOf("bugreport");
+                Assert.True(stopAt >= 0, "um dumpstate órfão da app tem de ser parado antes da nova recolha");
+                Assert.True(bugreportAt > stopAt, $"ordem errada: {string.Join(',', events)}");
+            }
+            finally { try { File.Delete(marker); } catch { } }
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Collector_DumpstateAlheioNaoEInterrompido()
+    {
+        // Sem marcador de posse, um dumpstate vivo é de outrem (adb manual ou
+        // outra instância) — o scan reporta o slot ocupado em vez de o roubar.
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var stopAttempts = 0;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("getprop") && !line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                if (line.Contains("ctl.stop dumpstatez"))
+                {
+                    stopAttempts++;
+                    return new ToolProcessResult("", "", 0, false, false, true);
+                }
+                if (line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult("running=1\nsvcz=running\nsvc=stopped\n", "", 0, false, false, true);
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true);
+            const string serialSlot = "SLOTTESTE2";
+            var marker = AndroidCollector.BugreportMarkerPath(serialSlot, Environment.ProcessId);
+            try { File.Delete(marker); } catch { }
+
+            var report = await collector.CollectAsync(serialSlot, CancellationToken.None)
                 .WaitAsync(TimeSpan.FromSeconds(5));
 
-            var stopAt = events.IndexOf("stop");
-            var bugreportAt = events.IndexOf("bugreport");
-            Assert.True(stopAt >= 0, "um dumpstate já vivo tem de ser parado antes da nova recolha");
-            Assert.True(bugreportAt > stopAt, $"ordem errada: {string.Join(',', events)}");
+            Assert.Equal(0, stopAttempts);
+            Assert.True(report.Results.TryGetValue("logs.bugreport", out var entry));
+            Assert.Contains("ocupado", entry!.Value ?? entry.Detail ?? "");
         }
         finally { dir.Delete(true); }
     }
