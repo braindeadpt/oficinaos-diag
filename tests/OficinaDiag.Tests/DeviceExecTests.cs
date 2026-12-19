@@ -396,6 +396,43 @@ public sealed class DeviceExecTests
         finally { dir.Delete(true); }
     }
 
+    [Fact]
+    public async Task Collector_BugreportEmTimeoutNaoSaiComoScanCompleto()
+    {
+        // O operador consente a contagem profunda mas o bugreport estoura o
+        // prazo — o scan não pode sair «completo»: ficou sem o que autorizou.
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                if (arguments.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("bugreport"))
+                    return new ToolProcessResult(null, "", null, true, false, true);
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false,
+                bugreportConsent: true);
+
+            var report = await collector.CollectAsync(Serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(15));
+
+            var scan = report.Results["scan"];
+            Assert.Equal("warn", scan.Status);
+            Assert.Equal("incompleto", scan.Value);
+            Assert.Contains("contagens do bugreport", scan.Detail);
+            // E o detalhe do passo continua a nomear o motivo real.
+            Assert.Equal("skipped", report.Results["logs.bugreport"].Status);
+            Assert.Equal("tempo limite", report.Results["logs.bugreport"].Value);
+        }
+        finally { dir.Delete(true); }
+    }
+
     private sealed class ImmediateProgress<T> : IProgress<T>
     {
         private readonly Action<T> _report;

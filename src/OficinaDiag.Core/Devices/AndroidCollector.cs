@@ -134,6 +134,10 @@ public sealed class AndroidCollector
         if (_bugreportConsent) plannedSteps.Add("bugreport");
         var totalSteps = plannedSteps.Count;
         var completedSteps = new HashSet<string>(StringComparer.Ordinal);
+        // Passos que correram até ao fim mas não produziram o resultado
+        // consentido (ex.: bugreport cortado pelo prazo) — o scan não pode
+        // sair como «completo» quando o operador fica sem o que autorizou.
+        var degradedSteps = new HashSet<string>(StringComparer.Ordinal);
         var stepNumber = 0;
         async Task RunStepAsync(string id, Func<Task> work)
         {
@@ -170,8 +174,18 @@ public sealed class AndroidCollector
             // é que sugerem hardware.
             await RunStepAsync("logs", () => CollectLogsAsync(r, serial));
 
+            // Um bugreport que estourou o prazo ou falhou correu o passo mas
+            // não produziu contagens — não pode contar como concluído, senão
+            // o sumário do scan cortado escondia o que faltou recolher.
             if (_bugreportConsent)
-                await RunStepAsync("bugreport", () => CollectBugreportCountsAsync(r, serial));
+            {
+                stepNumber++;
+                progress?.Report(new AndroidScanProgress("bugreport", stepNumber, totalSteps));
+                if (await CollectBugreportCountsAsync(r, serial))
+                    completedSteps.Add("bugreport");
+                else
+                    degradedSteps.Add("bugreport");
+            }
         }
         catch (OperationCanceledException) when (budgetCts.IsCancellationRequested
             && !operatorToken.IsCancellationRequested)
@@ -191,8 +205,11 @@ public sealed class AndroidCollector
                 r.Set("scan", "fail", "sem resposta",
                     "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
             else
-                r.Set("scan", "pass", "completo",
-                    $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
+                // Todos os passos constam como concluídos mas a recolha foi
+                // interrompida pelo orçamento — um scan cortado nunca sai
+                // como «completo», mesmo que o corte tenha sido na finalização.
+                r.Set("scan", "warn", "incompleto",
+                    $"tempo limite da recolha ({_scanBudgetMs / 1000} s) — recolha interrompida na finalização");
             return r;
         }
 
@@ -201,6 +218,10 @@ public sealed class AndroidCollector
         if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
             r.Set("scan", "fail", "sem resposta",
                 "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
+        else if (degradedSteps.Count > 0)
+            r.Set("scan", "warn", "incompleto",
+                "recolha concluída com limitações — sem resultado: " +
+                string.Join(", ", degradedSteps.Select(ScanStepLabelPt)));
         else
             r.Set("scan", "pass", "completo",
                 $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
@@ -821,7 +842,7 @@ public sealed class AndroidCollector
     /// explícito do operador (o zip contém dados pessoais do dono). Daqui
     /// saem apenas contagens e tipos; o zip é sempre apagado no fim.
     /// </summary>
-    private async Task CollectBugreportCountsAsync(DeviceReport r, string serial)
+    private async Task<bool> CollectBugreportCountsAsync(DeviceReport r, string serial)
     {
         // Pasta dedicada: se a app morrer a meio da recolha, o zip com dados
         // pessoais não fica esquecido no temp comum — a recolha seguinte
@@ -849,13 +870,13 @@ public sealed class AndroidCollector
             {
                 r.Set("logs.bugreport", "skipped", "tempo limite",
                     $"o bugreport não terminou em {BugreportTimeoutMs / 1000} s — contagens profundas indisponíveis");
-                return;
+                return false;
             }
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
             {
                 r.Set("logs.bugreport", "skipped", "bugreport não produzido",
                     "o aparelho não gerou o bugreport — contagens profundas indisponíveis");
-                return;
+                return false;
             }
             using var zip = System.IO.Compression.ZipFile.OpenRead(tmp);
             var counts = BugreportCrashes.CountEntries(zip);
@@ -863,6 +884,7 @@ public sealed class AndroidCollector
                 BugreportCrashes.Summarize(counts),
                 "contagens do bugreport (com consentimento) — tipos e quantidades; conteúdo nunca extraído/guardado; " +
                 "tombstones/panics repetidos são indício de hardware, não prova");
+            return true;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception)
@@ -870,6 +892,7 @@ public sealed class AndroidCollector
             // Nunca rebenta o scan por causa da contagem profunda.
             r.Set("logs.bugreport", "skipped", "leitura falhou",
                 "o bugreport foi produzido mas não se conseguiu contar");
+            return false;
         }
         finally
         {
