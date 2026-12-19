@@ -17,13 +17,14 @@ public sealed class AndroidCollector
     private readonly int _scanBudgetMs;
     private CancellationToken _ct;
 
-    // Medido no A10 real do dono: o bugreport sozinho levou 148 s. Sem
-    // bugreport, 90 s já cobrem vários comandos hostis de 8–15 s; com ele,
-    // 180 s dão margem para gerar o zip e contar as entradas. O teto é do
-    // SCAN TODO — não se somam 4 min de bugreport a minutos de leituras.
+    // Medido no A10 real do dono: o bugreport levou 148 s com o aparelho
+    // fresco e 165 s passadas horas de uso — o dumpstate cresce com os logs
+    // acumulados. 300 s cobrem essa deriva com margem; sem bugreport, 90 s
+    // já cobrem vários comandos hostis de 8–15 s. O teto é do SCAN TODO —
+    // não se somam minutos de bugreport a minutos de leituras.
     internal const int ScanBudgetMs = 90_000;
-    internal const int ScanWithBugreportBudgetMs = 180_000;
-    internal const int BugreportTimeoutMs = 165_000;
+    internal const int ScanWithBugreportBudgetMs = 320_000;
+    internal const int BugreportTimeoutMs = 300_000;
 
     /// <param name="securityAudit">
     /// Falso no scan gratuito: a auditoria de segurança das apps é Pro
@@ -941,8 +942,10 @@ public sealed class AndroidCollector
             }
 
             // O bugreport domina o orçamento quando o operador o consente:
-            // 165 s de comando dentro dos 180 s do scan (o A10 real mediu 148 s).
-            // O DeviceExec mata a árvore do adb em timeout/cancelamento.
+            // 300 s de comando dentro dos 320 s do scan (o A10 real mediu
+            // 148 s fresco e 165 s depois de horas de uso — a margem cobre
+            // aparelhos mais lentos e com mais logs). O DeviceExec mata a
+            // árvore do adb em timeout/cancelamento.
             var result = await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), BugreportTimeoutMs, _ct);
             // O DeviceExec já dá prioridade ao cancelamento na sua própria
             // classificação: se devolveu TimedOut, o prazo do processo venceu
