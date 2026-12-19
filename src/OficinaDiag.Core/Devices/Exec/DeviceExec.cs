@@ -103,7 +103,7 @@ public sealed class DeviceExec
     {
         _adbPath = adbPath;
         _audit = audit;
-        _runner = runner ?? ToolProcess.RunDetailed;
+        _runner = runner ?? ((exe, args, ms, ct, enc) => ToolProcess.RunDetailed(exe, args, ms, ct, enc));
     }
 
     /// <summary>Executa um comando sem alvo (adb devices/connect/pair, fastboot devices).</summary>

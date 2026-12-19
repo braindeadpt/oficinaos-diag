@@ -155,6 +155,57 @@ public class ToolProcessTests
     }
 
     [Fact]
+    public async Task CancelamentoDuranteDrenagemDevolveCancelado()
+    {
+        // O pai sai já mas o descendente herda o pipe — a drenagem fica
+        // bloqueada à espera dele. Se o operador cancela nessa janela, o
+        // resultado tem de ser Cancelled (nunca TimedOut): o motivo real é a
+        // intenção do operador, não o prazo.
+        if (!OperatingSystem.IsWindows()) return; // o cenário cmd/start é Windows-only aqui
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-draincancel-");
+        try
+        {
+            var filho = Path.Combine(dir.FullName, "child.cmd");
+            var batimento = Path.Combine(dir.FullName, "beat");
+            // O filho prova estar vivo gravando um batimento antes de segurar
+            // o pipe — o cancelamento dispara sobre esse sinal, nunca sobre
+            // relógio de parede (numa máquina carregada o Task.Delay tanto
+            // chega atrasado como atrasa o próprio Cancel, e a corrida ficava
+            // dependente do agendador em vez do cenário testado).
+            File.WriteAllText(filho, "@echo off\r\necho beat>\"" + batimento + "\"\r\nping -n 8 127.0.0.1 >NUL\r\n");
+            var lancador = Path.Combine(dir.FullName, "launcher.cmd");
+            File.WriteAllText(lancador, "@echo off\r\nstart \"\" /b cmd /c \"" + filho + "\"\r\nexit /b\r\n");
+
+            using var cts = new CancellationTokenSource();
+            // Janela de drenagem alargada no teste: o batimento do descendente
+            // pode demorar segundos a aparecer numa máquina carregada (a
+            // criação do processo neto não depende de nós) e a janela de
+            // produção — 2 s — fechava antes de o cancelamento sequer existir.
+            // Com 8 s há folga real para o cancelamento cair dentro da drenagem.
+            var corrida = Task.Run(() =>
+                ToolProcess.RunDetailed("cmd.exe", ["/c", lancador], 30_000, cts.Token, drainGraceMs: 8000));
+            // O cancelamento é chamado na thread do próprio teste — síncrono,
+            // sem depender de o agendador dar uma thread a uma task auxiliar.
+            // O batimento prova que o descendente está vivo e a segurar o
+            // pipe: só aí a drenagem está garantidamente em curso.
+            var reloj = System.Diagnostics.Stopwatch.StartNew();
+            while (!File.Exists(batimento) && !corrida.IsCompleted && reloj.ElapsedMilliseconds < 7000)
+                await Task.Delay(20);
+            cts.Cancel();
+            var result = await corrida.WaitAsync(TimeSpan.FromSeconds(12));
+
+            Assert.True(result.Cancelled,
+                $"cancelamento na drenagem devolveu timeout={result.TimedOut} em vez de cancelado");
+            Assert.False(result.TimedOut);
+        }
+        finally
+        {
+            await Task.Delay(1600);
+            try { dir.Delete(true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public async Task CancelamentoTambemMataAFilha()
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-cancel-");

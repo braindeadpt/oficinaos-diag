@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using OficinaDiag.Log;
 
 namespace OficinaDiag.Devices;
 
@@ -35,9 +36,12 @@ internal static class ToolProcess
         CancellationToken ct = default, Encoding? outputEncoding = null) =>
         RunDetailed(exe, arguments, timeoutMs, ct, outputEncoding).Stdout;
 
-    /// <summary>Versão detalhada usada pelo DeviceExec para auditoria e erros úteis.</summary>
+    /// <summary>Versão detalhada usada pelo DeviceExec para auditoria e erros úteis.
+    /// <paramref name="drainGraceMs"/> é o teto da drenagem dos pipes depois de o
+    /// processo sair — os testes alargam-no para sincronizar o cancelamento com
+    /// a janela de drenagem sem depender do agendador de uma máquina carregada.</summary>
     internal static ToolProcessResult RunDetailed(string exe, IReadOnlyList<string> arguments, int timeoutMs,
-        CancellationToken ct = default, Encoding? outputEncoding = null)
+        CancellationToken ct = default, Encoding? outputEncoding = null, int drainGraceMs = 2000)
     {
         try
         {
@@ -94,8 +98,16 @@ internal static class ToolProcess
                 // O callback pode ser despachado mesmo quando o processo já
                 // saiu dentro do prazo. Marcar timeout aí falseava uma corrida
                 // limpa — e o KillTree só interessa se ainda houver raiz viva.
+                // Um processo a meio de sair ainda reporta HasExited=false por
+                // instantes; a segunda leitura depois de uma pausa curta fecha
+                // essa janela sem atrasar o kill legítimo de forma relevante.
                 var exited = false;
                 try { exited = p.HasExited; } catch { }
+                if (!exited)
+                {
+                    Thread.Sleep(120);
+                    try { exited = p.HasExited; } catch { }
+                }
                 if (exited) return;
                 Interlocked.Exchange(ref timeoutFired, 1);
                 KillTree();
@@ -111,14 +123,18 @@ internal static class ToolProcess
             var hardWaitMs = timeoutMs > int.MaxValue - killGraceMs
                 ? int.MaxValue
                 : Math.Max(1, timeoutMs) + killGraceMs;
+            var startedAt = Environment.TickCount64;
             if (!p.WaitForExit(hardWaitMs))
             {
                 Interlocked.Exchange(ref timeoutFired, 1);
                 KillTree();
                 try { p.WaitForExit(1000); } catch { }
+                // O cancelamento do operador vence sempre o prazo: um kill
+                // lento que estoura a espera longa é cancelamento, não timeout.
+                if (ct.IsCancellationRequested)
+                    return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
                 return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
             }
-
             // Cancelado a meio: o kill do registo faz o processo sair antes do
             // timeout, e um `WaitForExit` bem-sucedido não distingue «acabou»
             // de «mataram-no». Sem esta guarda devolvia-se o stdout parcial
@@ -129,19 +145,42 @@ internal static class ToolProcess
                 return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
             if (Volatile.Read(ref timeoutFired) != 0)
                 return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
+            // Cobertura da corrida tardia do temporizador: se o callback só
+            // for despachado depois de o processo sair (threadpool cheia, GC),
+            // a flag nunca é marcada — mas o relógio não mente. Um comando
+            // que acabou claramente depois do prazo não pode passar por
+            // pontual: uma receita que conta com o timeout para parar avançava
+            // na mesma. Os ~250 ms de folga absorvem o ruído de agendamento —
+            // abaixo disso ninguém distingue «acabou em cima» de «acabou».
+            if (Environment.TickCount64 - startedAt - Math.Max(1, timeoutMs) > 250)
+                return new ToolProcessResult(null, SafeResult(stderr), null, true, false, true);
 
             // O processo já saiu: drenar os pipes é memória/buffer local, não
             // trabalho do aparelho. Mesmo assim tem teto próprio — um descendente
             // que herde o pipe não pode segurar a recolha para sempre.
-            const int drainGraceMs = 2000;
+            // Loop manual em vez de WaitAll-com-token: a classificação do
+            // cancelamento não pode depender das corridas internas da espera —
+            // se o operador cancelou, a resposta é cancelamento em qualquer
+            // interleamento, e a espera acorda em milissegundos.
+            var drainDeadline = Environment.TickCount64 + drainGraceMs;
             bool drained;
-            try
+            while (true)
             {
-                drained = Task.WaitAll(new Task[] { stdout, stderr }, drainGraceMs, ct);
-            }
-            catch (OperationCanceledException)
-            {
-                return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
+                if (stdout.IsCompleted && stderr.IsCompleted)
+                {
+                    drained = true;
+                    break;
+                }
+                if (ct.IsCancellationRequested)
+                {
+                    return new ToolProcessResult(null, SafeResult(stderr), null, false, true, true);
+                }
+                if (Environment.TickCount64 >= drainDeadline)
+                {
+                    drained = false;
+                    break;
+                }
+                Thread.Sleep(25);
             }
             if (!drained)
             {
@@ -167,6 +206,7 @@ internal static class ToolProcess
 
     private sealed class WindowsJob : IDisposable
     {
+        private readonly object _gate = new();
         private IntPtr _handle;
 
         private WindowsJob(IntPtr handle) => _handle = handle;
@@ -180,6 +220,11 @@ internal static class ToolProcess
             {
                 if (AssignProcessToJobObject(job, process.Handle))
                     return new WindowsJob(job);
+                // Um processo já dentro de outro job (runners de CI, ambientes
+                // corporativos) não pode ser aninhado — a proteção contra
+                // netos destacados fica degradada ao Kill(entireProcessTree)
+                // e isso não pode passar em silêncio.
+                AppLog.Write("ToolProcess: processo já pertence a um job — proteção de netos degradada");
             }
             catch { /* processo já saiu — cai no Kill(entireProcessTree) de fallback */ }
             CloseHandle(job);
@@ -188,14 +233,23 @@ internal static class ToolProcess
 
         public void Terminate()
         {
-            var handle = Volatile.Read(ref _handle);
-            if (handle != IntPtr.Zero) TerminateJobObject(handle, 1);
+            // O portão fecha a corrida com o Dispose: sem ele, um handle já
+            // lido podia ser fechado e reutilizado pelo sistema antes do
+            // TerminateJobObject — e o terminate caía num objeto alheio.
+            lock (_gate)
+            {
+                if (_handle != IntPtr.Zero) TerminateJobObject(_handle, 1);
+            }
         }
 
         public void Dispose()
         {
-            var handle = Interlocked.Exchange(ref _handle, IntPtr.Zero);
-            if (handle != IntPtr.Zero) CloseHandle(handle);
+            lock (_gate)
+            {
+                var handle = _handle;
+                _handle = IntPtr.Zero;
+                if (handle != IntPtr.Zero) CloseHandle(handle);
+            }
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
