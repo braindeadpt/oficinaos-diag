@@ -15,6 +15,12 @@ public partial class MainWindow : Window
         // tinha dados viciados das duas colunas.
         CompareHost.Content = null;
         if (_busy || _scanConsentOpen) return;
+        // A primeira utilização/consentimento técnico é uma sobreposição na
+        // mesma janela, não um diálogo modal — os botões do shell continuam
+        // na ordem de tabulação e o Tab chegava ao «Começar diagnóstico»
+        // atrás dela. O arranque automático já respeitava a entrada; o
+        // manual passa a respeitar também.
+        if (EntradaEmCurso) return;
         if (_current is null)
         {
             Log(L10n.T("log.nodev"));
