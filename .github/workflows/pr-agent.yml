@@ -40,6 +40,20 @@ jobs:
       issues: write
       pull-requests: write
     steps:
+      - name: Teste de ligação à Marin (temporário)
+        env:
+          K: ${{ secrets.MARIN_REVIEW_KEY }}
+        run: |-
+          echo "== OpenAI /chat/completions"
+          curl -sS -m 90 -o /tmp/o.json -w "http=%{http_code} t=%{time_total}s\n" https://fabric.marin.io/v1/chat/completions \
+            -H "Authorization: Bearer $K" -H "Content-Type: application/json" \
+            -d '{"model":"deepseek-v4.1-flash-1214","max_tokens":20,"messages":[{"role":"user","content":"Diz ola"}]}' || true
+          head -c 400 /tmp/o.json; echo
+          echo "== Anthropic /messages"
+          curl -sS -m 90 -o /tmp/a.json -w "http=%{http_code} t=%{time_total}s\n" https://fabric.marin.io/v1/messages \
+            -H "x-api-key: $K" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" \
+            -d '{"model":"deepseek-v4.1-flash-1214","max_tokens":20,"messages":[{"role":"user","content":"Diz ola"}]}' || true
+          head -c 400 /tmp/a.json; echo
       - name: PR-Agent
         uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # 0.51.0-github_action
         env:
