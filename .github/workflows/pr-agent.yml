@@ -52,7 +52,7 @@ jobs:
           CONFIG.RESPONSE_LANGUAGE: pt-PT
           CONFIG.AI_TIMEOUT: '420'
           # Sem «raciocínio» prévio: com ele, o modelo demora mais do que o limite num pedido grande.
-          LITELLM.EXTRA_BODY: '{"chat_template_kwargs": {"enable_thinking": false}, "reasoning_effort": "none"}'
+          LITELLM.EXTRA_BODY: '{"chat_template_kwargs": {"enable_thinking": false}}'
           GITHUB_ACTION_CONFIG.AUTO_REVIEW: 'true'
           GITHUB_ACTION_CONFIG.AUTO_DESCRIBE: 'false'
           GITHUB_ACTION_CONFIG.AUTO_IMPROVE: 'false'
