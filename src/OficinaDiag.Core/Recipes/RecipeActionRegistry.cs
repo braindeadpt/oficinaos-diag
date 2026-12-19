@@ -392,6 +392,9 @@ public sealed class RecipeActionRegistry
             v => AdbCommands.BroadcastCorujaTime(
                 RecipeActionDefinition.String(v, "component"), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())));
 
+        Add(new CompositeRecipeActionDefinition("coruja.set-device-owner", DeviceRisk.Destrutivo,
+            [P("component", RecipeParamType.Component)],
+            CorujaRecipeActions.SetDeviceOwnerAsync));
         Add(new CompositeRecipeActionDefinition("coruja.role.ensure", DeviceRisk.Reversivel,
             [P("role", RecipeParamType.Role), P("package", RecipeParamType.Package)],
             CorujaRecipeActions.EnsureRoleAsync));

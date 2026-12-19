@@ -127,6 +127,33 @@ public sealed class AdbParsingTests
     }
 
     [Fact]
+    public void ContasEmSamsung_NuncaViramZeroSemProva()
+    {
+        // Saída real de um Samsung Galaxy A10 (SM-A105FN, Android 11,
+        // capturada por adb a 2026-12-19): nos Samsung o dumpsys account NÃO
+        // mostra as contas vivas — só histórico e serviços registados. Sem
+        // secções «Account {» e sem linha «Accounts: N», o comando nada prova
+        // e o resultado tem de ser «não sei» — nunca «sem contas».
+        var dumpSamsungReal =
+            "User UserInfo{0:Proprietário:c13}:\n" +
+            "  \n" +
+            "  AccountId, Action_Type, timestamp, UID, TableName, Key\n" +
+            "  Accounts History\n" +
+            "  \n" +
+            "  Active Sessions: 0\n" +
+            "  \n" +
+            "  RegisteredServicesCache: 8 services\n" +
+            "    ServiceInfo: AuthenticatorDescription {type=com.google.android.gm.pop3}, ComponentInfo{com.google.android.gm/com.android.email.service.Pop3AuthenticatorService}, uid 10158\n" +
+            "    ServiceInfo: AuthenticatorDescription {type=com.google}, ComponentInfo{com.google.android.gms/com.google.android.gms.auth.account.authenticator.GoogleAccountAuthenticatorService}, uid 10095\n" +
+            "    ServiceInfo: AuthenticatorDescription {type=com.osp.app.signin}, ComponentInfo{com.osp.app.signin/com.samsung.android.samsungaccount.authentication.service.OspAuthenticationService}, uid 10107\n";
+        Assert.Null(AdbParsing.ParseAccountCount(dumpSamsungReal));
+
+        // Linha sumário com N > 0 mas sem secções legíveis: há contas mas não
+        // se lhes vê o tipo — também é um «não sei», não um número.
+        Assert.Null(AdbParsing.ParseAccountCount("Accounts: 2\n"));
+    }
+
+    [Fact]
     public void Capacidade_EmMicroAh_ViraMah()
     {
         Assert.Equal(4850, AdbParsing.NormalizeMah(4_850_000));

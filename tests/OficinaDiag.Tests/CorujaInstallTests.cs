@@ -22,7 +22,7 @@ public sealed class CorujaInstallTests
         Assert.Equal("coruja", recipe.Product);
         Assert.Equal(35, recipe.Steps.Count);
         Assert.Equal(1, recipe.PointOfNoReturn);
-        Assert.Equal("android.set-device-owner", recipe.Steps[1].Action);
+        Assert.Equal("coruja.set-device-owner", recipe.Steps[1].Action);
         Assert.Equal("coruja.step.owner", recipe.Steps[1].LabelKey);
         Assert.Contains(recipe.Inputs, i => i.Id == "nuvem_key" && i.Sensitive);
         Assert.Contains(recipe.Inputs, i => i.Id == "owner_created_estimate" && i.Hidden);
@@ -195,6 +195,89 @@ public sealed class CorujaInstallTests
 
         Assert.True(result.ExitOk, result.Output);
         Assert.Contains("nao_aplicavel", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Owner_QuandoDPegar_DesinstalaOApkAntesDeFalhar()
+    {
+        // O dpm falha (contas no aparelho, outro owner, erro de plataforma) e
+        // o device-policy não mostra o componente: o APK não pode ficar no
+        // telemóvel — uma Coruja sem owner é inútil e confunde a tentativa
+        // seguinte. A limpeza é sem -k: nada de restos.
+        var calls = new List<string>();
+        CorujaCleanup.CommandExecutor executor = (command, _, _) =>
+        {
+            calls.Add(command.Id + "|" + string.Join(' ', command.Arguments));
+            var output = command.Id switch
+            {
+                // A forma real do erro com contas presentes (AOSP 11).
+                "android.set-device-owner" => "java.lang.IllegalStateException: Not allowed to set the device owner because there are already some accounts on the device\n",
+                "android.dumpsys.device-policy" => "Current Device Policy Manager state:\n  Device Owner Type: -1\n",
+                "android.uninstall" => "Success\n",
+                _ => "",
+            };
+            return Task.FromResult(new DeviceExecResult
+            {
+                Started = true,
+                Completed = true,
+                ExitCode = command.Id == "android.set-device-owner" ? 255 : 0,
+                StandardOutput = output,
+            });
+        };
+        using var doc = JsonDocument.Parse(
+            "{\"component\":\"pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver\"}");
+        var values = doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone(), StringComparer.Ordinal);
+        var context = new RecipeActionContext
+        {
+            ExecuteCommand = (cmd, timeout, ct) => executor(cmd, timeout, ct),
+        };
+
+        var result = await CorujaRecipeActions.SetDeviceOwnerAsync(
+            "SERIALTESTE1", values, context, CancellationToken.None);
+
+        Assert.False(result.ExitOk);
+        Assert.Contains("apk desinstalado", result.Output, StringComparison.Ordinal);
+        var uninstall = Assert.Single(calls, c => c.StartsWith("android.uninstall|", StringComparison.Ordinal));
+        Assert.Contains("pm uninstall --user 0 pt.oficinaos.coruja", uninstall);
+        Assert.DoesNotContain("-k", uninstall);
+    }
+
+    [Fact]
+    public async Task Owner_QuandoPega_NaoDesinstalaNada()
+    {
+        var calls = new List<string>();
+        CorujaCleanup.CommandExecutor executor = (command, _, _) =>
+        {
+            calls.Add(command.Id);
+            var output = command.Id switch
+            {
+                "android.set-device-owner" => "Success: device owner set\n",
+                "android.dumpsys.device-policy" =>
+                    "Current Device Policy Manager state:\n  Device Owner:\n" +
+                    "    admin=ComponentInfo{pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver}\n",
+                _ => "",
+            };
+            return Task.FromResult(new DeviceExecResult
+            {
+                Started = true,
+                Completed = true,
+                ExitCode = 0,
+                StandardOutput = output,
+            });
+        };
+        using var doc = JsonDocument.Parse(
+            "{\"component\":\"pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver\"}");
+        var values = doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone(), StringComparer.Ordinal);
+        var context = new RecipeActionContext
+        {
+            ExecuteCommand = (cmd, timeout, ct) => executor(cmd, timeout, ct),
+        };
+
+        var result = await CorujaRecipeActions.SetDeviceOwnerAsync(
+            "SERIALTESTE1", values, context, CancellationToken.None);
+
+        Assert.True(result.ExitOk, result.Output);
+        Assert.DoesNotContain(calls, c => c == "android.uninstall");
     }
 
     [Fact]

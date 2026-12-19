@@ -201,8 +201,8 @@ public sealed class AndroidCollector
             else
                 // `?? 0` aqui dava um «pass» tranquilizador a um dump que não
                 // se percebeu — e é o veredicto que tranca a revenda.
-                r.Set("security.accounts", "warn", "dump ilegível",
-                    "não foi possível contar as contas — confirme manualmente antes de vender (um reset pode disparar FRP)");
+                r.Set("security.accounts", "warn", "não verificável neste modelo",
+                    "confirme em Definições › Contas — um reset pode disparar FRP");
         }
 
         // MDM: device/profile owner = gerido por empresa ou preso a leasing —

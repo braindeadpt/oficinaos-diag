@@ -24,16 +24,24 @@ public static class AdbParsing
         if (dump is null) return null;
         var matches = Regex.Matches(dump,
             @"Account\s*\{\s*name=([^,}]+),\s*type=(" + AccountTypes + @")\b");
+        if (matches.Count > 0)
+            return matches
+                .Select(m => $"{m.Groups[1].Value.Trim()}|{m.Groups[2].Value}".ToLowerInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .Count();
         // Um dump com secções `Account {` que não bateram com o formato é um
         // «não sei», não um «não tem»: devolver 0 aqui virava «sem contas —
         // FRP não dispara» num telefone que pode estar preso a uma conta.
-        // Só um dump sem secções nenhumas é que justifica o zero.
-        if (matches.Count == 0)
-            return dump.Contains("Account {", StringComparison.Ordinal) ? null : 0;
-        return matches
-            .Select(m => $"{m.Groups[1].Value.Trim()}|{m.Groups[2].Value}".ToLowerInvariant())
-            .Distinct(StringComparer.Ordinal)
-            .Count();
+        if (dump.Contains("Account {", StringComparison.Ordinal)) return null;
+        // Sem secções, o zero só é prova quando a linha sumário existe e diz
+        // zero — o formato AOSP. Nos Samsung o `dumpsys account` mostra só
+        // histórico e serviços registados: sem secções E sem linha, o comando
+        // nada diz sobre contas vivas e o zero seria inventado. A linha com
+        // N>0 sem secções legíveis também é um «não sei» — há contas mas
+        // não se lhes vê o tipo.
+        var sumario = Regex.Match(dump, @"^\s*Accounts:\s*(\d+)\s*$", RegexOptions.Multiline);
+        if (!sumario.Success) return null;
+        return TryInt(sumario.Groups[1].Value, out var n) && n == 0 ? 0 : null;
     }
 
     /// <summary>

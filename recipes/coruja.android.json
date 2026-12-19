@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "coruja.android",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "product": "coruja",
   "platforms": [
     "android"
@@ -126,7 +126,7 @@
       "timeoutMs": 120000
     },
     {
-      "action": "android.set-device-owner",
+      "action": "coruja.set-device-owner",
       "params": {
         "component": "pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver"
       },
