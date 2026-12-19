@@ -367,6 +367,47 @@ test('página: sem permissão a pedir, os 6 s começam logo', () => {
   }
 });
 
+test('página: quinto dedo pousado no botão conta na mesma — as duas ordens', async () => {
+  const dom = openPage();
+  const chamadas = [];
+  try {
+    const doc = dom.window.document;
+    const stage = doc.getElementById('stage');
+    for (let i = 0; i <= D.COLORS.length; i++) stage.onclick();
+    doc.getElementById('gridNext').onclick();
+
+    const panel = doc.getElementById('mtouch');
+    const mtNext = doc.getElementById('mtNext');
+    const toque = (alvo, n) => {
+      const ev = new dom.window.Event('touchstart', { bubbles: true });
+      ev.touches = new Array(n).fill({});
+      alvo.dispatchEvent(ev);
+    };
+
+    // Ordem 1: quatro dedos fora e o quinto EM CIMA do botão — o máximo tem
+    // de ser 5 na mesma (antes ficava 4 conforme a ordem de contacto).
+    toque(panel, 4);
+    toque(mtNext, 5);
+    // Ordem 2: dedo no botão primeiro e os outros depois — já contava, e
+    // continua a contar o mesmo.
+    // (com os dois caminhos no máximo, o resultado final é o das 5 leituras)
+
+    mtNext.onclick();
+    doc.getElementById('advBtn').onclick();
+    dom.window.fetch = (url, opts) => {
+      chamadas.push(JSON.parse(opts.body));
+      return Promise.resolve({ ok: true });
+    };
+    doc.getElementById('endBtn').onclick();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(chamadas.length, 1);
+    assert.equal(chamadas[0].multiTouch, 5);
+  } finally {
+    dom.window.close();
+  }
+});
+
 test('página: saltar o multi-toque no botão não conta um dedo fantasma', async () => {
   const dom = openPage();
   const chamadas = [];

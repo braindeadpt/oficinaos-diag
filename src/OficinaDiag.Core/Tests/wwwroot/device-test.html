@@ -274,7 +274,11 @@ function startMultiTouch(touchHit, edgeHitCount){
   };
   const emControlo=e=>e.target && e.target.closest && e.target.closest('button');
   const onDown=e=>{
-    if(emControlo(e)) return;
+    // Só se ignora o toque ISOLADO em cima do «Continuar» — é o operador a
+    // avançar, não um dedo de teste. Com vários dedos ativos o evento conta
+    // todos, mesmo os que estão sobre o botão: sem isto, um quinto dedo
+    // pousado no botão era ignorado e o máximo ficava em 4 conforme a ordem.
+    if(emControlo(e) && (!e.touches || e.touches.length<=1)) return;
     live = e.touches ? e.touches.length : live+1;
     if(live>maxSeen) maxSeen=live;
     paint();
@@ -287,7 +291,9 @@ function startMultiTouch(touchHit, edgeHitCount){
   // rato/pen para desktop
   let ptrs=new Set();
   panel.addEventListener('pointerdown',e=>{
-    if(emControlo(e)) return;
+    // mesma regra do toque: clique isolado no botão não é dedo de teste,
+    // mas um ponteiro que se junta a outros já ativos conta sempre
+    if(emControlo(e) && ptrs.size===0) return;
     ptrs.add(e.pointerId);live=ptrs.size;if(live>maxSeen)maxSeen=live;paint();
   });
   // O up/cancel de um toque COMEÇADO num botão também não mexe no estado:
