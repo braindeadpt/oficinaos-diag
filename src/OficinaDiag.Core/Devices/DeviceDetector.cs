@@ -190,12 +190,8 @@ public sealed class DeviceDetector : IDisposable
             var result = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
                 .GetAwaiter().GetResult();
             if (result.StandardOutput is not null)
-            {
                 found.AddRange(ParseAdbDevices(result.StandardOutput));
-                // `fastboot devices` custa um processo: só vale a pena
-                // quando nenhum Android chegou a `ready` (bootloader/recovery).
-                if (!found.Any(d => d.State == "ready")) found.AddRange(FastbootDevices());
-            }
+
             // Servidor enfiado: com o cabo ligado e o Windows a ver as
             // interfaces, o adb devolve vazio e o operador julga o telemóvel
             // desligado. Recuperação throttled — o servidor renasce sozinho.
@@ -217,6 +213,18 @@ public sealed class DeviceDetector : IDisposable
         catch { /* adb falhou — ignora nesta ronda */ }
         return found;
     }
+
+    /// <summary>
+    /// Decisão de recuperação do servidor — pura para o teste a exercitar
+    /// sem adb. Dois sinais, ambos só com lista vazia (um servidor que
+    /// entrega aparelhos está são por definição): assinatura de protocolo
+    /// no stderr, ou timeout — um servidor que aceita a ligação mas nunca
+    /// responde expira sem escrever erro nenhum. Avaliado ANTES de misturar
+    //  o fastboot na lista: um aparelho no bootloader não é prova de adb são.
+    /// </summary>
+    internal static bool ShouldAttemptServerRecovery(int devicesFound, string standardError, bool timedOut) =>
+        devicesFound == 0
+        && (AdbServerRecovery.LooksLikeServerFailure(standardError) || timedOut);
 
     /// <summary>
     /// Parse do stdout do `adb devices`. O estado importa: `recovery`/
