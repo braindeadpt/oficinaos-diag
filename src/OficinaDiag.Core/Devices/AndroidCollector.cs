@@ -191,18 +191,11 @@ public sealed class AndroidCollector
         var accounts = await AdbAsync(serial, AdbCommands.DumpsysAccount());
         if (accounts is not null)
         {
-            var accCount = AdbParsing.ParseAccountCount(accounts);
-            if (accCount is { } contas)
-                r.Set("security.accounts", contas > 0 ? "warn" : "pass",
-                    contas == 0 ? "sem contas" : $"{contas} conta(s)",
-                    contas > 0
-                        ? "conta(s) do fabricante/Google ativas — um reset dispara FRP; desvincular antes de vender"
-                        : "sem contas — FRP não dispara num reset");
-            else
-                // `?? 0` aqui dava um «pass» tranquilizador a um dump que não
-                // se percebeu — e é o veredicto que tranca a revenda.
-                r.Set("security.accounts", "warn", "não verificável neste modelo",
-                    "confirme em Definições › Contas — um reset pode disparar FRP");
+            // «Não sei» é skipped, nunca warn (capava a nota em C com
+            // «conta(s) ativas» inventadas em todo o Samsung) nem pass
+            // (tranquilizava às cegas o veredicto que tranca a revenda).
+            var acc = AndroidDecisions.SecurityAccounts(AdbParsing.ParseAccountCount(accounts));
+            r.Set("security.accounts", acc.Status, acc.Value, acc.Note);
         }
 
         // MDM: device/profile owner = gerido por empresa ou preso a leasing —
