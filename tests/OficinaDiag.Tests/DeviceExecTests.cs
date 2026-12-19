@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
@@ -331,6 +332,47 @@ public sealed class DeviceExecTests
 
             await Assert.ThrowsAsync<OperationCanceledException>(
                 () => collector.CollectAsync(Serial, cts.Token));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Collector_CancelamentoInterrompeComandoVivoEmSegundos()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            var slowStarted = new TaskCompletionSource<object?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
+            {
+                if (arguments.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+
+                // O primeiro comando hostil fica vivo à espera do token — como
+                // um adb real morto pelo ToolProcess quando o operador cancela.
+                slowStarted.TrySetResult(null);
+                token.WaitHandle.WaitOne(10_000);
+                return new ToolProcessResult(null, "", null, false,
+                    token.IsCancellationRequested, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: false);
+            var collect = collector.CollectAsync(Serial, cts.Token);
+            await slowStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+            var clock = Stopwatch.StartNew();
+            cts.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(
+                () => collect.WaitAsync(TimeSpan.FromSeconds(3)));
+            clock.Stop();
+
+            Assert.True(clock.ElapsedMilliseconds < 2000,
+                $"o cancelamento demorou {clock.ElapsedMilliseconds} ms a chegar ao scan");
         }
         finally { dir.Delete(true); }
     }
