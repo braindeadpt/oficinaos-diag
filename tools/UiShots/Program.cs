@@ -1551,11 +1551,14 @@ internal static partial class Program
             var legacy = janela.FindName("LegacyShell") as FrameworkElement;
             var redesign = janela.FindName("RedesignShell") as FrameworkElement;
             var reparar = janela.FindName("StageRepararContent") as FrameworkElement;
+            var etapaReparar = janela.FindName("StageRepararButton") as Button;
             var voltar = janela.FindName("StageDiagButton") as Button;
             Verificar("bancada: controlos de entrada e navegação existem",
                 botao is not null && legacy is not null && redesign is not null
                 && reparar is not null && voltar is not null);
-            if (botao is null || legacy is null || redesign is null || reparar is null || voltar is null) return;
+            Verificar("bancada: a etapa reparar existe", etapaReparar is not null);
+            if (botao is null || legacy is null || redesign is null || reparar is null
+                || etapaReparar is null || voltar is null) return;
 
             Verificar("bancada: modo técnico mostra a entrada explícita",
                 botao.Visibility == Visibility.Visible);
@@ -1570,14 +1573,10 @@ internal static partial class Program
                 && janela.FindName("MirrorButton") is Button
                 && janela.FindName("ServiceButton") is Button);
 
-            if (janela.FindName("StageRepararButton") is Button etapaReparar)
-            {
-                Verificar("bancada: a etapa reparar aceita navegação", Clicar(etapaReparar));
-                Respirar();
-                Verificar("bancada: reparações/manutenção ficam visíveis",
-                    reparar.Visibility == Visibility.Visible);
-            }
-            else Verificar("bancada: a etapa reparar existe", false);
+            Verificar("bancada: a etapa reparar aceita navegação", Clicar(etapaReparar));
+            Respirar();
+            Verificar("bancada: reparações/manutenção ficam visíveis",
+                reparar.Visibility == Visibility.Visible);
 
             Verificar("bancada: a etapa diagnóstico devolve o redesenho", Clicar(voltar));
             Respirar();
