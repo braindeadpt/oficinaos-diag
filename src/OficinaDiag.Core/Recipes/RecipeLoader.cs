@@ -406,6 +406,10 @@ public static class RecipeLoader
         if (el.ValueKind != JsonValueKind.Object) throw Bad($"{path} tem de ser objeto");
         RejectUnknown(el, path, "op", "value");
         var op = RequiredString(el, "op", path);
+        // Sem prova positiva de contas vivas — nos Samsung o dumpsys não as
+        // mostra (CR-3), por isso «sem contas» nunca se prova por ausência de
+        // formato; esta opção falha só quando o formato AOSP afirma contas.
+        if (op == "noAccountsDetected") return new RecipeExpectation(RecipeExpectationKind.NoAccountsDetected);
         if (!el.TryGetProperty("value", out var value)) throw Bad($"{path}.value é obrigatório");
         return op switch
         {

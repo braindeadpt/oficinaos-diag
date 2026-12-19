@@ -1305,6 +1305,7 @@ public sealed class RecipeEngine
             RecipeExpectationKind.NumberEquals => ExtractNumber(output) == expect.Number,
             RecipeExpectationKind.NumberAtLeast => ExtractNumber(output) >= expect.Number,
             RecipeExpectationKind.NumberAtMost => ExtractNumber(output) <= expect.Number,
+            RecipeExpectationKind.NoAccountsDetected => OficinaDiag.Install.CorujaInstallPrechecks.ParseAccountsCount(output) is not > 0,
             _ => false,
         };
     }

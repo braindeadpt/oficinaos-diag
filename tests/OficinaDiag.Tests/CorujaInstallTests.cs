@@ -148,6 +148,19 @@ public sealed class CorujaInstallTests
         Assert.Null(CorujaInstallPrechecks.ParseSdk(""));
         Assert.Equal(0, CorujaInstallPrechecks.ParseAccountsCount("Accounts: 0\n"));
         Assert.Equal(2, CorujaInstallPrechecks.ParseAccountsCount("  Accounts: 2\n"));
+        // Saída real de um Samsung Galaxy A10 (SM-A105FN, capturada 2026-12-19):
+        // sem linha «Accounts:» nenhuma — nos Samsung o dumpsys não mostra as
+        // contas vivas, só histórico e serviços. Null = «não sei», nunca zero.
+        Assert.Null(CorujaInstallPrechecks.ParseAccountsCount(
+            "User UserInfo{0:Proprietário:c13}:\n" +
+            "  \n" +
+            "  AccountId, Action_Type, timestamp, UID, TableName, Key\n" +
+            "  Accounts History\n" +
+            "  \n" +
+            "  Active Sessions: 0\n" +
+            "  \n" +
+            "  RegisteredServicesCache: 8 services\n" +
+            "    ServiceInfo: AuthenticatorDescription {type=com.google}, ComponentInfo{com.google.android.gms/...}, uid 10095\n"));
         Assert.Equal("com.exemplo.owner", CorujaInstallPrechecks.ParseDeviceOwnerPackage(
             "Current Device Policy Manager state:\n  Device Owner:\n    admin=ComponentInfo{com.exemplo.owner/com.exemplo.owner.Admin}\n"));
         Assert.Null(CorujaInstallPrechecks.ParseDeviceOwnerPackage("no owner"));

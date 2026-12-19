@@ -75,6 +75,7 @@ public enum RecipeExpectationKind
     NumberEquals,
     NumberAtLeast,
     NumberAtMost,
+    NoAccountsDetected,
 }
 
 /// <summary>Verificação de leitura associada a um passo.</summary>
