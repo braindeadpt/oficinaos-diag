@@ -93,7 +93,7 @@ public partial class MainWindow : Window
 
     private void DeviceSelector_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (BusyBar.Visibility == Visibility.Visible) return;
+        if (_busy) return;
         if (DeviceSelector.SelectedItem is not Devices.DetectedDevice d) return;
         if (_current?.Id == d.Id) return;
         SelectDevice(d, announce: true);
@@ -114,7 +114,7 @@ public partial class MainWindow : Window
         _current = d;
         if (!sameDevice)
             _deviceConnectedSince = d is null ? null : DateTimeOffset.Now;
-        var busy = BusyBar.Visibility == Visibility.Visible;
+        var busy = _busy;
         // O espelho é Android-only e precisa de OS completo — a regra vive
         // no partial Mirror para o estado «a correr» também a respeitar.
         SyncMirrorButton();
