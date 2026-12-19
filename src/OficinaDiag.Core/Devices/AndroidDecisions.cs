@@ -16,7 +16,7 @@ internal static class AndroidDecisions
     /// é `skipped`, não `warn`: não se sabe, logo não se penaliza.
     /// </summary>
     internal static Reading Bootloader(string? verifiedBootState) => verifiedBootState is null
-        ? new Reading("unavailable", "prop ausente",
+        ? new Reading("skipped", "prop ausente",
             "ro.boot.verifiedbootstate não exposto neste Android — não verificável")
         : new Reading(verifiedBootState == "green" ? "pass" : "warn", verifiedBootState,
             "Bootloader verification state (green = stock, locked)");

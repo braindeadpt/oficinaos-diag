@@ -11,7 +11,7 @@ namespace OficinaDiag.Tests;
 public class AndroidDecisionsTests
 {
     [Theory]
-    [InlineData(null, "unavailable", "prop ausente")]
+    [InlineData(null, "skipped", "prop ausente")]
     [InlineData("green", "pass", "green")]
     [InlineData("orange", "warn", "orange")]
     [InlineData("yellow", "warn", "yellow")]

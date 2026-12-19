@@ -532,14 +532,14 @@ public class AndroidSecurityAuditTests
     }
 
     [Theory]
-    [InlineData(null, null, "unavailable")]
+    [InlineData(null, null, "skipped")]
     [InlineData(false, null, "warn")]
     [InlineData(true, false, "pass")]
     [InlineData(true, true, "pass")]
     // Android recente não expõe package_verifier_enable e as flags legadas
     // já não refletem o Play Protect: skipped honesto, nunca inferido.
-    [InlineData(null, false, "unavailable")]
-    [InlineData(null, true, "unavailable")]
+    [InlineData(null, false, "skipped")]
+    [InlineData(null, true, "skipped")]
     public void Verifier_Estados(bool? enabled, bool? verifyAdb, string status)
     {
         var r = AndroidSecurityAudit.Verifier(enabled, verifyAdb);
