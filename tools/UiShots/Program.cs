@@ -1372,9 +1372,15 @@ internal static partial class Program
         var anterior = (bool)campo.GetValue(null)!;
         campo.SetValue(null, true);
         var serial = $"IOS-FIRST-{Environment.ProcessId}";
+        // Histórico temporário injetado: com `new MainWindow()` o scan
+        // sintético gravava no histórico REAL do utilizador — e a gravação
+        // purga entradas com mais de 90 dias (retenção predefinida do config
+        // limpo), mesmo quando a oficina escolheu retenção sem limite.
+        var historicoPath = Path.Combine(destino, $"firstrun-history-{Environment.ProcessId}.json");
+        try { File.Delete(historicoPath); } catch { }
         try
         {
-            var janela = new MainWindow();
+            var janela = ComHistorico(new ScanHistory(historicoPath));
             Abrir(janela);
             try
             {
@@ -1403,8 +1409,26 @@ internal static partial class Program
                     primeiroEcrã.Visibility == Visibility.Collapsed);
                 Verificar("entrada: o scan automático arranca depois da entrada fechar",
                     consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+
+                // Esperar que o scan termine antes de fechar/apagar: a
+                // continuação assíncrona grava o histórico (agora o
+                // temporário) e não pode ficar a correr depois do ficheiro
+                // ir abaixo — nem o fecho da janela a pode cortar a meio.
+                var espera = Environment.TickCount64;
+                while (Environment.TickCount64 - espera < 30_000
+                    && !consola.Text.Contains(L10n.T("log.scan.done"), StringComparison.Ordinal)
+                    && !consola.Text.Contains("scan parcial", StringComparison.Ordinal)
+                    && !File.Exists(historicoPath))
+                    Respirar();
+                // Mesmo sem linha de log, a gravação no ficheiro temporário é
+                // a prova de que a continuação assentou.
+                for (var i = 0; i < 100 && !File.Exists(historicoPath); i++) Respirar();
             }
             finally { Fechar(janela); }
+        }
+        finally
+        {
+            try { File.Delete(historicoPath); } catch { }
         }
         finally
         {
