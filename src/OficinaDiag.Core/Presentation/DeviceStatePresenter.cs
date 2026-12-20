@@ -189,8 +189,7 @@ public static class DeviceStatePresenter
             functionalEntries.Count(i => IsCritical(i.Key, i.Status))));
         var aspect = GradeCalculator.Aspect(AspectMarks(report));
         var headline = Headline(attention, functional.Provisional);
-        var missing = items.FirstOrDefault(i => i.Status == "skipped");
-        var subtitle = Subtitle(tested, total, missing);
+        var subtitle = Subtitle(tested, total);
         var (aiTitle, aiDescription) = AiOffer(items);
 
         return new DeviceStatePresentation(
@@ -547,26 +546,41 @@ public static class DeviceStatePresenter
 
     private static string Headline(List<DeviceStateItem> attention, bool provisional)
     {
-        // O título diz o problema, não o nome do teste nem a contagem:
-        // «Encontrámos um problema» ou «Verifique Ecrã e toque» mandavam o
-        // operador procurar sem saber o quê. A frase nasce do achado — o
-        // resumo do item é o texto da pior leitura («canto inferior direito
-        // não responde ao toque») — em frase corrida, sem maiúsculas a meio.
-        var top = attention.FirstOrDefault();
-        if (top is not null && !string.IsNullOrWhiteSpace(top.Summary))
-            return char.ToUpperInvariant(top.Summary[0]) + top.Summary[1..];
-        if (provisional) return L10n.T("state.headline.provisional");
-        return L10n.T("state.headline.ok");
+        var failures = attention.Where(i => i.Status == "fail").ToList();
+        if (failures.Count > 1) return L10n.F("state.summary.failMany", failures.Count);
+        if (failures.Count == 1)
+        {
+            var key = failures[0].Key;
+            TryGroup(key, out var group);
+            var area = L10n.T(group switch
+            {
+                GroupId.Screen => "state.summary.area.screen",
+                GroupId.Battery => "state.summary.area.battery",
+                GroupId.Charging => "state.summary.area.charging",
+                GroupId.Thermal => "state.summary.area.thermal",
+                GroupId.Connectivity => "state.summary.area.connectivity",
+                GroupId.Sim => "state.summary.area.sim",
+                GroupId.CameraAudio => "state.summary.area.cameraaudio",
+                GroupId.Sensors => "state.summary.area.sensors",
+                GroupId.Storage => "state.summary.area.storage",
+                GroupId.Exterior => "state.summary.area.exterior",
+                _ => "state.summary.area.security",
+            });
+            return L10n.F("state.summary.failOne", area);
+        }
+        if (attention.Count == 1) return L10n.T("state.summary.warnOne");
+        if (attention.Count > 1) return L10n.F("state.summary.warnMany", attention.Count);
+        return L10n.T(provisional ? "state.headline.provisional" : "state.headline.ok");
     }
 
-    private static string Subtitle(int tested, int total, DeviceStateItem? missing)
+    private static string Subtitle(int tested, int total)
     {
-        // A frase do aspeto não entra aqui: no ecrã ela continua o subtítulo
-        // com uma ligação viva («fazer o checklist físico»), e texto morto
-        // não pode fingir esse fragmento — compõe-se no VerdictHeader.
         var text = L10n.F("state.subtitle.tests", tested, total);
-        if (missing is not null)
-            text += " " + L10n.F("state.subtitle.missing", missing.Title);
+        var remaining = total - tested;
+        if (remaining > 0)
+            text += " " + (remaining == 1
+                ? L10n.T("state.summary.remainingOne")
+                : L10n.F("state.summary.remainingMany", remaining));
         return text;
     }
 

@@ -9,6 +9,14 @@
     <sys:Double x:Key="CardCornerRadius">8</sys:Double>
     <sys:Double x:Key="ControlCornerRadius">6</sys:Double>
 
+    <Style x:Key="DiagSectionTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
+        <Setter Property="Margin" Value="0,16,0,8"/>
+    </Style>
+
     <!-- Foco de teclado dos campos e controlos sem template próprio: anel azul
          de 3 px, como no redesenho. Os botões/combos desenham-no dentro do
          template para não dependerem do FocusVisualStyle do WPF. -->

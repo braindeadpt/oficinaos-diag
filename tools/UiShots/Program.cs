@@ -390,6 +390,14 @@ internal static partial class Program
                 });
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}.png"), 420, 640);
+            Capturar(() => new SettingsDialog(DiagConfig.Load()),
+                Path.Combine(destino, $"opcoes-avancado-{tema}.png"), 420, 640, janela =>
+                {
+                    ((Expander)janela.FindName("AdvancedSection")).IsExpanded = true;
+                    janela.UpdateLayout();
+                    ((ScrollViewer)janela.FindName("SettingsScroll")).ScrollToBottom();
+                    janela.UpdateLayout();
+                }, workArea: 640);
             Capturar(() => new ChecklistDialog(relatorio),
                 Path.Combine(destino, $"checklist-{tema}.png"), 560, 620);
             // janela apertada: os itens têm de rolar e os botões continuar visíveis

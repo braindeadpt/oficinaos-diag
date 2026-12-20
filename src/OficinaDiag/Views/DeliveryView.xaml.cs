@@ -187,11 +187,11 @@ public sealed partial class DeliveryView : UserControl
         AddAction(L10n.T("delivery.report.title"), L10n.T("delivery.report.desc"),
             L10n.T("delivery.report.action"), (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty));
         AddAction(L10n.T("delivery.qr.title"), L10n.T(_personal ? "ux.personal.qr" : "delivery.qr.desc"),
-            L10n.T("delivery.qr.action"), (_, _) => QrRequested?.Invoke(this, EventArgs.Empty));
+            L10n.T("delivery.qr.action"), (_, _) => QrRequested?.Invoke(this, EventArgs.Empty), separator: false);
         if (_personal) return;
         AddSection(L10n.T("delivery.shop"));
         AddAction(L10n.T("delivery.label.title"), L10n.T("delivery.label.desc"),
-            L10n.T("delivery.label.action"), (_, _) => LabelRequested?.Invoke(this, EventArgs.Empty));
+            L10n.T("delivery.label.action"), (_, _) => LabelRequested?.Invoke(this, EventArgs.Empty), separator: false);
         AddSection(L10n.T("delivery.docs"));
         AddAction(L10n.T("delivery.insurance.title"), L10n.T("delivery.insurance.desc"),
             L10n.T("delivery.insurance.action"), (_, _) => InsuranceRequested?.Invoke(this, EventArgs.Empty),
@@ -203,10 +203,8 @@ public sealed partial class DeliveryView : UserControl
         ActionsPanel.Children.Add(new TextBlock
         {
             Text = title,
-            Margin = new Thickness(0, ActionsPanel.Children.Count == 0 ? 0 : 14, 0, 6),
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("DimBrush"),
+            Style = (Style)FindResource("DiagSectionTitle"),
+            Margin = new Thickness(0, ActionsPanel.Children.Count == 0 ? 0 : 16, 0, 8),
         });
     }
 
@@ -258,7 +256,7 @@ public sealed partial class DeliveryView : UserControl
         SidebarColumn.Width = new GridLength(compact ? 0 : 330);
         Grid.SetColumn(SidebarCard, compact ? 0 : 2);
         Grid.SetRow(SidebarCard, compact ? 1 : 0);
-        SidebarCard.Margin = compact ? new Thickness(0, 14, 0, 8) : new Thickness(0);
+        SidebarCard.Margin = compact ? new Thickness(0, 16, 0, 8) : new Thickness(0);
     }
 
     private void Deliver_Click(object sender, RoutedEventArgs e)

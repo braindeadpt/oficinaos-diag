@@ -36,18 +36,14 @@
                 <WrapPanel Margin="0,12,0,0">
                     <Button x:Name="NextButton" Style="{DynamicResource TermStageButton}" Tag="ativo" MinHeight="44"
                             Padding="18,9" FontSize="15" FontWeight="SemiBold" Click="Next_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="NextLabel" VerticalAlignment="Center"/>
-                            <Path Data="M0,7 H15 M9,1 L15,7 L9,13" Stroke="{DynamicResource OnAccentBrush}" Margin="12,0,0,0"
-                                  VerticalAlignment="Center" StrokeThickness="1.7" StrokeLineJoin="Round"/>
-                        </StackPanel>
+                        <TextBlock x:Name="NextLabel" VerticalAlignment="Center"/>
                     </Button>
                     <Button x:Name="RepairButton" Style="{DynamicResource TermButton}" MinHeight="44"
                             Padding="16,9" FontSize="14" FontWeight="SemiBold" Click="Repair_Click"/>
                     <Button x:Name="SaveButton" Style="{DynamicResource TermButton}" MinHeight="43"
                             Padding="16,9" FontSize="14" FontWeight="SemiBold" Click="Save_Click"/>
                 </WrapPanel>
-                <components:StatusGrid x:Name="Statuses" Margin="0,18,0,0"/>
+                <components:StatusGrid x:Name="Statuses" Margin="0,16,0,0"/>
                 <WrapPanel Margin="0,6,0,0">
                     <Button x:Name="RescanButton" Style="{DynamicResource TermButton}" MinHeight="43"
                             Padding="20,10" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" Click="Rescan_Click"/>

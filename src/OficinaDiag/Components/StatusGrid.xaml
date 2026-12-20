@@ -2,14 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
-        <TextBlock x:Name="AttentionHeader" FontSize="15" FontWeight="Bold"
-                   Foreground="{DynamicResource DimBrush}" Margin="0,0,0,7"/>
+        <TextBlock x:Name="AttentionHeader" Style="{DynamicResource DiagSectionTitle}" Margin="0,0,0,8"/>
         <Border x:Name="AttentionBox" Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8">
             <StackPanel x:Name="AttentionList"/>
         </Border>
-        <TextBlock x:Name="OkHeader" FontSize="15" FontWeight="Bold"
-                   Foreground="{DynamicResource DimBrush}" Margin="0,15,0,7"/>
         <Grid x:Name="CompactGrid">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>

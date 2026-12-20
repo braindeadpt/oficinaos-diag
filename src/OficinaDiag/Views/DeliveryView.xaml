@@ -24,19 +24,18 @@
                                    FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
                     </Border>
                     <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="29"
+                        <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
                                    FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="SubtitleText" Margin="0,5,0,0" FontSize="14"
                                    Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Grid>
 
-                <Border Margin="0,20,0,0" CornerRadius="8" Padding="0"
+                <Border Margin="0,16,0,0" CornerRadius="8" Padding="0"
                         Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                     <StackPanel>
-                        <TextBlock x:Name="BeforeAfterTitle" Padding="16,12" FontSize="14"
-                                   FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}"/>
+                        <TextBlock x:Name="BeforeAfterTitle" Style="{DynamicResource DiagSectionTitle}" Margin="16,16,16,8"/>
                         <Grid Margin="16,0,16,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="150"/>
@@ -60,7 +59,7 @@
                 </WrapPanel>
             </StackPanel>
 
-            <Border x:Name="SidebarCard" Grid.Column="2" Padding="18" CornerRadius="8" VerticalAlignment="Top"
+            <Border x:Name="SidebarCard" Grid.Column="2" Padding="16" CornerRadius="8" VerticalAlignment="Top"
                     Background="{DynamicResource PanelBrush}"
                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                 <StackPanel x:Name="ActionsPanel"/>
