@@ -17,13 +17,14 @@ public sealed class AndroidCollector
     private readonly int _scanBudgetMs;
     private CancellationToken _ct;
 
-    // Medido no A10 real do dono: o bugreport sozinho levou 148 s. Sem
-    // bugreport, 90 s já cobrem vários comandos hostis de 8–15 s; com ele,
-    // 180 s dão margem para gerar o zip e contar as entradas. O teto é do
-    // SCAN TODO — não se somam 4 min de bugreport a minutos de leituras.
+    // Medido no A10 real do dono: o bugreport levou 148 s com o aparelho
+    // fresco e 165 s passadas horas de uso — o dumpstate cresce com os logs
+    // acumulados. 300 s cobrem essa deriva com margem; sem bugreport, 90 s
+    // já cobrem vários comandos hostis de 8–15 s. O teto é do SCAN TODO —
+    // não se somam minutos de bugreport a minutos de leituras.
     internal const int ScanBudgetMs = 90_000;
-    internal const int ScanWithBugreportBudgetMs = 180_000;
-    internal const int BugreportTimeoutMs = 165_000;
+    internal const int ScanWithBugreportBudgetMs = 320_000;
+    internal const int BugreportTimeoutMs = 300_000;
 
     /// <param name="securityAudit">
     /// Falso no scan gratuito: a auditoria de segurança das apps é Pro
@@ -239,6 +240,102 @@ public sealed class AndroidCollector
         "bugreport" => "contagens do bugreport",
         _ => step,
     };
+
+    /// <summary>
+    /// Interpreta o probe do dumpstate. A propriedade é a fonte principal; o
+    /// ps é fallback porque há builds em que o serviço fica órfão depois de
+    /// init já ter perdido o estado «running».
+    /// </summary>
+    internal static bool ParseDumpstateRunning(string? output)
+    {
+        if (output is null) return false;
+        foreach (var raw in output.Split('\n'))
+        {
+            var line = raw.Trim().TrimEnd('\r');
+            if (line == "running=1") return true;
+            if ((line.StartsWith("svcz=", StringComparison.Ordinal)
+                    || line.StartsWith("svc=", StringComparison.Ordinal))
+                && line.Split('=', 2)[^1] is "running" or "restarting" or "stopping")
+                return true;
+            if (line.Contains("dumpstate -S", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// true/false = estado lido com confiança; null = NÃO SE SABE — o probe
+    /// falhou ou saiu vazio. Desconhecido nunca pode valer «slot livre»:
+    /// era assim que um dumpstate órfão passava e o bugreport morria com
+    /// «Previous sys dump ... is running» outra vez.
+    /// </summary>
+    private async Task<bool?> DumpstateRunningAsync(string serial, CancellationToken ct)
+    {
+        try
+        {
+            var probe = await _exec.ExecuteAsync(serial, AdbCommands.ProbeDumpstate(), 2000, ct);
+            // Sem stdout o comando falhou (timeout, adb morto, shell em erro) —
+            // e uma saída vazia de um getprop/ps que devolve sempre algo é
+            // falha disfarçada, não «não está a correr».
+            if (string.IsNullOrWhiteSpace(probe.StandardOutput)) return null;
+            return ParseDumpstateRunning(probe.StandardOutput);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Pára um dumpstate órfão e espera pouco tempo pela saída. Usa
+    /// CancellationToken.None de propósito: é precisamente no cancelamento do
+    /// operador que esta limpeza tem de correr até ao fim.
+    /// </summary>
+    private async Task<bool> StopDumpstateAndWaitAsync(string serial, CancellationToken ct = default)
+    {
+        try
+        {
+            await _exec.ExecuteAsync(serial, AdbCommands.StopDumpstate(), 3000,
+                ct == default ? CancellationToken.None : ct);
+            for (var i = 0; i < 5; i++)
+            {
+                // Só o false confiante confirma a saída — null (desconhecido)
+                // não pode contar como «parado», senão a limpeza mentia.
+                if (await DumpstateRunningAsync(serial, ct == default ? CancellationToken.None : ct) == false) return true;
+                await Task.Delay(150, ct == default ? CancellationToken.None : ct);
+            }
+        }
+        catch (OperationCanceledException) { /* o teto da limpeza chegou — devolve false honesto */ }
+        catch { /* limpeza melhor-esforço — o relatório honesto fala por si */ }
+        return false;
+    }
+
+    /// <summary>Liberta o único slot de bugreport do Android antes de o ocupar.
+    /// Quando não fica livre — incluindo quando nem sequer se conseguiu ler o
+    /// estado — a nota diz porquê, para o relatório ser honesto.</summary>
+    private async Task<(bool free, string? busyNote)> FreeBugreportSlotAsync(string serial)
+    {
+        var running = await DumpstateRunningAsync(serial, _ct);
+        if (running is null)
+            return (false, "não foi possível verificar o estado do dumpstate no aparelho");
+        if (running == false) return (true, null);
+        if (await StopDumpstateAndWaitAsync(serial)) return (true, null);
+        return (false, "há um dumpstate que não foi possível terminar");
+    }
+
+    /// <summary>Melhor-esforço depois de sucesso, falha, timeout ou cancelamento.
+    /// Teto total próprio: o cancelamento é a operação que o operador espera
+    /// ser imediata e, sem ele, uma limpeza contra um aparelho lento ou já
+    /// desligado podia somar ~15 s de UI presa em «a cancelar».</summary>
+    private async Task CleanupBugreportSlotAsync(string serial)
+    {
+        try
+        {
+            using var teto = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            // Desconhecido (null) também tenta parar: parar um dumpstate que
+            // não existe é inócuo; não parar um que existe deixa o slot preso.
+            if (await DumpstateRunningAsync(serial, teto.Token) != false)
+                await StopDumpstateAndWaitAsync(serial, teto.Token);
+        }
+        catch { /* a limpeza não pode substituir o resultado do scan por uma exceção */ }
+    }
 
     private async Task<Dictionary<string, string>> CollectIdentityAsync(DeviceReport r, string serial)
     {
@@ -858,9 +955,24 @@ public sealed class AndroidCollector
         var tmp = Path.Combine(dir, $"br-{Guid.NewGuid():N}.zip");
         try
         {
+            // Um dumpstate anterior fica vivo no aparelho quando o cliente adb
+            // é morto — o processo host desaparece mas o serviço Android
+            // continua e o bugreport seguinte sai imediatamente com
+            // «Previous sys dump ... is running». O slot é único: libertamo-lo
+            // antes de ocupar, e o finally volta a limpar no cancelamento.
+            var (slotFree, slotBusyNote) = await FreeBugreportSlotAsync(serial);
+            if (!slotFree)
+            {
+                r.Set("logs.bugreport", "skipped", "bugreport anterior preso",
+                    $"{slotBusyNote} — contagens profundas indisponíveis");
+                return false;
+            }
+
             // O bugreport domina o orçamento quando o operador o consente:
-            // 165 s de comando dentro dos 180 s do scan (o A10 real mediu 148 s).
-            // O DeviceExec mata a árvore do adb em timeout/cancelamento.
+            // 300 s de comando dentro dos 320 s do scan (o A10 real mediu
+            // 148 s fresco e 165 s depois de horas de uso — a margem cobre
+            // aparelhos mais lentos e com mais logs). O DeviceExec mata a
+            // árvore do adb em timeout/cancelamento.
             var result = await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), BugreportTimeoutMs, _ct);
             // O DeviceExec já dá prioridade ao cancelamento na sua própria
             // classificação: se devolveu TimedOut, o prazo do processo venceu
@@ -903,6 +1015,7 @@ public sealed class AndroidCollector
         }
         finally
         {
+            await CleanupBugreportSlotAsync(serial);
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
         }
     }
