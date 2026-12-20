@@ -215,6 +215,19 @@ public sealed class GraderTests
     }
 
     [Fact]
+    public void ScanParcialPorOrcamento_TambemNaoEGrauA()
+    {
+        // scan:warn é o formato novo de uma recolha cortada pelo orçamento —
+        // diferente de um fail sem resposta, mas igualmente incapaz de sair A.
+        var r = Report();
+        r.Set("scan", "warn", "incompleto");
+        r.Set("battery.capacity", "pass", "95%");
+        var g = Grader.Compute(r);
+        Assert.Equal("B", g.Grade);
+        Assert.Contains(g.Reasons, x => x.Contains("incompleta"));
+    }
+
+    [Fact]
     public void SoSkippedSemDados_GrauIndeterminado()
     {
         // Bancada sem amostras ou checks não consultáveis: skipped é
