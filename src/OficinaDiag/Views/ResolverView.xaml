@@ -5,12 +5,12 @@
         <StackPanel MaxWidth="980" Margin="28,20">
             <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
                        FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-            <TextBlock x:Name="DescText" Margin="0,7,0,18" FontSize="14" TextWrapping="Wrap"
+            <TextBlock x:Name="DescText" Margin="0,8,0,16" FontSize="14" TextWrapping="Wrap"
                        Foreground="{DynamicResource DimBrush}"/>
 
             <StackPanel x:Name="FindingsPanel"/>
 
-            <Border x:Name="ApplyCard" Margin="0,14,0,0" Padding="16" CornerRadius="8"
+            <Border x:Name="ApplyCard" Padding="16" CornerRadius="8"
                     Background="{DynamicResource PanelBrush}"
                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Visibility="Collapsed">
                 <WrapPanel VerticalAlignment="Center">
@@ -21,7 +21,7 @@
                 </WrapPanel>
             </Border>
 
-            <Border x:Name="LockedCard" Margin="0,14,0,0" Padding="16" CornerRadius="8"
+            <Border x:Name="LockedCard" Padding="16" CornerRadius="8"
                     Background="{DynamicResource PanelBrush}"
                     BorderBrush="{DynamicResource FaintBrush}" BorderThickness="1"
                     Visibility="Collapsed">
@@ -39,7 +39,7 @@
                 </Grid>
             </Border>
 
-            <WrapPanel Margin="0,18,0,8" VerticalAlignment="Center">
+            <WrapPanel Margin="0,16,0,8" VerticalAlignment="Center">
                 <TextBlock x:Name="FooterText" FontSize="13" Foreground="{DynamicResource DimBrush}"
                            TextWrapping="Wrap"/>
                 <Button x:Name="HistoryLink" Margin="8,0,0,0" BorderThickness="0" Background="Transparent"

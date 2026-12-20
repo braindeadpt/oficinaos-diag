@@ -66,7 +66,7 @@ public partial class SettingsDialog : Window
     private void ApplyStrings()
     {
         Title = L10n.T("set.title");
-        HeaderText.Text = L10n.T("set.header");
+        HeaderText.Text = L10n.T("set.title");
         LangSection.Text = L10n.T("set.section.lang");
         ThemeSection.Text = L10n.T("set.section.theme");
         ProfileSection.Text = L10n.T("set.section.profile");
@@ -89,6 +89,7 @@ public partial class SettingsDialog : Window
         ProfileBalcao.Content = L10n.T("profile.balcao");
         ProfileTecnico.Content = L10n.T("profile.tecnico");
         RetentionLabel.Text = L10n.T("set.hist.label");
+        RetentionHint.Text = L10n.T("set.hist.hint");
         foreach (var item in RetentionBox.Items.OfType<ComboBoxItem>())
             item.Content = item.Tag?.ToString() switch
             {

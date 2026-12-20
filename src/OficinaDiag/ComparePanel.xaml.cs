@@ -54,9 +54,9 @@ public sealed partial class ComparePanel : UserControl
             // Health score gravado no scan (scans antigos não têm — a etiqueta
             // simplesmente omite; a evolução aparece quando há dois valores).
             var health = p.Results.TryGetValue("health.score", out var hc) && hc.Value != "—"
-                ? $" — saúde {hc.Value}" : "";
+                ? L10n.F("cmp.health", hc.Value) : "";
             ScanList.Items.Add(new ScanEntry(p,
-                $"{p.CollectedAt:dd-MM-yyyy HH:mm} — {L10n.F("cmp.checks", checks)}{grade}{health}"));
+                $"{p.CollectedAt:dd-MM-yyyy HH:mm}, {L10n.F("cmp.checks", checks)}{grade}{health}"));
         }
         if (ScanList.Items.Count > 0) ScanList.SelectedIndex = ScanList.Items.Count - 1;
     }

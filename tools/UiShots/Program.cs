@@ -390,6 +390,14 @@ internal static partial class Program
                 });
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}.png"), 420, 640);
+            Capturar(() => new SettingsDialog(DiagConfig.Load()),
+                Path.Combine(destino, $"opcoes-avancado-{tema}.png"), 420, 640, janela =>
+                {
+                    ((Expander)janela.FindName("AdvancedSection")).IsExpanded = true;
+                    janela.UpdateLayout();
+                    ((ScrollViewer)janela.FindName("SettingsScroll")).ScrollToBottom();
+                    janela.UpdateLayout();
+                }, workArea: 640);
             Capturar(() => new ChecklistDialog(relatorio),
                 Path.Combine(destino, $"checklist-{tema}.png"), 560, 620);
             // janela apertada: os itens têm de rolar e os botões continuar visíveis
@@ -949,8 +957,33 @@ internal static partial class Program
     /// componentes isolados de propósito: o redesenho dos ecrãs entra nas
     /// fases seguintes, mas a fundação visual já fica coberta por baseline.
     /// </summary>
+    private static void VerificarResumoCompacto()
+    {
+        var estado = L10n.T("status.skipped");
+        foreach (var separador in new[] { ", ", "; ", " — ", " – ", " - ", ": ", " " })
+        {
+            var original = estado + separador + "gaveta SIM";
+            var grelha = new StatusGrid
+            {
+                ItemsSource = new[] { new StatusRowData("skipped", "SIM", original) },
+            };
+            grelha.Measure(new Size(900, 600));
+            grelha.Arrange(new Rect(0, 0, 900, 600));
+            var linhas = (Grid)grelha.FindName("CompactGrid");
+            // Ler os dois Run que compõem a linha visível (estado e complemento).
+            var detalhe = Descendentes<TextBlock>(linhas)
+                .Select(t => string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)))
+                .ToArray();
+            Verificar($"Resumo visível sem repetir o estado ({separador}): {string.Join(" / ", detalhe)}",
+                detalhe.Contains(estado + ", gaveta SIM"));
+            Verificar($"Resumo original acessível ({separador})",
+                Descendentes<Grid>(linhas).Any(g => AutomationProperties.GetName(g) == "SIM: " + original));
+        }
+    }
+
     private static void CapturasComponentes(string destino, string tema)
     {
+        VerificarResumoCompacto();
         Capturar(() => ComponenteEmJanela(new PhoneMap
             {
                 Markers = new PhoneMapMarker[]
@@ -989,8 +1022,8 @@ internal static partial class Program
                 FunctionalProvisional = true,
                 AspectGrade = "—",
                 AspectProvisional = true,
-                Headline = "Está a funcionar bem, com dois avisos",
-                Subtitle = "14 de 15 testes feitos. Falta a gaveta do SIM, por isso a nota ainda pode mudar.",
+                Headline = L10n.F("state.summary.warnMany", 2),
+                Subtitle = L10n.F("state.subtitle.tests", 14, 15) + " " + L10n.T("state.summary.remainingOne"),
             }), Path.Combine(destino, $"componente-verdictheader-{tema}.png"), 700, 220);
 
         Capturar(() => ComponenteEmJanela(new StatusRow
@@ -1017,7 +1050,7 @@ internal static partial class Program
                     new("pass", "Espaço livre", "74 de 128 GB livres"),
                     new("skipped", "Gaveta do SIM", "", ShowTestAction: true),
                 },
-            }), Path.Combine(destino, $"componente-statusgrid-{tema}.png"), 920, 430);
+            }), Path.Combine(destino, $"componente-statusgrid-{tema}.png"), 920, 640);
 
         Capturar(() => ComponenteEmJanela(new TechDetails
             {
@@ -1080,9 +1113,9 @@ internal static partial class Program
                     FunctionalProvisional = true,
                     AspectGrade = "—",
                     AspectProvisional = true,
-                    Headline = "Está a funcionar bem, com dois avisos",
-                    Subtitle = "14 de 15 testes feitos. Falta a gaveta do SIM, por isso a nota ainda pode mudar.",
-                }), Path.Combine(destino, $"componente-verdictheader-xx-{tema}.png"), 700, 220);
+                    Headline = L10n.F("state.summary.warnMany", 2),
+                    Subtitle = L10n.F("state.subtitle.tests", 14, 15) + " " + L10n.T("state.summary.remainingOne"),
+                }), Path.Combine(destino, $"componente-verdictheader-xx-{tema}.png"), 700, 310);
             Capturar(() => ComponenteEmJanela(new StatusGrid
                 {
                     ItemsSource = new StatusRowData[]

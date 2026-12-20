@@ -85,15 +85,13 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
-    public void TituloDizOProblemaENaoAContagem()
+    public void TituloDizAAreaDaFalha()
     {
-        // O achado é a frase — «Verifique Ecrã e toque» ou «Encontrámos um
-        // problema» mandavam procurar sem saber o quê.
         var r = RelatorioBase();
         r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito não responde ao toque");
         var state = DeviceStatePresenter.Build(r);
-        var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
-        Assert.Equal(char.ToUpperInvariant(screen.Summary[0]) + screen.Summary[1..], state.Headline);
+        Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
+        Assert.Equal(L10n.F("state.summary.failOne", L10n.T("state.summary.area.screen")), state.Headline);
         Assert.True(char.IsUpper(state.Headline[0]) || !char.IsLetter(state.Headline[0]));
     }
 
@@ -106,6 +104,83 @@ public sealed class DGUXStateTests
         Assert.Equal(L10n.T("state.headline.provisional"), DeviceStatePresenter.Build(r).Headline);
         r.Set("test.touch", "pass", "9/9 zonas", "grelha de toque preenchida");
         Assert.Equal(L10n.T("state.headline.ok"), DeviceStatePresenter.Build(r).Headline);
+    }
+
+    [Fact]
+    public void ResumoContaFalhasEAtençõesPorArea()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito");
+        Assert.Equal(L10n.F("state.summary.failOne", L10n.T("state.summary.area.screen")),
+            DeviceStatePresenter.Build(r).Headline);
+        r.Set("battery.capacity", "fail", "30%", "capacidade reduzida");
+        Assert.Equal(L10n.F("state.summary.failMany", 2), DeviceStatePresenter.Build(r).Headline);
+        r.Set("battery.capacity", "warn", "70%", "capacidade reduzida");
+        Assert.Equal(L10n.F("state.summary.failOne", L10n.T("state.summary.area.screen")),
+            DeviceStatePresenter.Build(r).Headline);
+
+        r.Set("test.touch", "warn", "toque irregular", "margens");
+        r.Set("battery.capacity", "warn", "70%", "capacidade reduzida");
+        Assert.Equal(L10n.F("state.summary.warnMany", 2), DeviceStatePresenter.Build(r).Headline);
+        r.Set("test.touch", "pass", "ok", "ecrã responde");
+        Assert.Equal(L10n.T("state.summary.warnOne"), DeviceStatePresenter.Build(r).Headline);
+    }
+
+    [Fact]
+    public void SemResultadosNaoPrometeBomFuncionamento()
+    {
+        var report = new DeviceReport();
+        var state = DeviceStatePresenter.Build(report);
+        Assert.Equal(L10n.T("state.headline.empty"), state.Headline);
+        Assert.Equal(L10n.T("state.summary.remainingOne"), state.Subtitle);
+
+        report.Set("test.touch", "pass", "9/9 zonas", "toque concluído");
+        state = DeviceStatePresenter.Build(report);
+        Assert.Equal(L10n.T("state.headline.ok"), state.Headline);
+        Assert.Equal(L10n.T("state.subtitle.one"), state.Subtitle);
+    }
+
+    [Fact]
+    public void ResumoIndicaTestesPendentesNoSingularENoPlural()
+    {
+        var r = RelatorioBase();
+        Assert.Contains(L10n.T("state.summary.remainingOne"), DeviceStatePresenter.Build(r).Subtitle);
+        r.Set("checklist.sim_tray", "skipped", "não testado", "gaveta SIM");
+        Assert.Contains(L10n.F("state.summary.remainingMany", 2), DeviceStatePresenter.Build(r).Subtitle);
+    }
+
+    [Theory]
+    [InlineData("battery.capacity", "state.summary.area.battery", "Há um problema na bateria")]
+    [InlineData("power.charge", "state.summary.area.charging", "Há um problema no carregamento")]
+    public void ResumoUmaFalhaUsaArtigoDaArea(string key, string area, string pt)
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "pass", "ok", "ecrã responde");
+        r.Set(key, "fail", "falha", "falha");
+        Assert.Equal(L10n.F("state.summary.failOne", L10n.T(area)), DeviceStatePresenter.Build(r).Headline);
+        if (L10n.Current == "pt") Assert.Equal(pt, DeviceStatePresenter.Build(r).Headline);
+    }
+
+    [Fact]
+    public void ResumoNaoRepeteDetalheDaLista()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito");
+        var state = DeviceStatePresenter.Build(r);
+        var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
+        Assert.Contains("zona sem resposta", screen.Summary + screen.Detail);
+        Assert.DoesNotContain("zona sem resposta", state.Headline);
+        Assert.DoesNotContain("zona sem resposta", state.Subtitle);
+    }
+
+    [Fact]
+    public void DuasFalhasNaMesmaAreaContamUmaVezNoResumo()
+    {
+        var r = RelatorioBase();
+        r.Set("test.touch", "fail", "zona sem resposta", "canto inferior direito");
+        r.Set("test.edges", "fail", "margens sem resposta", "borda esquerda");
+        Assert.Equal(L10n.F("state.summary.failOne", L10n.T("state.summary.area.screen")),
+            DeviceStatePresenter.Build(r).Headline);
     }
 
     [Fact]
@@ -193,7 +268,7 @@ public sealed class DGUXStateTests
         var state = DeviceStatePresenter.Build(r); // o teste interativo do ecrã é sintetizado como em falta
         Assert.True(state.FunctionalGrade.Provisional);
         Assert.NotEqual("A", state.FunctionalGrade.Letter);
-        Assert.Contains("testes feitos", state.Subtitle);
+        Assert.Contains(L10n.T("state.summary.remainingOne"), state.Subtitle);
     }
 
     [Fact]
@@ -223,10 +298,7 @@ public sealed class DGUXStateTests
         // indisponíveis não entram no denominador — antes do fix era «4 de 7».
         Assert.Contains("4 de 5", state.Subtitle);
 
-        // O que falta é o teste interativo do ecrã — único completável — ,
-        // nunca a bateria.
-        Assert.DoesNotContain(L10n.T("state.item.battery"), state.Subtitle);
-        Assert.Contains(L10n.T("state.item.screen"), state.Subtitle);
+        Assert.Contains(L10n.T("state.summary.remainingOne"), state.Subtitle);
 
         // A linha técnica continua disponível para o técnico — só a camada
         // de veredicto é que não a trata como falta.

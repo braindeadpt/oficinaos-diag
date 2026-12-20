@@ -200,7 +200,7 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
                 // sinal de arranque, stats) são da MainWindow e morrem com o
                 // primeiro resultado — uma segunda tentativa nesta janela
                 // reutilizaria uma sessão morta. Repete-se reabrindo o perfil.
-                Verdict.Text = L10n.T("perf.inconclusive") + " — " + L10n.T("perf.retry");
+                Verdict.Text = L10n.T("perf.inconclusive") + " " + L10n.T("perf.retry");
             }
             else
             {
@@ -230,7 +230,7 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
                 // Mesma regra da sessão vazia: a página pode já ter entregue
                 // o resultado e o servidor estar morto — repetir aqui
                 // reutilizaria stats antigas. Nova janela = nova sessão.
-                Verdict.Text += " — " + L10n.T("perf.retry");
+                Verdict.Text += " " + L10n.T("perf.retry");
             }
         }
         finally
@@ -286,7 +286,7 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
         if (t.CpuFreqMhz is { } f) parts.Add($"{f:0}MHz");
         if (t.Percent is { } p) parts.Add($"batt {p}%");
         if (t.NegotiatedWatts is { } w) parts.Add($"neg {w:0}W");
-        return parts.Count > 0 ? string.Join(" — ", parts) : "—";
+        return parts.Count > 0 ? string.Join(", ", parts) : "—";
     }
 
     private void Done_Click(object sender, RoutedEventArgs e)

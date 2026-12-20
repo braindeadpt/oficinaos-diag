@@ -3,7 +3,7 @@ using System.Windows.Automation;
 
 namespace OficinaDiag.Components;
 
-/// <summary>Carimbo do veredicto com os dois graus separados: funcionamento e aspeto.</summary>
+/// <summary>Resumo e notas de funcionamento e aspeto.</summary>
 public partial class VerdictHeader : System.Windows.Controls.UserControl
 {
     public static readonly DependencyProperty FunctionalGradeProperty =
@@ -93,14 +93,19 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
     {
         FunctionLabel.Text = L10n.T("verdict.function");
         AspectLabel.Text = L10n.T("verdict.aspect");
+        var missingAspect = string.IsNullOrWhiteSpace(AspectGrade) || AspectGrade is "—" or "?";
+        FunctionOutline.StrokeDashArray = FunctionalProvisional || FunctionalGrade is "—" or "?"
+            ? new System.Windows.Media.DoubleCollection { 4, 3 } : null;
+        AspectOutline.StrokeDashArray = AspectProvisional || missingAspect
+            ? new System.Windows.Media.DoubleCollection { 4, 3 } : null;
         FunctionGradeText.Text = FunctionalGrade;
-        AspectGradeText.Text = AspectGrade == "—" ? "?" : AspectGrade;
+        AspectGradeText.Text = missingAspect ? "?" : AspectGrade;
         FunctionHint.Text = FunctionalProvisional ? L10n.T("verdict.provisional.short") : "";
-        AspectHint.Text = AspectProvisional ? L10n.T("verdict.aspect.missing") : "";
+        AspectHint.Text = missingAspect ? L10n.T("verdict.aspect.missing") : AspectProvisional ? L10n.T("verdict.provisional.short") : "";
         HeadlineText.Text = Headline;
         // O aspeto pendente continua o subtítulo com a ligação viva da
         // maqueta — «… avaliado: fazer o checklist físico (2 min).» — em vez
-        // de um botão solto por baixo do carimbo.
+        // de um botão solto por baixo das notas.
         SubtitleText.Inlines.Clear();
         SubtitleText.Inlines.Add(new System.Windows.Documents.Run(Subtitle));
         if (ShowAspectAction)
@@ -117,6 +122,6 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
             SubtitleText.Inlines.Add(new System.Windows.Documents.Run(L10n.T("state.subtitle.aspecttail")));
         }
         AutomationProperties.SetName(this,
-            $"{Headline}. {L10n.T("verdict.function")} {FunctionalGrade}; {L10n.T("verdict.aspect")} {AspectGrade}. {Subtitle}");
+            $"{Headline}. {L10n.T("verdict.function")} {FunctionGradeText.Text} {FunctionHint.Text}. {L10n.T("verdict.aspect")} {AspectGradeText.Text} {AspectHint.Text}. {Subtitle}");
     }
 }

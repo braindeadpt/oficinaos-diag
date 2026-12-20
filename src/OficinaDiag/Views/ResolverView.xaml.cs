@@ -124,14 +124,14 @@ public sealed partial class ResolverView : UserControl
         panel.Children.Add(new TextBlock
         {
             Text = title,
-            FontSize = 16,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = (Brush)FindResource("FgBrush"),
+            Style = (Style)FindResource("DiagSectionTitle"),
+            Margin = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
         });
         panel.Children.Add(new TextBlock
         {
             Text = summary,
-            Margin = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(0, 8, 0, 0),
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),
@@ -189,8 +189,8 @@ public sealed partial class ResolverView : UserControl
 
     private Border Card() => new()
     {
-        Margin = new Thickness(0, 0, 0, 12),
-        Padding = new Thickness(16, 14, 16, 14),
+        Margin = new Thickness(0, 0, 0, 16),
+        Padding = new Thickness(16),
         CornerRadius = new CornerRadius(8),
         Background = (Brush)FindResource("PanelBrush"),
         BorderBrush = (Brush)FindResource("LineBrush"),
@@ -239,11 +239,9 @@ public sealed partial class ResolverView : UserControl
         var title = new TextBlock
         {
             Text = L10n.T(titleKey),
-            FontSize = 16,
-            FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
+            Style = (Style)FindResource("DiagSectionTitle"),
+            Margin = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)FindResource("FgBrush"),
         };
         Grid.SetColumn(title, 1);
         grid.Children.Add(title);
@@ -280,7 +278,7 @@ public sealed partial class ResolverView : UserControl
         });
         text.Children.Add(new TextBlock
         {
-            Text = L10n.T(action.SummaryKey) + " — " + findings,
+            Text = L10n.T(action.SummaryKey) + Environment.NewLine + findings,
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),

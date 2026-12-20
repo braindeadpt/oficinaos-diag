@@ -6,13 +6,14 @@
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
         FontFamily="{DynamicResource UiFont}">
     <Window.Resources>
-        <Style TargetType="TextBlock">
+        <Style x:Key="SettingsLabel" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
             <Setter Property="Margin" Value="0,10,0,3"/>
             <!-- sem isto o rótulo do código de emparelhamento saía cortado à
                  direita nesta largura fixa (visto nas capturas) -->
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsLabel}"/>
         <Style TargetType="TextBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
             <Setter Property="MinHeight" Value="40"/>
@@ -45,20 +46,19 @@
     <DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
                     HorizontalAlignment="Right" Margin="20,10,20,16">
-            <Button x:Name="SaveBtn" IsDefault="True" Click="Save_Click"/>
+            <Button x:Name="SaveBtn" Style="{DynamicResource TermStageButton}" Tag="ativo" IsDefault="True" Click="Save_Click"/>
             <Button x:Name="CancelBtn" IsCancel="True"/>
         </StackPanel>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="20,20,20,0">
-        <TextBlock x:Name="HeaderText" FontSize="14" Foreground="{DynamicResource FgBrush}"
+        <TextBlock x:Name="HeaderText" FontFamily="{DynamicResource TitleFont}" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource FgBrush}"
                    Margin="0,0,0,4"/>
 
         <!-- Secções com título em maiúscula inicial e escolhas em listas
              pendentes — as colunas de botões de rádio ocupavam o ecrã todo
              e liam-se como ações, não como a escolha única que são. -->
-        <TextBlock x:Name="LangSection" FontSize="17" FontWeight="Bold"
-                   Foreground="{DynamicResource FgBrush}" Margin="0,14,0,2"/>
+        <TextBlock x:Name="LangSection" Style="{DynamicResource DiagSectionTitle}"/>
         <ComboBox x:Name="LangBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Left"
                   MinWidth="220" SelectionChanged="LangBox_Changed">
             <ComboBoxItem Tag="pt" Content="Português"/>
@@ -67,8 +67,7 @@
             <ComboBoxItem Tag="fr" Content="Français"/>
         </ComboBox>
 
-        <TextBlock x:Name="ThemeSection" FontSize="17" FontWeight="Bold"
-                   Foreground="{DynamicResource FgBrush}" Margin="0,18,0,2"/>
+        <TextBlock x:Name="ThemeSection" Style="{DynamicResource DiagSectionTitle}"/>
         <ComboBox x:Name="ThemeBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Left"
                   MinWidth="220" SelectionChanged="ThemeBox_Changed">
             <ComboBoxItem Tag="system"/>
@@ -76,35 +75,46 @@
             <ComboBoxItem Tag="escuro"/>
         </ComboBox>
 
-        <TextBlock x:Name="ProfileSection" FontSize="17" FontWeight="Bold"
-                   Foreground="{DynamicResource FgBrush}" Margin="0,18,0,2"/>
+        <TextBlock x:Name="ProfileSection" Style="{DynamicResource DiagSectionTitle}"/>
         <RadioButton x:Name="ProfileParticular" GroupName="Perfil"/>
         <RadioButton x:Name="ProfileBalcao" GroupName="Perfil"/>
         <RadioButton x:Name="ProfileTecnico" GroupName="Perfil"/>
 
-        <TextBlock x:Name="ShopSection" FontSize="17" FontWeight="Bold"
-                   Foreground="{DynamicResource FgBrush}" Margin="0,18,0,2"/>
+        <TextBlock x:Name="ShopSection" Style="{DynamicResource DiagSectionTitle}"/>
         <TextBlock x:Name="AttendantLabel"/>
         <TextBox x:Name="AttendantBox" MaxLength="80"/>
 
         <TextBlock x:Name="TokenLabel"/>
         <PasswordBox x:Name="TokenBox" MaxLength="200"/>
-        <TextBlock x:Name="TokenHint" FontSize="10" Margin="0,2,0,0"/>
+        <TextBlock x:Name="TokenHint" FontSize="12" Margin="0,2,0,0"/>
 
-        <Expander x:Name="AdvancedSection" Margin="0,12,0,0" Foreground="{DynamicResource FgBrush}">
+        <Expander x:Name="AdvancedSection" Margin="0,16,0,0" Foreground="{DynamicResource FgBrush}">
+            <Expander.HeaderTemplate>
+                <DataTemplate><TextBlock Text="{Binding}" Style="{DynamicResource DiagSectionTitle}" Margin="0"/></DataTemplate>
+            </Expander.HeaderTemplate>
             <StackPanel>
                 <TextBlock x:Name="CloudLabel"/>
                 <TextBox x:Name="CloudBox" MaxLength="300"/>
             </StackPanel>
         </Expander>
-        <TextBlock x:Name="HistSection" FontSize="17" FontWeight="Bold"
-                   Foreground="{DynamicResource FgBrush}" Margin="0,18,0,2"/>
+        <TextBlock x:Name="HistSection" Style="{DynamicResource DiagSectionTitle}"/>
         <TextBlock x:Name="RetentionLabel"/>
         <ComboBox x:Name="RetentionBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Left">
             <ComboBoxItem Tag="30"/>
             <ComboBoxItem Tag="90"/>
             <ComboBoxItem Tag="0"/>
         </ComboBox>
+        <TextBlock x:Name="RetentionHint" FontSize="12" Margin="0,4,0,0">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsLabel}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedItem.Tag, ElementName=RetentionBox}" Value="0">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
         <Button x:Name="ClearHistoryBtn" HorizontalAlignment="Left" Margin="0,10,0,0"
                 Click="ClearHistory_Click"/>
 

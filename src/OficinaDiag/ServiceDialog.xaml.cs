@@ -153,7 +153,7 @@ public sealed partial class ServiceDialog : Window
     private string RequiredLine(string key)
     {
         if (_report.Results.TryGetValue(key, out var c))
-            return $"• {key} — {c.Value ?? c.Status}";
+            return $"• {key}, {c.Value ?? c.Status}";
         // A dica aponta a ação certa: test.* vem do ECRÃ+TOQUE (teste no
         // dispositivo), não do scan; grade.* deriva-se do scan+checklist.
         var msg = ServiceTemplates.RequiredSource(key) switch
@@ -162,7 +162,7 @@ public sealed partial class ServiceDialog : Window
             "auto" => L10n.T("svc.missing.auto"),
             _ => L10n.T("svc.missing"),
         };
-        return $"• {key} — {msg}";
+        return $"• {key}, {msg}";
     }
 
     private Grid BuildRow(ServiceTemplate tpl, ServiceTemplateItem item)

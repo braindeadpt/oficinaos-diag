@@ -54,7 +54,6 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
     private void Render()
     {
         AttentionHeader.Text = L10n.T("status.group.attention");
-        OkHeader.Text = L10n.T("status.group.ok");
         AttentionList.Children.Clear();
         CompactGrid.Children.Clear();
         CompactGrid.RowDefinitions.Clear();
@@ -99,10 +98,10 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             CompactGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var header = new TextBlock
             {
-                Text = L10n.T(group.Key), FontSize = 15, FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, nextRow == 0 && attention.Count == 0 ? 0 : 16, 0, 7)
+                Text = L10n.T(group.Key),
+                Style = (Style)FindResource("DiagSectionTitle"),
+                Margin = new Thickness(0, nextRow == 0 && attention.Count == 0 ? 0 : 16, 0, 8)
             };
-            header.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
             Grid.SetRow(header, nextRow++);
             Grid.SetColumnSpan(header, 3);
             CompactGrid.Children.Add(header);
@@ -120,11 +119,10 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
         AttentionHeader.Visibility = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AttentionBox.Visibility = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        OkHeader.Visibility = Visibility.Collapsed;
-        OkHeader.Margin = new Thickness(0, attention.Count > 0 ? 15 : 0, 0, 7);
 
         AutomationProperties.SetName(AttentionList, L10n.T("status.group.attention"));
-        AutomationProperties.SetName(CompactGrid, L10n.T("status.group.ok"));
+        AutomationProperties.SetName(CompactGrid,
+            string.Join(", ", groups.Where(g => g.Items.Count > 0).Select(g => L10n.T(g.Key))));
     }
 
     private FrameworkElement CompactItem(StatusRowData item)
@@ -156,27 +154,31 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             Margin = new Thickness(0, 1, 0, 0),
         };
         detail.SetResourceReference(TextBlock.ForegroundProperty, "BodyDimBrush");
-        // Nas maquetas o que está bem não leva rótulo de veredicto — o visto
-        // verde já o diz. Só o «Não testado» aparece, porque é a parte que
-        // pede ação; e se o resumo começar pela mesma palavra, não se repete.
-        var summary = item.Summary?.Trim() ?? "";
-        if (item.Status == "skipped")
+        var original = item.Summary?.Trim() ?? "";
+        var summary = original;
+        var word = L10n.T(item.Status switch
         {
-            var labelText = L10n.T("status.skipped");
-            if (summary.StartsWith(labelText, StringComparison.OrdinalIgnoreCase))
-                summary = summary[labelText.Length..].TrimStart(' ', ',', ';', '-', '–');
-            var label = new Run(labelText);
-            label.SetResourceReference(Run.ForegroundProperty, "DimBrush");
+            "pass" => "status.pass",
+            "skipped" => "status.skipped",
+            _ => "status.info",
+        });
+        var includesStatus = original.StartsWith(word, StringComparison.OrdinalIgnoreCase)
+            && (original.Length == word.Length || char.IsWhiteSpace(original[word.Length])
+                || original[word.Length] is ',' or ';' or ':' or '-' or '–' or '—' or '.');
+        if (item.Status is "skipped" or "pass")
+        {
+            if (includesStatus)
+                summary = original[word.Length..].TrimStart(' ', '\t', '\r', '\n', ',', ';', ':', '-', '–', '—', '.');
+            var label = new Run(word) { FontWeight = FontWeights.SemiBold };
+            label.SetResourceReference(Run.ForegroundProperty, item.Status == "pass" ? "SuccessTextBrush" : "DimBrush");
             detail.Inlines.Add(label);
             if (summary.Length > 0) detail.Inlines.Add(new Run(", " + summary));
         }
         else if (summary.Length > 0)
-        {
-            detail.Inlines.Add(new Run(char.ToUpperInvariant(summary[0]) + summary[1..]));
-        }
+            detail.Inlines.Add(new Run(summary));
         if (item.ShowTestAction)
         {
-            detail.Inlines.Add(new Run(" — "));
+            detail.Inlines.Add(new LineBreak());
             var run = new Run(L10n.T("status.testnow"));
             run.SetResourceReference(Run.ForegroundProperty, "AccentTextBrush");
             var link = new Hyperlink(run);
@@ -187,13 +189,9 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
         Grid.SetColumn(text, 1);
         root.Children.Add(text);
-        var estadoA11y = item.Status switch
-        {
-            "pass" => L10n.T("status.pass"),
-            "skipped" => L10n.T("status.skipped"),
-            _ => L10n.T("status.info"),
-        };
-        AutomationProperties.SetName(root, $"{item.Title}: {estadoA11y}. {item.Summary}");
+        // Preservar a leitura original, sem anunciar o estado duas vezes.
+        var spoken = includesStatus ? original : original.Length == 0 ? word : $"{word}. {original}";
+        AutomationProperties.SetName(root, $"{item.Title}: {spoken}");
         return root;
     }
 

@@ -52,13 +52,12 @@
                            Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"
                            Visibility="Collapsed"/>
 
-                <Border Margin="0,18,0,0" Padding="18,16" CornerRadius="8"
+                <Border Margin="0,16,0,0" Padding="16" CornerRadius="8"
                         Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                     <StackPanel>
                         <WrapPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="PriceLabel" FontSize="15" FontWeight="Bold"
-                                       Foreground="{DynamicResource FgBrush}"/>
+                            <TextBlock x:Name="PriceLabel" Style="{DynamicResource DiagSectionTitle}" Margin="0"/>
                             <!-- TODO preço: o campo de trial/entitlement da Cloud não existe
                                  no Diag; enquanto não existir mostra-se sempre a promoção. -->
                             <TextBlock x:Name="PromoText" Margin="10,1,0,0" FontSize="13" FontWeight="Bold"
@@ -85,9 +84,9 @@
                     </StackPanel>
                 </Border>
 
-                <StackPanel Margin="0,14,0,0">
+                <StackPanel Margin="0,16,0,0">
                     <Button x:Name="ShopButton" Style="{DynamicResource TermButton}" HorizontalAlignment="Left" Padding="14,8" Click="Shop_Click"/>
-                    <Border x:Name="ResetWarning" Margin="0,12,0,0" Padding="14,12" CornerRadius="6"
+                    <Border x:Name="ResetWarning" Margin="0,12,0,0" Padding="16" CornerRadius="8"
                             BorderBrush="{DynamicResource WarningTextBrush}" BorderThickness="1">
                         <TextBlock x:Name="ResetWarningText" Foreground="{DynamicResource WarningTextBrush}"
                                    FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -107,14 +106,17 @@
                            Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap"
                            Visibility="Collapsed"/>
 
-                <Border Margin="0,18,0,0" Padding="0,14,0,0"
+                <Border Margin="0,16,0,0" Padding="0,14,0,0"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
                     <WrapPanel x:Name="StepsPanel"/>
                 </Border>
 
                 <!-- cartão TV Bela — apresentação e deteção da box; a instalação é fase própria -->
-                <Expander x:Name="TvExpander" Margin="0,20,0,10" Foreground="{DynamicResource FgBrush}">
-                <Border Margin="0,8,0,0" Padding="18,16" CornerRadius="8"
+                <Expander x:Name="TvExpander" Margin="0,16,0,8" Foreground="{DynamicResource FgBrush}">
+                <Expander.HeaderTemplate>
+                    <DataTemplate><TextBlock Text="{Binding}" Style="{DynamicResource DiagSectionTitle}" Margin="0"/></DataTemplate>
+                </Expander.HeaderTemplate>
+                <Border Margin="0,8,0,0" Padding="16" CornerRadius="8"
                         Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                     <StackPanel>

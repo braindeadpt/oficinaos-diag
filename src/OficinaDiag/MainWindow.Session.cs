@@ -50,7 +50,7 @@ public partial class MainWindow
         // A identidade tem precedência sobre as notificações.
         if (_current is { State: not "ready" } waiting)
         {
-            Show((_report is null ? "" : L10n.T("ux.saved") + " — ") + StatusFor(waiting));
+            Show((_report is null ? "" : L10n.T("ux.saved") + ". ") + StatusFor(waiting));
             return;
         }
         if (_current is not null && _report is not null && !MatchesReport)
@@ -285,7 +285,7 @@ public partial class MainWindow
             if (list.SelectedItem is not ListBoxItem { Tag: DeviceReport report }) return;
             var state = DeviceStatePresenter.Build(report);
             details.Text = string.Join(Environment.NewLine, new[] { state.Headline, state.Subtitle, "" }
-                .Concat(state.Items.Select(i => $"{ResultStatusLabel(i.Status)} — {i.Title} — {i.Summary}")));
+                .Concat(state.Items.Select(i => $"{ResultStatusLabel(i.Status)}, {i.Title}, {i.Summary}")));
         };
         void Filter()
         {
