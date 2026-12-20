@@ -67,6 +67,7 @@ public partial class MainWindow : Window
         StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
         StateScreen.RescanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
+        StateScreen.WorkbenchRequested += (_, _) => ShowLegacyStage(PipelineStage.Diagnosticar);
         StateScreen.AiRequested += (_, _) => Ai_Click(AiButton, new RoutedEventArgs());
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>

@@ -42,6 +42,9 @@
                             Padding="20,10" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" Click="Save_Click"/>
                     <Button x:Name="RescanButton" Style="{DynamicResource TermButton}" MinHeight="43"
                             Padding="20,10" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0" Click="Rescan_Click"/>
+                    <Button x:Name="WorkbenchButton" Style="{DynamicResource TermButton}" MinHeight="43"
+                            Padding="20,10" FontSize="15" FontWeight="SemiBold" Margin="12,0,0,0"
+                            Visibility="Collapsed" Click="Workbench_Click"/>
                 </WrapPanel>
 
                 <components:OfferCard x:Name="AiOffer" Margin="0,16,0,0" Visibility="Collapsed"/>
