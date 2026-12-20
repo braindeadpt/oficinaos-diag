@@ -862,16 +862,23 @@ public sealed class AndroidCollector
             // 165 s de comando dentro dos 180 s do scan (o A10 real mediu 148 s).
             // O DeviceExec mata a árvore do adb em timeout/cancelamento.
             var result = await _exec.ExecuteAsync(serial, AdbCommands.Bugreport(tmp), BugreportTimeoutMs, _ct);
-            // Cancelamento/orçamento vence sempre o resultado do processo —
-            // numa corrida aos 165/180 s nenhum timeout local pode engolir o
-            // motivo real da interrupção.
-            _ct.ThrowIfCancellationRequested();
+            // O DeviceExec já dá prioridade ao cancelamento na sua própria
+            // classificação: se devolveu TimedOut, o prazo do processo venceu
+            // mesmo a corrida — e esse facto regista-se ANTES de lançar o
+            // cancelamento. Ao contrário, um scan cortado pelo orçamento neste
+            // instante exato ficava sem entrada nenhuma em logs.bugreport: nem
+            // «tempo limite» nem «cancelado» — a pior das honestidades.
             if (result.TimedOut)
             {
                 r.Set("logs.bugreport", "skipped", "tempo limite",
                     $"o bugreport não terminou em {BugreportTimeoutMs / 1000} s — contagens profundas indisponíveis");
+                // O cancelamento/orçamento continua a vencer o scan como um
+                // todo — mas a entrada do passo já cá ficou a dizer porquê.
+                _ct.ThrowIfCancellationRequested();
                 return false;
             }
+            // Cancelamento sem timeout: o motivo real é a interrupção.
+            _ct.ThrowIfCancellationRequested();
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
             {
                 r.Set("logs.bugreport", "skipped", "bugreport não produzido",

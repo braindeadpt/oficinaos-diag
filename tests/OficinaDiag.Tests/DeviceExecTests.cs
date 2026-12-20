@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
@@ -336,6 +337,47 @@ public sealed class DeviceExecTests
     }
 
     [Fact]
+    public async Task Collector_CancelamentoInterrompeComandoVivoEmSegundos()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            var slowStarted = new TaskCompletionSource<object?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
+            {
+                if (arguments.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+
+                // O primeiro comando hostil fica vivo à espera do token — como
+                // um adb real morto pelo ToolProcess quando o operador cancela.
+                slowStarted.TrySetResult(null);
+                token.WaitHandle.WaitOne(10_000);
+                return new ToolProcessResult(null, "", null, false,
+                    token.IsCancellationRequested, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: false);
+            var collect = collector.CollectAsync(Serial, cts.Token);
+            await slowStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+            var clock = Stopwatch.StartNew();
+            cts.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(
+                () => collect.WaitAsync(TimeSpan.FromSeconds(3)));
+            clock.Stop();
+
+            Assert.True(clock.ElapsedMilliseconds < 2000,
+                $"o cancelamento demorou {clock.ElapsedMilliseconds} ms a chegar ao scan");
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public async Task Collector_ReportaPassosVisiveisEmOrdem()
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
@@ -427,6 +469,55 @@ public sealed class DeviceExecTests
             Assert.Equal("incompleto", scan.Value);
             Assert.Contains("contagens do bugreport", scan.Detail);
             // E o detalhe do passo continua a nomear o motivo real.
+            Assert.Equal("skipped", report.Results["logs.bugreport"].Status);
+            Assert.Equal("tempo limite", report.Results["logs.bugreport"].Value);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Collector_TimeoutBugreportEmCorridaComOrcamentoRegistaEntrada()
+    {
+        // Corrida aos 165/180 s: o bugreport expira no exato momento em que o
+        // orçamento do scan se esgota. O scan sai incompleto como tem de ser —
+        // mas a entrada logs.bugreport não pode desaparecer com a exceção:
+        // sem ela o relatório não diz em lado nenhum porque é que as contagens
+        // profundas faltam.
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult(
+                        "running=0\nsvcz=stopped\nsvc=stopped\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("bugreport"))
+                {
+                    // O processo «expira» exatamente quando o orçamento se
+                    // esgota: espera pelo token (que é o do orçamento ligado)
+                    // e devolve timeout na corrida.
+                    token.WaitHandle.WaitOne(4000);
+                    return new ToolProcessResult(null, "", null, true, false, true);
+                }
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var collector = new AndroidCollector(exec, securityAudit: false,
+                bugreportConsent: true, scanBudgetMs: 1500);
+
+            var report = await collector.CollectAsync(Serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(15));
+
+            Assert.Equal("incompleto", report.Results["scan"].Value);
+            Assert.True(report.Results.ContainsKey("logs.bugreport"),
+                "a corrida timeout/orçamento não pode apagar a entrada do passo");
             Assert.Equal("skipped", report.Results["logs.bugreport"].Status);
             Assert.Equal("tempo limite", report.Results["logs.bugreport"].Value);
         }
