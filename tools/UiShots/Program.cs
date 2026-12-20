@@ -1016,8 +1016,8 @@ internal static partial class Program
                 FunctionalProvisional = true,
                 AspectGrade = "—",
                 AspectProvisional = true,
-                Headline = "Está a funcionar bem, com dois avisos",
-                Subtitle = "14 de 15 testes feitos. Falta a gaveta do SIM, por isso a nota ainda pode mudar.",
+                Headline = L10n.F("state.summary.warnMany", 2),
+                Subtitle = L10n.F("state.subtitle.tests", 14, 15) + " " + L10n.T("state.summary.remainingOne"),
             }), Path.Combine(destino, $"componente-verdictheader-{tema}.png"), 700, 220);
 
         Capturar(() => ComponenteEmJanela(new StatusRow
@@ -1044,7 +1044,7 @@ internal static partial class Program
                     new("pass", "Espaço livre", "74 de 128 GB livres"),
                     new("skipped", "Gaveta do SIM", "", ShowTestAction: true),
                 },
-            }), Path.Combine(destino, $"componente-statusgrid-{tema}.png"), 920, 430);
+            }), Path.Combine(destino, $"componente-statusgrid-{tema}.png"), 920, 640);
 
         Capturar(() => ComponenteEmJanela(new TechDetails
             {
@@ -1107,9 +1107,9 @@ internal static partial class Program
                     FunctionalProvisional = true,
                     AspectGrade = "—",
                     AspectProvisional = true,
-                    Headline = "Está a funcionar bem, com dois avisos",
-                    Subtitle = "14 de 15 testes feitos. Falta a gaveta do SIM, por isso a nota ainda pode mudar.",
-                }), Path.Combine(destino, $"componente-verdictheader-xx-{tema}.png"), 700, 220);
+                    Headline = L10n.F("state.summary.warnMany", 2),
+                    Subtitle = L10n.F("state.subtitle.tests", 14, 15) + " " + L10n.T("state.summary.remainingOne"),
+                }), Path.Combine(destino, $"componente-verdictheader-xx-{tema}.png"), 700, 310);
             Capturar(() => ComponenteEmJanela(new StatusGrid
                 {
                     ItemsSource = new StatusRowData[]

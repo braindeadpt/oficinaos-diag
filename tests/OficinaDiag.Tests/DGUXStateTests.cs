@@ -127,6 +127,20 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
+    public void SemResultadosNaoPrometeBomFuncionamento()
+    {
+        var report = new DeviceReport();
+        var state = DeviceStatePresenter.Build(report);
+        Assert.Equal(L10n.T("state.headline.empty"), state.Headline);
+        Assert.Equal(L10n.T("state.summary.remainingOne"), state.Subtitle);
+
+        report.Set("test.touch", "pass", "9/9 zonas", "toque concluído");
+        state = DeviceStatePresenter.Build(report);
+        Assert.Equal(L10n.T("state.headline.ok"), state.Headline);
+        Assert.Equal(L10n.T("state.subtitle.one"), state.Subtitle);
+    }
+
+    [Fact]
     public void ResumoIndicaTestesPendentesNoSingularENoPlural()
     {
         var r = RelatorioBase();

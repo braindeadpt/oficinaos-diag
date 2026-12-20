@@ -188,7 +188,7 @@ public static class DeviceStatePresenter
             functionalEntries.Count(i => i.Status == "fail"),
             functionalEntries.Count(i => IsCritical(i.Key, i.Status))));
         var aspect = GradeCalculator.Aspect(AspectMarks(report));
-        var headline = Headline(attention, functional.Provisional);
+        var headline = tested == 0 ? L10n.T("state.headline.empty") : Headline(attention, functional.Provisional);
         var subtitle = Subtitle(tested, total);
         var (aiTitle, aiDescription) = AiOffer(items);
 
@@ -575,6 +575,8 @@ public static class DeviceStatePresenter
 
     private static string Subtitle(int tested, int total)
     {
+        if (total == 0) return "";
+        if (total == 1) return L10n.T(tested == 0 ? "state.summary.remainingOne" : "state.subtitle.one");
         var text = L10n.F("state.subtitle.tests", tested, total);
         var remaining = total - tested;
         if (remaining > 0)
