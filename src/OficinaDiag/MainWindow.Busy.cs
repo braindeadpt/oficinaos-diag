@@ -25,6 +25,7 @@ public partial class MainWindow
         BusyProgress.IsIndeterminate = true;
         BusyProgress.Value = 0;
         BusyCancelButton.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
+        BusyCancelButton.IsEnabled = true;
         // O Início já tem o cartão/rodapé de operação do redesenho. Nos outros
         // ecrãs — sobretudo Estado → «Repetir diagnóstico» — a barra partilhada
         // é a única prova de vida; sem ela um bugreport consentido parecia
@@ -77,6 +78,9 @@ public partial class MainWindow
     private void PaintScanProgress()
     {
         if (_scanProgress is not { } progress) return;
+        // Depois do cancelamento o texto «a cancelar…» é a única verdade útil —
+        // o relógio do passo já não volta a escrever por cima.
+        if (_opCts?.IsCancellationRequested == true) return;
         var step = L10n.T($"scan.step.{progress.StepId}");
         var elapsed = DateTimeOffset.UtcNow - _scanProgressStarted;
         var clock = elapsed.ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
@@ -90,7 +94,25 @@ public partial class MainWindow
         HomeScreen.SetOperation(true, text, percent);
     }
 
-    private void BusyCancel_Click(object sender, RoutedEventArgs e) => _opCts?.Cancel();
+    private void BusyCancel_Click(object sender, RoutedEventArgs e) => RequestCancel();
+
+    /// <summary>
+    /// Cancela a operação viva com reação imediata. O unwinding pode demorar
+    /// segundos quando há limpeza do aparelho a correr no fim (ex.: o slot do
+    /// bugreport) — sem feedback o operador clicava outra vez por achar que o
+    /// clique não tinha sido ouvido.
+    /// </summary>
+    private void RequestCancel()
+    {
+        if (_opCts is not { IsCancellationRequested: false } cts) return;
+        cts.Cancel();
+        BusyCancelButton.IsEnabled = false;
+        var cancelling = L10n.T("busy.cancelling");
+        BusyText.Text = cancelling;
+        HomeScreen.SetOperation(true, cancelling,
+            BusyProgress.IsIndeterminate ? null : BusyProgress.Value);
+        HomeScreen.MarkOperationCancelling();
+    }
 
     /// <summary>
     /// Fecho da janela durante um scan: cancela a operação e para o relógio.

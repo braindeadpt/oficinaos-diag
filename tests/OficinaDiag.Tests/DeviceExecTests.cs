@@ -365,7 +365,11 @@ public sealed class DeviceExecTests
             });
             var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: false);
             var collect = collector.CollectAsync(Serial, cts.Token);
-            await slowStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            // Espera folgada pelo ARRANQUE do comando hostil — em suite
+            // paralela sob carga os 2 s iniciais eram curtos e falhavam antes
+            // de o teste medir sequer o que mede. O que interessa continua
+            // apertado: depois do Cancel, o scan tem de ceder em segundos.
+            await slowStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
             var clock = Stopwatch.StartNew();
             cts.Cancel();
