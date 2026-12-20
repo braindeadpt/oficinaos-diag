@@ -68,6 +68,7 @@
     <button id="earNo">NÃO ouvi</button>
   </div>
   <div class="srow"><span>Microfone</span><span class="st" id="s-mic">…</span></div>
+  <div id="micHint" style="font-size:.85em;opacity:.8">Fala, assobia ou bate palmas durante os 5 segundos de escuta.</div>
   <button id="micBtn" style="display:none">TESTAR MICROFONE</button>
   <button id="vibBtn">VIBRAR — sentiste?</button>
   <div id="vibAsk" style="display:none">
@@ -271,7 +272,9 @@ function startMultiTouch(touchHit, edgeHitCount){
     document.getElementById('mtCount').textContent=maxSeen;
     document.getElementById('mtLive').textContent = live>0 ? live+' dedo(s) agora' : '…';
   };
+  const emControlo=e=>e.target && e.target.closest && e.target.closest('button');
   const onDown=e=>{
+    if(emControlo(e)) return;
     live = e.touches ? e.touches.length : live+1;
     if(live>maxSeen) maxSeen=live;
     paint();
@@ -283,9 +286,16 @@ function startMultiTouch(touchHit, edgeHitCount){
   panel.addEventListener('touchcancel',onUp,{passive:true});
   // rato/pen para desktop
   let ptrs=new Set();
-  panel.addEventListener('pointerdown',e=>{ptrs.add(e.pointerId);live=ptrs.size;if(live>maxSeen)maxSeen=live;paint();});
-  panel.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);live=ptrs.size;paint();});
-  panel.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);live=ptrs.size;paint();});
+  panel.addEventListener('pointerdown',e=>{
+    if(emControlo(e)) return;
+    ptrs.add(e.pointerId);live=ptrs.size;if(live>maxSeen)maxSeen=live;paint();
+  });
+  // O up/cancel de um toque COMEÇADO num botão também não mexe no estado:
+  // o down foi ignorado e o id nunca entrou no conjunto — apagá-lo é no-op
+  // hoje, mas se o browser reutilizar o pointerId a meio de um gesto real
+  // o up do botão apagava o dedo errado e a contagem ficava corrompida.
+  panel.addEventListener('pointerup',e=>{if(emControlo(e)) return;ptrs.delete(e.pointerId);live=ptrs.size;paint();});
+  panel.addEventListener('pointercancel',e=>{if(emControlo(e)) return;ptrs.delete(e.pointerId);live=ptrs.size;paint();});
   document.getElementById('mtNext').onclick=()=>{
     // dedos realmente vistos — maxTouchPoints fica só como contexto no payload;
     // se o técnico saltou a fase fica 0 e o check sai como não testado
@@ -441,6 +451,7 @@ if(D.micAvailability(window)==='available'){
         result.sensors.mic=ok?'ok':'fail';
         setSt('s-mic', ok?'sinal ✓':'sem sinal', ok?'ok':'no');
         mb.textContent=ok?'MICROFONE OK ✓':'NÃO ouviu nada — repetir';
+        if(!ok) mb.disabled=false;
       };
       setSt('s-mic','a ouvir…','warn');
       tick();

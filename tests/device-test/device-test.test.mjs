@@ -23,7 +23,7 @@ const fixtureSemPermissao = JSON.parse(
   readFileSync(path.join(here, 'fixtures', 'ios-sem-permissao.json'), 'utf8'));
 
 /** A página real, com as decisões injetadas tal como o TestServer as serve. */
-function openPage({ secureContext = false, deviceMotionPermission = false } = {}) {
+function openPage({ secureContext = false, deviceMotionPermission = false, mediaDevices = null } = {}) {
   const html = readFileSync(pagePath, 'utf8');
   const inline = html.match(/<script>\r?\n([\s\S]*?)<\/script>/)[1];
   const dom = new JSDOM(html.replace('<script src="decisions.js"></script>', ''), {
@@ -33,6 +33,9 @@ function openPage({ secureContext = false, deviceMotionPermission = false } = {}
   });
   const w = dom.window;
   Object.defineProperty(w, 'isSecureContext', { value: secureContext, configurable: true });
+  if (mediaDevices) {
+    Object.defineProperty(w.navigator, 'mediaDevices', { value: mediaDevices, configurable: true });
+  }
   if (deviceMotionPermission) {
     w.DeviceMotionEvent = {
       requestPermission: () => deviceMotionPermission === 'denied'
@@ -100,6 +103,42 @@ test('multi-toque: 5 dedos é ok, 1–4 é aviso e 0 é não testado', () => {
   assert.equal(D.multiTouchStatus(0), 'no-data');
   assert.equal(D.multiTouchLabel(5), '5 dedos');
   assert.equal(D.multiTouchLabel(0), 'não testado');
+});
+
+test('página: up/cancel vindo de botão não corrompe a contagem multi-toque', () => {
+  // Regressão PR-Agent: o pointerdown num botão é ignorado (não conta dedo),
+  // mas o pointerup/cancel simétrico mexia no conjunto na mesma. Se o browser
+  // reutilizar o pointerId de um dedo real ainda em contacto, o up do botão
+  // apagava esse dedo — a contagem caía a meio do gesto e o multi-toque
+  // saía com dedos a menos (falso negativo num teste de hardware crítico).
+  const dom = openPage();
+  try {
+    const doc = dom.window.document;
+    const stage = doc.getElementById('stage');
+    for (let i = 0; i <= D.COLORS.length; i++) stage.onclick();
+    doc.getElementById('gridNext').onclick();   // entra na fase multi-toque
+    const w = dom.window;
+    const panel = doc.getElementById('mtouch');
+    const botao = doc.getElementById('mtNext');
+    const fire = (el, type, id) => {
+      const ev = new w.Event(type, { bubbles: true });
+      Object.defineProperty(ev, 'pointerId', { value: id });
+      el.dispatchEvent(ev);
+    };
+    // Dedo real 7 em contacto no painel.
+    fire(panel, 'pointerdown', 7);
+    assert.equal(doc.getElementById('mtCount').textContent, '1');
+    // O browser reutiliza o id 7 num toque no botão «Continuar»: o down é
+    // ignorado (nem entra no conjunto) e o up NÃO pode apagar o dedo 7.
+    fire(botao, 'pointerdown', 7);
+    fire(botao, 'pointerup', 7);
+    // Mais quatro dedos reais — com o 7 ainda em contacto são 5 simultâneos.
+    for (const id of [1, 2, 3, 4]) fire(panel, 'pointerdown', id);
+    // Sem a guarda simétrica o up do botão tinha apagado o dedo 7 → maxSeen 4.
+    assert.equal(doc.getElementById('mtCount').textContent, '5');
+  } finally {
+    dom.window.close();
+  }
 });
 
 test('sensores: permissão do iOS, timeout não apaga leitura e microfone exige contexto seguro', () => {
@@ -323,6 +362,71 @@ test('página: sem permissão a pedir, os 6 s começam logo', () => {
 
     timers.dispararLongos();
     assert.equal(dom.window.document.getElementById('s-accel').textContent, 'sem leitura');
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('página: saltar o multi-toque no botão não conta um dedo fantasma', async () => {
+  const dom = openPage();
+  const chamadas = [];
+  try {
+    const doc = dom.window.document;
+    const stage = doc.getElementById('stage');
+    for (let i = 0; i <= D.COLORS.length; i++) stage.onclick();
+    doc.getElementById('gridNext').onclick();
+
+    const mtNext = doc.getElementById('mtNext');
+    mtNext.dispatchEvent(new dom.window.Event('touchstart', { bubbles: true }));
+    mtNext.dispatchEvent(new dom.window.Event('touchend', { bubbles: true }));
+    mtNext.onclick();
+
+    doc.getElementById('advBtn').onclick();
+    dom.window.fetch = (url, opts) => {
+      chamadas.push(JSON.parse(opts.body));
+      return Promise.resolve({ ok: true });
+    };
+    doc.getElementById('endBtn').onclick();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(chamadas.length, 1);
+    assert.equal(chamadas[0].multiTouch, 0);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('página: microfone sem sinal pode ser repetido e liberta a faixa', async () => {
+  let parou = false;
+  const dom = openPage({ secureContext: true, mediaDevices: {
+    getUserMedia: () => Promise.resolve({
+      getTracks: () => [{ stop() { parou = true; } }],
+    }),
+  } });
+  try {
+    const w = dom.window;
+    w.AudioContext = function () {
+      this.createMediaStreamSource = () => ({ connect() {} });
+      this.createAnalyser = () => ({
+        fftSize: 1024,
+        getByteTimeDomainData: (buf) => buf.fill(128),
+      });
+      this.close = () => Promise.resolve();
+    };
+    let agora = 0;
+    Object.defineProperty(w.Date, 'now', { value: () => (agora += 100), configurable: true });
+    w.requestAnimationFrame = (fn) => w.setTimeout(fn, 0);
+
+    const doc = advanceToSensors(dom);
+    const mic = doc.getElementById('micBtn');
+    assert.equal(mic.style.display, 'block');
+    await mic.onclick();
+    for (let i = 0; i < 80 && mic.textContent === 'TESTAR MICROFONE'; i++)
+      await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(mic.textContent, 'NÃO ouviu nada — repetir');
+    assert.equal(parou, true);
+    assert.equal(mic.disabled, false);
   } finally {
     dom.window.close();
   }
