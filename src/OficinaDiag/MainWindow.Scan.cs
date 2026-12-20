@@ -14,7 +14,7 @@ public partial class MainWindow : Window
         // painel continuaria a mostrar o scan anterior — a prova da reparação
         // tinha dados viciados das duas colunas.
         CompareHost.Content = null;
-        if (BusyBar.Visibility == Visibility.Visible) return;
+        if (_busy) return;
         if (_current is null)
         {
             Log(L10n.T("log.nodev"));

@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private bool EntradaEmCurso => _firstRunOpen || _technicianConsentOpen;
     private DateTimeOffset? _deviceConnectedSince;
     private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTimeOffset> _autoScanDetachedUtc = new(StringComparer.OrdinalIgnoreCase);
     // Costura do harness: ligar aparelhos sintéticos não pode abrir o prompt
     // de consentimento do scan. Em produção fica sempre true.
     private static bool _autoScanAoLigar = true;
@@ -62,8 +63,10 @@ public partial class MainWindow : Window
         };
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
         HomeScreen.CancelOperationRequested += (_, _) => _opCts?.Cancel();
+        HomeScreen.ScanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
         StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
+        StateScreen.RescanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
         StateScreen.AiRequested += (_, _) => Ai_Click(AiButton, new RoutedEventArgs());
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
@@ -444,9 +447,28 @@ public partial class MainWindow : Window
 
     private string ConnectedText()
     {
+        // O separador fala do aparelho DO RELATÓRIO. Quando esse aparelho sai
+        // do USB (ou outro toma o lugar ativo), continuar a dizer «ligado»
+        // era uma mentira que sobrevivia até alguém trocar de separador.
+        if (_reportDeviceId is not null
+            && (_current is null || !DeviceIds.Same(_reportDeviceId, _current.Id)))
+            return L10n.T("state.device.disconnected");
         if (_current is null || _deviceConnectedSince is not { } since) return "";
         var minutes = Math.Max(0, (int)(DateTimeOffset.Now - since).TotalMinutes);
         return minutes == 0 ? L10n.T("state.connected.now") : L10n.F("state.connected.min", minutes);
+    }
+
+    /// <summary>Reflete ligar/desligar USB no Início e no separador já aberto.</summary>
+    private void SyncRedesignConnection()
+    {
+        // Sempre, com ou sem relatório: durante a operação o canScan vai a
+        // false (botão escondido enquanto o scan corre — certo), e é esta
+        // mesma chamada depois do EndBusy que o traz de volta. Com a guarda
+        // «só sem relatório» o botão de scan do Início morria no primeiro
+        // scan e nunca mais aparecia.
+        HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy);
+        if (RedesignNav.Visibility == Visibility.Visible)
+            RedesignNav.DeviceStatus = ConnectedText();
     }
 
     private void MaybeQueueAutoScan(DetectedDevice device)

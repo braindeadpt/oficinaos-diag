@@ -545,6 +545,8 @@ internal static partial class Program
         ProvarDoisTelemoveis();
         Marcar("primeira utilização sem scan escondido");
         ProvarPrimeiraUtilizacaoSemScanEscondido(destino);
+        Marcar("ligação USB visível no redesenho");
+        ProvarLigacaoDoRedesenho();
         Marcar("falha repetida na mesma ação");
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
@@ -1365,6 +1367,164 @@ internal static partial class Program
             campo.SetValue(null, anterior);
             SemearPerfilBalcao(destino);
         }
+    }
+
+    /// <summary>
+    /// Regressão vista no Samsung A10 real: o separador continuava «ligado
+    /// agora» depois de o adb deixar de enumerar o aparelho, e o Início não
+    /// oferecia caminho de volta quando um scan falhava ou era cancelado.
+    /// Usa iOS sintético para o clique não abrir o consentimento do bugreport;
+    /// o scan é cancelado logo — mede-se a ligação da UI, não a recolha.
+    /// </summary>
+    private static void ProvarLigacaoDoRedesenho()
+    {
+        Console.WriteLine("== ligação USB visível no redesenho ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        var serial = $"IOS-LINK-{Environment.ProcessId}";
+        var iphone = new DetectedDevice(DeviceKind.Ios, serial, "iPhone de bancada (iOS)", "ready");
+
+        // Início sem relatório: o aparelho aparece no desenho e há um caminho
+        // explícito para começar/repetir quando o automático já foi consumido.
+        var janela = new MainWindow();
+        Abrir(janela);
+        try
+        {
+            var home = janela.FindName("HomeScreen") as HomeView;
+            var scanHome = home?.FindName("ScanButton") as Button;
+            var phone = home?.FindName("PhonePlaceholder") as TextBlock;
+            var consola = janela.FindName("Console") as TextBox;
+            Verificar("ligação: os controlos do Início existem",
+                home is not null && scanHome is not null && phone is not null && consola is not null);
+            if (home is null || scanHome is null || phone is null || consola is null) return;
+
+            Verificar("ligação: sem aparelho o Início mostra o placeholder",
+                phone.Text == L10n.T("home.phone.placeholder"));
+            Verificar("ligação: sem aparelho não há botão de scan falso",
+                scanHome.Visibility == Visibility.Collapsed);
+
+            ChamarMainWindow(janela, "AttachDevice", iphone);
+            Respirar();
+            Verificar("ligação: o aparelho aparece no desenho do Início",
+                phone.Text == iphone.Label);
+            Verificar("ligação: aparelho pronto mostra começar diagnóstico",
+                scanHome.Visibility == Visibility.Visible);
+
+            // A nova tentativa é por ligação física: sair do USB limpa a
+            // tentativa consumida, mas um scan concluído continua protegido
+            // pelo _reportDeviceId — não há ciclo automático.
+            var tentativas = (HashSet<string>)typeof(MainWindow)
+                .GetField("_autoScanAttempted", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetValue(janela)!;
+            tentativas.Add(serial);
+            tentativas.Add(serial + "!");
+            // A tentativa é por ligação FÍSICA, mas o rearme não é imediato:
+            // o detach só marca a hora da saída e quem decide é o attach —
+            // menos de ~8 s fora é reenumeração do adb/troca de transporte e
+            // NÃO pode disparar scan nem consentimento sem cabo mexido.
+            ChamarMainWindow(janela, "DetachDevice", iphone);
+            Respirar();
+            Verificar("ligação: desligar não rearma a tentativa de imediato",
+                tentativas.Contains(serial) && tentativas.Contains(serial + "!"));
+            Verificar("ligação: desligar repõe o placeholder do Início",
+                phone.Text == L10n.T("home.phone.placeholder"));
+            Verificar("ligação: desligar esconde o botão de scan",
+                scanHome.Visibility == Visibility.Collapsed);
+
+            // Ausência real: o marcador recuado além dos ~8 s simula um cabo
+            // que esteve mesmo fora — o attach seguinte rearma a tentativa.
+            var marcadores = (System.Collections.Generic.Dictionary<string, DateTimeOffset>)typeof(MainWindow)
+                .GetField("_autoScanDetachedUtc", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetValue(janela)!;
+            var canonico = serial.TrimEnd('!');
+            marcadores[canonico] = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(9);
+            ChamarMainWindow(janela, "AttachDevice", iphone);
+            Respirar();
+            Verificar("ligação: ausência real rearma a tentativa automática",
+                !tentativas.Contains(serial) && !tentativas.Contains(serial + "!"));
+            // Rearmado: o automático arranca sozinho — cancela-se já para a
+            // prova não depender da recolha e o clique manual mede-se depois.
+            Verificar("ligação: o automático arranca depois do rearme",
+                Esperar(() => (home.FindName("CancelOperationButton") as Button)?.Visibility == Visibility.Visible
+                    || (janela.FindName("BusyCancelButton") as Button)?.Visibility == Visibility.Visible, 4000));
+            Verificar("ligação: o scan automático cancela mesmo", CancelarOperacao(janela));
+
+            consola.Clear();
+            Verificar("ligação: o botão do Início aceita o clique", Clicar(scanHome));
+            Verificar("ligação: o botão do Início arranca um scan real",
+                consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+            var cancelarInicio = home.FindName("CancelOperationButton") as Button;
+            Verificar("ligação: scan do Início mostra operação viva e cancelamento",
+                cancelarInicio?.Visibility == Visibility.Visible);
+            Verificar("ligação: scan do Início cancela mesmo",
+                CancelarOperacao(janela));
+        }
+        finally { Fechar(janela); }
+
+        // Separador do relatório: o estado acompanha attach/detach sem esperar
+        // por uma mudança de separador, e «outro aparelho» não ressuscita o
+        // aparelho do relatório.
+        var relatorio = RelatorioAtual();
+        var janelaRelatorio = ComRelatorio(new MainWindow(), relatorio);
+        Definir(janelaRelatorio, "_reportDeviceId", serial);
+        Abrir(janelaRelatorio);
+        try
+        {
+            var nav = janelaRelatorio.FindName("RedesignNav") as DeviceNav;
+            var estado = janelaRelatorio.FindName("StateScreen") as StateView;
+            var repetir = estado?.FindName("RescanButton") as Button;
+            var consola = janelaRelatorio.FindName("Console") as TextBox;
+            Verificar("ligação: separador e repetir diagnóstico existem",
+                nav is not null && repetir is not null && consola is not null);
+            if (nav is null || repetir is null || consola is null) return;
+
+            Verificar("ligação: relatório sem o aparelho diz desligado",
+                nav.DeviceStatus == L10n.T("state.device.disconnected"));
+            ChamarMainWindow(janelaRelatorio, "AttachDevice", iphone);
+            Respirar();
+            Verificar("ligação: voltar a ligar atualiza o separador",
+                nav.DeviceStatus == L10n.T("state.connected.now"));
+            ChamarMainWindow(janelaRelatorio, "DetachDevice", iphone);
+            Respirar();
+            Verificar("ligação: desligar atualiza o separador sem trocar de ecrã",
+                nav.DeviceStatus == L10n.T("state.device.disconnected"));
+
+            var outro = new DetectedDevice(DeviceKind.Ios, serial + "-OUTRO", "Outro iPhone (iOS)", "ready");
+            ChamarMainWindow(janelaRelatorio, "AttachDevice", outro);
+            Respirar();
+            Verificar("ligação: outro aparelho não ressuscita o aparelho do relatório",
+                nav.DeviceStatus == L10n.T("state.device.disconnected"));
+            ChamarMainWindow(janelaRelatorio, "DetachDevice", outro);
+            ChamarMainWindow(janelaRelatorio, "AttachDevice", iphone);
+            Respirar();
+
+            consola.Clear();
+            Verificar("ligação: repetir diagnóstico aceita o clique", Clicar(repetir));
+            Verificar("ligação: repetir diagnóstico arranca um scan real",
+                consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+            var barraPartilhada = janelaRelatorio.FindName("BusyBar") as Border;
+            var cancelarPartilhado = janelaRelatorio.FindName("BusyCancelButton") as Button;
+            Verificar("ligação: repetir diagnóstico mostra operação viva fora do Início",
+                barraPartilhada?.Visibility == Visibility.Visible
+                && cancelarPartilhado?.Visibility == Visibility.Visible);
+            Verificar("ligação: repetir diagnóstico cancela mesmo",
+                CancelarOperacao(janelaRelatorio));
+        }
+        finally { Fechar(janelaRelatorio); }
+    }
+
+    private static bool CancelarOperacao(MainWindow janela)
+    {
+        var cancelar = janela.FindName("BusyCancelButton") as Button;
+        if (cancelar?.Visibility != Visibility.Visible
+            && janela.FindName("HomeScreen") is HomeView home)
+            cancelar = home.FindName("CancelOperationButton") as Button;
+        var clicou = cancelar?.Visibility == Visibility.Visible && Clicar(cancelar);
+        var saiu = Esperar(() => typeof(MainWindow)
+            .GetField("_busy", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(janela) is false, 8_000);
+        return clicou && saiu;
     }
 
     /// <summary>

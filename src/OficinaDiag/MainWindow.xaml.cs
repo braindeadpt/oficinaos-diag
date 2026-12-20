@@ -350,7 +350,7 @@ public partial class MainWindow : Window
     {
         // Durante scan/teste o BeginBusy já bloqueou tudo — re-sync (tema/idioma)
         // não pode reativar botões a meio da operação.
-        if (BusyBar.Visibility == Visibility.Visible) return;
+        if (_busy) return;
         // Um relatório criado só para receber o teste no ecrã ainda não tem
         // medições — não pode acordar exportação/envio antes do telemóvel responder.
         var hasReport = _report is not null
