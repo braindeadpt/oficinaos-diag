@@ -38,7 +38,26 @@ public sealed class DeviceDetector : IDisposable
     private readonly Func<IReadOnlyList<string>> _iosSource;
     private readonly Func<IReadOnlyList<DetectedDevice>> _serviceModesSource;
     private long _serviceModesFailedAt = -1;   // TickCount64 do último registo; -1 = sem falha
+    private long _serverRecoveryAt = -1;       // TickCount64 da última recuperação tentada
     private int _polling;
+
+    /// <summary>
+    /// Uma tentativa por janela de 30 s — suficiente para sarar sem martelar
+    /// o tools/ cada poll. Corre na thread do timer: o pior caso bloqueia a
+    /// ronda atual, nunca a UI (o poll já vive fora dela).
+    /// </summary>
+    private bool MaybeRecoverServer()
+    {
+        var agora = Environment.TickCount64;
+        if (_serverRecoveryAt >= 0 && agora - _serverRecoveryAt < AdbServerRecovery.MinIntervalMs) return false;
+        _serverRecoveryAt = agora;
+        AppLog.Write("DeviceDetector: servidor adb sem resposta — a tentar recuperar");
+        var ok = AdbServerRecovery.TryRecover(_exec, _adbPath);
+        AppLog.Write(ok
+            ? "DeviceDetector: servidor adb recuperado"
+            : "DeviceDetector: servidor adb continua sem resposta depois da recuperação");
+        return ok;
+    }
 
     public event Action<DetectedDevice>? Attached;
     public event Action<DetectedDevice>? Detached;
@@ -54,6 +73,19 @@ public sealed class DeviceDetector : IDisposable
         _iosSource = () => _ios.ListDevices();
         _serviceModesSource = ServiceModeUsb.List;
         _timer = new Timer(_ => Poll(), null, 0, 2000);
+    }
+
+    /// <summary>Seam de teste para o caminho real do adb: exec falso, sem
+    /// timer — a ronda corre à mão e a recuperação do servidor é exercitável.</summary>
+    internal DeviceDetector(string adbPath, DeviceExec exec)
+    {
+        _adbPath = adbPath;
+        _exec = exec;
+        _current = Current;
+        _adbSource = AdbDevices;
+        _iosSource = static () => Array.Empty<string>();
+        _serviceModesSource = static () => Array.Empty<DetectedDevice>();
+        _timer = new Timer(_ => { }, null, Timeout.Infinite, Timeout.Infinite);
     }
 
     /// <summary>
@@ -163,6 +195,23 @@ public sealed class DeviceDetector : IDisposable
                 // `fastboot devices` custa um processo: só vale a pena
                 // quando nenhum Android chegou a `ready` (bootloader/recovery).
                 if (!found.Any(d => d.State == "ready")) found.AddRange(FastbootDevices());
+            }
+            // Servidor enfiado: com o cabo ligado e o Windows a ver as
+            // interfaces, o adb devolve vazio e o operador julga o telemóvel
+            // desligado. Recuperação throttled — o servidor renasce sozinho.
+            if (found.Count == 0 && AdbServerRecovery.LooksLikeServerFailure(result.StandardError)
+                && MaybeRecoverServer())
+            {
+                // Recuperação confirmada: reler já — devolver a lista vazia
+                // da leitura falhada emitia um «desligado do USB» falso por
+                // uma ronda inteira (e o Destacado derrubava estado da UI).
+                var retry = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
+                    .GetAwaiter().GetResult();
+                if (retry.StandardOutput is not null)
+                {
+                    found.AddRange(ParseAdbDevices(retry.StandardOutput));
+                    if (!found.Any(d => d.State == "ready")) found.AddRange(FastbootDevices());
+                }
             }
         }
         catch { /* adb falhou — ignora nesta ronda */ }
