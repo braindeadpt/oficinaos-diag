@@ -957,8 +957,27 @@ internal static partial class Program
     /// componentes isolados de propósito: o redesenho dos ecrãs entra nas
     /// fases seguintes, mas a fundação visual já fica coberta por baseline.
     /// </summary>
+    private static void VerificarResumoCompacto()
+    {
+        var estado = L10n.T("status.skipped");
+        foreach (var separador in new[] { ", ", "; ", " — ", " – ", " - ", ": ", " " })
+        {
+            var original = estado + separador + "gaveta SIM";
+            var grelha = new StatusGrid
+            {
+                ItemsSource = new[] { new StatusRowData("skipped", "SIM", original) },
+            };
+            var linhas = (Grid)grelha.FindName("CompactGrid");
+            Verificar($"Resumo visível sem repetir o estado ({separador})",
+                Descendentes<TextBlock>(linhas).Any(t => t.Text == estado + ", gaveta SIM"));
+            Verificar($"Resumo original acessível ({separador})",
+                Descendentes<Grid>(linhas).Any(g => AutomationProperties.GetName(g) == "SIM: " + original));
+        }
+    }
+
     private static void CapturasComponentes(string destino, string tema)
     {
+        VerificarResumoCompacto();
         Capturar(() => ComponenteEmJanela(new PhoneMap
             {
                 Markers = new PhoneMapMarker[]

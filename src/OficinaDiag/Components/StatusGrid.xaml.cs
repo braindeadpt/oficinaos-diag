@@ -154,13 +154,21 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             Margin = new Thickness(0, 1, 0, 0),
         };
         detail.SetResourceReference(TextBlock.ForegroundProperty, "BodyDimBrush");
-        var summary = item.Summary?.Trim() ?? "";
+        var original = item.Summary?.Trim() ?? "";
+        var summary = original;
+        var word = L10n.T(item.Status switch
+        {
+            "pass" => "status.pass",
+            "skipped" => "status.skipped",
+            _ => "status.info",
+        });
+        var includesStatus = original.StartsWith(word, StringComparison.OrdinalIgnoreCase)
+            && (original.Length == word.Length || char.IsWhiteSpace(original[word.Length])
+                || original[word.Length] is ',' or ';' or ':' or '-' or '–' or '—' or '.');
         if (item.Status is "skipped" or "pass")
         {
-            var word = L10n.T(item.Status == "pass" ? "status.pass" : "status.skipped");
-            if (summary.Equals(word, StringComparison.OrdinalIgnoreCase)) summary = "";
-            else if (summary.StartsWith(word + ",", StringComparison.OrdinalIgnoreCase))
-                summary = summary[(word.Length + 1)..].TrimStart();
+            if (includesStatus)
+                summary = original[word.Length..].TrimStart(' ', '\t', '\r', '\n', ',', ';', ':', '-', '–', '—', '.');
             var label = new Run(word) { FontWeight = FontWeights.SemiBold };
             label.SetResourceReference(Run.ForegroundProperty, item.Status == "pass" ? "SuccessTextBrush" : "DimBrush");
             detail.Inlines.Add(label);
@@ -181,13 +189,9 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
         Grid.SetColumn(text, 1);
         root.Children.Add(text);
-        var estadoA11y = item.Status switch
-        {
-            "pass" => L10n.T("status.pass"),
-            "skipped" => L10n.T("status.skipped"),
-            _ => L10n.T("status.info"),
-        };
-        AutomationProperties.SetName(root, $"{item.Title}: {estadoA11y}. {summary}");
+        // Preservar a leitura original, sem anunciar o estado duas vezes.
+        var spoken = includesStatus ? original : original.Length == 0 ? word : $"{word}. {original}";
+        AutomationProperties.SetName(root, $"{item.Title}: {spoken}");
         return root;
     }
 
