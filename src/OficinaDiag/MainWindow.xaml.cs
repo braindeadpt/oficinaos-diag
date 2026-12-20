@@ -444,6 +444,7 @@ public partial class MainWindow : Window
         // Sem estas saídas o MainWindow ficava refletido em L10n/ThemeManager
         // e continuava a ser notificado depois de fechado.
         ClearReverseBlocking(); // fechar a app não deixa o túnel adb montado
+        StopBusyOnClose();
         L10n.Changed -= ApplyStrings;
         ThemeManager.Changed -= ApplyStrings;
         _testServer?.Dispose();

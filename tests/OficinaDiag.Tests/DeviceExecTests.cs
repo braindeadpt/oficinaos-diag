@@ -336,6 +336,37 @@ public sealed class DeviceExecTests
     }
 
     [Fact]
+    public async Task Collector_ReportaPassosVisiveisEmOrdem()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-exec-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var exec = new DeviceExec(adb, null, (_, _, _, _, _) =>
+                new ToolProcessResult("", "", 0, false, false, true));
+            var seen = new List<AndroidScanProgress>();
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: false);
+
+            await collector.CollectAsync(Serial, CancellationToken.None,
+                new ImmediateProgress<AndroidScanProgress>(seen.Add));
+
+            Assert.Equal(["identity", "security", "battery", "hardware", "logs"],
+                seen.Select(p => p.StepId).ToArray());
+            Assert.Equal([1, 2, 3, 4, 5], seen.Select(p => p.StepNumber).ToArray());
+            Assert.All(seen, p => Assert.Equal(5, p.TotalSteps));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    private sealed class ImmediateProgress<T> : IProgress<T>
+    {
+        private readonly Action<T> _report;
+        public ImmediateProgress(Action<T> report) => _report = report;
+        public void Report(T value) => _report(value);
+    }
+
+    [Fact]
     public async Task Executor_UdidHostilNaoChegaAoProcesso()
     {
         var calls = 0;
