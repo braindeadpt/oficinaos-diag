@@ -967,9 +967,15 @@ internal static partial class Program
             {
                 ItemsSource = new[] { new StatusRowData("skipped", "SIM", original) },
             };
+            grelha.Measure(new Size(900, 600));
+            grelha.Arrange(new Rect(0, 0, 900, 600));
             var linhas = (Grid)grelha.FindName("CompactGrid");
-            Verificar($"Resumo visível sem repetir o estado ({separador})",
-                Descendentes<TextBlock>(linhas).Any(t => t.Text == estado + ", gaveta SIM"));
+            // Ler os dois Run que compõem a linha visível (estado e complemento).
+            var detalhe = Descendentes<TextBlock>(linhas)
+                .Select(t => string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)))
+                .ToArray();
+            Verificar($"Resumo visível sem repetir o estado ({separador}): {string.Join(" / ", detalhe)}",
+                detalhe.Contains(estado + ", gaveta SIM"));
             Verificar($"Resumo original acessível ({separador})",
                 Descendentes<Grid>(linhas).Any(g => AutomationProperties.GetName(g) == "SIM: " + original));
         }
