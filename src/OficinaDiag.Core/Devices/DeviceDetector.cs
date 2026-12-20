@@ -46,13 +46,15 @@ public sealed class DeviceDetector : IDisposable
     /// o tools/ cada poll. Corre na thread do timer: o pior caso bloqueia a
     /// ronda atual, nunca a UI (o poll já vive fora dela).
     /// </summary>
+    private readonly Func<bool>? _foreignAdbRunning;
+
     private bool MaybeRecoverServer()
     {
         var agora = Environment.TickCount64;
         if (_serverRecoveryAt >= 0 && agora - _serverRecoveryAt < AdbServerRecovery.MinIntervalMs) return false;
         _serverRecoveryAt = agora;
         AppLog.Write("DeviceDetector: servidor adb sem resposta — a tentar recuperar");
-        var ok = AdbServerRecovery.TryRecover(_exec, _adbPath);
+        var ok = AdbServerRecovery.TryRecover(_exec, _adbPath, _foreignAdbRunning);
         AppLog.Write(ok
             ? "DeviceDetector: servidor adb recuperado"
             : "DeviceDetector: servidor adb continua sem resposta depois da recuperação");
@@ -77,10 +79,11 @@ public sealed class DeviceDetector : IDisposable
 
     /// <summary>Seam de teste para o caminho real do adb: exec falso, sem
     /// timer — a ronda corre à mão e a recuperação do servidor é exercitável.</summary>
-    internal DeviceDetector(string adbPath, DeviceExec exec)
+    internal DeviceDetector(string adbPath, DeviceExec exec, Func<bool>? foreignAdbRunning = null)
     {
         _adbPath = adbPath;
         _exec = exec;
+        _foreignAdbRunning = foreignAdbRunning;
         _current = Current;
         _adbSource = AdbDevices;
         _iosSource = static () => Array.Empty<string>();
@@ -190,16 +193,14 @@ public sealed class DeviceDetector : IDisposable
             var result = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
                 .GetAwaiter().GetResult();
             if (result.StandardOutput is not null)
-            {
                 found.AddRange(ParseAdbDevices(result.StandardOutput));
-                // `fastboot devices` custa um processo: só vale a pena
-                // quando nenhum Android chegou a `ready` (bootloader/recovery).
-                if (!found.Any(d => d.State == "ready")) found.AddRange(FastbootDevices());
-            }
+
             // Servidor enfiado: com o cabo ligado e o Windows a ver as
             // interfaces, o adb devolve vazio e o operador julga o telemóvel
-            // desligado. Recuperação throttled — o servidor renasce sozinho.
-            if (found.Count == 0 && AdbServerRecovery.LooksLikeServerFailure(result.StandardError)
+            // desligado. A decisão avalia SÓ o resultado do adb, antes de
+            // misturar o fastboot — um aparelho no bootloader é prova de
+            // fastboot são, não de adb são. Recuperação throttled.
+            if (ShouldAttemptServerRecovery(found.Count, result.StandardError, result.TimedOut)
                 && MaybeRecoverServer())
             {
                 // Recuperação confirmada: reler já — devolver a lista vazia
@@ -208,15 +209,28 @@ public sealed class DeviceDetector : IDisposable
                 var retry = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
                     .GetAwaiter().GetResult();
                 if (retry.StandardOutput is not null)
-                {
                     found.AddRange(ParseAdbDevices(retry.StandardOutput));
-                    if (!found.Any(d => d.State == "ready")) found.AddRange(FastbootDevices());
-                }
             }
+
+            // `fastboot devices` custa um processo: só vale a pena
+            // quando nenhum Android chegou a `ready` (bootloader/recovery).
+            if (!found.Any(d => d.State == "ready")) found.AddRange(FastbootDevices());
         }
         catch { /* adb falhou — ignora nesta ronda */ }
         return found;
     }
+
+    /// <summary>
+    /// Decisão de recuperação do servidor — pura para o teste a exercitar
+    /// sem adb. Dois sinais, ambos só com lista vazia (um servidor que
+    /// entrega aparelhos está são por definição): assinatura de protocolo
+    /// no stderr, ou timeout — um servidor que aceita a ligação mas nunca
+    /// responde expira sem escrever erro nenhum. Avaliado ANTES de misturar
+    //  o fastboot na lista: um aparelho no bootloader não é prova de adb são.
+    /// </summary>
+    internal static bool ShouldAttemptServerRecovery(int devicesFound, string standardError, bool timedOut) =>
+        devicesFound == 0
+        && (AdbServerRecovery.LooksLikeServerFailure(standardError) || timedOut);
 
     /// <summary>
     /// Parse do stdout do `adb devices`. O estado importa: `recovery`/

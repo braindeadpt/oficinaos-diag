@@ -55,7 +55,7 @@ public sealed class AdbServerRecoveryTests
             return Ok(); // a primeira sonda já responde — kill-server chegou
         });
 
-        Assert.True(AdbServerRecovery.TryRecover(exec, adb));
+        Assert.True(AdbServerRecovery.TryRecover(exec, adb, () => false));
         Assert.Equal(["kill-server", "devices"], comandos);
     }
 
@@ -75,7 +75,7 @@ public sealed class AdbServerRecoveryTests
             return sondas == 1 ? Wedged() : Ok();
         });
 
-        Assert.True(AdbServerRecovery.TryRecover(exec, adb));
+        Assert.True(AdbServerRecovery.TryRecover(exec, adb, () => false));
         Assert.Equal(["kill-server", "devices", "devices"], comandos);
     }
 
@@ -83,7 +83,7 @@ public sealed class AdbServerRecoveryTests
     public void Recuperacao_TudoEnfiado_DevolveFalseSemRebentar()
     {
         var (exec, adb, _) = ExecCom(_ => Wedged());
-        Assert.False(AdbServerRecovery.TryRecover(exec, adb));
+        Assert.False(AdbServerRecovery.TryRecover(exec, adb, () => false));
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class AdbServerRecoveryTests
     {
         var (exec, adb, _) = ExecCom(_ =>
             throw new InvalidOperationException("simulação de falha de processo"));
-        Assert.False(AdbServerRecovery.TryRecover(exec, adb));
+        Assert.False(AdbServerRecovery.TryRecover(exec, adb, () => false));
     }
 
     [Fact]
@@ -149,7 +149,11 @@ public sealed class AdbServerRecoveryTests
                     return new ToolProcessResult("List of devices attached\n", "", 0, false, false, true);
                 return new ToolProcessResult("List of devices attached\nR58MTEST\tdevice\n", "", 0, false, false, true);
             });
-            var det = new DeviceDetector(adb, exec);
+            // Sem adb alheio a correr: sem a injeção o teste dependia de
+            // nenhum adb.exe real existir na máquina — com um vivo (um scan
+            // real da loja, outro teste) a recuperação recusava-se a tocar
+            // no servidor e o aparelho nunca aparecia.
+            var det = new DeviceDetector(adb, exec, foreignAdbRunning: () => false);
             var anexados = new List<string>();
             det.Attached += d => anexados.Add(d.Id);
 
