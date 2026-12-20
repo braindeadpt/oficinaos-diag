@@ -78,12 +78,12 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
+                        <DockPanel>
                             <TextBlock x:Name="BatteryPercentText" FontFamily="{DynamicResource TitleFont}"
                                        FontSize="40" FontWeight="ExtraBold" Foreground="{DynamicResource FgBrush}"/>
-                            <TextBlock x:Name="BatteryLabelText" Margin="10,0,0,0" VerticalAlignment="Bottom"
+                            <TextBlock x:Name="BatteryLabelText" TextWrapping="Wrap" Margin="10,0,0,0" VerticalAlignment="Bottom"
                                        FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}"/>
-                        </StackPanel>
+                        </DockPanel>
                         <ProgressBar x:Name="BatteryMeter" Height="12" Margin="0,8,0,8" Minimum="0" Maximum="100"
                                      Foreground="{DynamicResource PassBrush}" Background="{DynamicResource LineBrush}"/>
                         <TextBlock x:Name="BatterySummaryText" FontSize="16" TextWrapping="Wrap"

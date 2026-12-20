@@ -328,11 +328,10 @@ public static class ReportBuilder
     /// A mesma limpeza na vista cliente — sem chaves técnicas, com estados
     /// em linguagem simples. Só aparece quando houve manutenção neste relatório.
     /// </summary>
-    private static void AppendClientMaintenance(StringBuilder sb, DeviceReport r)
+    private static void AppendClientMaintenance(StringBuilder sb, DeviceReport r, Func<string?, string> e)
     {
         var m = r.Maintenance;
         if (m is null || (m.Actions.Count == 0 && m.Deltas.Count == 0)) return;
-        var e = (string? s) => System.Net.WebUtility.HtmlEncode(s ?? "");
 
         sb.AppendLine("<h2>Manutenção realizada</h2>");
         if (m.Actions.Count > 0)
@@ -640,9 +639,41 @@ public static class ReportBuilder
     /// destaque, checklist físico e fotos. Sem chaves técnicas nem logs:
     /// é o papel que sai com o cliente, não a grelha da bancada.
     /// </summary>
-    public static string ToClientHtml(DeviceReport r)
+    public sealed record ClientDisclosure(bool Serial = false, bool Notes = false,
+        bool Photos = false, bool Restricted = false);
+
+    // Only measurements intended for customer delivery are included by default.
+    private static bool IsPublicClientCheck(string key) =>
+        key is "battery.capacity" or "battery.health" or "battery.cycles" or "battery.level"
+            or "battery.temperature" or "battery.temp" or "battery.voltage"
+            or "display.resolution" or "display.refresh" or "storage.total"
+            or "storage.free" or "cpu.arch";
+
+    // O cliente precisa de ver o resultado do toque e dos sensores. O valor livre
+    // e o detalhe ficam de fora, mesmo que o operador tenha escrito dados pessoais.
+    private static bool IsClientStatusOnly(string key) => key is
+        "test.touch" or "test.screen" or "test.edges" or "test.touchrate"
+        or "test.camera_front" or "test.camera_back" or "checklist.screen_visual"
+        or "sensor.accel" or "sensor.gyro" or "sensor.light" or "sensor.multitouch"
+        or "sensor.orient" or "sensor.vibrate" or "sensor.speaker" or "sensor.earpiece" or "sensor.mic";
+
+    public static string ToClientHtml(DeviceReport r) =>
+        ToClientHtml(r, new ClientDisclosure(true, true, true, true));
+
+    public static string ToClientHtml(DeviceReport r, ClientDisclosure disclosure)
     {
-        var e = (string? s) => System.Net.WebUtility.HtmlEncode(s ?? "");
+        var sensitive = CloudSensitiveValues(r).ToArray();
+        string e(string? s)
+        {
+            if (!disclosure.Restricted || !disclosure.Serial)
+            {
+                if (!disclosure.Serial && s is not null)
+                    foreach (var value in sensitive.Where(v => !string.IsNullOrWhiteSpace(v) && v!.Length >= 3))
+                        s = s.Replace(value!, "[omitido]", StringComparison.OrdinalIgnoreCase);
+                s = Redactor.RedactText(s, sensitive);
+            }
+            return System.Net.WebUtility.HtmlEncode(s ?? "");
+        }
         var model = string.IsNullOrWhiteSpace(r.Device.MarketingName)
             ? r.Device.Model
             : r.Device.MarketingName;
@@ -652,6 +683,7 @@ public static class ReportBuilder
         var sb = new StringBuilder();
         sb.AppendLine("""
         <!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Relatório do equipamento</title><style>
         body{font-family:'Segoe UI',Arial,sans-serif;color:#1a1a1a;max-width:720px;margin:2em auto;padding:0 1.5em}
         h1{font-size:1.3em;border-bottom:2px solid #1a1a1a;padding-bottom:.4em}
@@ -669,7 +701,10 @@ public static class ReportBuilder
         td,th{border:1px solid #bbb;padding:.35em .6em;text-align:left}
         th{background:#eee}
         .ok{color:#1a7a1a}.attention{color:#9a6a00}.problem{color:#b00;font-weight:bold}.unknown{color:#888}
-        .photos img{max-width:220px;margin:4px;border:1px solid #ccc}
+        .photos img{width:220px;max-width:100%;margin:4px;border:1px solid #ccc}
+        body{line-height:1.5;color:#14223d;overflow-wrap:anywhere}
+        th{background:#edf3ff}td,th{border-color:#d6e0ef}
+        @media screen and (max-width:540px){body{margin:1em auto;padding:0 12px}td,th{font-size:.92em;padding:.35em}table{table-layout:fixed}}
         .footer{margin-top:2.5em;font-size:.75em;color:#777;border-top:1px solid #ccc;padding-top:.8em}
         @media print{body{margin:0;max-width:none}@page{margin:15mm}}
         </style></head><body>
@@ -677,26 +712,27 @@ public static class ReportBuilder
 
         sb.AppendLine("<h1>Relatório do equipamento</h1>");
         sb.AppendLine($"<div class=\"meta\">{e(r.Device.Brand)} {e(model)} — " +
-            $"s/n {e(r.Device.Serial)} — inspecionado {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
+            $"{(disclosure.Serial ? $"s/n {System.Net.WebUtility.HtmlEncode(r.Device.Serial)} — " : "")}inspecionado {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
 
         if (grade is not null)
         {
             var cls = $"grade-{SafeCssToken(grade.Value, "d")}";
             sb.AppendLine($"<div class=\"grade {cls}\"><span class=\"letter\">Grau {e(grade.Value)}</span>" +
-                $"<div class=\"verdict\">{e(grade.Detail)}</div></div>");
+                $"<div class=\"verdict\">{e(disclosure.Restricted ? grade.Detail : null)}</div></div>");
         }
 
-        if (parts is not null)
+        if (disclosure.Restricted && parts is not null)
             sb.AppendLine($"<p><b>Peças prováveis para reparação:</b> {e(parts)}</p>");
 
         // Saúde do aparelho — o número de vitrine vai proeminente; as linhas
         // health.* ficam fora da tabela (são derivadas, não verificações).
         if (r.Results.TryGetValue("health.score", out var health) && health.Status != "skipped")
-            sb.AppendLine($"<p><b>Saúde do aparelho:</b> {e(health.Value)} — {e(health.Detail)}</p>");
+            sb.AppendLine($"<p><b>Saúde do aparelho:</b> {e(health.Value)}{(disclosure.Restricted ? " — " + e(health.Detail) : "")}</p>");
 
         // Verificações relevantes para o cliente — agrupadas por estado.
         var shown = r.Results
-            .Where(kv => !kv.Key.StartsWith("logs.", StringComparison.Ordinal)
+            .Where(kv => (disclosure.Restricted || IsPublicClientCheck(kv.Key) || IsClientStatusOnly(kv.Key))
+                      && !kv.Key.StartsWith("logs.", StringComparison.Ordinal)
                       && !kv.Key.StartsWith("grade.", StringComparison.Ordinal)
                       && !kv.Key.StartsWith("suggest.", StringComparison.Ordinal)
                       && !kv.Key.StartsWith("health.", StringComparison.Ordinal)
@@ -722,19 +758,21 @@ public static class ReportBuilder
                     "fail" => "problem",
                     _ => "unknown",
                 };
-                var obs = string.Join(" — ", new[] { c.Value, c.Detail }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                var obs = !disclosure.Restricted && IsClientStatusOnly(key) ? "" :
+                    string.Join(" — ", new[] { c.Value, disclosure.Restricted ? c.Detail : null }
+                    .Where(s => !string.IsNullOrWhiteSpace(s)));
                 sb.AppendLine($"<tr><td>{e(FriendlyLabel(key))}</td>" +
                     $"<td class=\"{cls}\">{ClientStatus(c.Status)}</td><td>{e(obs)}</td></tr>");
             }
             sb.AppendLine("</table>");
         }
 
-        AppendClientMaintenance(sb, r);
+        if (disclosure.Restricted) AppendClientMaintenance(sb, r, e);
 
-        if (!string.IsNullOrWhiteSpace(r.Notes))
+        if (disclosure.Notes && !string.IsNullOrWhiteSpace(r.Notes))
             sb.AppendLine($"<h2>Notas do técnico</h2><p>{e(r.Notes)}</p>");
 
-        if (r.PhotoPaths.Count > 0)
+        if (disclosure.Photos && r.PhotoPaths.Count > 0)
         {
             var (imgs, ilegiveis) = FotosEmbutidas(r);
             if (imgs.Length > 0)

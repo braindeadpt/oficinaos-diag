@@ -22,6 +22,11 @@ public partial class AppHeader : System.Windows.Controls.UserControl
     public AppHeader()
     {
         InitializeComponent();
+        SizeChanged += (_, _) =>
+        {
+            TitleText.Visibility = ActualWidth < 810 ? Visibility.Collapsed : Visibility.Visible;
+            BrandIcon.Visibility = ActualWidth < 720 ? Visibility.Collapsed : Visibility.Visible;
+        };
         Loaded += (_, _) =>
         {
             L10n.Changed -= UpdateContent;
@@ -30,6 +35,9 @@ public partial class AppHeader : System.Windows.Controls.UserControl
         };
         Unloaded += (_, _) => L10n.Changed -= UpdateContent;
     }
+
+    public event RoutedEventHandler? MenuRequested;
+    private void Menu_Click(object sender, RoutedEventArgs e) => MenuRequested?.Invoke(MenuButton, e);
 
     public event EventHandler? ShowClientRequested;
     public event EventHandler? SettingsRequested;
@@ -63,7 +71,9 @@ public partial class AppHeader : System.Windows.Controls.UserControl
         ShowClientButton.Visibility = ShowClientAvailable ? Visibility.Visible : Visibility.Collapsed;
         ShowClientButton.SetResourceReference(Control.ForegroundProperty, "AccentTextBrush");
         ShowClientButton.SetResourceReference(Control.BorderBrushProperty, "AccentTextBrush");
-        SettingsButton.Content = L10n.T("btn.settings");
+        SettingsButton.ToolTip = L10n.T("btn.settings");
+        MenuButton.ToolTip = L10n.T("ux.menu");
+        AutomationProperties.SetName(MenuButton, L10n.T("ux.menu"));
         BalcaoButton.Content = L10n.T("profile.balcao");
         TecnicoButton.Content = L10n.T("profile.tecnico");
         ProfileSwitch.Visibility = ShowProfileSwitch ? Visibility.Visible : Visibility.Collapsed;

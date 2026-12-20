@@ -90,7 +90,60 @@ public sealed class DeliveryPlannerTests
         var plan = DeliveryPlanner.Build(now, before);
 
         var row = Assert.Single(plan.Rows, r => r.LabelKey == "delivery.row.tests");
-        Assert.True(row.Improved);
+        Assert.False(row.Improved);
         Assert.NotEqual(row.Before, row.Now);
+    }
+
+    [Theory]
+    [InlineData("fail", DeliveryVerdict.Persistent)]
+    [InlineData("skipped", DeliveryVerdict.RetestNeeded)]
+    [InlineData("pass", DeliveryVerdict.Verified)]
+    [InlineData("warn", DeliveryVerdict.Improved)]
+    public void ComparaOMesmoTeste(string status, DeliveryVerdict expected)
+    {
+        var before = new DeviceReport();
+        before.Set("test.touch", "fail", "falha");
+        var now = new DeviceReport();
+        now.Set("test.touch", status, status);
+        var row = Assert.Single(DeliveryPlanner.Build(now, before).Rows, r => r.TestKey == "test.touch");
+        Assert.Equal(expected, row.Verdict);
+        Assert.Equal(status is "pass" or "warn", row.Improved);
+    }
+
+    [Fact]
+    public void OutroTesteAprovadoNaoConfirmaToque()
+    {
+        var before = new DeviceReport();
+        before.Set("test.touch", "fail", "falha");
+        var now = new DeviceReport();
+        now.Set("test.screen", "pass", "imagem");
+        var plan = DeliveryPlanner.Build(now, before);
+        Assert.False(plan.HasVerifiedImprovement);
+        Assert.Equal(DeliveryVerdict.RetestNeeded,
+            Assert.Single(plan.Rows, r => r.TestKey == "test.touch").Verdict);
+    }
+
+    [Fact]
+    public void AgravamentoNaoContaComoMelhoria()
+    {
+        var before = new DeviceReport();
+        before.Set("test.touch", "warn", "aviso");
+        var now = new DeviceReport();
+        now.Set("test.touch", "fail", "falha");
+        var row = Assert.Single(DeliveryPlanner.Build(now, before).Rows, r => r.TestKey == "test.touch");
+        Assert.Equal(DeliveryVerdict.Worsened, row.Verdict);
+        Assert.False(row.Improved);
+    }
+
+    [Fact]
+    public void TesteManualTransportadoPrecisaDeNovaMedicao()
+    {
+        var before = new DeviceReport();
+        before.Set("test.touch", "fail", "falha");
+        var now = new DeviceReport();
+        now.PreserveManualFrom(before);
+        var row = Assert.Single(DeliveryPlanner.Build(now, before).Rows, r => r.TestKey == "test.touch");
+        Assert.Equal(DeliveryVerdict.RetestNeeded, row.Verdict);
+        Assert.False(row.Improved);
     }
 }

@@ -41,13 +41,12 @@ public partial class SettingsDialog : Window
         ApplyStrings();
         ThemeManager.Changed += ApplyStrings;
 
-        LangPt.IsChecked = L10n.Current == "pt";
-        LangEn.IsChecked = L10n.Current == "en";
-        LangEs.IsChecked = L10n.Current == "es";
-        LangFr.IsChecked = L10n.Current == "fr";
-        ThemeSystem.IsChecked = ThemeManager.Preference is ThemeManager.System or ThemeManager.Fluent;
-        ThemeClaro.IsChecked = ThemeManager.Preference == ThemeManager.Claro;
-        ThemeEscuro.IsChecked = ThemeManager.Preference == ThemeManager.Escuro;
+        LangBox.SelectedItem = LangBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(i => i.Tag?.ToString() == L10n.Current) ?? LangBox.Items[0];
+        var temaAtual = ThemeManager.Preference is ThemeManager.System or ThemeManager.Fluent ? "system"
+            : ThemeManager.Preference == ThemeManager.Escuro ? "escuro" : "claro";
+        ThemeBox.SelectedItem = ThemeBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(i => i.Tag?.ToString() == temaAtual) ?? ThemeBox.Items[0];
         var perfilAtual = ProfileStore.Load(config) ?? UserProfile.Balcao;
         ProfileParticular.IsChecked = perfilAtual == UserProfile.Particular;
         ProfileBalcao.IsChecked = perfilAtual == UserProfile.Balcao;
@@ -61,30 +60,31 @@ public partial class SettingsDialog : Window
             ?? RetentionBox.Items[1];
         ClearHistoryBtn.Visibility = history is null ? Visibility.Collapsed : Visibility.Visible;
 
-        LangPt.Checked += (_, _) => PreviewLang("pt");
-        LangEn.Checked += (_, _) => PreviewLang("en");
-        LangEs.Checked += (_, _) => PreviewLang("es");
-        LangFr.Checked += (_, _) => PreviewLang("fr");
-        ThemeSystem.Checked += (_, _) => PreviewTheme(ThemeManager.System);
-        ThemeClaro.Checked += (_, _) => PreviewTheme(ThemeManager.Claro);
-        ThemeEscuro.Checked += (_, _) => PreviewTheme(ThemeManager.Escuro);
+
     }
 
     private void ApplyStrings()
     {
         Title = L10n.T("set.title");
         HeaderText.Text = L10n.T("set.header");
-        LangLabel.Text = L10n.T("set.lang");
-        ThemeLabel.Text = L10n.T("set.theme");
+        LangSection.Text = L10n.T("set.section.lang");
+        ThemeSection.Text = L10n.T("set.section.theme");
+        ProfileSection.Text = L10n.T("set.section.profile");
+        ShopSection.Text = L10n.T("set.section.shop");
+        HistSection.Text = L10n.T("set.section.hist");
+        AdvancedSection.Header = L10n.T("set.section.advanced");
         CloudLabel.Text = L10n.T("set.cloud");
         AttendantLabel.Text = L10n.T("set.attendant");
-        TokenLabel.Text = L10n.T("set.token");
+        TokenLabel.Text = L10n.T("set.pairing.label");
         TokenHint.Text = _config.ShopTokenProtected is not null
             ? L10n.T("set.token.set") : L10n.T("set.token.unset");
-        ThemeSystem.Content = L10n.T("theme.system");
-        ThemeClaro.Content = L10n.T("theme.claro");
-        ThemeEscuro.Content = L10n.T("theme.escuro");
-        ProfileLabel.Text = L10n.T("set.profile");
+        foreach (var item in ThemeBox.Items.OfType<ComboBoxItem>())
+            item.Content = item.Tag?.ToString() switch
+            {
+                "claro" => L10n.T("theme.claro"),
+                "escuro" => L10n.T("theme.escuro"),
+                _ => L10n.T("theme.system"),
+            };
         ProfileParticular.Content = L10n.T("profile.particular");
         ProfileBalcao.Content = L10n.T("profile.balcao");
         ProfileTecnico.Content = L10n.T("profile.tecnico");
@@ -99,13 +99,8 @@ public partial class SettingsDialog : Window
         ClearHistoryBtn.Content = L10n.Btn("set.hist.clear");
         SaveBtn.Content = L10n.Btn("btn.save");
         CancelBtn.Content = L10n.Btn("btn.cancel");
-        AutomationProperties.SetName(LangPt, "Português");
-        AutomationProperties.SetName(LangEn, "English");
-        AutomationProperties.SetName(LangEs, "Español");
-        AutomationProperties.SetName(LangFr, "Français");
-        AutomationProperties.SetName(ThemeSystem, ThemeSystem.Content?.ToString() ?? "");
-        AutomationProperties.SetName(ThemeClaro, ThemeClaro.Content?.ToString() ?? "");
-        AutomationProperties.SetName(ThemeEscuro, ThemeEscuro.Content?.ToString() ?? "");
+        AutomationProperties.SetName(LangBox, LangSection.Text);
+        AutomationProperties.SetName(ThemeBox, ThemeSection.Text);
         AutomationProperties.SetName(CloudBox, CloudLabel.Text);
         AutomationProperties.SetName(AttendantBox, AttendantLabel.Text);
         AutomationProperties.SetName(TokenBox, TokenLabel.Text);
@@ -115,13 +110,25 @@ public partial class SettingsDialog : Window
         AutomationProperties.SetName(CancelBtn, CancelBtn.Content?.ToString() ?? "");
     }
 
-    private void PreviewLang(string code)
+    private void LangBox_Changed(object sender, SelectionChangedEventArgs e)
     {
+        if ((LangBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() is not { } code) return;
+        if (code == L10n.Current) return;
         L10n.Set(code);
         ApplyStrings(); // o evento Changed re-traduz a janela principal; esta re-aplica-se aqui
     }
 
-    private static void PreviewTheme(string name) => ThemeManager.Apply(name);
+    private void ThemeBox_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        var name = (ThemeBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() switch
+        {
+            "claro" => ThemeManager.Claro,
+            "escuro" => ThemeManager.Escuro,
+            _ => ThemeManager.System,
+        };
+        if (name == ThemeManager.Preference) return;
+        ThemeManager.Apply(name);
+    }
 
     private int SelectedRetention() =>
         (RetentionBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() is { } tag
@@ -150,6 +157,8 @@ public partial class SettingsDialog : Window
             var url = CloudBox.Text.Trim();
             if (!DiagConfig.TryValidateCloudUrl(url, out var uri))
             {
+                AdvancedSection.IsExpanded = true;
+                CloudBox.Focus();
                 MessageBox.Show(this, L10n.T("set.err.url"),
                     Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -159,6 +168,8 @@ public partial class SettingsDialog : Window
             // testes passa (IsInsecureUrl já os exclui).
             if (DiagConfig.IsInsecureUrl(uri))
             {
+                AdvancedSection.IsExpanded = true;
+                CloudBox.Focus();
                 MessageBox.Show(this, L10n.T("set.warn.http"), Title,
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -215,9 +226,12 @@ public partial class SettingsDialog : Window
         // Tudo validado e resolvido: gravar de uma vez, sem await pelo meio.
         if (validatedUrl is not null) _config.CloudUrl = validatedUrl;
         _config.Language = L10n.Current;
-        _config.Theme = ThemeSystem.IsChecked == true ? ThemeManager.System
-            : ThemeEscuro.IsChecked == true ? ThemeManager.Escuro
-            : ThemeManager.Claro;
+        _config.Theme = (ThemeBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() switch
+        {
+            "escuro" => ThemeManager.Escuro,
+            "claro" => ThemeManager.Claro,
+            _ => ThemeManager.System,
+        };
         _config.HistoryRetentionDays = SelectedRetention();
         _config.AttendantName = string.IsNullOrWhiteSpace(AttendantBox.Text) ? null : AttendantBox.Text.Trim();
         _config.Profile = ProfileStore.ToStorage(

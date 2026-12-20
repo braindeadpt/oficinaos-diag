@@ -61,9 +61,13 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
         var items = ItemsSource?.Cast<StatusRowData>().ToList() ?? [];
         var attention = items.Where(i => i.Status is "warn" or "fail").ToList();
-        var compact = items.Where(i => i.Status is not ("warn" or "fail"))
-            .OrderBy(i => i.Status == "pass" ? 0 : 1)
-            .ToList();
+        var groups = new[]
+        {
+            (Key: "status.group.pending", Items: items.Where(i => i.Status == "skipped").ToList()),
+            (Key: "status.group.tested", Items: items.Where(i => i.Status == "pass").ToList()),
+            (Key: "status.group.measurements", Items: items.Where(i =>
+                i.Status is not ("warn" or "fail" or "skipped" or "pass")).ToList()),
+        };
 
         for (var i = 0; i < attention.Count; i++)
         {
@@ -89,20 +93,34 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             AttentionList.Children.Add(row);
         }
 
-        for (var i = 0; i < compact.Count; i++)
+        var nextRow = 0;
+        foreach (var group in groups.Where(g => g.Items.Count > 0))
         {
-            var rowIndex = i / 3;
-            while (CompactGrid.RowDefinitions.Count <= rowIndex)
-                CompactGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var element = CompactItem(compact[i]);
-            Grid.SetRow(element, rowIndex);
-            Grid.SetColumn(element, i % 3);
-            CompactGrid.Children.Add(element);
+            CompactGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var header = new TextBlock
+            {
+                Text = L10n.T(group.Key), FontSize = 15, FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, nextRow == 0 && attention.Count == 0 ? 0 : 16, 0, 7)
+            };
+            header.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
+            Grid.SetRow(header, nextRow++);
+            Grid.SetColumnSpan(header, 3);
+            CompactGrid.Children.Add(header);
+            for (var i = 0; i < group.Items.Count; i++)
+            {
+                if (i % 3 == 0)
+                    CompactGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var element = CompactItem(group.Items[i]);
+                Grid.SetRow(element, nextRow + i / 3);
+                Grid.SetColumn(element, i % 3);
+                CompactGrid.Children.Add(element);
+            }
+            nextRow += (group.Items.Count + 2) / 3;
         }
 
         AttentionHeader.Visibility = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AttentionBox.Visibility = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        OkHeader.Visibility = compact.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OkHeader.Visibility = Visibility.Collapsed;
         OkHeader.Margin = new Thickness(0, attention.Count > 0 ? 15 : 0, 0, 7);
 
         AutomationProperties.SetName(AttentionList, L10n.T("status.group.attention"));

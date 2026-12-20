@@ -53,6 +53,14 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
     private static void OnContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((DeviceNav)d).UpdateContent();
 
+    private bool _personal;
+    public void SetPersonal(bool personal)
+    {
+        if (_personal == personal) return;
+        _personal = personal;
+        UpdateContent();
+    }
+
     private void UpdateContent()
     {
         DeviceNameText.Text = DeviceName;
@@ -60,7 +68,8 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         EstadoButton.Content = L10n.T("nav.estado");
         ResolverButton.Content = L10n.T("nav.resolver");
         InstalarButton.Content = L10n.T("nav.instalar");
-        EntregarButton.Content = L10n.T("nav.entregar");
+        var reportTab = L10n.T(_personal ? "ux.personal.report" : "nav.entregar");
+        EntregarButton.Content = reportTab;
         PaintTab(EstadoButton, CurrentTab == "estado");
         PaintTab(ResolverButton, CurrentTab == "resolver");
         PaintTab(InstalarButton, CurrentTab == "instalar");
@@ -68,7 +77,7 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         AutomationProperties.SetName(EstadoButton, L10n.T("nav.estado"));
         AutomationProperties.SetName(ResolverButton, L10n.T("nav.resolver"));
         AutomationProperties.SetName(InstalarButton, L10n.T("nav.instalar"));
-        AutomationProperties.SetName(EntregarButton, L10n.T("nav.entregar"));
+        AutomationProperties.SetName(EntregarButton, reportTab);
     }
 
     private void PaintTab(System.Windows.Controls.Button button, bool active)

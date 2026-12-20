@@ -7,13 +7,15 @@ using QRCoder;
 
 namespace OficinaDiag;
 
-/// <summary>Popup com o QR code da página de teste — para iPhone ler com a câmara.</summary>
+/// <summary>Identifica o destino antes de o cliente ler o código.</summary>
 public sealed class QrWindow : Window
 {
-    public QrWindow(QRCodeData data)
+    public QrWindow(QRCodeData data, bool report = false)
     {
-        Title = L10n.T("qr.text");
-        Width = 340; Height = 400;
+        Title = L10n.T(report ? "share.current" : "ux.tests");
+        Width = 370; Height = 460;
+        MaxWidth = SystemParameters.WorkArea.Width;
+        MaxHeight = SystemParameters.WorkArea.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Topmost = true;
 
@@ -22,25 +24,34 @@ public sealed class QrWindow : Window
         Background = new SolidColorBrush(bg);
 
         using var png = new PngByteQRCode(data);
-        var bytes = png.GetGraphic(12,
-            new byte[] { fg.R, fg.G, fg.B, 0xff }, new byte[] { bg.R, bg.G, bg.B, 0xff });
+        // Manter a zona branca e a polaridade do QR mesmo no tema escuro.
+        var bytes = png.GetGraphic(12);
         var bmp = new BitmapImage();
         bmp.BeginInit();
         bmp.StreamSource = new MemoryStream(bytes);
         bmp.CacheOption = BitmapCacheOption.OnLoad;
         bmp.EndInit();
 
-        var panel = new StackPanel { Margin = new Thickness(16) };
-        panel.Children.Add(new TextBlock
+        var panel = new DockPanel { Margin = new Thickness(18) };
+        var header = new StackPanel();
+        DockPanel.SetDock(header, Dock.Top);
+        panel.Children.Add(header);
+        header.Children.Add(new TextBlock
         {
-            Text = L10n.T("qr.text"),
+            Text = Title, FontSize = 21, FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(fg), TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 5)
+        });
+        header.Children.Add(new TextBlock
+        {
+            Text = L10n.T("qr.text"), FontSize = 14, TextWrapping = TextWrapping.Wrap,
             Foreground = new SolidColorBrush(fg),
             FontFamily = (FontFamily)Application.Current.TryFindResource("UiFont")
                 ?? new FontFamily("Consolas"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 0, 0, 12),
         });
-        panel.Children.Add(new Image { Source = bmp, Width = 280, Height = 280 });
+        panel.Children.Add(new Image { Source = bmp, Stretch = Stretch.Uniform });
         Content = panel;
     }
 
