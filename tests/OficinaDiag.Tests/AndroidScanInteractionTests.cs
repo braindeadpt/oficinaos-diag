@@ -1,0 +1,170 @@
+using System.IO.Compression;
+using Xunit;
+using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
+
+namespace OficinaDiag.Tests;
+
+public class AndroidScanInteractionTests
+{
+    private const string Serial = "SERIALTESTE1";
+
+    [Fact]
+    public async Task SaltarPassoCancelaSóEssePassoEOScanContinua()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-scan-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var identityStarted = new TaskCompletionSource<object?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
+            {
+                if (arguments.Contains("getprop"))
+                {
+                    identityStarted.TrySetResult(null);
+                    token.WaitHandle.WaitOne(10_000);
+                    return new ToolProcessResult(null, "", null, false,
+                        token.IsCancellationRequested, true);
+                }
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var control = new AndroidScanControl();
+            var events = new List<AndroidScanProgress>();
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: false,
+                control: control);
+            var collect = collector.CollectAsync(Serial, CancellationToken.None,
+                new ImmediateProgress<AndroidScanProgress>(events.Add));
+            await identityStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            control.SkipCurrentStep();
+            await collect.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Contains(events, p => p.StepId == "identity" && p.Event == AndroidScanStepEvent.Skipped);
+            Assert.Contains(events, p => p.StepId == "security" && p.Event == AndroidScanStepEvent.Started);
+            Assert.Contains(events, p => p.StepId == "logs" && p.Event == AndroidScanStepEvent.Started);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task BugreportEmTimeoutPedeDecisaoETentaOutraVez()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-scan-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var attempts = 0;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult("running=0\nsvcz=stopped\nsvc=stopped\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("getprop"))
+                    return new ToolProcessResult(
+                        "[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("bugreport"))
+                {
+                    attempts++;
+                    if (attempts == 1)
+                        return new ToolProcessResult(null, "", null, true, false, true);
+                    var index = Array.IndexOf(arguments.ToArray(), "bugreport");
+                    var zipPath = arguments[index + 1];
+                    using (var stream = File.Create(zipPath))
+                    using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+                        zip.CreateEntry("bugreport-test.txt");
+                    return new ToolProcessResult("", "", 0, false, false, true);
+                }
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var handler = new RetryOnceHandler();
+            var events = new List<AndroidScanProgress>();
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true,
+                failureHandler: handler);
+
+            var report = await collector.CollectAsync(Serial, CancellationToken.None,
+                new ImmediateProgress<AndroidScanProgress>(events.Add)).WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal(2, attempts);
+            Assert.Equal(1, handler.Calls);
+            Assert.Equal("info", report.Results["logs.bugreport"].Status);
+            Assert.Contains(events, p => p.StepId == "bugreport" && p.Event == AndroidScanStepEvent.Failed);
+            Assert.Contains(events, p => p.StepId == "bugreport" && p.Subphase == "receiving");
+        }
+        finally { dir.Delete(true); }
+    }
+
+
+    [Fact]
+    public async Task BugreportEmTimeoutComSaltarNaoTentaOutraVez()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-scan-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var attempts = 0;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult("running=0\nsvcz=stopped\nsvc=stopped\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("bugreport"))
+                {
+                    attempts++;
+                    return new ToolProcessResult(null, "", null, true, false, true);
+                }
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var handler = new SkipHandler();
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true,
+                failureHandler: handler);
+
+            var report = await collector.CollectAsync(Serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal(1, attempts);
+            Assert.Equal(1, handler.Calls);
+            Assert.Equal("skipped", report.Results["logs.bugreport"].Status);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    private sealed class SkipHandler : IAndroidScanFailureHandler
+    {
+        public int Calls { get; private set; }
+
+        public Task<AndroidScanFailureDecision> ResolveAsync(
+            AndroidScanStepFailure failure, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(AndroidScanFailureDecision.Skip);
+        }
+    }
+
+    private sealed class RetryOnceHandler : IAndroidScanFailureHandler
+    {
+        public int Calls { get; private set; }
+
+        public Task<AndroidScanFailureDecision> ResolveAsync(
+            AndroidScanStepFailure failure, CancellationToken cancellationToken)
+        {
+            Calls++;
+            Assert.Equal("bugreport", failure.StepId);
+            Assert.Equal("timeout", failure.Error);
+            return Task.FromResult(AndroidScanFailureDecision.Retry);
+        }
+    }
+
+    private sealed class ImmediateProgress<T> : IProgress<T>
+    {
+        private readonly Action<T> _report;
+        public ImmediateProgress(Action<T> report) => _report = report;
+        public void Report(T value) => _report(value);
+    }
+}

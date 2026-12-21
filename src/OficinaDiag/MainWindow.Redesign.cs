@@ -66,6 +66,9 @@ public partial class MainWindow : Window
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
         HomeScreen.CancelOperationRequested += (_, _) => RequestCancel();
         HomeScreen.ScanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
+        HomeScreen.ScanSkipRequested += (_, _) => _scanControl?.SkipCurrentStep();
+        HomeScreen.ScanRetryRequested += (_, _) => ResolveScanFailure(AndroidScanFailureDecision.Retry);
+        HomeScreen.ScanErrorSkipRequested += (_, _) => ResolveScanFailure(AndroidScanFailureDecision.Skip);
         StateScreen.NextRequested += (_, next) =>
         {
             if (_busy) return;
@@ -569,7 +572,7 @@ public partial class MainWindow : Window
         // a única tentativa sem scan nenhum — e o scan adiado nunca arrancava.
         Dispatcher.InvokeAsync(() =>
         {
-            if (_current?.Id == device.Id && !_busy && !_scanConsentOpen
+            if (IsLoaded && _current?.Id == device.Id && !_busy && !_scanConsentOpen
                 && RedesignShell.Visibility == Visibility.Visible && !EntradaEmCurso
                 && _autoScanAttempted.Add(device.Id))
                 Scan_Click(ScanButton, new RoutedEventArgs());
