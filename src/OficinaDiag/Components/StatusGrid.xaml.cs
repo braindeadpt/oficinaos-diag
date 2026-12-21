@@ -169,10 +169,17 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
         {
             if (includesStatus)
                 summary = original[word.Length..].TrimStart(' ', '\t', '\r', '\n', ',', ';', ':', '-', '–', '—', '.');
-            var label = new Run(word) { FontWeight = FontWeights.SemiBold };
-            label.SetResourceReference(Run.ForegroundProperty, item.Status == "pass" ? "SuccessTextBrush" : "DimBrush");
-            detail.Inlines.Add(label);
-            if (summary.Length > 0) detail.Inlines.Add(new Run(", " + summary));
+            var summaryAlreadySaysPending = item.Status == "skipped"
+                && (summary.StartsWith(L10n.T("state.item.screentest.summary"), StringComparison.OrdinalIgnoreCase)
+                    || summary.StartsWith(L10n.T("ux.pendingTest"), StringComparison.OrdinalIgnoreCase));
+            if (!summaryAlreadySaysPending)
+            {
+                var label = new Run(word) { FontWeight = FontWeights.SemiBold };
+                label.SetResourceReference(Run.ForegroundProperty, item.Status == "pass" ? "SuccessTextBrush" : "DimBrush");
+                detail.Inlines.Add(label);
+                if (summary.Length > 0) detail.Inlines.Add(new Run(", " + summary));
+            }
+            else if (summary.Length > 0) detail.Inlines.Add(new Run(summary));
         }
         else if (summary.Length > 0)
             detail.Inlines.Add(new Run(summary));

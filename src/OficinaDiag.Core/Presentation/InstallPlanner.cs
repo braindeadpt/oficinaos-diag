@@ -27,10 +27,7 @@ public static class InstallPlanner
         if (report is null)
             return new InstallPlan(CorujaCompatibility.NoDevice, "", null, TvBoxVerdict.Unknown);
 
-        var name = !string.IsNullOrWhiteSpace(report.Device.MarketingName)
-            ? report.Device.MarketingName!
-            : string.Join(' ', new[] { report.Device.Brand, report.Device.Model }
-                .Where(p => !string.IsNullOrWhiteSpace(p)));
+        var name = DeviceNames.Full(report.Device);
 
         var tvBox = TvBoxDetection.Evaluate(report);
         var compatibility = EvaluateCompatibility(report, tvBox);

@@ -334,7 +334,7 @@ public partial class MainWindow : Window
                     Key = kv.Key,
                     Status = kv.Value.Status,
                     StatusLabel = ResultStatusLabel(kv.Value.Status),
-                    Display = $"{kv.Value.Value ?? ""} {kv.Value.Detail ?? ""}".Trim(),
+                    Display = $"{DeviceValueText.Simple(kv.Key, kv.Value.Value) ?? ""} {DeviceValueText.Detail(kv.Key, kv.Value.Detail) ?? ""}".Trim(),
                     CategoryTitle = category,
                     CategoryRank = rank,
                 };

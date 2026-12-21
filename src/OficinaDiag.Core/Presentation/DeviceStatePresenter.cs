@@ -100,7 +100,8 @@ public static class DeviceStatePresenter
             // a leitura existe mas falhou ou ficou por correr — conta para
             // a cobertura e segura a nota provisória com o motivo visível.
             if (check.Status == "unavailable") continue;
-            var text = HumanText(check);
+            if (IsTechnicalOnlyReading(key, check)) continue;
+            var text = HumanText(key, check);
             if (string.IsNullOrWhiteSpace(text)) continue;
             if (!grouped.TryGetValue(group, out var entries)) grouped[group] = entries = [];
             entries.Add(new Entry(key, check.Status, text, ZoneMap.ForTest(key)));
@@ -385,6 +386,9 @@ public static class DeviceStatePresenter
         || key.StartsWith("service.", StringComparison.Ordinal)
         || key is "power.session" or "perf.session" or "perf.workload" or "logs.bugreport";
 
+    private static bool IsTechnicalOnlyReading(string key, CheckResult check) =>
+        check.Status == "info" && key is "device.baseband" or "device.wifi" or "device.bluetooth";
+
     private static bool TryGroup(string key, out GroupId group)
     {
         group = key switch
@@ -467,20 +471,28 @@ public static class DeviceStatePresenter
         || key.StartsWith("sensor.", StringComparison.Ordinal)
         || key.StartsWith("checklist.", StringComparison.Ordinal);
 
-    private static string HumanText(CheckResult check)
+    private static string HumanText(string key, CheckResult check)
     {
-        var value = check.Value?.Trim() ?? "";
-        var detail = check.Detail?.Trim() ?? "";
+        var value = DeviceValueText.Simple(key, check.Value)?.Trim() ?? "";
+        var detail = DeviceValueText.Detail(key, check.Detail)?.Trim() ?? "";
         if (value.Length == 0) return detail;
-        // «sim»/«não» soltos não dizem nada a quem lê — o detalhe é que
-        // carrega a frase («porta e cabo a carregar», não «sim, porta e cabo…»).
+        // «sim»/«não»/«não testado» soltos não dizem nada a quem lê — o
+        // detalhe é que carrega a frase («porta e cabo a carregar», não
+        // «sim, porta e cabo…»; «Ainda não foi…», não «Não testado, Ainda…»).
         if (detail.Length > 0 && IsTrivialValue(value)) return detail;
         if (detail.Length == 0 || detail.Contains(value, StringComparison.OrdinalIgnoreCase)) return value;
-        return value + ", " + detail;
+        return value + ", " + LowerInitialWhenSentenceStart(detail);
     }
 
+    private static string LowerInitialWhenSentenceStart(string text) =>
+        text.Length > 1 && char.IsUpper(text[0]) && char.IsLower(text[1])
+            ? char.ToLowerInvariant(text[0]) + text[1..]
+            : text;
+
     private static bool IsTrivialValue(string value) =>
-        value.Length <= 4 && value.ToLowerInvariant() is "sim" or "não" or "nao" or "yes" or "no" or "ok" or "sí" or "si" or "oui" or "non";
+        value.Equals("não testado", StringComparison.OrdinalIgnoreCase)
+        || value.Equals("não visto", StringComparison.OrdinalIgnoreCase)
+        || value.Length <= 4 && value.ToLowerInvariant() is "sim" or "não" or "nao" or "yes" or "no" or "ok" or "sí" or "si" or "oui" or "non";
 
     private static string SummaryFor(GroupId group, string status, Entry culprit, List<Entry> entries)
     {
@@ -617,16 +629,20 @@ public static class DeviceStatePresenter
     private static string TechnicalLine(string key, CheckResult check)
     {
         var status = check.Status.ToUpperInvariant();
-        var text = HumanText(check);
+        // No perfil Técnico o token cru é informação (orange, SM-A105FN,
+        // release-keys). A tradução pertence às camadas simples; misturar as
+        // duas tornava impossível comparar uma linha com o dump original.
+        var value = check.Value?.Trim() ?? "";
+        var detail = check.Detail?.Trim() ?? "";
+        var text = value.Length == 0 ? detail
+            : detail.Length == 0 || detail.Contains(value, StringComparison.OrdinalIgnoreCase) ? value
+            : value + ", " + detail;
         return string.IsNullOrWhiteSpace(text) ? $"{key}  [{status}]" : $"{key}  {text}  [{status}]";
     }
 
     private static string DeviceName(DeviceReport report)
     {
-        var name = !string.IsNullOrWhiteSpace(report.Device.MarketingName)
-            ? report.Device.MarketingName!
-            : string.Join(' ', new[] { report.Device.Brand, report.Device.Model }
-                .Where(p => !string.IsNullOrWhiteSpace(p)));
+        var name = DeviceNames.Full(report.Device);
         return name.Length > 0 ? name : L10n.T("state.device.unknown");
     }
 

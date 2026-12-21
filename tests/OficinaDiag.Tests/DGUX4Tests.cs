@@ -147,11 +147,12 @@ public sealed class DGUX4Tests
     public void AndroidComVersaoECompativel()
     {
         var report = Android();
+        report.Device.Brand = "samsung";
         report.Device.MarketingName = "Galaxy A15";
         report.Device.OsVersion = "14";
         var plan = InstallPlanner.Build(report);
         Assert.Equal(CorujaCompatibility.Compatible, plan.Compatibility);
-        Assert.Equal("Galaxy A15", plan.DeviceName);
+        Assert.Equal("Samsung Galaxy A15", plan.DeviceName);
         Assert.Equal("14", plan.AndroidVersion);
     }
 

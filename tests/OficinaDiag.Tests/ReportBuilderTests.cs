@@ -14,6 +14,24 @@ public class ReportBuilderTests
     };
 
     [Fact]
+    public void RelatorioClienteTraduzValoresENomeComercial()
+    {
+        var r = Sample();
+        r.Device.Brand = "samsung";
+        r.Device.Model = "SM-A105FN";
+        r.Device.MarketingName = "Galaxy A10";
+        r.Set("battery.health", "warn", "overheat");
+
+        var html = ReportBuilder.ToClientHtml(r, new ReportBuilder.ClientDisclosure());
+
+        Assert.Contains("Samsung Galaxy A10", html);
+        Assert.DoesNotContain("SM-A105FN", html);
+        Assert.Contains("Sobreaquecida", html);
+        Assert.DoesNotContain("overheat", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Samsung Galaxy A10 (SM-A105FN)", ReportBuilder.ToHtml(r));
+    }
+
+    [Fact]
     public void FotosIlegiveis_NaoDesaparecemSemRasto()
     {
         var r = Sample();

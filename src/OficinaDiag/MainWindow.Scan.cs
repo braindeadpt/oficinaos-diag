@@ -153,7 +153,7 @@ public partial class MainWindow : Window
                 // identificador — não se assume que são do aparelho que
                 // acabou de ligar: o técnico confirma antes de copiar os
                 // dados manuais para o scan novo.
-                var nome = fresh.Device.MarketingName ?? fresh.Device.Model ?? scannedId;
+                var nome = DeviceNames.Full(fresh.Device) is { Length: > 0 } deviceName ? deviceName : scannedId;
                 var resp = MessageBox.Show(this, L10n.F("scan.manual.prompt", nome),
                     L10n.T("scan.manual.title"),
                     MessageBoxButton.YesNoCancel, MessageBoxImage.Question);

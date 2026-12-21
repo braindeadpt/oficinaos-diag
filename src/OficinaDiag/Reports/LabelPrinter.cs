@@ -19,7 +19,7 @@ public static class LabelPrinter
     public static FrameworkElement BuildVisual(DeviceReport r)
     {
         var grade = r.Results.TryGetValue("grade.overall", out var g) ? g.Value ?? "—" : "—";
-        var model = r.Device.MarketingName ?? r.Device.Model ?? "?";
+        var model = DeviceNames.Full(r.Device) is { Length: > 0 } name ? name : "?";
         var serial = r.Device.Serial ?? "?";
         var payload = $"OFDIAG|{serial}|{grade}|{r.CollectedAt:yyyyMMdd}";
 

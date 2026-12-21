@@ -61,6 +61,17 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
+    public void NaoVistoDoChecklistNaoAbafaODetalheNaCopia()
+    {
+        var r = RelatorioBase();
+        r.Set("checklist.sim_tray", "skipped", "não visto", "Gaveta SIM");
+        var state = DeviceStatePresenter.Build(r);
+        var sim = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.sim"));
+        Assert.Equal("Gaveta SIM", sim.Summary);
+        Assert.DoesNotContain("não visto", sim.Summary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void DetalheIgualAoResumoNaoSeRepeteNaExpansao()
     {
         var r = RelatorioBase();
@@ -478,6 +489,9 @@ public sealed class DGUXStateTests
         var screen = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.screen"));
         Assert.Equal("skipped", screen.Status);
         Assert.True(screen.CanTest);
+        Assert.DoesNotContain("—", screen.Summary);
+        if (L10n.Current == "pt")
+            Assert.Equal("Ainda não foi feito o teste interativo do ecrã", screen.Summary);
     }
 
     [Fact]
@@ -545,5 +559,130 @@ public sealed class DGUXStateTests
             DeviceStatePresenter.Build(RelatorioBase()), "Loja Centro");
         Assert.Equal(94, customer.BatteryPercent);
         Assert.Equal(L10n.T("client.battery.good"), customer.BatterySummary);
+    }
+
+    [Theory]
+    [InlineData("SM-A105F")]
+    [InlineData("SM-A105FN")]
+    [InlineData("SM-A105G")]
+    [InlineData("SM-A105M")]
+    public void TabelaResolveGalaxyA10NasVariantesDoAparelhoDoDono(string codigo)
+    {
+        Assert.Equal("Galaxy A10", ModelNameTable.Lookup(codigo));
+    }
+
+    [Theory]
+    [InlineData("good", "Boa")]
+    [InlineData("overheat", "Sobreaquecida")]
+    [InlineData("dead", "Avariada")]
+    [InlineData("over-voltage", "Tensão excessiva")]
+    [InlineData("cold", "Fria")]
+    [InlineData("failure", "Falha")]
+    [InlineData("unknown", "Desconhecida")]
+    [InlineData("valor-que-o-kernel-inventou", "Desconhecida")]
+    public void EstadosDeBateriaEmInglesTemTraducaoSimples(string cru, string esperado)
+    {
+        Assert.Equal(esperado, DeviceValueText.Simple("battery.health", cru));
+    }
+
+    [Fact]
+    public void PercentagemDeBateriaIosNaoViraDesconhecida()
+    {
+        Assert.Equal("74%", DeviceValueText.Simple("battery.health", "74%"));
+    }
+
+    [Theory]
+    [InlineData("battery.status", "charging", "a carregar")]
+    [InlineData("battery.status", "valor-inventado", "desconhecido")]
+    [InlineData("battery.technology", "Li-ion", "iões de lítio")]
+    [InlineData("battery.technology", "valor-inventado", "desconhecida")]
+    public void EnumsDeBateriaForaDaTabelaCaemNaReserva(string key, string cru, string esperado)
+    {
+        Assert.Equal(esperado, DeviceValueText.Simple(key, cru));
+    }
+
+    [Fact]
+    public void ValoresCruEmInglesNaoChegamAoPerfilSimples()
+    {
+        var r = RelatorioBase();
+        r.Device.Brand = "samsung";
+        r.Device.Model = "SM-A105FN";
+        r.Device.MarketingName = "Galaxy A10";
+        r.Set("battery.health", "warn", "overheat");
+        r.Set("device.sim", "fail", "NETWORK_LOCKED", "operadora: MEO");
+        r.Set("security.bootloader", "warn", "orange",
+            "Bootloader verification state (green = stock, locked)");
+        r.Set("security.build", "warn", "test-keys", "Test-keys build — software modificado");
+        r.Set("security.selinux", "warn", "Permissive", "SELinux desativado — software modificado");
+        r.Set("logs.crashes", "warn", "2 app crashes, 5 ANRs, 8 de sistema",
+            "falhas repetidas de componentes de sistema — investigar");
+        r.Set("security.audit.permissions", "warn", "2 apps com permissões sensíveis",
+            "com.exemplo.loja: android.permission.SEND_SMS — SMS/contactos fora da loja oficial: rever instalação");
+
+        var state = DeviceStatePresenter.Build(r);
+        var visivel = string.Join('\n',
+            new[] { state.DeviceName, state.Headline, state.Subtitle }
+                .Concat(state.Facts.Select(f => f.Label + " " + f.Value))
+                .Concat(state.Items.SelectMany(i => new[] { i.Title, i.Summary, i.Detail })));
+
+        foreach (var cru in new[]
+        {
+            "overheat", "NETWORK_LOCKED", "Bootloader verification state", "test-keys",
+            "Permissive", "app crashes", "ANRs", "SM-A105FN", "android.permission", "com.exemplo",
+        })
+            Assert.DoesNotContain(cru, visivel, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Equal("Samsung Galaxy A10", state.DeviceName);
+        Assert.Contains("Sobreaquecida", visivel);
+        Assert.Contains("bloqueado à operadora", visivel);
+        Assert.Contains("desbloqueado", visivel);
+        Assert.Contains("compilação de teste", visivel);
+        Assert.Contains("modo permissivo", visivel);
+        Assert.Contains("falhas de aplicações: 2", visivel);
+        Assert.Contains("SMS/contactos fora da loja oficial", visivel);
+    }
+
+    [Fact]
+    public void IdentificadoresDeRedeInfoFicamSoNoPerfilTecnico()
+    {
+        var r = RelatorioBase();
+        r.Set("device.wifi", "info", "AA:BB:CC:DD:EE:FF");
+        r.Set("device.bluetooth", "info", "11:22:33:44:55:66");
+        r.Set("device.baseband", "info", "A105FXXU3CVD2");
+
+        var state = DeviceStatePresenter.Build(r);
+        var visivel = string.Join('\n', state.Items.SelectMany(i => new[] { i.Title, i.Summary, i.Detail }));
+
+        Assert.DoesNotContain("AA:BB:CC:DD:EE:FF", visivel);
+        Assert.DoesNotContain("11:22:33:44:55:66", visivel);
+        Assert.DoesNotContain("A105FXXU3CVD2", visivel);
+        Assert.Contains(state.TechnicalLines, l => l.Contains("AA:BB:CC:DD:EE:FF", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LinhasTecnicasPodemManterCodigoETokenCru()
+    {
+        var r = RelatorioBase();
+        r.Device.Model = "SM-A105FN";
+        r.Device.MarketingName = "Galaxy A10";
+        r.Set("security.bootloader", "warn", "orange", "nota técnica");
+
+        var state = DeviceStatePresenter.Build(r);
+
+        Assert.Contains(state.TechnicalLines,
+            l => l.StartsWith("security.bootloader", StringComparison.Ordinal) && l.Contains("orange", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NaoTestadoUsaODetalheSemTextoGeradoRedundante()
+    {
+        var r = RelatorioBase();
+        r.Set("checklist.sim_tray", "skipped", "não testado", "Ainda não foi verificada a gaveta SIM");
+
+        var state = DeviceStatePresenter.Build(r);
+        var sim = Assert.Single(state.Items, i => i.Title == L10n.T("state.item.sim"));
+
+        Assert.Equal("Ainda não foi verificada a gaveta SIM", sim.Summary);
+        Assert.DoesNotContain("Não testado,", sim.Summary, StringComparison.OrdinalIgnoreCase);
     }
 }

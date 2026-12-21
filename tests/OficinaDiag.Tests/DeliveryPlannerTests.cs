@@ -146,4 +146,24 @@ public sealed class DeliveryPlannerTests
         Assert.Equal(DeliveryVerdict.RetestNeeded, row.Verdict);
         Assert.False(row.Improved);
     }
+
+    [Fact]
+    public void ComparacaoTraduzEstadosDeBateriaESemLeituraNaoUsaTravessao()
+    {
+        var before = new DeviceReport();
+        before.Set("battery.health", "warn", "overheat");
+        var now = new DeviceReport();
+        now.Set("battery.health", "pass", "good");
+
+        var row = Assert.Single(DeliveryPlanner.Build(now, before).Rows, r => r.TestKey == "battery.health");
+
+        Assert.Equal("Sobreaquecida", row.Before);
+        Assert.Equal("Boa", row.Now);
+
+        var semAgora = new DeviceReport();
+        var rowSemLeitura = Assert.Single(DeliveryPlanner.Build(semAgora, before).Rows,
+            r => r.TestKey == "battery.health");
+        Assert.Equal(L10n.T("delivery.noReading"), rowSemLeitura.Now);
+        Assert.DoesNotContain("—", rowSemLeitura.Now);
+    }
 }

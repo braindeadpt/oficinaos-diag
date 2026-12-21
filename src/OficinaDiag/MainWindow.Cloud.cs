@@ -23,7 +23,7 @@ public partial class MainWindow : Window
         // relatório: em modos de firmware o mesmo aparelho apresenta outro
         // identificador USB e um falso mismatch é a norma, não a exceção.
         var mismatch = !Devices.DeviceIds.Same(_reportDeviceId, _current?.Id);
-        var identidade = $"{_report.Device.Brand} {_report.Device.Model}".Trim();
+        var identidade = Devices.DeviceNames.Full(_report.Device);
         if (!string.IsNullOrWhiteSpace(_report.Device.Serial))
             identidade += $" — {_report.Device.Serial}";
         var dlg = new SendDialog(_report.Purpose, identidade, mismatch) { Owner = this };

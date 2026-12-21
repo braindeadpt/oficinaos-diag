@@ -120,7 +120,9 @@ public sealed class GraderTests
         // (o bug do parser fingia health="" → warn → C em aparelhos saudáveis).
         var r = Report();
         r.Set("battery.health", "warn", "overheat");
-        Assert.Equal("C", Grader.Compute(r).Grade);
+        var g = Grader.Compute(r);
+        Assert.Equal("C", g.Grade);
+        Assert.Contains(g.Reasons, x => x.Contains("Sobreaquecida") && !x.Contains("overheat"));
     }
 
     [Fact]

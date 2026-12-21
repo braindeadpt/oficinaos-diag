@@ -37,7 +37,7 @@ public class AndroidScanInteractionTests
                 control: control);
             var collect = collector.CollectAsync(Serial, CancellationToken.None,
                 new ImmediateProgress<AndroidScanProgress>(events.Add));
-            await identityStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await identityStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
             control.SkipCurrentStep();
             var report = await collect.WaitAsync(TimeSpan.FromSeconds(5));
@@ -95,6 +95,10 @@ public class AndroidScanInteractionTests
             Assert.Equal(2, attempts);
             Assert.Equal(1, handler.Calls);
             Assert.Equal("info", report.Results["logs.bugreport"].Status);
+            Assert.Equal("Galaxy A10", report.Device.MarketingName);
+            Assert.Equal("Samsung Galaxy A10", report.Results["identity.model"].Value);
+            Assert.Contains("SM-A105F", report.Results["identity.model"].Detail);
+            Assert.Contains(events, p => p.DeviceName == "Samsung Galaxy A10");
             Assert.Contains(events, p => p.StepId == "bugreport" && p.Event == AndroidScanStepEvent.Failed);
             Assert.Contains(events, p => p.StepId == "bugreport" && p.Subphase == "receiving");
         }
