@@ -30,7 +30,7 @@ public sealed record ScanProgressSnapshot(
     bool StillWorking,
     bool ExceededEstimate,
     string? Error,
-    double Percent);
+    double? Percent);
 
 /// <summary>
 /// Transforma eventos finos do coletor no estado estável do ecrã. O relógio é
@@ -109,8 +109,11 @@ public sealed class ScanProgressPresenter
                 break;
             case AndroidScanStepEvent.Updated:
                 _subphase = progress.Subphase ?? _subphase;
-                _bytesReceived = progress.BytesReceived ?? _bytesReceived;
-                _bytesEstimated = progress.BytesEstimated ?? _bytesEstimated;
+                // Null também é informação: na nova tentativa o zip ainda não
+                // existe. Preservar os bytes da tentativa anterior fazia a
+                // barra recomeçar a meio sem prova nenhuma.
+                _bytesReceived = progress.BytesReceived;
+                _bytesEstimated = progress.BytesEstimated;
                 // Uma nova tentativa começa com updates da subfase, sem novo
                 // Started — o cartão de erro tem de sair quando o trabalho retoma.
                 _error = null;
@@ -118,6 +121,12 @@ public sealed class ScanProgressPresenter
             case AndroidScanStepEvent.Skipped:
                 Close(progress.StepId, ScanStepVisualState.Skipped);
                 if (_current == progress.StepId) _current = null;
+                // O salto é a decisão final sobre o erro — o cartão não pode
+                // continuar pendurado no ecrã depois de o passo fechar.
+                _error = null;
+                _subphase = null;
+                _bytesReceived = null;
+                _bytesEstimated = null;
                 break;
             case AndroidScanStepEvent.Failed:
                 _error = progress.Error ?? "unknown";
@@ -133,7 +142,7 @@ public sealed class ScanProgressPresenter
     public ScanProgressSnapshot Finish(DateTimeOffset now)
     {
         if (_current is not null && !_terminal.Contains(_current))
-            Close(_current, ScanStepVisualState.Done);
+            Close(_current, _error is null ? ScanStepVisualState.Done : ScanStepVisualState.Error);
         _current = null;
         _subphase = null;
         _error = null;
@@ -166,7 +175,19 @@ public sealed class ScanProgressPresenter
         var silent = _current is not null && now - _lastEventAt >= SilenceBeforeStillWorking;
         var exceeded = _current is not null && elapsed > EstimatedTotal;
         var completedCount = rows.Count(r => r.State is ScanStepVisualState.Done or ScanStepVisualState.Skipped);
-        var percent = _steps.Count == 0 ? 0 : completedCount * 100.0 / _steps.Count;
+        // Só há percentagem quando há medida real ou quando o passo em curso
+        // já não está em curso. Enquanto um passo corre sem bytes/fase
+        // mensurável, a UI mostra indeterminado — uma barra inventada pelo
+        // relógio voltava a parecer progresso onde não havia prova nenhuma.
+        double? percent = null;
+        if (_steps.Count > 0 && _current is null)
+            percent = completedCount * 100.0 / _steps.Count;
+        else if (_steps.Count > 0
+            && _bytesReceived is { } received && _bytesEstimated is { } estimated && estimated > 0)
+        {
+            var fraction = Math.Clamp(received / (double)estimated, 0, 0.98);
+            percent = (completedCount + fraction) * 100.0 / _steps.Count;
+        }
         return new ScanProgressSnapshot(
             _deviceName,
             rows,
