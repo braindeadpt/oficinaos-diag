@@ -130,7 +130,8 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             if (_vm.PendingConfirmation is not null) _vm.ResolveConfirmation(false);
             else await RequestEmbeddedCloseAsync();
         }
-        else if (e.Key == System.Windows.Input.Key.Enter && e.OriginalSource is TextBox { AcceptsReturn: false }
+        else if (e.Key == System.Windows.Input.Key.Enter
+                 && (e.OriginalSource is TextBox { AcceptsReturn: false } || e.OriginalSource is PasswordBox)
                  && PrimaryBtn.IsEnabled && PrimaryBtn.Visibility == Visibility.Visible
                  && _vm.PendingConfirmation is null)
         {

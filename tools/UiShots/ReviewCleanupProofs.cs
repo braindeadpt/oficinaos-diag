@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using OficinaDiag;
 using OficinaDiag.Cloud;
 using OficinaDiag.Devices;
@@ -50,6 +51,22 @@ internal static partial class Program
     }
     """;
 
+    private const string ManifestoCorujaPassword = """
+    {
+      "schemaVersion": 1, "id": "test.uishots.review.password", "version": "1.0.0",
+      "product": null, "platforms": ["android"], "profiles": [],
+      "inputs": [
+        { "id": "segredo", "type": "text", "required": false, "label": "maint.apps", "sensitive": true }
+      ],
+      "prechecks": [],
+      "steps": [
+        { "action": "android.getprop", "params": { "property": "ro.build.version.release" },
+          "label": "coruja.step.install", "onFail": "stop", "timeoutMs": 8000 }
+      ],
+      "title": "coruja.recipe.title", "summary": "coruja.recipe.summary", "estimatedSeconds": 60
+    }
+    """;
+
     private static void ProvarLimpezasDaRevisao()
     {
         Console.WriteLine("== limpezas apontadas na revisão ==");
@@ -65,6 +82,7 @@ internal static partial class Program
         ProvarFechoPendenteNoExperimenteAgora();
         ProvarFechoPendenteNaInicializacaoCoruja();
         ProvarFechoPendenteNoAvancoCoruja();
+        ProvarEnterNumaPasswordBoxActivaPrimario();
     }
 
     private static void ProvarFechoDoDonoDuranteConfirmacao()
@@ -439,12 +457,63 @@ internal static partial class Program
         }
     }
 
+    private static void ProvarEnterNumaPasswordBoxActivaPrimario()
+    {
+        var main = new MainWindow();
+        Abrir(main);
+        var anterior = Application.Current.MainWindow;
+        Application.Current.MainWindow = main;
+        var (receita, aparelho) = NovaJanelaCorujaComLeiturasPresas(ManifestoCorujaPassword);
+        try
+        {
+            var install = (InstallView)main.FindName("InstallScreen")!;
+            // Sem navegação a vista de instalação arranca colapsada e a árvore
+            // visual do fluxo nunca materializa os campos — a prova precisa deles.
+            install.Visibility = Visibility.Visible;
+            Action<FrameworkElement> show = content => Ux6Invoke(install, "ShowFlow", content);
+            _ = (Task)Ux6Invoke(receita, "ShowEmbeddedAsync", show, null)!;
+            var vm = (RecipeRunViewModel)receita.DataContext;
+            var inputsProntos = Esperar(() => vm.State == RecipeRunViewState.Inputs
+                && InstallFlow(main) is { } flow && Descendentes<PasswordBox>(flow).Any(), 5000);
+            if (!inputsProntos)
+                Console.WriteLine($"    diagnóstico: estado={vm.State} " +
+                    $"fluxo={(InstallFlow(main)?.Content is null ? "vazio" : "cheio")} " +
+                    $"passwords={(InstallFlow(main) is { } h ? Descendentes<PasswordBox>(h).Count() : -1)} " +
+                    $"linhas={vm.InputRows.Count} installVisível={install.IsVisible}");
+            Verificar("revisão: password embutida presente nos inputs", inputsProntos);
+            var flowHost = InstallFlow(main);
+            var box = flowHost is null ? null : Descendentes<PasswordBox>(flowHost).FirstOrDefault();
+            var primary = (Button)receita.FindName("PrimaryBtn")!;
+            Verificar("revisão: primário visível antes do Enter na password",
+                box is not null && primary.IsEnabled && primary.Visibility == Visibility.Visible);
+            if (box is null) return;
+
+            var source = PresentationSource.FromVisual(box) ?? PresentationSource.FromVisual(main);
+            var enter = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+            };
+            box.RaiseEvent(enter);
+
+            Verificar("revisão: Enter na password fica tratado", enter.Handled);
+            Verificar("revisão: Enter na password activa o primário",
+                Esperar(() => vm.State == RecipeRunViewState.Plan, 5000));
+        }
+        finally
+        {
+            aparelho.LibertarLeitura();
+            Application.Current.MainWindow = anterior;
+            Fechar(receita);
+            Fechar(main);
+        }
+    }
+
     private static (RecipeRunWindow Janela, AparelhoReceita Aparelho) NovaJanelaCorujaComLeiturasPresas(string manifesto)
     {
         var aparelho = new AparelhoReceita { BloquearLeituras = true };
         var journal = JournalNovo();
         var exec = aparelho.Exec;
-        var engine = new RecipeEngine(exec, journal: journal);
+        var engine = new RecipeEngine(exec, licenseGate: new GateCorujaCaptura(), journal: journal);
         var janela = new RecipeRunWindow(RecipeLoader.Load(manifesto), engine, journal, new RecipeRunRequest
         {
             TargetSerial = SerialReceita,
