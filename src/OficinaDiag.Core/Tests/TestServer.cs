@@ -134,7 +134,9 @@ public sealed class TestServer : IDisposable
         return VirtualHints.Any(text.Contains);
     }
 
-    private static IPAddress? ResolveLanAddress() =>
+    // Interno para o teste da decisão de bind — a prova de que a app real
+    // continua a escolher a LAN faz-se sem abrir socket nenhum.
+    internal static IPAddress? ResolveLanAddress() =>
         PickBestLanIp(NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up
                 && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
@@ -213,6 +215,21 @@ public sealed class TestServer : IDisposable
 
     /// <summary>Returns false se a página ou as decisões não estiverem junto ao exe.</summary>
     public TestServer(TestSession session = TestSession.DeviceTest, string? staticPage = null)
+        : this(false, session, staticPage)
+    {
+    }
+
+    /// <summary>
+    /// <paramref name="bindLoopback"/> = true é só para testes: o bind LAN é
+    /// o que dispara o prompt da firewall do Windows em cada `dotnet test`
+    /// (as regras são por caminho do exe — um prompt por clone×configuração,
+    /// para sempre, quando ninguém responde). Os testes correm em loopback
+    /// dentro do próprio processo e não precisam de rede nenhuma. Interno +
+    /// InternalsVisibleTo — um parâmetro, não uma variável de ambiente, para
+    /// ninguém o ligar por engano na app real (que ficava sem o caminho do
+    /// QR/Wi-Fi do iPhone sem aviso).
+    /// </summary>
+    internal TestServer(bool bindLoopback, TestSession session = TestSession.DeviceTest, string? staticPage = null)
     {
         _session = session;
         _staticPage = staticPage;
@@ -245,7 +262,9 @@ public sealed class TestServer : IDisposable
         // (iPhone/Wi-Fi) e o loopback do `adb reverse` (Secure Context para
         // o microfone) — nunca em Any: enquanto o filtro de origem não corre,
         // uma NIC pública ou VPN ficava com a porta aberta.
-        _bindAddress = ResolveLanAddress() ?? IPAddress.Loopback;
+        _bindAddress = bindLoopback
+            ? IPAddress.Loopback
+            : ResolveLanAddress() ?? IPAddress.Loopback;
         _listener = new TcpListener(_bindAddress, 0);
     }
 
