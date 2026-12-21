@@ -5,6 +5,7 @@ using OficinaDiag.Devices;
 using OficinaDiag.History;
 using OficinaDiag.Presentation;
 using OficinaDiag.Profiles;
+using OficinaDiag.Cloud;
 using OficinaDiag.Views;
 
 namespace UiShots;
