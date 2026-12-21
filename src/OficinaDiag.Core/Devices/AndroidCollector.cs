@@ -182,6 +182,17 @@ public sealed class AndroidCollector
                     AndroidScanStepEvent.Skipped));
                 return false;
             }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Uma exceção inesperada num passo não pode deitar fora a
+                // recolha inteira nem passar em silêncio: o passo degrada-se
+                // com evento de falha e o relatório sai «incompleto» a nomeá-lo
+                // — nunca «completo» com um passo que rebentou a meio.
+                degradedSteps.Add(id);
+                progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps,
+                    AndroidScanStepEvent.Failed, Error: ex.GetType().Name));
+                return false;
+            }
             finally
             {
                 _stepToken = previousToken;
@@ -1294,10 +1305,14 @@ public sealed class AndroidCollector
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(BugreportMarkerPath(serial, Environment.ProcessId), "");
             }
-            catch
+            catch (Exception ex)
             {
+                // O tipo da exceção fica no detalhe técnico: «disco cheio»
+                // (IOException) e «sem permissões» (UnauthorizedAccess) pedem
+                // ações diferentes do operador, e o suporte precisa de os
+                // distinguir sem adivinhar.
                 return await BugreportFailureAsync(r, "temp-unavailable", "pasta temporária inacessível",
-                    "não foi possível escrever na pasta temporária — contagens profundas indisponíveis",
+                    $"não foi possível escrever na pasta temporária ({ex.GetType().Name}) — contagens profundas indisponíveis",
                     progress, stepNumber, totalSteps, attempt);
             }
 
