@@ -80,7 +80,8 @@ public partial class MainWindow : Window
                 TargetSerial = serial,
                 Model = _current.Label,
                 Platform = RecipePlatform.Android,
-            }, preset, () => new DeviceExec(_adbPath), _report.Maintenance) { Owner = this };
+            }, preset, () => new DeviceExec(_adbPath), _report.Maintenance,
+                profile: _profile) { Owner = this };
             window.ShowDialog();
 
             var result = window.Result;

@@ -53,42 +53,66 @@ public partial class MainWindow : Window
 
     private async void LogSend_Click(object sender, RoutedEventArgs e)
     {
+        LogButton.IsEnabled = false;
+        Log(L10n.T("log.log.sending"));
+        try
+        {
+            var sent = await SendSupportLogAsync(null);
+            if (!sent) Log(L10n.F("log.log.fail", "—"));
+        }
+        finally { LogButton.IsEnabled = true; }
+    }
+
+    /// <summary>
+    /// Envia a cauda do registo da app à Cloud para o suporte — a mesma
+    /// preparação do botão «enviar registo» (rotação, DPAPI, corte de 200k),
+    /// com um contexto extra opcional no topo (por exemplo o erro da
+    /// instalação). Devolve verdade quando a Cloud aceitou.
+    /// </summary>
+    private async Task<bool> SendSupportLogAsync(string? extraContext)
+    {
         try
         {
             var path = OficinaDiag.Log.AppLog.FilePath;
-            if (!File.Exists(path)) { Log(L10n.T("log.log.none")); return; }
-            string tail;
-            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var sr = new StreamReader(fs))
+            if (!File.Exists(path) && extraContext is null) { Log(L10n.T("log.log.none")); return false; }
+            var tail = "";
+            if (File.Exists(path))
             {
-                tail = await sr.ReadToEndAsync();
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var sr = new StreamReader(fs))
+                {
+                    tail = await sr.ReadToEndAsync();
+                }
+                // Após uma rotação o histórico recente está em diag.log.1 —
+                // juntar antes do corte para o suporte não perder os erros.
+                if (File.Exists(path + ".1"))
+                {
+                    using var fsPrev = new FileStream(path + ".1", FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    using var srPrev = new StreamReader(fsPrev);
+                    tail = await srPrev.ReadToEndAsync() + tail;
+                }
+                // O ficheiro local está protegido em DPAPI; o upload de suporte
+                // é explícito, por isso é aqui — e só aqui — que volta a texto.
+                tail = OficinaDiag.Log.LogFile.DecodeText(tail);
             }
-            // Após uma rotação o histórico recente está em diag.log.1 —
-            // juntar antes do corte para o suporte não perder os erros.
-            if (File.Exists(path + ".1"))
-            {
-                using var fsPrev = new FileStream(path + ".1", FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var srPrev = new StreamReader(fsPrev);
-                tail = await srPrev.ReadToEndAsync() + tail;
-            }
-            // O ficheiro local está protegido em DPAPI; o upload de suporte é
-            // explícito, por isso é aqui — e só aqui — que volta a texto.
-            tail = OficinaDiag.Log.LogFile.DecodeText(tail);
+            if (!string.IsNullOrWhiteSpace(extraContext))
+                tail = extraContext + "\n\n—— registo da app ——\n" + tail;
             // A Cloud recusa logs vazios ou acima de 200k — corta para a
             // cauda (com marcador) ou devolve null quando não há nada.
             var preparado = Cloud.IntakeRules.PrepareLogForUpload(tail);
-            if (preparado is null) { Log(L10n.T("log.log.none")); return; }
-            tail = preparado;
+            if (preparado is null) { Log(L10n.T("log.log.none")); return false; }
             var hint = _report is not null
                 ? $"{_report.Platform} {_report.Device.Brand} {_report.Device.Model} {_report.Device.Os} {_report.Device.OsVersion}".Trim()
                 : _current?.Label;
-            LogButton.IsEnabled = false;
-            Log(L10n.T("log.log.sending"));
-            var (ok, msg) = await _cloud.SendLogAsync(tail, _report?.ToolVersion ?? "0.1.0", hint);
+            var (ok, msg) = await _cloud.SendLogAsync(preparado, _report?.ToolVersion ?? "0.1.0", hint);
             Log(ok ? $"{msg}" : L10n.F("log.log.fail", msg));
+            return ok;
         }
-        catch (Exception ex) { Log(L10n.F("log.log.fail", ex.Message)); }
-        finally { LogButton.IsEnabled = true; }
+        catch (Exception ex)
+        {
+            Log(L10n.F("log.log.fail", ex.Message));
+            return false;
+        }
     }
 
     private void Config_Click(object sender, RoutedEventArgs e)

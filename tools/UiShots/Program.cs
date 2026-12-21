@@ -506,6 +506,7 @@ internal static partial class Program
             Capturar(() => new TokenDialog(), Path.Combine(destino, $"token-{tema}.png"), 380, 320);
             // a janela de execução de receitas nos cinco estados (DG-2b)
             CapturasReceitas(destino, tema);
+            CapturasCorujaInstall(destino, tema);
             // ecrã curto: força o scroll das Opções (o que o SizeToContent escondia)
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}-curta.png"), 420, 560, LimitarScroll);

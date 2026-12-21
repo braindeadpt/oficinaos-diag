@@ -3,6 +3,7 @@ using System.Windows;
 using OficinaDiag;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Profiles;
 using OficinaDiag.Recipes;
 using OficinaDiag.Recipes.Ui;
 
@@ -141,6 +142,103 @@ internal static partial class Program
             });
     }
 
+    /// <summary>Receita de teste com os inputs da nuvem da família — os mesmos
+    /// rótulos da Coruja real, para o modo simples esconder os campos manuais.</summary>
+    private const string ManifestoCorujaCloud = """
+    {
+      "schemaVersion": 1,
+      "id": "test.uishots.coruja",
+      "version": "1.0.0",
+      "product": "coruja",
+      "platforms": ["android"],
+      "profiles": [],
+      "inputs": [
+        { "id": "cloud_enabled", "type": "boolean", "required": false, "label": "coruja.input.cloud.enabled", "default": "true" },
+        { "id": "cloud_url", "type": "text", "required": false, "label": "coruja.input.cloud.url" },
+        { "id": "cloud_key", "type": "text", "required": false, "label": "coruja.input.cloud.key", "sensitive": true },
+        { "id": "cloud_elder", "type": "text", "required": false, "label": "coruja.input.cloud.elder" }
+      ],
+      "prechecks": [],
+      "steps": [
+        {
+          "action": "android.getprop",
+          "params": { "property": "ro.build.version.release" },
+          "label": "maint.snap.uptime",
+          "onFail": "stop",
+          "timeoutMs": 8000
+        }
+      ],
+      "title": "maint.title",
+      "summary": "maint.desc",
+      "estimatedSeconds": 15
+    }
+    """;
+
+    /// <summary>Capturas dos estados novos do DG-FIX PR5: código de ligação da
+    /// família nos inputs e a falha simples com detalhe/ações no fim.</summary>
+    private static void CapturasCorujaInstall(string destino, string tema)
+    {
+        // Inputs — modo balcão: um único código em vez de URL/chave/identificador.
+        Capturar(() => NovaJanelaCoruja(out _, falhaLeitura: false),
+            Path.Combine(destino, $"recipe-coruja-inputs-{tema}.png"), 640, 680,
+            ajustar: w =>
+            {
+                var vm = VmDe(w);
+                Verificar($"recipe-coruja-inputs-{tema}: abre nos inputs",
+                    Esperar(() => vm.State == RecipeRunViewState.Inputs, 5000));
+                Verificar($"recipe-coruja-inputs-{tema}: o código substitui os campos manuais",
+                    vm.UsesFamilySetupCode && !vm.InputRows.Any(r => r.Input.LabelKey == "coruja.input.cloud.url"));
+            });
+
+        // Falha — leitura falhada: frase simples, detalhe no expansor e o
+        // «Tentar outra vez» acordado (nada foi escrito no aparelho).
+        Capturar(() => NovaJanelaCoruja(out _, falhaLeitura: true),
+            Path.Combine(destino, $"recipe-coruja-falha-{tema}.png"), 640, 680,
+            ajustar: w =>
+            {
+                var vm = VmDe(w);
+                Verificar($"recipe-coruja-falha-{tema}: abre nos inputs",
+                    Esperar(() => vm.State == RecipeRunViewState.Inputs, 5000));
+                vm.FamilySetupCode = OficinaDiag.Install.CorujaFamilySetupCode.Build(
+                    "https://exemplo.supabase.co", "esta-chave-tem-tamanho-suficiente", "avo-maria");
+                _ = vm.ContinueFromInputsAsync();
+                Verificar($"recipe-coruja-falha-{tema}: o plano aparece",
+                    Esperar(() => vm.State == RecipeRunViewState.Plan, 5000));
+                _ = vm.StartAsync();
+                Verificar($"recipe-coruja-falha-{tema}: a execução termina em falha",
+                    Esperar(() => vm.State == RecipeRunViewState.End, 10000));
+                Verificar($"recipe-coruja-falha-{tema}: a frase simples aparece",
+                    vm.HasEndError && vm.EndErrorSimple is not null);
+                Verificar($"recipe-coruja-falha-{tema}: a repetição é segura em leitura",
+                    vm.CanRetryFailure);
+            });
+    }
+
+    private static RecipeRunWindow NovaJanelaCoruja(out AparelhoReceita aparelho, bool falhaLeitura)
+    {
+        aparelho = new AparelhoReceita { FalharLeituras = falhaLeitura };
+        var journal = JournalNovo();
+        var exec = aparelho.Exec;
+        var engine = new RecipeEngine(exec, licenseGate: new GateCorujaCaptura(), journal: journal);
+        return new RecipeRunWindow(RecipeLoader.Load(ManifestoCorujaCloud), engine, journal, new RecipeRunRequest
+        {
+            TargetSerial = SerialReceita,
+            Model = "Samsung Galaxy A10",
+            Platform = RecipePlatform.Android,
+        }, execFactory: () => exec,
+            profile: UserProfile.Balcao,
+            supportSender: _ => Task.FromResult(true));
+    }
+
+    /// <summary>Claim de captura para a receita paga de teste — sem Cloud.</summary>
+    private sealed class GateCorujaCaptura : ILicenseGate
+    {
+        public Task<LicenseClaim> ClaimAsync(Recipe recipe, string deviceKey, CancellationToken ct = default) =>
+            Task.FromResult(new LicenseClaim("install-captura", null, [], Free: true));
+        public Task CompleteAsync(LicenseClaim claim, CancellationToken ct = default) => Task.CompletedTask;
+        public Task AbortAsync(LicenseClaim claim, CancellationToken ct = default) => Task.CompletedTask;
+    }
+
     private static RecipeRunViewModel VmDe(Window w) => ((RecipeRunWindow)w).ViewModel;
 
     /// <summary>Inputs → plano: o caminho que o técnico faz, conduzido pelo ViewModel.</summary>
@@ -259,6 +357,9 @@ internal static partial class Program
 
         public bool BloquearEscritas { get; init; }
 
+        /// <summary>Leituras falham com erro de aparelho — a captura da falha simples.</summary>
+        public bool FalharLeituras { get; init; }
+
         public DeviceExec Exec => new(_adb, null, Runner);
 
         private ToolProcessResult Runner(string exe, IReadOnlyList<string> args, int timeoutMs,
@@ -277,6 +378,8 @@ internal static partial class Program
             }
 
             string stdout = "";
+            if (FalharLeituras && line.Contains("getprop", StringComparison.Ordinal))
+                return new ToolProcessResult("", "error: device not found", 1, false, false, true);
             if (line.StartsWith("devices", StringComparison.Ordinal))
             {
                 stdout = "List of devices attached\n" + SerialReceita + "\tdevice\n";

@@ -96,7 +96,7 @@ public sealed class ArtifactStore : IRecipeArtifactResolver, IDisposable
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
         || host is "127.0.0.1" or "::1" or "[::1]";
 
-    private static void ValidateEntry(RecipeArtifactEntry entry)
+    internal static void ValidateEntry(RecipeArtifactEntry entry)
     {
         if (!ArtifactIdPattern.IsMatch(entry.Id))
             throw new ArtifactStoreException("invalid-id", "artifactId inválido");
