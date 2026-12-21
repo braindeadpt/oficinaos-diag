@@ -68,7 +68,14 @@ public partial class MainWindow : Window
         HomeScreen.ScanRequested += (_, _) => Scan_Click(ScanButton, new RoutedEventArgs());
         HomeScreen.ScanSkipRequested += (_, _) => _scanControl?.SkipCurrentStep();
         HomeScreen.ScanRetryRequested += (_, _) => ResolveScanFailure(AndroidScanFailureDecision.Retry);
-        HomeScreen.ScanErrorSkipRequested += (_, _) => ResolveScanFailure(AndroidScanFailureDecision.Skip);
+        HomeScreen.ScanErrorSkipRequested += (_, _) =>
+        {
+            // Normalmente há uma decisão pendente no coletor. Se não houver,
+            // o botão continua a fazer aquilo que promete: salta o passo atual
+            // em vez de ser um clique morto.
+            if (!ResolveScanFailure(AndroidScanFailureDecision.Skip))
+                _scanControl?.SkipCurrentStep();
+        };
         StateScreen.NextRequested += (_, next) =>
         {
             if (_busy) return;
