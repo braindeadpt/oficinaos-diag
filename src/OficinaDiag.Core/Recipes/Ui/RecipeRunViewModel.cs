@@ -276,7 +276,8 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         Title = L10n.T(recipe.TitleKey);
         Summary = L10n.T(recipe.SummaryKey);
         DeviceLine = baseRequest.Model + " — " + Redactor.MaskValue(baseRequest.TargetSerial);
-        EstimatedLine = L10n.F("recipe.estimated", recipe.EstimatedSeconds);
+        EstimatedLine = recipe.Product == "coruja" ? CorujaEstimate(recipe.EstimatedSeconds)
+            : L10n.F("recipe.estimated", recipe.EstimatedSeconds);
         foreach (var input in recipe.Inputs.Where(i => !i.Hidden))
         {
             var row = new RecipeInputRow(input);
@@ -308,6 +309,15 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
     public string Summary { get; }
     public string DeviceLine { get; }
     public string EstimatedLine { get; }
+    public bool IsCoruja => _recipe.Product == "coruja";
+    public bool ShowTechnicalDetails => !IsCoruja || _profile == UserProfile.Tecnico;
+
+    internal static string CorujaEstimate(int seconds) => seconds switch
+    {
+        <= 0 => "",
+        < 60 => L10n.T("coruja.run.short"),
+        _ => L10n.F("coruja.run.minutes", 1 + (seconds - 1) / 60)
+    };
 
     public ObservableCollection<RecipeInputRow> InputRows { get; } = [];
     public ObservableCollection<RecipeStepRow> StepRows { get; } = [];
@@ -778,7 +788,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         if (_recipe.Product == "coruja")
         {
             EndSummary = L10n.T("recipe.end.failed.simple");
-            EndErrorSimple = L10n.T(CorujaSimpleErrorKey(ex.Message));
+            EndErrorSimple = CorujaReason(CorujaSimpleErrorKey(ex.Message));
             EndErrorDetail = ex.ToString();
             CanRetryFailure = false;
         }
@@ -819,7 +829,10 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             var technical = FailureTechnicalText(result);
             var simpleKey = CorujaSimpleErrorKey(technical);
             EndSummary = L10n.T("recipe.end.failed.simple");
-            EndErrorSimple = L10n.T(simpleKey);
+            // O registo pode conter avisos anteriores sem relação com a falha.
+            var failed = result.Steps.FirstOrDefault(s => s.Status == RecipeStepRunStatus.Failed);
+            EndErrorSimple = CorujaReason(CorujaSimpleErrorKey($"{result.Error}\n{failed?.Detail}"),
+                StepRows.FirstOrDefault(row => row.DisplayIndex == failed?.DisplayIndex)?.LabelKey);
             EndErrorDetail = technical;
             CanRetryFailure = CanOfferRetry(result, simpleKey);
         }
@@ -888,6 +901,16 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
     private static int Count(RecipeRunResult result, RecipeStepRunStatus status) =>
         result.Steps.Count(s => s.Status == status);
 
+    private static string CorujaReason(string category, string? stepKey = null) => category switch
+    {
+        "recipe.error.catalog" => L10n.T("coruja.run.catalog"),
+        "recipe.error.device" => L10n.T("coruja.run.device"),
+        "recipe.error.network" => L10n.T("coruja.run.network"),
+        _ when stepKey is not null && L10n.T(stepKey) != stepKey =>
+            L10n.F("coruja.run.failedStep", L10n.T(stepKey)),
+        _ => L10n.T("coruja.run.unknown")
+    };
+
     private static string FailureTechnicalText(RecipeRunResult result)
     {
         var lines = new List<string>();
@@ -910,12 +933,12 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
                 "url-not-https", "artifact-invalid", "artefacto falhou", "artifactId inválido",
                 "recipe_signature", "assinatura"))
             return "recipe.error.catalog";
-        if (Has("httprequest", "timeout", "network", "connection", "ligação", "rede",
-                "download", "statuscode", "servidor", "offline"))
-            return "recipe.error.network";
         if (Has("device not found", "unauthorized", "aparelho mudou", "aparelho ligado não",
                 "desapareceu", "no devices", "device offline"))
             return "recipe.error.device";
+        if (Has("httprequest", "timeout", "network", "connection", "ligação", "rede",
+                "download", "statuscode", "servidor", "offline"))
+            return "recipe.error.network";
         return "recipe.error.generic";
     }
 

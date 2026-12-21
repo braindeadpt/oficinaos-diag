@@ -39,6 +39,7 @@ public sealed partial class RecipeRunWindow
         CorujaIntroHint.Text = L10n.T("ux6.intro.hint");
         CorujaOffline.Text = L10n.T("ux6.offline");
         CorujaPlan.Text = L10n.T("ux6.plan");
+        CorujaKeepConnected.Text = L10n.T("coruja.run.keep");
         FamilyCodeValidation.Text = L10n.T("coruja.input.cloud.setupcode.invalid");
     }
 
@@ -53,7 +54,26 @@ public sealed partial class RecipeRunWindow
         RecipeTitle.FontSize = 23;
         RecipeTitle.FontWeight = FontWeights.Bold;
         RecipeDevice.Text = _vm.DeviceLine.Replace(" — ", "   ");
-        RecipeDevice.FontSize = 13;
+        RecipeDevice.SetResourceReference(FontFamilyProperty, "UiFont");
+        RecipeDevice.FontSize = 14;
+        EndPanel.CornerRadius = new CornerRadius(12);
+        EndPanel.Padding = new Thickness(22, 18, 22, 18);
+        EndPanel.Margin = new Thickness(0, 16, 0, 10);
+        EndTitle.FontSize = 19;
+        EndTitle.FontWeight = FontWeights.SemiBold;
+        EndReason.FontSize = 15;
+        EndReason.LineHeight = 23;
+        EndReason.Margin = new Thickness(54, 4, 0, 0);
+        EndDetails.FontSize = 14;
+        EndDetailText.FontSize = 13;
+        EndDetailText.SetResourceReference(FontFamilyProperty, "UiFont");
+        if (!_vm.ShowTechnicalDetails) EndDetails.Visibility = Visibility.Collapsed;
+        // A ação principal fica no fim do grupo, depois de Fechar e das ações auxiliares.
+        RecipeActions.Children.Remove(RetryBtn);
+        RecipeActions.Children.Add(RetryBtn);
+        RetryBtn.Margin = new Thickness(10, 0, 0, 0);
+        RetryBtn.SetResourceReference(StyleProperty, "TermStageButton");
+        RetryBtn.Tag = "ativo";
         RecipeSummary.FontSize = EstimatedLineText.FontSize = 14;
         BindingOperations.ClearBinding(InputsPanel, VisibilityProperty);
         _corujaInputs = new ListCollectionView(_vm.InputRows);
@@ -98,7 +118,9 @@ public sealed partial class RecipeRunWindow
     private void UpdateCorujaProgress()
     {
         if (!_corujaWizard) return;
-        CorujaProgress.Text = _vm.StepRows.FirstOrDefault(row => row.IsRunning)?.Label ?? "";
+        var step = _vm.StepRows.FirstOrDefault(row => row.IsRunning);
+        CorujaProgress.Text = step?.LabelKey is { } key && L10n.T(key) != key
+            ? L10n.T(key) : L10n.T("coruja.run.preparing");
     }
 
     /// <summary>Altera apenas a apresentação da fase. A receita mantém as suas verificações.</summary>
@@ -154,7 +176,7 @@ public sealed partial class RecipeRunWindow
         var family = _vm.InputRows.FirstOrDefault(r => r.Input.LabelKey == "coruja.input.cloud.enabled");
         var connected = family?.BoolValue == true;
         InputsPanel.Visibility = V(editing);
-        CorujaSteps.Visibility = V(state is not (RecipeRunViewState.End or RecipeRunViewState.ResumeOffer));
+        CorujaSteps.Visibility = Visibility.Visible;
         CorujaIntro.Visibility = V(editing && _corujaPhase == 1);
         RecipeInputs.Visibility = V(editing && _corujaPhase is 2 or 3);
         FamilyCodePanel.Visibility = V(editing && _corujaPhase == 3 && connected && _vm.UsesFamilySetupCode);
@@ -162,15 +184,21 @@ public sealed partial class RecipeRunWindow
         InputsHintText.Visibility = Visibility.Collapsed;
         RecipeTitle.Text = _corujaPhase switch
         {
+            4 when _vm.IsRunning => L10n.T("coruja.run.title"),
             2 => L10n.T("ux6.phase2"),
             3 => L10n.T("ux6.phase3"),
             _ => _vm.Title,
         };
-        RecipeSummary.Visibility = V(_corujaPhase == 4);
-        EstimatedLineText.Visibility = V(_corujaPhase == 4);
+        RecipeSummary.Visibility = V(_corujaPhase == 4 && _vm.IsPlan);
+        EstimatedLineText.Visibility = Visibility.Collapsed;
+        CorujaTime.Visibility = V(_vm.EstimatedLine.Length > 0 && !_vm.IsEnd);
+        FailureIcon.Visibility = V(_vm.IsEnd && _vm.HasEndError);
         CorujaPlan.Visibility = V(_corujaPhase == 4 && state == RecipeRunViewState.Plan);
         StepsDetail.Visibility = V(_corujaPhase == 4 && _profile == UserProfile.Tecnico && _vm.ShowSteps);
-        CorujaProgress.Visibility = V(_corujaPhase == 4 && state == RecipeRunViewState.Running);
+        CorujaRunning.Visibility = V(_vm.IsRunning);
+        var animate = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+        CorujaActivity.Visibility = V(animate);
+        CorujaActivity.IsIndeterminate = _vm.IsRunning && animate;
         UpdateCorujaProgress();
     }
 
@@ -182,6 +210,12 @@ public sealed partial class RecipeRunWindow
         CorujaBackBtn.Content = L10n.Btn("ux6.back");
         CorujaBackBtn.IsEnabled = !_corujaAdvancing;
         if (editing) CancelBtn.IsEnabled = !_corujaAdvancing;
+        bool retry = _vm.IsEnd && _vm.CanRetryFailure;
+        PrimaryBtn.IsDefault = !retry && !_vm.IsRunning;
+        RetryBtn.IsDefault = retry;
+        var secondary = retry || _vm.IsRunning;
+        PrimaryBtn.SetResourceReference(StyleProperty, secondary ? "TermButton" : "TermStageButton");
+        PrimaryBtn.Tag = secondary ? null : "ativo";
         if (!editing) return;
         PrimaryBtn.Content = L10n.Btn(_corujaPhase == 4 ? "ux6.install" : "ux6.next");
         var familyEnabled = _vm.InputRows.Any(r => r.Input.LabelKey == "coruja.input.cloud.enabled" && r.BoolValue);
@@ -231,9 +265,12 @@ public sealed partial class RecipeRunWindow
         finally
         {
             _corujaAdvancing = false;
-            if (_corujaClosePending) { FinishOrClose(); }
-            UpdateCorujaVisibility();
-            UpdateButtons();
+            if (_corujaClosePending) FinishOrClose();
+            else
+            {
+                UpdateCorujaVisibility();
+                UpdateButtons();
+            }
         }
     }
 

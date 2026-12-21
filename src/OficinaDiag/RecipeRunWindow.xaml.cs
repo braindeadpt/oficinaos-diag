@@ -144,7 +144,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         try { await _vm.InitializeAsync(); }
         catch (Exception ex)
         {
-            _embeddedCompletion?.TrySetException(ex);
+            FailEmbedded(ex);
             return;
         }
         if (!_corujaWizard) return;
@@ -167,12 +167,24 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         completion.TrySetResult(true);
     }
 
-    internal async Task RequestEmbeddedCloseAsync()
+    private void FailEmbedded(Exception ex)
     {
-        if (_embeddedCompletion is null || _embeddedCompletion.Task.IsCompleted) return;
-        if (_corujaWizard && (!_corujaReady || _corujaAdvancing)) { _corujaClosePending = true; return; }
-        var running = _vm.State == RecipeRunViewState.Running;
-        if (await _vm.ConfirmCloseAsync() && !running) FinishOrClose();
+        if (_corujaClosePending) FinishOrClose();
+        else _embeddedCompletion?.TrySetException(ex);
+    }
+
+    internal async Task<bool> RequestEmbeddedCloseAsync()
+    {
+        if (_embeddedCompletion is null || _embeddedCompletion.Task.IsCompleted) return true;
+        if (_corujaWizard && (!_corujaReady || _corujaAdvancing))
+        {
+            _corujaClosePending = true;
+            return true;
+        }
+        if (!await _vm.ConfirmCloseAsync()) return false;
+        if (_vm.IsRunning) _corujaClosePending = true;
+        else FinishOrClose();
+        return true;
     }
 
     /// <summary>Fora do evento Closing (o Yield garante-o) pergunta-se ao operador;
@@ -224,6 +236,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         if (_corujaWizard && e.PropertyName == nameof(RecipeRunViewModel.FamilySetupCode)) UpdateCorujaButtons();
         if (_corujaWizard && e.PropertyName == nameof(RecipeRunViewModel.State))
         {
+            if (_corujaClosePending && _vm.IsEnd) { FinishOrClose(); return; }
             if (_vm.State == RecipeRunViewState.ResumeOffer) SetCorujaPhase(4);
             UpdateCorujaVisibility();
         }
@@ -242,7 +255,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             btn.IsEnabled = enabled;
         }
 
-        LogBtn.Visibility = _vm.IsEnd ? Visibility.Visible : Visibility.Collapsed;
+        LogBtn.Visibility = _vm.IsEnd && _vm.ShowTechnicalDetails ? Visibility.Visible : Visibility.Collapsed;
         RetryBtn.Visibility = _vm.IsEnd && _vm.CanRetryFailure ? Visibility.Visible : Visibility.Collapsed;
         if (RetryBtn.Visibility == Visibility.Visible) RetryBtn.Content = L10n.Btn("recipe.retry");
         var showSupport = _vm.IsEnd && _vm.HasEndError && _supportSender is not null;
@@ -301,7 +314,15 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             FinishOrClose();
             return;
         }
-        if (await AdvanceCorujaAsync()) return;
+        try
+        {
+            if (await AdvanceCorujaAsync()) return;
+        }
+        catch (Exception ex) when (_embeddedCompletion is not null)
+        {
+            FailEmbedded(ex);
+            return;
+        }
         if (_corujaWizard && _vm.State == RecipeRunViewState.Plan && !_corujaPlanReady) return;
         PrimaryBtn.IsEnabled = false;
         try
@@ -391,13 +412,23 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         if (_embeddedCompletion is not null && Application.Current.MainWindow is MainWindow main)
         {
             var previous = main.CorujaCloseRequest;
-            var shown = dialog.ShowEmbeddedAsync(main.InstallScreen.ShowFlow, out var dismiss);
-            main.CorujaCloseRequest = () => { dismiss(); return Task.CompletedTask; };
-            try { await shown; }
+            try
+            {
+                var shown = dialog.ShowEmbeddedAsync(main.InstallScreen.ShowFlow, out var dismiss);
+                main.CorujaCloseRequest = () =>
+                {
+                    dismiss();
+                    return RequestEmbeddedCloseAsync();
+                };
+                await shown;
+            }
             finally
             {
-                main.CorujaCloseRequest = previous;
-                RestoreEmbedded(main.InstallScreen.ShowFlow);
+                if (!_embeddedCompletion.Task.IsCompleted)
+                {
+                    main.CorujaCloseRequest = previous;
+                    RestoreEmbedded(main.InstallScreen.ShowFlow);
+                }
             }
             return;
         }
@@ -408,6 +439,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
     {
         // A reserva da Cloud desta execução já não serve — quem hospeda a
         // janela lê RetryRequested depois do fecho e recomeça o fluxo inteiro.
+        if (!_vm.CanRetryFailure) return;
         _vm.RequestRetry();
         _forceClose = true;
         FinishOrClose();
@@ -422,7 +454,8 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         {
             var context = _vm.Title + "\n" + string.Join("\n", _vm.BuildReadableLog());
             var sent = await _supportSender(context);
-            SupportBtn.Content = L10n.T(sent ? "recipe.support.sent" : "recipe.support.failed");
+            SupportBtn.Content = L10n.T(sent ? "recipe.support.sent" :
+                _vm.ShowTechnicalDetails ? "recipe.support.failed" : "coruja.run.supportFailed");
         }
         finally
         {

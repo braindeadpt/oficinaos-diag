@@ -166,6 +166,7 @@ public sealed class CorujaInstallUxTests
     [InlineData("HttpRequestException: timeout ao descarregar", "recipe.error.network")]
     [InlineData("A ligação à rede falhou", "recipe.error.network")]
     [InlineData("device not found", "recipe.error.device")]
+    [InlineData("adb: device offline", "recipe.error.device")]
     [InlineData("o aparelho ligado não é o mesmo", "recipe.error.device")]
     [InlineData("qualquer outra coisa inesperada", "recipe.error.generic")]
     public void Classificacao_CadaErroTemFraseSimples(string tecnico, string chaveEsperada)
@@ -173,6 +174,26 @@ public sealed class CorujaInstallUxTests
         Assert.Equal(chaveEsperada, RecipeRunViewModel.CorujaSimpleErrorKey(tecnico));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void EstimativaSemDuracaoFicaVazia(int segundos) =>
+        Assert.Equal("", RecipeRunViewModel.CorujaEstimate(segundos));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(59)]
+    public void EstimativaCurtaUsaMenosDeUmMinuto(int segundos) =>
+        Assert.Equal(L10n.T("coruja.run.short"), RecipeRunViewModel.CorujaEstimate(segundos));
+
+    [Theory]
+    [InlineData(60, 1)]
+    [InlineData(61, 2)]
+    [InlineData(119, 2)]
+    [InlineData(120, 2)]
+    [InlineData(121, 3)]
+    public void EstimativaArredondaMinutosParaCima(int segundos, int minutos) =>
+        Assert.Equal(L10n.F("coruja.run.minutes", minutos), RecipeRunViewModel.CorujaEstimate(segundos));
     // ── ViewModel: campos manuais só no Técnico, código no resto ────────
 
     private const string CorujaCloudManifest = """

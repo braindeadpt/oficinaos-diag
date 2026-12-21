@@ -12,9 +12,26 @@ namespace OficinaDiag;
 public partial class MainWindow
 {
     private int _compatLookupVersion;
-    private Func<Task>? _corujaCloseRequest;
+    private Func<Task<bool>>? _corujaCloseRequest;
     private bool _corujaDismissOnTargetChange;
     private bool _corujaFlowActive;
+    private bool _corujaOwnerClosePending;
+
+    private async Task RequestCorujaOwnerCloseAsync()
+    {
+        if (_corujaOwnerClosePending) return;
+        _corujaOwnerClosePending = true;
+        try
+        {
+            if (_corujaCloseRequest is not null && !await _corujaCloseRequest())
+                _corujaOwnerClosePending = false;
+        }
+        catch (Exception ex)
+        {
+            _corujaOwnerClosePending = false;
+            OficinaDiag.Log.AppLog.Write("coruja: pedido de fecho falhou (" + ex.GetType().Name + ")");
+        }
+    }
 
     private async Task UpdateCorujaCompatAsync(Presentation.InstallPlan plan)
     {
@@ -90,7 +107,6 @@ public partial class MainWindow
             try { if (_corujaCloseRequest is not null) await _corujaCloseRequest(); }
             catch (Exception ex) { OficinaDiag.Log.AppLog.Write("coruja: fecho do painel: " + ex.Message); }
         };
-        panelMonitor.Start();
         var navEnabled = RedesignNav.IsEnabled;
         var headerEnabled = RedesignHeader.IsEnabled;
         var sessionEnabled = SessionBar.IsEnabled;
@@ -101,6 +117,7 @@ public partial class MainWindow
         DeviceSelector.IsEnabled = false;
         try
         {
+            panelMonitor.Start();
             // «Tentar outra vez» recomeça o fluxo inteiro — a reserva anterior
             // já foi abortada e não pode ser reutilizada.
             // A confirmação da reposição de fábrica pede-se UMA vez por fluxo:
@@ -118,13 +135,19 @@ public partial class MainWindow
                 resetConfirmed = true;
                 return true;
             }
-            while (await TryRunCorujaInstallOnceAsync(target, voucher, token, TargetStillValid, ConfirmFactoryResetOnceAsync))
+            while (!_corujaOwnerClosePending && await TryRunCorujaInstallOnceAsync(target, voucher, token, TargetStillValid, ConfirmFactoryResetOnceAsync))
             {
             }
+        }
+        catch (Exception ex)
+        {
+            OficinaDiag.Log.AppLog.Write("coruja: instalação interrompida (" + ex.GetType().Name + ")");
+            InstallScreen.ShowInstallResult(TargetStillValid() ? "recipe.end.failed.simple" : "install.target.changed");
         }
         finally
         {
             panelMonitor.Stop();
+            InstallScreen.HideFlow();
             _corujaDismissOnTargetChange = false;
             if (targetInvalidated) InstallScreen.ShowInstallResult("install.target.changed");
             _corujaFlowActive = false;
@@ -134,6 +157,11 @@ public partial class MainWindow
             DeviceSelector.IsEnabled = selectorEnabled;
             _corujaCloseRequest = null;
             _busy = false;
+            if (_corujaOwnerClosePending)
+            {
+                _corujaOwnerClosePending = false;
+                _ = Dispatcher.BeginInvoke(new Action(Close));
+            }
         }
     }
 
@@ -153,6 +181,7 @@ public partial class MainWindow
         var serial = target.Id.TrimEnd('!');
         var exec = new DeviceExec(_adbPath);
         var precheck = await CorujaInstallPrechecks.RunAsync(exec, serial);
+        if (_corujaOwnerClosePending) return false;
         if (!targetStillValid())
         {
             InstallScreen.ShowInstallResult("install.target.changed");
@@ -162,7 +191,7 @@ public partial class MainWindow
             return await ShowInstallErrorAsync(precheck.ErrorKey ?? "coruja.err.nodevice",
                 precheck.Detail, allowRetry: true, target);
 
-        if (!await confirmFactoryReset()) return false;
+        if (!await confirmFactoryReset() || _corujaOwnerClosePending) return false;
 
         if (!targetStillValid())
         {
@@ -194,6 +223,7 @@ public partial class MainWindow
 
         try
         {
+            if (_corujaOwnerClosePending) return false;
             if (!targetStillValid())
             {
                 await AbortUnclaimedOnceAsync();
@@ -273,6 +303,7 @@ public partial class MainWindow
                         allowRetry: isNetwork, target);
                 }
             }
+            if (_corujaOwnerClosePending) return false;
             InstallScreen.HideInstallResult();
 
             RecipeRunWindow? window = null;
@@ -303,7 +334,7 @@ public partial class MainWindow
                 return await Dispatcher.InvokeAsync(async () =>
                 {
                     var dialog = new CorujaTryNowDialog();
-                    _corujaCloseRequest = () => { dialog.DismissEmbedded(); return Task.CompletedTask; };
+                    _corujaCloseRequest = () => Task.FromResult(false);
                     try { await dialog.ShowEmbeddedAsync(InstallScreen.ShowFlow); }
                     finally
                     {
@@ -403,12 +434,13 @@ public partial class MainWindow
     private async Task<bool> ShowInstallErrorAsync(
         string messageKey, string? technicalDetail, bool allowRetry, Devices.DetectedDevice target)
     {
+        if (_corujaOwnerClosePending) return false;
         InstallScreen.HideInstallResult();
         var context = $"coruja install — diag {DiagVersionText()} — {target.Label}";
         var dialog = new InstallErrorDialog(
             L10n.T(messageKey), technicalDetail, allowRetry,
             ctx => SendSupportLogAsync(ctx), context);
-        _corujaCloseRequest = () => { dialog.DismissEmbedded(); return Task.CompletedTask; };
+        _corujaCloseRequest = () => { dialog.DismissEmbedded(); return Task.FromResult(true); };
         _corujaDismissOnTargetChange = true;
         try
         {

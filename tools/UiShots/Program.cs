@@ -555,6 +555,10 @@ internal static partial class Program
         // Troca de tema com as janelas já abertas: antes só se provava abrir
         // já no tema; o T-06 pede a troca a quente.
         ProvarTrocaTema(destino, relatorio);
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+        Marcar("vale de sessão da instalação");
+        ProvarValeDeSessaoInstalar();
 
         ThemeManager.Apply(ThemeManager.Claro);
         Marcar("ScopeView sem Pen por frame");

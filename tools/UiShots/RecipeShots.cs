@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using OficinaDiag;
 using OficinaDiag.Devices;
@@ -163,14 +164,14 @@ internal static partial class Program
         {
           "action": "android.getprop",
           "params": { "property": "ro.build.version.release" },
-          "label": "maint.snap.uptime",
+          "label": "coruja.step.install",
           "onFail": "stop",
-          "timeoutMs": 8000
+          "timeoutMs": 120000
         }
       ],
       "title": "coruja.recipe.title",
       "summary": "coruja.recipe.summary",
-      "estimatedSeconds": 15
+      "estimatedSeconds": 600
     }
     """;
 
@@ -178,56 +179,92 @@ internal static partial class Program
     /// família nos inputs e a falha simples com detalhe/ações no fim.</summary>
     private static void CapturasCorujaInstall(string destino, string tema)
     {
-        // Inputs — modo balcão: um único código em vez de URL/chave/identificador.
-        Capturar(() => NovaJanelaCoruja(out _, falhaLeitura: false),
-            Path.Combine(destino, $"recipe-coruja-inputs-{tema}.png"), 640, 680,
-            ajustar: w =>
-            {
-                var vm = VmDe(w);
-                Verificar($"recipe-coruja-inputs-{tema}: abre nos inputs",
-                    Esperar(() => vm.State == RecipeRunViewState.Inputs, 5000));
-                Verificar($"recipe-coruja-inputs-{tema}: o código substitui os campos manuais",
-                    vm.UsesFamilySetupCode && !vm.InputRows.Any(r => r.Input.LabelKey == "coruja.input.cloud.url"));
-            });
-
-        // Falha — leitura falhada: frase simples, detalhe no expansor e o
-        // «Tentar outra vez» acordado (nada foi escrito no aparelho).
-        Capturar(() => NovaJanelaCoruja(out _, falhaLeitura: true),
-            Path.Combine(destino, $"recipe-coruja-falha-{tema}.png"), 640, 680,
-            ajustar: w =>
-            {
-                var vm = VmDe(w);
-                Verificar($"recipe-coruja-falha-{tema}: abre nos inputs",
-                    Esperar(() => vm.State == RecipeRunViewState.Inputs, 5000));
-                vm.FamilySetupCode = OficinaDiag.Install.CorujaFamilySetupCode.Build(
-                    "https://exemplo.supabase.co", "esta-chave-tem-tamanho-suficiente", "avo-maria");
-                _ = vm.ContinueFromInputsAsync();
-                Verificar($"recipe-coruja-falha-{tema}: o plano aparece",
-                    Esperar(() => vm.State == RecipeRunViewState.Plan, 5000));
-                _ = vm.StartAsync();
-                Verificar($"recipe-coruja-falha-{tema}: a execução termina em falha",
-                    Esperar(() => vm.State == RecipeRunViewState.End, 10000));
-                Verificar($"recipe-coruja-falha-{tema}: a frase simples aparece",
-                    vm.HasEndError && vm.EndErrorSimple is not null);
-                Verificar($"recipe-coruja-falha-{tema}: a repetição é segura em leitura",
-                    vm.CanRetryFailure);
-            });
-    }
-
-    private static RecipeRunWindow NovaJanelaCoruja(out AparelhoReceita aparelho, bool falhaLeitura)
-    {
-        aparelho = new AparelhoReceita { FalharLeituras = falhaLeitura };
-        var journal = JournalNovo();
-        var exec = aparelho.Exec;
-        var engine = new RecipeEngine(exec, licenseGate: new GateCorujaCaptura(), journal: journal);
-        return new RecipeRunWindow(RecipeLoader.Load(ManifestoCorujaCloud), engine, journal, new RecipeRunRequest
+        void Captura(string estado, bool falha, bool bloquear, UserProfile perfil)
         {
-            TargetSerial = SerialReceita,
-            Model = "Samsung Galaxy A10",
-            Platform = RecipePlatform.Android,
-        }, execFactory: () => exec,
-            profile: UserProfile.Balcao,
-            supportSender: _ => Task.FromResult(true));
+            AparelhoReceita? aparelho = null;
+            RecipeRunWindow? receita = null;
+            try
+            {
+                Capturar(() => ComRelatorio(new MainWindow(), RelatorioAtual()),
+                    Path.Combine(destino, $"recipe-coruja-{estado}-{tema}.png"), 960, 640,
+                    areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 960, 640),
+                    ajustar: w =>
+                    {
+                        aparelho = new AparelhoReceita { FalharLeituras = falha, BloquearLeituras = bloquear };
+                        var journal = JournalNovo();
+                        var exec = aparelho.Exec;
+                        var engine = new RecipeEngine(exec, licenseGate: new GateCorujaCaptura(), journal: journal);
+                        receita = new RecipeRunWindow(RecipeLoader.Load(ManifestoCorujaCloud), engine, journal,
+                            new RecipeRunRequest { TargetSerial = SerialReceita, Model = "Samsung Galaxy S21",
+                                Platform = RecipePlatform.Android }, execFactory: () => exec, profile: perfil,
+                            supportSender: _ => Task.FromResult(true));
+                        var janela = receita;
+                        Ux6Flow(w, janela);
+                        var vm = janela.ViewModel;
+                        var primary = (System.Windows.Controls.Button)janela.FindName("PrimaryBtn");
+                        void Clicar(System.Windows.Controls.Button button) => OnClickDeBotao.Invoke(button, null);
+                        if (!VerificarERetorna($"recipe-coruja-{estado}-{tema}: abre nos inputs",
+                            Esperar(() => vm.State == RecipeRunViewState.Inputs && primary.IsEnabled, 15000))) return;
+                        var tecnico = perfil == UserProfile.Tecnico;
+                        Verificar($"recipe-coruja-{estado}-{tema}: campos de acordo com o perfil",
+                            vm.UsesFamilySetupCode != tecnico &&
+                            vm.InputRows.Any(r => r.Input.LabelKey == "coruja.input.cloud.url") == tecnico);
+                        Clicar(primary);
+                        Clicar(primary);
+                        var code = (System.Windows.Controls.PasswordBox)janela.FindName("FamilyCodeBox");
+                        Verificar($"recipe-coruja-{estado}-{tema}: ligação da família",
+                            Esperar(() => code.IsVisible != tecnico, 5000));
+                        if (estado == "inputs") return;
+                        if (!tecnico)
+                            code.Password = OficinaDiag.Install.CorujaFamilySetupCode.Build(
+                                "https://exemplo.invalid", "chave-de-demonstracao-sem-rede", "avo-maria");
+                        else
+                            vm.InputRows.First(r => r.Input.LabelKey == "coruja.input.cloud.enabled").BoolValue = false;
+                        if (!VerificarERetorna($"recipe-coruja-{estado}-{tema}: avançar ativo",
+                            Esperar(() => primary.IsEnabled, 15000))) return;
+                        Clicar(primary);
+                        if (!VerificarERetorna($"recipe-coruja-{estado}-{tema}: plano pronto",
+                            Esperar(() => vm.State == RecipeRunViewState.Plan && primary.IsEnabled, 15000))) return;
+                        Clicar(primary);
+                        if (bloquear)
+                        {
+                            Verificar($"recipe-coruja-{estado}-{tema}: leitura em curso",
+                                Esperar(() => vm.State == RecipeRunViewState.Running
+                                    && vm.StepRows.Any(r => r.IsRunning) && aparelho.LeituraPresa, 15000));
+                            return;
+                        }
+                        if (!VerificarERetorna($"recipe-coruja-{estado}-{tema}: execução termina em falha",
+                            Esperar(() => vm.State == RecipeRunViewState.End, 15000))) return;
+                        Verificar($"recipe-coruja-{estado}-{tema}: a frase simples aparece",
+                            vm.HasEndError && vm.EndErrorSimple is not null);
+                        Verificar($"recipe-coruja-{estado}-{tema}: a repetição é segura em leitura", vm.CanRetryFailure);
+                        var retry = (System.Windows.Controls.Button)janela.FindName("RetryBtn");
+                        var log = (System.Windows.Controls.Button)janela.FindName("LogBtn");
+                        Verificar($"recipe-coruja-{estado}-{tema}: repetir é a ação principal e registo respeita o perfil",
+                            retry.IsVisible && retry.IsEnabled && retry.IsDefault && !primary.IsDefault && log.IsVisible == tecnico);
+                        var detalhe = janela.FindName("EndDetails") as System.Windows.Controls.Expander;
+                        Verificar($"recipe-coruja-{estado}-{tema}: detalhe só no Técnico",
+                            detalhe is not null && detalhe.IsVisible == (perfil == UserProfile.Tecnico));
+                    });
+                aparelho?.LibertarLeitura();
+                if (falha && receita is not null && receita.ViewModel.State == RecipeRunViewState.End)
+                {
+                    var retry = (System.Windows.Controls.Button)receita.FindName("RetryBtn");
+                    OnClickDeBotao.Invoke(retry, null);
+                    Verificar($"recipe-coruja-{estado}-{tema}: repetir pede nova tentativa", receita.ViewModel.RetryRequested);
+                }
+            }
+            finally
+            {
+                aparelho?.LibertarLeitura();
+                if (receita is not null) Ux6Invoke(receita, "ReleaseUnusedOrFinished");
+            }
+        }
+
+        Captura("inputs", false, false, UserProfile.Balcao);
+        Captura("execucao", false, true, UserProfile.Balcao);
+        Captura("falha", true, false, UserProfile.Balcao);
+        Captura("falha-tecnico", true, false, UserProfile.Tecnico);
     }
 
     /// <summary>Claim de captura para a receita paga de teste — sem Cloud.</summary>
@@ -346,6 +383,14 @@ internal static partial class Program
         private readonly string _adb;
         private readonly SemaphoreSlim _porta = new(0, 1);
         private int _escritaPresa;
+        private readonly SemaphoreSlim _leitura = new(0, 1);
+        private int _leituraPresa;
+        public bool BloquearLeituras { get; init; }
+        public bool LeituraPresa => Volatile.Read(ref _leituraPresa) == 1;
+        public void LibertarLeitura()
+        {
+            if (_leitura.CurrentCount == 0) _leitura.Release();
+        }
 
         public AparelhoReceita()
         {
@@ -375,6 +420,13 @@ internal static partial class Program
             if (escrita && BloquearEscritas && Interlocked.CompareExchange(ref _escritaPresa, 1, 0) == 0)
             {
                 try { _porta.Wait(ct); } catch (OperationCanceledException) { }
+            }
+
+            if (BloquearLeituras && line.Contains("getprop", StringComparison.Ordinal))
+            {
+                Interlocked.Exchange(ref _leituraPresa, 1);
+                try { _leitura.Wait(ct); } catch (OperationCanceledException) { }
+                finally { Interlocked.Exchange(ref _leituraPresa, 0); }
             }
 
             string stdout = "";

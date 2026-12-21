@@ -46,7 +46,7 @@ public partial class InstallView : UserControl
 
     public void ClearSession()
     {
-        VoucherBox.Clear();
+        ClearVoucher();
         HideInstallResult();
         ShowCompatLine(null);
         _image = 0;
@@ -68,13 +68,25 @@ public partial class InstallView : UserControl
         UpdateAccess();
     }
 
+    private void ClearVoucher()
+    {
+        _pendingVoucher = null;
+        VoucherBox.Clear();
+        VoucherError.Text = "";
+        VoucherError.Visibility = Visibility.Collapsed;
+    }
+
     public void SetPlan(InstallPlan plan)
     {
-        if (_plan.DeviceName != plan.DeviceName) SetFamilyLinked(false);
+        var sameTarget = _plan.DeviceName == plan.DeviceName
+            && _plan.Brand == plan.Brand && _plan.Model == plan.Model;
+        var acceptsVoucher = plan.Compatibility is CorujaCompatibility.Compatible
+            or CorujaCompatibility.UnknownVersion;
+        if (!sameTarget || !acceptsVoucher) ClearVoucher();
+        if (!sameTarget) SetFamilyLinked(false);
         _plan = plan;
         ApplyStrings();
     }
-
     private void ApplyStrings()
     {
         TitleText.Text = L10n.T("install.title");

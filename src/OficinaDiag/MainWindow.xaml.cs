@@ -460,7 +460,7 @@ public partial class MainWindow : Window
         if (_corujaFlowActive)
         {
             e.Cancel = true;
-            _ = _corujaCloseRequest?.Invoke();
+            _ = RequestCorujaOwnerCloseAsync();
             return;
         }
         if (!LeaveInspection()) { e.Cancel = true; return; }

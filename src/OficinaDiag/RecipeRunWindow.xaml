@@ -8,10 +8,11 @@
         FontFamily="{DynamicResource UiFont}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-        <Style TargetType="TextBlock">
+        <Style x:Key="RecipeText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
             <Setter Property="Margin" Value="0,4,0,2"/>
         </Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource RecipeText}"/>
         <Style TargetType="Button" BasedOn="{StaticResource TermButton}"/>
         <Style TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
@@ -24,7 +25,14 @@
             <!-- cabeçalho: título, aparelho com serial mascarado, duração -->
             <StackPanel DockPanel.Dock="Top">
                 <UniformGrid x:Name="CorujaSteps" Columns="4" Visibility="Collapsed" Margin="0,0,0,18"/>
-                <TextBlock x:Name="RecipeTitle" Text="{Binding Title}" FontSize="15" Foreground="{DynamicResource FgBrush}"/>
+                <DockPanel>
+                    <StackPanel x:Name="CorujaTime" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                        <Path Data="M9,1 A8,8 0 1 0 9,17 A8,8 0 1 0 9,1 M9,4 V9 L12,11" Stroke="{DynamicResource DimBrush}"
+                              StrokeThickness="1.5" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="{Binding EstimatedLine}" FontSize="14" Margin="0" Foreground="{DynamicResource BodyDimBrush}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="RecipeTitle" Text="{Binding Title}" FontSize="15" Foreground="{DynamicResource FgBrush}"/>
+                </DockPanel>
                 <TextBlock x:Name="RecipeDevice" Text="{Binding DeviceLine}" FontFamily="{DynamicResource MonoFont}" FontSize="12"/>
                 <TextBlock x:Name="RecipeSummary" Text="{Binding Summary}" TextWrapping="Wrap"/>
                 <TextBlock x:Name="EstimatedLineText" Text="{Binding EstimatedLine}" Margin="0,2,0,6"/>
@@ -34,7 +42,7 @@
             </StackPanel>
 
             <!-- botões por estado — o code-behind dá-lhes texto e visibilidade -->
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
+            <WrapPanel x:Name="RecipeActions" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
                         Margin="0,14,0,0">
                 <Button x:Name="CorujaBackBtn" Click="CorujaBack_Click" Margin="0,0,10,0" Visibility="Collapsed"/>
                 <Button x:Name="LogBtn" Click="Log_Click" Margin="0,0,10,0"/>
@@ -44,7 +52,7 @@
                         Style="{DynamicResource TermStageButton}" Tag="ativo"/>
                 <Button x:Name="SecondaryBtn" Click="Secondary_Click" Margin="10,0,0,0"/>
                 <Button x:Name="CancelBtn" IsCancel="True" Click="Cancel_Click" Margin="10,0,0,0"/>
-            </StackPanel>
+            </WrapPanel>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
@@ -124,21 +132,28 @@
 
                     <!-- fim: resumo por cima da lista final de passos, com o
                          antes→depois das medições quando a receita as tem -->
-                    <Border Visibility="{Binding IsEnd, Converter={StaticResource BoolToVis}}"
+                    <Border x:Name="EndPanel" Visibility="{Binding IsEnd, Converter={StaticResource BoolToVis}}"
                             Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock Text="{Binding EndSummary}" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource FgBrush}" FontSize="13"/>
+                            <DockPanel>
+                                <Border x:Name="FailureIcon" Visibility="Collapsed" DockPanel.Dock="Left" VerticalAlignment="Top"
+                                        CornerRadius="20" Padding="9" Background="{DynamicResource WarnSoftBrush}" Margin="0,0,14,0">
+                                    <Path Data="M11,1 L21,20 H1 Z M11,7 V12 M11,15 V16" StrokeThickness="2"
+                                          StrokeLineJoin="Round" Stroke="{DynamicResource WarningTextBrush}"/>
+                                </Border>
+                                <TextBlock x:Name="EndTitle" Text="{Binding EndSummary}" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource FgBrush}" FontSize="13" VerticalAlignment="Center"/>
+                            </DockPanel>
                             <!-- falha: frase simples em destaque; o texto técnico
                                  nunca aparece aqui — só atrás do «Ver detalhes» -->
-                            <TextBlock Text="{Binding EndErrorSimple}" TextWrapping="Wrap" Margin="0,6,0,0"
+                            <TextBlock x:Name="EndReason" Text="{Binding EndErrorSimple}" TextWrapping="Wrap" Margin="0,6,0,0"
                                        Foreground="{DynamicResource FgBrush}" FontSize="13"
                                        Visibility="{Binding HasEndError, Converter={StaticResource BoolToVis}}"/>
-                            <Expander Header="{Binding DetailsText}" Margin="0,6,0,0"
+                            <Expander x:Name="EndDetails" Header="{Binding DetailsText}" Margin="0,6,0,0"
                                       Visibility="{Binding HasEndError, Converter={StaticResource BoolToVis}}"
                                       Foreground="{DynamicResource DimBrush}" FontSize="11">
-                                <TextBox Text="{Binding EndErrorDetail, Mode=OneWay}" IsReadOnly="True"
+                                <TextBox x:Name="EndDetailText" Text="{Binding EndErrorDetail, Mode=OneWay}" IsReadOnly="True"
                                          TextWrapping="Wrap" BorderThickness="0" FontSize="11"
                                          FontFamily="{DynamicResource MonoFont}"
                                          Background="Transparent" Foreground="{DynamicResource DimBrush}"/>
@@ -159,13 +174,22 @@
                     <TextBlock x:Name="CorujaPlan" FontSize="16" LineHeight="24" FontWeight="SemiBold" Margin="0,12" Padding="18"
                                Foreground="{DynamicResource WarningTextBrush}" Background="{DynamicResource WarnSoftBrush}"
                                TextWrapping="Wrap" Visibility="Collapsed"/>
-                    <TextBlock x:Name="CorujaProgress" FontSize="16" FontWeight="SemiBold" Margin="0,12" TextWrapping="Wrap"
-                               Foreground="{DynamicResource FgBrush}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                    <Border x:Name="CorujaRunning" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="1" CornerRadius="12" Margin="0,16,0,10" Padding="22,18" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="CorujaProgress" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
+                            <ProgressBar x:Name="CorujaActivity" Height="5" Margin="0,15" BorderThickness="0"
+                                         Background="{DynamicResource AccentSoftBrush}" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock x:Name="CorujaKeepConnected" Foreground="{DynamicResource BodyDimBrush}"
+                                       TextWrapping="Wrap" FontSize="15" Margin="0"/>
+                        </StackPanel>
+                    </Border>
                     <StackPanel x:Name="StepsDetail" Visibility="{Binding ShowSteps, Converter={StaticResource BoolToVis}}">
                         <ItemsControl ItemsSource="{Binding PrecheckRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding}" FontFamily="{DynamicResource MonoFont}" FontSize="12"/>
+                                    <TextBlock Text="{Binding}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource BodyDimBrush}"/>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -178,13 +202,23 @@
                                                    Visibility="{Binding ShowPnrBand, Converter={StaticResource BoolToVis}}"/>
                                         <Grid Margin="0,2,0,0">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="34"/>
+                                                <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="20"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="92"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" FontFamily="{DynamicResource MonoFont}" FontSize="12"
-                                                       Text="{Binding DisplayIndex, StringFormat='{}{0:00}.'}" VerticalAlignment="Top"/>
+                                            <TextBlock Grid.Column="0" Width="34" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                       Text="{Binding DisplayIndex, StringFormat='{}{0:00}.'}" VerticalAlignment="Top">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource RecipeText}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.IsCoruja, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <TextBlock Grid.Column="1" Text="{Binding RiskGlyph}" VerticalAlignment="Top"
                                                        FontSize="13" Foreground="{DynamicResource FgBrush}"/>
                                             <StackPanel Grid.Column="2">

@@ -6,14 +6,14 @@ namespace OficinaDiag;
 
 public partial class MainWindow
 {
-    internal Func<Task>? CorujaCloseRequest { get => _corujaCloseRequest; set => _corujaCloseRequest = value; }
+    internal Func<Task<bool>>? CorujaCloseRequest { get => _corujaCloseRequest; set => _corujaCloseRequest = value; }
     private async Task<bool> ConfirmCorujaResetAsync(string message)
     {
         _corujaDismissOnTargetChange = true;
-        try { return await ConfirmCorujaAsync(L10n.T("coruja.reset.title"), message); }
+        try { return await ConfirmCorujaAsync(L10n.T("coruja.reset.title"), message, dismissOnClose: true); }
         finally { _corujaDismissOnTargetChange = false; }
     }
-    internal async Task<bool> ConfirmCorujaAsync(string title, string message)
+    internal async Task<bool> ConfirmCorujaAsync(string title, string message, bool dismissOnClose = false)
     {
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var panel = new StackPanel { MaxWidth = 560, Margin = new Thickness(24) };
@@ -29,7 +29,9 @@ public partial class MainWindow
         var yes = new Button { Content = L10n.Btn("recipe.confirm.yes.destructive"), Tag = "ativo",
             Style = (Style)FindResource("TermStageButton"), Margin = new Thickness(8, 0, 0, 0) };
         var previousClose = _corujaCloseRequest;
-        _corujaCloseRequest = () => { completion.TrySetResult(false); return Task.CompletedTask; };
+        _corujaCloseRequest = !dismissOnClose
+            ? () => Task.FromResult(false)
+            : () => { completion.TrySetResult(false); return Task.FromResult(true); };
         no.Click += (_, _) => completion.TrySetResult(false);
         yes.Click += (_, _) => completion.TrySetResult(true);
         buttons.Children.Add(no);
