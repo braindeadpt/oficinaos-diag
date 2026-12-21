@@ -4,7 +4,9 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Install;
 using OficinaDiag.Maintenance;
+using OficinaDiag.Profiles;
 using OficinaDiag.Security;
 
 namespace OficinaDiag.Recipes.Ui;
@@ -228,18 +230,26 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
     private readonly IRecipeRunUi _ui;
     private readonly Func<DeviceExec> _execFactory;
     private readonly MaintenanceReport? _previousMaintenance;
+    private readonly UserProfile _profile;
+    private readonly List<RecipeInputRow> _familyManualRows = [];
     private readonly SynchronizationContext? _sync;
     private CancellationTokenSource? _runCts;
 
     private RecipeRunViewState _state;
     private string? _errorText;
     private string? _endSummary;
+    private string? _endErrorSimple;
+    private string? _endErrorDetail;
+    private bool _canRetryFailure;
     private string? _resumeText;
     private int? _pointOfNoReturnIndex;
     private bool _canRevert;
     private RecipeConfirmationRow? _pendingConfirmation;
     private TaskCompletionSource<bool>? _confirmationTcs;
     private RecipeIncompleteRun? _incomplete;
+    private RecipeInputRow? _cloudEnabledRow;
+    private string _familySetupCode = "";
+    private string? _familySetupCodeError;
 
     public RecipeRunViewModel(
         Recipe recipe,
@@ -249,7 +259,8 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         IRecipeRunUi ui,
         IReadOnlyDictionary<string, object?>? presetInputs = null,
         Func<DeviceExec>? execFactory = null,
-        MaintenanceReport? previousMaintenance = null)
+        MaintenanceReport? previousMaintenance = null,
+        UserProfile profile = UserProfile.Balcao)
     {
         _recipe = recipe;
         _engine = engine;
@@ -257,6 +268,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         _baseRequest = baseRequest;
         _ui = ui;
         _previousMaintenance = previousMaintenance;
+        _profile = profile;
         _execFactory = execFactory ?? (() => new DeviceExec(FindAdbPath()));
         _presetInputs = presetInputs ?? new Dictionary<string, object?>(StringComparer.Ordinal);
         _sync = SynchronizationContext.Current;
@@ -275,6 +287,20 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
                     row.ChoiceValues.Add(choice);
                 }
             InputRows.Add(row);
+        }
+
+        _cloudEnabledRow = InputRows.FirstOrDefault(r => r.Input.LabelKey == "coruja.input.cloud.enabled");
+        var familyRows = InputRows
+            .Where(r => r.Input.LabelKey is "coruja.input.cloud.url" or "coruja.input.cloud.key" or "coruja.input.cloud.elder")
+            .ToList();
+        if (_profile != UserProfile.Tecnico && familyRows.Count == 3)
+        {
+            foreach (var row in familyRows)
+            {
+                _familyManualRows.Add(row);
+                InputRows.Remove(row);
+            }
+            UsesFamilySetupCode = true;
         }
     }
 
@@ -322,10 +348,80 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
 
     public bool HasError => ErrorText is not null;
 
+    /// <summary>Modo simples da Coruja: URL/chave/identificador ficam dentro de um único código.</summary>
+    public bool UsesFamilySetupCode { get; }
+
+    public string FamilySetupCodeLabel => L10n.T("coruja.input.cloud.setupcode");
+    public string FamilySetupCodeHint => L10n.T("coruja.input.cloud.setupcode.hint");
+
+    public string FamilySetupCode
+    {
+        get => _familySetupCode;
+        set
+        {
+            _familySetupCode = value;
+            FamilySetupCodeError = null;
+            OnChanged();
+        }
+    }
+
+    public string? FamilySetupCodeError
+    {
+        get => _familySetupCodeError;
+        private set
+        {
+            _familySetupCodeError = value;
+            OnChanged();
+            OnChanged(nameof(HasFamilySetupCodeError));
+        }
+    }
+
+    public bool HasFamilySetupCodeError => FamilySetupCodeError is not null;
+
     public string? EndSummary
     {
         get => _endSummary;
         private set { _endSummary = value; OnChanged(); }
+    }
+
+    /// <summary>Frase simples da falha — o texto técnico nunca aparece aqui.</summary>
+    public string? EndErrorSimple
+    {
+        get => _endErrorSimple;
+        private set { _endErrorSimple = value; OnChanged(); OnChanged(nameof(HasEndError)); }
+    }
+
+    /// <summary>Detalhe técnico completo, só atrás do expansor «Ver detalhes».</summary>
+    public string? EndErrorDetail
+    {
+        get => _endErrorDetail;
+        private set { _endErrorDetail = value; OnChanged(); OnChanged(nameof(HasEndError)); }
+    }
+
+    public bool HasEndError => EndErrorSimple is not null || EndErrorDetail is not null;
+
+    public bool CanRetryFailure
+    {
+        get => _canRetryFailure;
+        private set { _canRetryFailure = value; OnChanged(); }
+    }
+
+    public string DetailsText => L10n.T("recipe.details");
+    public string RetryText => L10n.T("recipe.retry");
+    public string SupportText => L10n.T("recipe.support");
+
+    /// <summary>
+    /// O operador pediu «Tentar outra vez» no fim de uma falha. A repetição
+    /// real é do hospedeiro — a reserva da Cloud desta execução já não serve,
+    /// por isso a janela fecha e quem a abriu recomeça o fluxo inteiro.
+    /// </summary>
+    public bool RetryRequested { get; private set; }
+
+    public void RequestRetry()
+    {
+        if (!CanRetryFailure) return;
+        RetryRequested = true;
+        OnChanged(nameof(RetryRequested));
     }
 
     public string? ResumeText
@@ -541,6 +637,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
     {
         ErrorText = null;
         foreach (var row in InputRows) row.Error = null;
+        if (!ValidateFamilySetupCode()) return;
         try
         {
             await BuildPlanAsync(ct).ConfigureAwait(false);
@@ -551,6 +648,26 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         }
     }
 
+    private bool ValidateFamilySetupCode()
+    {
+        if (!UsesFamilySetupCode) return true;
+        FamilySetupCodeError = null;
+        var empty = string.IsNullOrWhiteSpace(FamilySetupCode);
+        var enabled = _cloudEnabledRow?.BoolValue == true;
+        if (empty)
+        {
+            if (!enabled) return true;
+            FamilySetupCodeError = L10n.T("coruja.input.cloud.setupcode.missing");
+            return false;
+        }
+        if (CorujaFamilySetupCode.TryParse(FamilySetupCode, out _)) return true;
+        FamilySetupCodeError = L10n.T("coruja.input.cloud.setupcode.invalid");
+        return false;
+    }
+
+    private RecipeInputRow? FamilyRow(string labelKey) =>
+        _familyManualRows.FirstOrDefault(r => r.Input.LabelKey == labelKey);
+
     private IReadOnlyDictionary<string, object?> CollectInputs()
     {
         var inputs = new Dictionary<string, object?>(_presetInputs, StringComparer.Ordinal);
@@ -558,6 +675,20 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         {
             var value = row.CurrentValue();
             if (value is not null) inputs[row.Id] = value;
+        }
+        if (UsesFamilySetupCode)
+        {
+            foreach (var row in _familyManualRows)
+            {
+                var value = row.CurrentValue();
+                if (value is not null) inputs[row.Id] = value;
+            }
+            if (CorujaFamilySetupCode.TryParse(FamilySetupCode, out var setup) && setup is not null)
+            {
+                if (FamilyRow("coruja.input.cloud.url") is { } urlRow) inputs[urlRow.Id] = setup.CloudUrl;
+                if (FamilyRow("coruja.input.cloud.key") is { } keyRow) inputs[keyRow.Id] = setup.CloudKey;
+                if (FamilyRow("coruja.input.cloud.elder") is { } elderRow) inputs[elderRow.Id] = setup.ElderId;
+            }
         }
         return inputs;
     }
@@ -635,20 +766,35 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            await PostAsync(() =>
-            {
-                ErrorText = ex.Message;
-                State = RecipeRunViewState.End;
-            }).ConfigureAwait(false);
+            await PostAsync(() => ApplyUnexpectedFailure(ex)).ConfigureAwait(false);
             return;
         }
 
         await PostAsync(() => ApplyResult(result)).ConfigureAwait(false);
     }
 
+    private void ApplyUnexpectedFailure(Exception ex)
+    {
+        if (_recipe.Product == "coruja")
+        {
+            EndSummary = L10n.T("recipe.end.failed.simple");
+            EndErrorSimple = L10n.T(CorujaSimpleErrorKey(ex.Message));
+            EndErrorDetail = ex.ToString();
+            CanRetryFailure = false;
+        }
+        else
+        {
+            ErrorText = ex.Message;
+        }
+        State = RecipeRunViewState.End;
+    }
+
     private void ApplyResult(RecipeRunResult result)
     {
         Result = result;
+        EndErrorSimple = null;
+        EndErrorDetail = null;
+        CanRetryFailure = false;
         foreach (var step in result.Steps)
         {
             var row = StepRows.FirstOrDefault(r => r.DisplayIndex == step.DisplayIndex);
@@ -668,15 +814,27 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         }
 
         CanRevert = result.Steps.Any(s => s.Status == RecipeStepRunStatus.Ok && s.CanUndo);
-        EndSummary = result.Status switch
+        if (result.Status == RecipeRunStatus.Failed && _recipe.Product == "coruja")
         {
-            RecipeRunStatus.Completed => L10n.F("recipe.end.done", Count(result, RecipeStepRunStatus.Ok)),
-            RecipeRunStatus.CompletedWithWarnings => L10n.F("recipe.end.warnings",
-                Count(result, RecipeStepRunStatus.Ok), Count(result, RecipeStepRunStatus.Warning)),
-            RecipeRunStatus.Cancelled => L10n.T("recipe.end.cancelled"),
-            RecipeRunStatus.Interrupted => L10n.T("recipe.end.interrupted"),
-            _ => L10n.F("recipe.end.failed", result.Error ?? ""),
-        };
+            var technical = FailureTechnicalText(result);
+            var simpleKey = CorujaSimpleErrorKey(technical);
+            EndSummary = L10n.T("recipe.end.failed.simple");
+            EndErrorSimple = L10n.T(simpleKey);
+            EndErrorDetail = technical;
+            CanRetryFailure = CanOfferRetry(result, simpleKey);
+        }
+        else
+        {
+            EndSummary = result.Status switch
+            {
+                RecipeRunStatus.Completed => L10n.F("recipe.end.done", Count(result, RecipeStepRunStatus.Ok)),
+                RecipeRunStatus.CompletedWithWarnings => L10n.F("recipe.end.warnings",
+                    Count(result, RecipeStepRunStatus.Ok), Count(result, RecipeStepRunStatus.Warning)),
+                RecipeRunStatus.Cancelled => L10n.T("recipe.end.cancelled"),
+                RecipeRunStatus.Interrupted => L10n.T("recipe.end.interrupted"),
+                _ => L10n.F("recipe.end.failed", result.Error ?? ""),
+            };
+        }
         if (result.ManualRevertKey is not null)
             EndSummary += "\n" + L10n.T(result.ManualRevertKey);
         if (result.Error is not null && result.Status != RecipeRunStatus.Failed)
@@ -729,6 +887,84 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
 
     private static int Count(RecipeRunResult result, RecipeStepRunStatus status) =>
         result.Steps.Count(s => s.Status == status);
+
+    private static string FailureTechnicalText(RecipeRunResult result)
+    {
+        var lines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(result.Error)) lines.Add(result.Error);
+        foreach (var step in result.Steps.Where(s =>
+                     s.Status is RecipeStepRunStatus.Failed or RecipeStepRunStatus.Warning
+                     && !string.IsNullOrWhiteSpace(s.Detail)))
+            lines.Add($"passo {step.DisplayIndex + 1} ({step.ActionId}): {step.Detail}");
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>Classifica sem expor o detalhe: cada ramo já diz o próximo passo útil.</summary>
+    internal static string CorujaSimpleErrorKey(string? technical)
+    {
+        var text = technical ?? "";
+        bool Has(params string[] needles) => needles.Any(n =>
+            text.Contains(n, StringComparison.OrdinalIgnoreCase));
+
+        if (Has("sha-256", "sha256", "certificado", "certificate", "signing-block",
+                "url-not-https", "artifact-invalid", "artefacto falhou", "artifactId inválido",
+                "recipe_signature", "assinatura"))
+            return "recipe.error.catalog";
+        if (Has("httprequest", "timeout", "network", "connection", "ligação", "rede",
+                "download", "statuscode", "servidor", "offline"))
+            return "recipe.error.network";
+        if (Has("device not found", "unauthorized", "aparelho mudou", "aparelho ligado não",
+                "desapareceu", "no devices", "device offline"))
+            return "recipe.error.device";
+        return "recipe.error.generic";
+    }
+
+    /// <summary>
+    /// Repetir só quando não há evidência de escrita no aparelho — ou quando a
+    /// falha aconteceu na preparação do comando, antes de qualquer byte dessa
+    /// ação sair. Um passo de escrita falhado a meio é incerto e nunca ganha
+    /// botão de repetição automática.
+    /// </summary>
+    private static bool CanOfferRetry(RecipeRunResult result, string simpleKey)
+    {
+        if (simpleKey == "recipe.error.catalog") return false;
+        if (result.Error?.StartsWith("passo inválido antes de escrever", StringComparison.Ordinal) == true)
+            return true;
+        return result.Steps.All(s => s.Risk == DeviceRisk.Leitura
+            || s.Status is RecipeStepRunStatus.Pending or RecipeStepRunStatus.Skipped);
+    }
+
+    /// <summary>Registo legível da execução atual, mostrado dentro da app.</summary>
+    public IReadOnlyList<string> BuildReadableLog()
+    {
+        var lines = new List<string>
+        {
+            Title,
+            DeviceLine,
+            "",
+        };
+        foreach (var row in StepRows.OrderBy(r => r.DisplayIndex))
+        {
+            lines.Add($"{row.DisplayIndex + 1:00}. {row.Label} — {row.StatusText}");
+            if (!string.IsNullOrWhiteSpace(row.Detail)) lines.Add("    " + row.Detail);
+        }
+        if (!string.IsNullOrWhiteSpace(EndSummary))
+        {
+            lines.Add("");
+            lines.Add(EndSummary);
+        }
+        if (!string.IsNullOrWhiteSpace(EndErrorSimple))
+        {
+            lines.Add(EndErrorSimple);
+            if (!string.IsNullOrWhiteSpace(EndErrorDetail))
+            {
+                lines.Add("");
+                lines.Add(L10n.T("recipe.details") + ":");
+                lines.Add(EndErrorDetail);
+            }
+        }
+        return lines;
+    }
 
     private bool IsBeforePointOfNoReturn() =>
         PointOfNoReturnIndex is null ||

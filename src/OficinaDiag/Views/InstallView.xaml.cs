@@ -256,6 +256,14 @@ public partial class InstallView : UserControl
         InstallResult.Visibility = Visibility.Visible;
     }
 
+    /// <summary>Esconde a linha de estado — o diálogo de erro ou a janela de
+    /// execução tomam conta da conversa a partir daqui.</summary>
+    public void HideInstallResult()
+    {
+        InstallResult.Text = "";
+        InstallResult.Visibility = Visibility.Collapsed;
+    }
+
     /// <summary>
     /// Estreito: o passo-a-passo e os cartões vêm primeiro e a figura passa
     /// para baixo — o padrão provado do Estado. Largo: figura à esquerda.

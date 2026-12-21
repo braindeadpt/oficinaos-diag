@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using OficinaDiag.Profiles;
 using OficinaDiag.Recipes;
 using OficinaDiag.Recipes.Ui;
 
@@ -18,6 +19,8 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
 {
     private readonly RecipeRunViewModel _vm;
     private readonly string _auditDir;
+    private readonly UserProfile _profile;
+    private readonly Func<string, Task<bool>>? _supportSender;
     private bool _forceClose;
 
     /// <summary>
@@ -31,12 +34,16 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         RecipeRunRequest baseRequest,
         IReadOnlyDictionary<string, object?>? presetInputs = null,
         Func<Devices.Exec.DeviceExec>? execFactory = null,
-        Maintenance.MaintenanceReport? previousMaintenance = null)
+        Maintenance.MaintenanceReport? previousMaintenance = null,
+        UserProfile profile = UserProfile.Balcao,
+        Func<string, Task<bool>>? supportSender = null)
     {
         InitializeComponent();
         _auditDir = Path.GetDirectoryName(journal.FilePath) ?? ".";
+        _profile = profile;
+        _supportSender = supportSender;
         _vm = new RecipeRunViewModel(recipe, engine, journal, baseRequest, this, presetInputs, execFactory,
-            previousMaintenance);
+            previousMaintenance, profile);
         DataContext = _vm;
 
         ApplyStrings();
@@ -118,6 +125,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
     {
         if (e.PropertyName is nameof(RecipeRunViewModel.State)
             or nameof(RecipeRunViewModel.CanStart) or nameof(RecipeRunViewModel.CanRevert)
+            or nameof(RecipeRunViewModel.CanRetryFailure) or nameof(RecipeRunViewModel.HasEndError)
             or nameof(RecipeRunViewModel.StopText))
             UpdateButtons();
         if (e.PropertyName == nameof(RecipeRunViewModel.PendingConfirmation))
@@ -136,6 +144,11 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         }
 
         LogBtn.Visibility = _vm.IsEnd ? Visibility.Visible : Visibility.Collapsed;
+        RetryBtn.Visibility = _vm.IsEnd && _vm.CanRetryFailure ? Visibility.Visible : Visibility.Collapsed;
+        if (RetryBtn.Visibility == Visibility.Visible) RetryBtn.Content = L10n.Btn("recipe.retry");
+        var showSupport = _vm.IsEnd && _vm.HasEndError && _supportSender is not null;
+        SupportBtn.Visibility = showSupport ? Visibility.Visible : Visibility.Collapsed;
+        if (showSupport) SupportBtn.Content = L10n.Btn("recipe.support");
         switch (_vm.State)
         {
             case RecipeRunViewState.Inputs:
@@ -253,7 +266,38 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             row.SelectedOptions.Add(item);
     }
 
-    private void Log_Click(object sender, RoutedEventArgs e) => OpenAuditLog();
+    private void Log_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new RecipeLogDialog(_vm.BuildReadableLog(), _auditDir, _profile == UserProfile.Tecnico)
+        { Owner = this };
+        dialog.ShowDialog();
+    }
+
+    private void Retry_Click(object sender, RoutedEventArgs e)
+    {
+        // A reserva da Cloud desta execução já não serve — quem hospeda a
+        // janela lê RetryRequested depois do fecho e recomeça o fluxo inteiro.
+        _vm.RequestRetry();
+        _forceClose = true;
+        Close();
+    }
+
+    private async void Support_Click(object sender, RoutedEventArgs e)
+    {
+        if (_supportSender is null) return;
+        SupportBtn.IsEnabled = false;
+        SupportBtn.Content = L10n.T("recipe.support.sending");
+        try
+        {
+            var context = _vm.Title + "\n" + string.Join("\n", _vm.BuildReadableLog());
+            var sent = await _supportSender(context);
+            SupportBtn.Content = L10n.T(sent ? "recipe.support.sent" : "recipe.support.failed");
+        }
+        finally
+        {
+            UpdateButtons();
+        }
+    }
 
     // ── IRecipeRunUi ────────────────────────────────────────────────────
 
@@ -269,7 +313,10 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
 
     public void OpenAuditLog()
     {
-        Directory.CreateDirectory(_auditDir);
-        Process.Start(new ProcessStartInfo("explorer.exe", _auditDir) { UseShellExecute = true });
+        // O «Ver registo» abre o registo legível dentro da app; a pasta só se
+        // oferece ao Técnico, no próprio diálogo.
+        var dialog = new RecipeLogDialog(_vm.BuildReadableLog(), _auditDir, _profile == UserProfile.Tecnico)
+        { Owner = this };
+        dialog.ShowDialog();
     }
 }

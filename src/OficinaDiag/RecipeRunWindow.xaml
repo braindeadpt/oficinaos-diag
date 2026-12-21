@@ -36,6 +36,8 @@
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
                         Margin="0,14,0,0">
                 <Button x:Name="LogBtn" Click="Log_Click" Margin="0,0,10,0"/>
+                <Button x:Name="SupportBtn" Click="Support_Click" Margin="0,0,10,0"/>
+                <Button x:Name="RetryBtn" Click="Retry_Click" Margin="0,0,10,0"/>
                 <Button x:Name="PrimaryBtn" IsDefault="True" Click="Primary_Click"
                         Style="{DynamicResource TermStageButton}" Tag="ativo"/>
                 <Button x:Name="SecondaryBtn" Click="Secondary_Click" Margin="10,0,0,0"/>
@@ -81,6 +83,21 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <!-- ligação à Coruja Família: um único código em vez de
+                             URL/chave/identificador — os campos manuais ficam
+                             só no perfil Técnico (nem chegam a esta janela) -->
+                        <StackPanel Visibility="{Binding UsesFamilySetupCode, Converter={StaticResource BoolToVis}}"
+                                    Margin="0,6,0,3">
+                            <TextBlock Text="{Binding FamilySetupCodeLabel}" Margin="0"/>
+                            <TextBox Text="{Binding FamilySetupCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource FgBrush}"
+                                     BorderBrush="{DynamicResource LineBrush}" CaretBrush="{DynamicResource FgBrush}"/>
+                            <TextBlock Text="{Binding FamilySetupCodeHint}" FontSize="11" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding FamilySetupCodeError}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource FailBrush}"
+                                       Visibility="{Binding HasFamilySetupCodeError, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- retoma -->
@@ -99,6 +116,19 @@
                         <StackPanel>
                             <TextBlock Text="{Binding EndSummary}" TextWrapping="Wrap"
                                        Foreground="{DynamicResource FgBrush}" FontSize="13"/>
+                            <!-- falha: frase simples em destaque; o texto técnico
+                                 nunca aparece aqui — só atrás do «Ver detalhes» -->
+                            <TextBlock Text="{Binding EndErrorSimple}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource FgBrush}" FontSize="13"
+                                       Visibility="{Binding HasEndError, Converter={StaticResource BoolToVis}}"/>
+                            <Expander Header="{Binding DetailsText}" Margin="0,6,0,0"
+                                      Visibility="{Binding HasEndError, Converter={StaticResource BoolToVis}}"
+                                      Foreground="{DynamicResource DimBrush}" FontSize="11">
+                                <TextBox Text="{Binding EndErrorDetail}" IsReadOnly="True"
+                                         TextWrapping="Wrap" BorderThickness="0" FontSize="11"
+                                         FontFamily="{DynamicResource MonoFont}"
+                                         Background="Transparent" Foreground="{DynamicResource DimBrush}"/>
+                            </Expander>
                             <ItemsControl ItemsSource="{Binding EndDeltaLines}" Margin="0,8,0,0"
                                           Visibility="{Binding HasEndDeltas, Converter={StaticResource BoolToVis}}">
                                 <ItemsControl.ItemTemplate>
