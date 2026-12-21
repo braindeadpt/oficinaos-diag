@@ -63,9 +63,12 @@ public static class Grader
         var reasons = new List<string>();
         var parts = new List<string>();
         var assessment = FunctionalTests.Assess(r);
-        // O checklist físico já tem pesos próprios nas regras específicas
-        // abaixo; o piso genérico trata só dos testes funcionais do scan,
-        // para uma avaria cosmética não virar falha funcional.
+        // Warn/fail do checklist físico já têm pesos próprios nas regras
+        // específicas abaixo; por isso as anomalias do piso genérico vêm só
+        // dos testes do scan, para uma avaria cosmética não virar falha
+        // funcional. A cobertura continua a vir do assessment inteiro: um
+        // item físico «skipped» é mesmo uma avaliação em falta e mantém a
+        // nota provisória — só não é contado como falha funcional do scan.
         var scanEntries = assessment.Entries
             .Where(e => !e.Key.StartsWith("checklist.", StringComparison.Ordinal)
                 && !FunctionalTests.IsMeasurementLimitation(e.Key, e.Status))
