@@ -3789,6 +3789,10 @@ internal static partial class Program
 
         ThemeManager.Apply(ThemeManager.Claro);
         var janela = ForaDoEcra(ComRelatorio(new MainWindow(), relatorio));
+        // Esta captura pede 1000×700 à mão: sem desligar a memória da janela,
+        // o arranque aplicava os 85% da área útil por cima do tamanho da prova.
+        typeof(MainWindow).GetProperty("GerirCaixaDaJanela", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(janela, false);
         janela.Width = 1000;
         janela.Height = 700;
         janela.Show();
