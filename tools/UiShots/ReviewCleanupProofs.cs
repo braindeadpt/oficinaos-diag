@@ -80,10 +80,9 @@ internal static partial class Program
                 InstallFlow(janela)?.Content is not null);
 
             var pedido = (Task)Ux6Invoke(janela, "RequestCorujaOwnerCloseAsync")!;
-            Verificar("revisão: X durante confirmação bloqueante é atendido",
-                Esperar(() => Terminou(pedido), 5000));
-            Verificar("revisão: X durante confirmação bloqueante fica pendente",
-                Campo("_corujaOwnerClosePending", janela) is true);
+            Respirar();
+            Verificar("revisão: X durante confirmação bloqueante aguarda a resposta",
+                !pedido.IsCompleted);
 
             var botoes = BotoesDoFluxo(janela);
             Verificar("revisão: confirmação bloqueante tem as duas respostas", botoes.Count == 2);
@@ -91,8 +90,25 @@ internal static partial class Program
             Verificar("revisão: resposta Não conclui a confirmação",
                 Esperar(() => Terminou(confirmacao), 5000)
                 && confirmacao.IsCompletedSuccessfully && confirmacao.Result == false);
+            Verificar("revisão: resposta Não cancela o fecho pendente",
+                Esperar(() => Terminou(pedido), 5000)
+                && Campo("_corujaOwnerClosePending", janela) is false);
             Verificar("revisão: confirmação bloqueante repõe o pedido de fecho",
                 Esperar(() => Campo("_corujaCloseRequest", janela) is null, 5000));
+
+            var confirmacaoSim = (Task<bool>)Ux6Invoke(janela, "ConfirmCorujaAsync",
+                "Parar a instalação?", "A instalação está a correr.", false)!;
+            Respirar();
+            var pedidoSim = (Task)Ux6Invoke(janela, "RequestCorujaOwnerCloseAsync")!;
+            Respirar();
+            var botoesSim = BotoesDoFluxo(janela);
+            if (botoesSim.Count == 2) Clicar(botoesSim[1]);
+            Verificar("revisão: resposta Sim conclui a confirmação",
+                Esperar(() => Terminou(confirmacaoSim), 5000)
+                && confirmacaoSim.IsCompletedSuccessfully && confirmacaoSim.Result);
+            Verificar("revisão: resposta Sim mantém o fecho pendente",
+                Esperar(() => Terminou(pedidoSim), 5000)
+                && Campo("_corujaOwnerClosePending", janela) is true);
         }
         finally
         {
