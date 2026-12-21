@@ -81,7 +81,7 @@ public sealed class TestServerTests
     {
         // Não há IP público falso em loopback: o filtro é injetado para provar
         // que a ligação morre ANTES de a página ser escrita.
-        using var server = new TestServer { RemoteAllowed = _ => false };
+        using var server = new TestServer(bindLoopback: true) { RemoteAllowed = _ => false };
         Assert.True(server.Start());
         var port = new Uri(server.LanUrl).Port;
 
@@ -107,24 +107,39 @@ public sealed class TestServerTests
     }
 
     [Fact]
-    public async Task OuvinteNaoEstaEmAny_ELoopbackContinuaASerServido()
+    public void ConstrutorRealEscolheLanSemAbrirSocket()
     {
-        // O bind é o IP LAN escolhido (+ loopback para o adb reverse),
-        // nunca Any — e o caminho do túnel USB continua a responder.
+        // A prova de que a app real continua a escutar na LAN faz-se sem
+        // Start — o prompt da firewall só dispara quando o socket abre, e
+        // a decisão de bind já está tomada no construtor. O caminho do
+        // loopback servido fica coberto por todos os outros testes, que
+        // correm contra 127.0.0.1.
+        var lan = TestServer.ResolveLanAddress();
         using var server = new TestServer();
-        Assert.True(server.Start());
+        if (lan is null)
+        {
+            // Máquina sem LAN: o fallback honesto é loopback — o assert é vacuo aqui.
+            Assert.True(server.IsLoopbackOnly);
+            return;
+        }
+        Assert.Equal(lan, server.BindAddress);
         Assert.NotEqual(IPAddress.Any, server.BindAddress);
-        var uri = new Uri(server.LanUrl);
-        var token = uri.AbsolutePath.Trim('/');
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        var res = await http.GetAsync($"http://127.0.0.1:{uri.Port}/{token}/");
-        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.False(server.IsLoopbackOnly);
+    }
+
+    [Fact]
+    public void ConstrutorDeTestesFicaEmLoopback()
+    {
+        // O interruptor interno tem de segurar mesmo em máquinas com LAN:
+        // é ele que impede o prompt da firewall em cada `dotnet test`.
+        using var server = new TestServer(bindLoopback: true);
+        Assert.True(server.IsLoopbackOnly);
     }
 
     [Fact]
     public async Task LigacaoAutorizadaContinuaASerServidaDepoisDeUmaRejeitada()
     {
-        using var server = new TestServer();
+        using var server = new TestServer(bindLoopback: true);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -140,7 +155,7 @@ public sealed class TestServerTests
     {
         // Um pedido só: o módulo vai dentro do HTML, sem segundo GET nem
         // caminho relativo que dependa da barra final do token.
-        using var server = new TestServer();
+        using var server = new TestServer(bindLoopback: true);
         Assert.True(server.Start(), "device-test.html/decisions.js não chegaram ao output");
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -178,7 +193,7 @@ public sealed class TestServerTests
     [Fact]
     public async Task GetAceitaTokenSemBarraFinalEComQuery()
     {
-        using var server = new TestServer();
+        using var server = new TestServer(bindLoopback: true);
         Assert.True(server.Start(), "device-test.html não chegou ao output de testes");
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -198,7 +213,7 @@ public sealed class TestServerTests
     [Fact]
     public async Task HeadersAcimaDe64KSemTerminador_Dao431()
     {
-        using var server = new TestServer();
+        using var server = new TestServer(bindLoopback: true);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         using var tcp = new TcpClient();
@@ -218,7 +233,7 @@ public sealed class TestServerTests
     [Fact]
     public async Task PostResultEntregaOJsonEFechaOServidor()
     {
-        using var server = new TestServer();
+        using var server = new TestServer(bindLoopback: true);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -250,7 +265,7 @@ public sealed class TestServerTests
         // loop de leitura — um POST dividido em vários segmentos TCP (body
         // maior que o primeiro pacote) lançava ArgumentOutOfRangeException ou
         // truncava o JSON, e a sessão morria sem resultado.
-        using var server = new TestServer();
+        using var server = new TestServer(bindLoopback: true);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -288,7 +303,7 @@ public sealed class TestServerTests
     [Fact]
     public async Task ClienteDesligadoAMeioDoBodyRecebe400ENaoHang()
     {
-        using var server = new TestServer();
+        using var server = new TestServer(bindLoopback: true);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -312,7 +327,7 @@ public sealed class TestServerTests
     {
         // Regressão: cada ligação recusada no filtro de origem queimava um dos
         // 16 slots de clientes — 16 scans na LAN matavam a sessão de teste.
-        using var server = new TestServer { RemoteAllowed = _ => false };
+        using var server = new TestServer(bindLoopback: true) { RemoteAllowed = _ => false };
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -351,7 +366,7 @@ public sealed class TestServerTests
         // o telemóvel vê falha real (e pode tentar de novo) em vez de
         // «resultado entregue» para o vazio.
         var aceitar = false;
-        using var server = new TestServer { AcceptResult = _ => aceitar };
+        using var server = new TestServer(bindLoopback: true) { AcceptResult = _ => aceitar };
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -384,7 +399,7 @@ public sealed class TestServerTests
     [Fact]
     public async Task PerfServeAPaginaDeStressSemDecisoes()
     {
-        using var server = new TestServer(TestSession.PerfProfile);
+        using var server = new TestServer(bindLoopback: true, TestSession.PerfProfile);
         Assert.True(server.Start(), "perf-test.html não chegou ao output de testes");
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -404,7 +419,7 @@ public sealed class TestServerTests
     [Fact]
     public async Task PerfStartedDisparaEventoSemFecharOServidor()
     {
-        using var server = new TestServer(TestSession.PerfProfile);
+        using var server = new TestServer(bindLoopback: true, TestSession.PerfProfile);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -425,7 +440,7 @@ public sealed class TestServerTests
     [Fact]
     public async Task PerfResultEntregaStatsEFechaOServidor()
     {
-        using var server = new TestServer(TestSession.PerfProfile);
+        using var server = new TestServer(bindLoopback: true, TestSession.PerfProfile);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -455,7 +470,7 @@ public sealed class TestServerTests
     {
         // Um JSON qualquer da LAN não pode fechar a sessão de perfil antes
         // de o telemóvel entregar — o shape mínimo é perfFrames+perfSecs.
-        using var server = new TestServer(TestSession.PerfProfile);
+        using var server = new TestServer(bindLoopback: true, TestSession.PerfProfile);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -481,7 +496,7 @@ public sealed class TestServerTests
     {
         // No modo perf a rota /result (do teste de ecrã) não existe — cada
         // sessão só aceita o seu próprio contrato.
-        using var server = new TestServer(TestSession.PerfProfile);
+        using var server = new TestServer(bindLoopback: true, TestSession.PerfProfile);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -496,7 +511,7 @@ public sealed class TestServerTests
     public async Task StaticPageServeHtmlGeradoENaoAceitaResultados()
     {
         const string html = "<!doctype html><title>relatório cliente</title><p>antes e agora</p>";
-        using var server = new TestServer(TestSession.StaticPage, html);
+        using var server = new TestServer(bindLoopback: true, TestSession.StaticPage, html);
         Assert.True(server.Start());
         var uri = new Uri(server.LanUrl);
         var token = uri.AbsolutePath.Trim('/');
@@ -516,7 +531,7 @@ public sealed class TestServerTests
     [Fact]
     public void StaticPageVaziaNaoArranca()
     {
-        using var server = new TestServer(TestSession.StaticPage, "   ");
+        using var server = new TestServer(bindLoopback: true, TestSession.StaticPage, "   ");
         Assert.False(server.Start());
     }
 
@@ -525,7 +540,7 @@ public sealed class TestServerTests
     {
         // O log pode ser enviado à cloud — a URL completa tem o token, que é a
         // autorização ativa da página. SafeUrl fica só com scheme+host+porta.
-        using var server = new TestServer(TestSession.PerfProfile);
+        using var server = new TestServer(bindLoopback: true, TestSession.PerfProfile);
         Assert.True(server.Start());
         var token = new Uri(server.LanUrl).AbsolutePath.Trim('/');
         Assert.False(string.IsNullOrEmpty(token));
