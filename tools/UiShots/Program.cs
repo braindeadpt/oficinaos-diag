@@ -1110,6 +1110,20 @@ internal static partial class Program
             Verificar($"Resumo original acessível ({separador})",
                 Descendentes<Grid>(linhas).Any(g => AutomationProperties.GetName(g) == "SIM: " + original));
         }
+
+        var frasePendente = L10n.T("state.item.screentest.summary");
+        var grelhaPendente = new StatusGrid
+        {
+            ItemsSource = new[] { new StatusRowData("skipped", "Ecrã", frasePendente) },
+        };
+        grelhaPendente.Measure(new Size(900, 600));
+        grelhaPendente.Arrange(new Rect(0, 0, 900, 600));
+        var detalhePendente = Descendentes<TextBlock>((Grid)grelhaPendente.FindName("CompactGrid"))
+            .Select(t => string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)))
+            .ToArray();
+        Verificar($"Resumo pendente não repete o estado: {string.Join(" / ", detalhePendente)}",
+            detalhePendente.Contains(frasePendente)
+            && !detalhePendente.Any(t => t.StartsWith(estado + ",", StringComparison.OrdinalIgnoreCase)));
     }
 
     private static void CapturasComponentes(string destino, string tema)
@@ -3246,10 +3260,10 @@ internal static partial class Program
             Verificar($"botões: COMPARAR abriu a janela com o scan anterior ({r.Scans} scan(s))",
                 r.Clicou && r.Abriu && r.Scans == 1);
             Verificar($"botões: COMPARAR lista as nove chaves do diff ({r.Linhas})", r.Linhas == 9);
-            Verificar($"botões: COMPARAR mostra 78% [warn] → 87% [pass] ('{r.Antes}' → '{r.Agora}')",
-                r.Antes == "78% [warn]" && r.Agora == "87% [pass]");
+            Verificar($"botões: COMPARAR mostra 78% [Atenção] → 87% [Bom] ('{r.Antes}' → '{r.Agora}')",
+                r.Antes == "78% [Atenção]" && r.Agora == "87% [Bom]");
             Verificar($"botões: COMPARAR marca o que não existia antes ('{r.SemAntes}')",
-                r.SemAntes == "—");
+                r.SemAntes == "sem leitura");
         }
         finally { Fechar(comHistorico); }
 

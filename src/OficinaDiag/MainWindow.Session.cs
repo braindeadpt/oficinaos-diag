@@ -279,7 +279,7 @@ public partial class MainWindow
         }
         root.Children.Add(details);
         dialog.Content = root;
-        string Label(DeviceReport r) => $"{r.CollectedAt.LocalDateTime:dd-MM-yyyy HH:mm}    {r.Device.MarketingName ?? r.Device.Model}    {r.Device.Serial}";
+        string Label(DeviceReport r) => $"{r.CollectedAt.LocalDateTime:dd-MM-yyyy HH:mm}    {DeviceNames.Full(r.Device)}    {r.Device.Serial}";
         list.SelectionChanged += (_, _) =>
         {
             if (list.SelectedItem is not ListBoxItem { Tag: DeviceReport report }) return;

@@ -202,7 +202,7 @@ public sealed class AndroidCollector
             var props = identityCompleted && identityProps is not null
                 ? identityProps
                 : new Dictionary<string, string>(StringComparer.Ordinal);
-            if ((r.Device.MarketingName ?? r.Device.Model) is { } detectedName)
+            if (DeviceNames.Full(r.Device) is { Length: > 0 } detectedName)
                 progress?.Report(new AndroidScanProgress("identity", 1, totalSteps,
                     AndroidScanStepEvent.Updated, DeviceName: detectedName));
             await RunStepAsync("security", () => CollectSecurityAsync(r, serial, props));
@@ -275,7 +275,7 @@ public sealed class AndroidCollector
                 "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
         else
             r.Set("scan", "pass", "completo",
-                $"Recolha via ADB em {(r.Device.Model ?? "dispositivo")}");
+                $"Recolha via ADB em {(DeviceNames.Full(r.Device) is { Length: > 0 } scanDeviceName ? scanDeviceName : "dispositivo")}");
         return r;
     }
 
@@ -504,7 +504,7 @@ public sealed class AndroidCollector
         r.Device.MarketingName ??= ModelNameTable.Lookup(r.Device.Model);
 
         r.Set("identity.model", "info",
-            r.Device.MarketingName ?? r.Device.Model,
+            DeviceNames.Full(r.Device) is { Length: > 0 } displayName ? displayName : r.Device.Model,
             r.Device.MarketingName is not null
                 ? $"código: {r.Device.Model}"
                 : "modelo por código — sem nome comercial conhecido");
@@ -557,7 +557,7 @@ public sealed class AndroidCollector
         var bootloader = AndroidDecisions.Bootloader(vbState);
         r.Set("security.bootloader", bootloader.Status, bootloader.Value, bootloader.Note);
         if (buildTags?.Contains("test-keys") == true)
-            r.Set("security.build", "warn", buildTags, "Test-keys build — software modificado");
+            r.Set("security.build", "warn", buildTags, "compilação assinada com chaves de teste; software modificado");
         else
             r.Set("security.build", "pass", buildTags);
         var su = await AdbAsync(serial, AdbCommands.WhichSu());
@@ -729,7 +729,7 @@ public sealed class AndroidCollector
         var plugged = Match(batt, @"plugged: (\d+)");
         var pluggedText = plugged switch
         {
-            "1" => "AC", "2" => "USB", "4" => "wireless", _ => null,
+            "1" => "carregador de parede", "2" => "USB", "4" => "carregamento sem fios", _ => null,
         };
         if (battStatusText is not null)
             r.Set("battery.status", "info", battStatusText,
@@ -1074,7 +1074,7 @@ public sealed class AndroidCollector
         // apps em vez de deitar fora o que já estava na mão. A contagem
         // completa sobrescreve esta entrada quando o dropbox responde.
         r.Set("logs.crashes", "info",
-            $"{appCrashes} app crashes — ANRs/sistema por recolher",
+            DeviceValueText.CrashCountsPartialText(appCrashes),
             "crashes de apps = software, informativo — não é defeito de hardware");
 
         var drop = await AdbAsync(serial, AdbCommands.ReadDropboxCrashCounts(), 10000);
@@ -1091,7 +1091,7 @@ public sealed class AndroidCollector
 
         r.Set("logs.crashes",
             sysCrashes > 3 ? "warn" : "info",
-            $"{appCrashes} app crashes, {anrs} ANRs, {sysCrashes} de sistema",
+            DeviceValueText.CrashCountsText(appCrashes, anrs, sysCrashes),
             sysCrashes > 3
                 ? "falhas repetidas de componentes de sistema — investigar"
                 : "crashes de apps = software, informativo — não é defeito de hardware");

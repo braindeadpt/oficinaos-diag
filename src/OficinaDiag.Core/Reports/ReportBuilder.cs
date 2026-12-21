@@ -378,9 +378,9 @@ public static class ReportBuilder
         """);
 
         sb.AppendLine("<h1>OficinaOS Diag</h1>");
-        sb.AppendLine($"<div class=\"meta\">{System.Net.WebUtility.HtmlEncode(r.Device.Brand)} " +
-            $"{System.Net.WebUtility.HtmlEncode(r.Device.Model)} — {System.Net.WebUtility.HtmlEncode(r.Device.Os)} " +
-            $"{System.Net.WebUtility.HtmlEncode(r.Device.OsVersion)} — s/n {System.Net.WebUtility.HtmlEncode(r.Device.Serial)}<br>" +
+        sb.AppendLine($"<div class=\"meta\">{System.Net.WebUtility.HtmlEncode(DeviceNames.FullWithModelCode(r.Device))} — " +
+            $"{System.Net.WebUtility.HtmlEncode(r.Device.Os)} {System.Net.WebUtility.HtmlEncode(r.Device.OsVersion)} — " +
+            $"s/n {System.Net.WebUtility.HtmlEncode(r.Device.Serial)}<br>" +
             $"recolhido {r.CollectedAt:dd-MM-yyyy HH:mm} UTC — tool v{r.ToolVersion}</div>");
 
         // Bloco de grau + veredicto no topo — a frase de fecho que a loja lê primeiro.
@@ -490,7 +490,7 @@ public static class ReportBuilder
         {{CssFor(theme)}}
         </style></head><body>
         <h1>OficinaOS Diag — Relatório IA</h1>
-        <div class="meta">{{System.Net.WebUtility.HtmlEncode(r.Device.Brand)}} {{System.Net.WebUtility.HtmlEncode(r.Device.Model)}} — {{System.Net.WebUtility.HtmlEncode(r.Device.Os)}} {{System.Net.WebUtility.HtmlEncode(r.Device.OsVersion)}} — s/n {{System.Net.WebUtility.HtmlEncode(r.Device.Serial)}}<br>
+        <div class="meta">{{System.Net.WebUtility.HtmlEncode(DeviceNames.FullWithModelCode(r.Device))}} — {{System.Net.WebUtility.HtmlEncode(r.Device.Os)}} {{System.Net.WebUtility.HtmlEncode(r.Device.OsVersion)}} — s/n {{System.Net.WebUtility.HtmlEncode(r.Device.Serial)}}<br>
         gerado {{r.CollectedAt:dd-MM-yyyy HH:mm}} UTC — tool v{{r.ToolVersion}} — via OficinaOS Cloud</div>
         {{body}}
         <div class="footer">OficinaOS Diag — relatório gerado por IA — valida sempre com inspeção física</div></body></html>
@@ -674,9 +674,7 @@ public static class ReportBuilder
             }
             return System.Net.WebUtility.HtmlEncode(s ?? "");
         }
-        var model = string.IsNullOrWhiteSpace(r.Device.MarketingName)
-            ? r.Device.Model
-            : r.Device.MarketingName;
+        var model = DeviceNames.Full(r.Device);
         var grade = r.Results.TryGetValue("grade.overall", out var g) ? g : null;
         var parts = r.Results.TryGetValue("suggest.parts", out var p) ? p.Value : null;
 
@@ -711,7 +709,7 @@ public static class ReportBuilder
         """);
 
         sb.AppendLine("<h1>Relatório do equipamento</h1>");
-        sb.AppendLine($"<div class=\"meta\">{e(r.Device.Brand)} {e(model)} — " +
+        sb.AppendLine($"<div class=\"meta\">{e(model)} — " +
             $"{(disclosure.Serial ? $"s/n {System.Net.WebUtility.HtmlEncode(r.Device.Serial)} — " : "")}inspecionado {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
 
         if (grade is not null)
@@ -759,8 +757,11 @@ public static class ReportBuilder
                     _ => "unknown",
                 };
                 var obs = !disclosure.Restricted && IsClientStatusOnly(key) ? "" :
-                    string.Join(" — ", new[] { c.Value, disclosure.Restricted ? c.Detail : null }
-                    .Where(s => !string.IsNullOrWhiteSpace(s)));
+                    string.Join("; ", new[]
+                    {
+                        DeviceValueText.Simple(key, c.Value),
+                        disclosure.Restricted ? DeviceValueText.Detail(key, c.Detail) : null,
+                    }.Where(s => !string.IsNullOrWhiteSpace(s)));
                 sb.AppendLine($"<tr><td>{e(FriendlyLabel(key))}</td>" +
                     $"<td class=\"{cls}\">{ClientStatus(c.Status)}</td><td>{e(obs)}</td></tr>");
             }
@@ -807,9 +808,7 @@ public static class ReportBuilder
     public static string ToInsuranceHtml(DeviceReport r, InsuranceForm f)
     {
         var e = (string? s) => System.Net.WebUtility.HtmlEncode(s ?? "");
-        var model = string.IsNullOrWhiteSpace(r.Device.MarketingName)
-            ? r.Device.Model
-            : $"{r.Device.MarketingName} ({r.Device.Model})";
+        var model = DeviceNames.Full(r.Device);
         var shopLine = string.Join(" — ", new[]
         {
             f.ShopNif is null ? null : $"NIF {f.ShopNif}",
@@ -861,7 +860,7 @@ public static class ReportBuilder
             "</table>");
 
         sb.AppendLine("<h3>Equipamento inspecionado</h3><table class=\"kv\">" +
-            $"<tr><td>Marca / Modelo</td><td>{e(r.Device.Brand)} {e(model)}</td></tr>" +
+            $"<tr><td>Marca / Modelo</td><td>{e(model)}</td></tr>" +
             $"<tr><td>Sistema operativo</td><td>{e(r.Device.Os)} {e(r.Device.OsVersion)}</td></tr>" +
             $"<tr><td>Nº de série / IMEI</td><td>{e(r.Device.Serial)}</td></tr>" +
             $"<tr><td>Data da inspeção</td><td>{r.CollectedAt:dd-MM-yyyy HH:mm}</td></tr>" +
@@ -879,7 +878,11 @@ public static class ReportBuilder
                 .Where(kv => !kv.Key.StartsWith("health.", StringComparison.Ordinal))
                 .OrderBy(kv => kv.Key))
             {
-                var obs = string.Join(" — ", new[] { c.Value, c.Detail }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                var obs = string.Join("; ", new[]
+                {
+                    DeviceValueText.Simple(key, c.Value),
+                    DeviceValueText.Detail(key, c.Detail),
+                }.Where(s => !string.IsNullOrWhiteSpace(s)));
                 var cls = c.Status switch
                 {
                     "pass" => "st-pass",

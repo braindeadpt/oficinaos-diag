@@ -19,7 +19,7 @@ internal static class AndroidDecisions
         ? new Reading("skipped", "prop ausente",
             "ro.boot.verifiedbootstate não exposto neste Android — não verificável")
         : new Reading(verifiedBootState == "green" ? "pass" : "warn", verifiedBootState,
-            "Bootloader verification state (green = stock, locked)");
+            "estado de verificação do arranque reportado pelo aparelho");
 
     /// <summary>
     /// Contas de fabricante/Google para a revenda. `null` do parser = sem

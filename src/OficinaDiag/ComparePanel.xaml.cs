@@ -89,8 +89,12 @@ public sealed partial class ComparePanel : UserControl
         {
             var hasOld = past.Results.TryGetValue(key, out var old);
             var hasNew = _current.Results.TryGetValue(key, out var now);
-            var before = hasOld ? $"{old!.Value ?? "—"} [{old.Status}]" : "—";
-            var nowText = hasNew ? $"{now!.Value ?? "—"} [{now.Status}]" : "—";
+            var before = hasOld
+                ? $"{DeviceValueText.Simple(key, old!.Value) ?? L10n.T("delivery.noReading")} [{L10n.T($"status.{old!.Status}")}]"
+                : L10n.T("delivery.noReading");
+            var nowText = hasNew
+                ? $"{DeviceValueText.Simple(key, now!.Value) ?? L10n.T("delivery.noReading")} [{L10n.T($"status.{now!.Status}")}]"
+                : L10n.T("delivery.noReading");
             Brush brush;
             if (key.StartsWith("health.", StringComparison.Ordinal))
             {

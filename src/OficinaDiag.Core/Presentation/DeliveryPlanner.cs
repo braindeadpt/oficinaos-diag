@@ -73,10 +73,13 @@ public static class DeliveryPlanner
                 : newSeverity > 0 ? DeliveryVerdict.Persistent : DeliveryVerdict.Unchanged;
             // Keep each measurement separate even when the display group
             // contains several tests.
-            rows.Add(new(labelKey, Text(oldCheck), Text(newCheck),
+            rows.Add(new(labelKey, Text(key, oldCheck), Text(key, newCheck),
                 verdict is DeliveryVerdict.Verified or DeliveryVerdict.Improved, verdict, key));
         }
     }
 
-    private static string Text(CheckResult? check) => check is null ? "—" : check.Value ?? check.Status;
+    private static string Text(string key, CheckResult? check) =>
+        check is null
+            ? L10n.T("delivery.noReading")
+            : DeviceValueText.Simple(key, check.Value) ?? L10n.T($"status.{check.Status}");
 }

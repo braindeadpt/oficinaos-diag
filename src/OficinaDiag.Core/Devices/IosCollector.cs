@@ -164,7 +164,7 @@ public sealed class IosCollector
                             : null);
                     r.Set("device.wifi", "info", GetValue(client, null, "WiFiAddress"));
                     r.Set("security.password", "info", GetValue(client, null, "PasswordProtected"),
-                        "true = código de desbloqueio definido");
+                        "código de desbloqueio definido");
 
                     // Modem — o domínio interno expõe a baseband; fallback ao
                     // domínio nulo para iOS que a rejeitem no interno.
@@ -632,8 +632,8 @@ public sealed class IosCollector
             if (thermalPanic)
                 r.Set("logs.thermal", "warn", "thermalmonitord", ThermalPanicHint);
             if (crashes + jetsam > 0)
-                r.Set("logs.crashes", "info", $"{crashes} apps, {jetsam} jetsam",
-                    "crashes de apps = software; jetsam = pressão de memória, não defeito");
+                r.Set("logs.crashes", "info", DeviceValueText.IosCrashCountsText(crashes, jetsam),
+                    "crashes de apps = software; encerramentos por memória não são defeito");
         }
         catch { }
         finally { try { Directory.Delete(dir, true); } catch { } }

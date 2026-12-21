@@ -67,7 +67,7 @@ public static class Grader
         }
 
         string? Val(string key) =>
-            r.Results.TryGetValue(key, out var c) ? c.Value : null;
+            r.Results.TryGetValue(key, out var c) ? DeviceValueText.Simple(key, c.Value) : null;
         string? Stat(string key) =>
             r.Results.TryGetValue(key, out var c) ? c.Status : null;
 
