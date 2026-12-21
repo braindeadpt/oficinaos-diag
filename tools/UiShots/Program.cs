@@ -507,6 +507,7 @@ internal static partial class Program
             // a janela de execução de receitas nos cinco estados (DG-2b)
             CapturasReceitas(destino, tema);
             CapturasCorujaInstall(destino, tema);
+            CapturasUx6(destino, tema, relatorio, historicoDgux3, entregaAtual);
             // ecrã curto: força o scroll das Opções (o que o SizeToContent escondia)
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}-curta.png"), 420, 560, LimitarScroll);
