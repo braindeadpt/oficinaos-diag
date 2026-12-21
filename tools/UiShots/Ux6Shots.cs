@@ -37,7 +37,7 @@ internal static partial class Program
         { "action": "android.getprop", "params": { "property": "ro.build.version.release" },
           "label": "coruja.step.install", "onFail": "stop", "timeoutMs": 8000 }
       ],
-      "title": "coruja.recipe.title", "summary": "coruja.recipe.summary", "estimatedSeconds": 15
+      "title": "coruja.recipe.title", "summary": "coruja.recipe.summary", "estimatedSeconds": 600
     }
     """;
 

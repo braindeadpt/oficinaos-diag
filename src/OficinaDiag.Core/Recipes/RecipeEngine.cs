@@ -635,6 +635,18 @@ public sealed class RecipeEngine
             if (!IsSuccess(result))
             {
                 detail = result.Output ?? result.RejectReason ?? "comando falhou";
+                // O ADB pode terminar sem stdout e escrever o motivo apenas no stderr.
+                // Preservar só a categoria, nunca o texto que pode incluir o número de série.
+                if (recipe.Product == "coruja" && string.IsNullOrWhiteSpace(detail))
+                {
+                    if (result.StandardError.Contains("unauthorized", StringComparison.OrdinalIgnoreCase))
+                        detail = "unauthorized";
+                    else if (result.StandardError.Contains("device offline", StringComparison.OrdinalIgnoreCase)
+                        || result.StandardError.Contains("no devices", StringComparison.OrdinalIgnoreCase)
+                        || (result.StandardError.Contains("device", StringComparison.OrdinalIgnoreCase)
+                            && result.StandardError.Contains("not found", StringComparison.OrdinalIgnoreCase)))
+                        detail = "device not found";
+                }
                 continue;
             }
 

@@ -199,6 +199,8 @@ internal static partial class Program
                                 Platform = RecipePlatform.Android }, execFactory: () => exec, profile: perfil,
                             supportSender: _ => Task.FromResult(true));
                         var janela = receita;
+                        Definir(w, "_profile", perfil);
+                        ((OficinaDiag.Components.AppHeader)w.FindName("RedesignHeader")).CurrentProfile = perfil;
                         Ux6Flow(w, janela);
                         var vm = janela.ViewModel;
                         var primary = (System.Windows.Controls.Button)janela.FindName("PrimaryBtn");
@@ -236,7 +238,7 @@ internal static partial class Program
                         if (!VerificarERetorna($"recipe-coruja-{estado}-{tema}: execução termina em falha",
                             Esperar(() => vm.State == RecipeRunViewState.End, 15000))) return;
                         Verificar($"recipe-coruja-{estado}-{tema}: a frase simples aparece",
-                            vm.HasEndError && vm.EndErrorSimple is not null);
+                            vm.HasEndError && vm.EndErrorSimple == L10n.T("coruja.run.device"));
                         Verificar($"recipe-coruja-{estado}-{tema}: a repetição é segura em leitura", vm.CanRetryFailure);
                         var retry = (System.Windows.Controls.Button)janela.FindName("RetryBtn");
                         var log = (System.Windows.Controls.Button)janela.FindName("LogBtn");
