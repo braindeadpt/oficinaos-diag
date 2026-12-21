@@ -7,7 +7,7 @@ namespace OficinaDiag.Tests;
 
 public class AndroidScanInteractionTests
 {
-    private const string Serial = "SERIALTESTE1";
+    private const string Serial = "SERIALINTERACAO1";
 
     [Fact]
     public async Task SaltarPassoCancelaSóEssePassoEOScanContinua()
