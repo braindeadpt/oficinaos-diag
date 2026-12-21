@@ -101,10 +101,13 @@ public partial class MainWindow
         var panelMonitor = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         panelMonitor.Tick += async (_, _) =>
         {
-            if (!_corujaDismissOnTargetChange || TargetStillValid()) return;
-            targetInvalidated = true;
-            _corujaDismissOnTargetChange = false;
-            try { if (_corujaCloseRequest is not null) await _corujaCloseRequest(); }
+            try
+            {
+                if (!_corujaDismissOnTargetChange || TargetStillValid()) return;
+                targetInvalidated = true;
+                _corujaDismissOnTargetChange = false;
+                if (_corujaCloseRequest is not null) await _corujaCloseRequest();
+            }
             catch (Exception ex) { OficinaDiag.Log.AppLog.Write("coruja: fecho do painel: " + ex.Message); }
         };
         var navEnabled = RedesignNav.IsEnabled;
@@ -334,8 +337,13 @@ public partial class MainWindow
                 return await Dispatcher.InvokeAsync(async () =>
                 {
                     var dialog = new CorujaTryNowDialog();
-                    _corujaCloseRequest = () => Task.FromResult(false);
-                    try { await dialog.ShowEmbeddedAsync(InstallScreen.ShowFlow); }
+                    Task<bool> shown;
+                    try
+                    {
+                        shown = dialog.ShowEmbeddedAsync(InstallScreen.ShowFlow);
+                        _corujaCloseRequest = CorujaTryNowCloseRequest(dialog, window, shown);
+                        await shown;
+                    }
                     finally
                     {
                         _corujaCloseRequest = window.RequestEmbeddedCloseAsync;
@@ -390,12 +398,15 @@ public partial class MainWindow
             };
             targetMonitor.Tick += async (_, _) =>
             {
-                if (targetStillValid()) return;
-                // Durante a execução a receita conserva a responsabilidade pela
-                // paragem e limpeza. Uma reenumeração pode ser parte da instalação.
-                if (window.ViewModel.State == RecipeRunViewState.Running) return;
-                targetMonitor.Stop();
-                try { await window.RequestEmbeddedCloseAsync(); }
+                try
+                {
+                    if (targetStillValid()) return;
+                    // Durante a execução a receita conserva a responsabilidade pela
+                    // paragem e limpeza. Uma reenumeração pode ser parte da instalação.
+                    if (window.ViewModel.State == RecipeRunViewState.Running) return;
+                    targetMonitor.Stop();
+                    await window.RequestEmbeddedCloseAsync();
+                }
                 catch (Exception ex) { OficinaDiag.Log.AppLog.Write("coruja: fecho da receita: " + ex.Message); }
             };
             try
@@ -454,6 +465,15 @@ public partial class MainWindow
             InstallScreen.HideFlow();
         }
     }
+
+    private static Func<Task<bool>> CorujaTryNowCloseRequest(
+        CorujaTryNowDialog dialog, RecipeRunWindow window, Task<bool> shown) =>
+        async () =>
+        {
+            dialog.DismissEmbedded();
+            await shown;
+            return await window.RequestEmbeddedCloseAsync();
+        };
 
     private CorujaCompletionPayload CollectCorujaCompletion(
         RecipeRunWindow window,

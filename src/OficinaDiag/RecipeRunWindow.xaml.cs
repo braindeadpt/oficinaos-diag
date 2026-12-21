@@ -317,39 +317,38 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         try
         {
             if (await AdvanceCorujaAsync()) return;
+            if (_corujaWizard && _vm.State == RecipeRunViewState.Plan && !_corujaPlanReady) return;
+            PrimaryBtn.IsEnabled = false;
+            try
+            {
+                switch (_vm.State)
+                {
+                    case RecipeRunViewState.Inputs:
+                        await _vm.ContinueFromInputsAsync();
+                        break;
+                    case RecipeRunViewState.Plan:
+                        await _vm.StartAsync();
+                        break;
+                    case RecipeRunViewState.Running:
+                        _vm.Stop();
+                        break;
+                    case RecipeRunViewState.ResumeOffer:
+                        await _vm.ResumeAsync();
+                        break;
+                    case RecipeRunViewState.End:
+                        _forceClose = true;
+                        FinishOrClose();
+                        break;
+                }
+            }
+            finally
+            {
+                UpdateButtons();
+            }
         }
         catch (Exception ex) when (_embeddedCompletion is not null)
         {
             FailEmbedded(ex);
-            return;
-        }
-        if (_corujaWizard && _vm.State == RecipeRunViewState.Plan && !_corujaPlanReady) return;
-        PrimaryBtn.IsEnabled = false;
-        try
-        {
-            switch (_vm.State)
-            {
-                case RecipeRunViewState.Inputs:
-                    await _vm.ContinueFromInputsAsync();
-                    break;
-                case RecipeRunViewState.Plan:
-                    await _vm.StartAsync();
-                    break;
-                case RecipeRunViewState.Running:
-                    _vm.Stop();
-                    break;
-                case RecipeRunViewState.ResumeOffer:
-                    await _vm.ResumeAsync();
-                    break;
-                case RecipeRunViewState.End:
-                    _forceClose = true;
-                    FinishOrClose();
-                    break;
-            }
-        }
-        finally
-        {
-            UpdateButtons();
         }
     }
 
@@ -472,9 +471,8 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             text += "\n" + L10n.T("recipe.end.cancelled");
         if (_embeddedCompletion is not null && Application.Current.MainWindow is MainWindow main)
         {
-            var confirmed = await main.ConfirmCorujaAsync(L10n.T("recipe.close.title"), text);
-            RestoreEmbedded(main.InstallScreen.ShowFlow);
-            return confirmed;
+            try { return await main.ConfirmCorujaAsync(L10n.T("recipe.close.title"), text); }
+            finally { RestoreEmbedded(main.InstallScreen.ShowFlow); }
         }
         var answer = MessageBox.Show(this, text, L10n.T("recipe.close.title"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning);

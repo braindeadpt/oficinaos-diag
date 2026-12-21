@@ -30,7 +30,7 @@ public partial class MainWindow
             Style = (Style)FindResource("TermStageButton"), Margin = new Thickness(8, 0, 0, 0) };
         var previousClose = _corujaCloseRequest;
         _corujaCloseRequest = !dismissOnClose
-            ? () => Task.FromResult(false)
+            ? () => Task.FromResult(true)
             : () => { completion.TrySetResult(false); return Task.FromResult(true); };
         no.Click += (_, _) => completion.TrySetResult(false);
         yes.Click += (_, _) => completion.TrySetResult(true);

@@ -633,6 +633,9 @@ internal static partial class Program
             CompararBaselines(destino, baselines);
         }
 
+        Marcar("limpezas apontadas na revisão");
+        ProvarLimpezasDaRevisao();
+
         // O último passo do harness não é uma prova: é o `Terminar` de
         // produção a correr a sério, a fechar a app como faria na bancada. Não
         // há nada depois dele — quando volta, o `Run` já está a acabar, e o

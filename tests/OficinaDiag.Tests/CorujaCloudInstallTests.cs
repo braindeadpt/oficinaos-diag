@@ -85,6 +85,26 @@ public sealed class CorujaCloudInstallTests
         Assert.Equal(402, result.StatusCode);
     }
 
+    [Theory]
+    [InlineData("voucher_invalid")]
+    [InlineData("voucher_expired")]
+    [InlineData("voucher_used")]
+    [InlineData("voucher_conflict")]
+    public async Task ValeRejeitadoPelaCloud_ExpoeOCodigoDeValidacao(string code)
+    {
+        var handler = new CaptureHandler("{\"error\":{\"code\":\"" + code + "\"}}", status: HttpStatusCode.Forbidden);
+        var cloud = Client(handler);
+
+        var result = await cloud.ClaimInstallAsync("coruja", new string('c', 64), "1.2.3", null, "OD-ABCD-1234");
+
+        Assert.False(result.Ok);
+        Assert.Equal(code, result.ErrorCode);
+        Assert.Equal(403, result.StatusCode);
+        var request = Assert.Single(handler.Requests);
+        using var sent = JsonDocument.Parse(request.Body);
+        Assert.Equal("OD-ABCD-1234", sent.RootElement.GetProperty("voucher").GetString());
+    }
+
     [Fact]
     public async Task Compat_UsaQueryContratualEFabricanteEmMinusculas()
     {
