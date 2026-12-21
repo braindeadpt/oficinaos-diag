@@ -18,6 +18,14 @@ internal static class SuiteLogIsolation
     internal static bool RealFileExistedAtStart;
     internal static DateTime RealFileWriteTimeAtStart;
     internal static long RealFileLengthAtStart;
+    internal static string? RealFileHashAtStart;
+
+    internal static string HashFile(string path)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return Convert.ToHexString(sha.ComputeHash(fs));
+    }
 
     [ModuleInitializer]
     internal static void Initialize()
@@ -37,10 +45,29 @@ internal static class SuiteLogIsolation
             var info = new FileInfo(RealFilePath);
             RealFileWriteTimeAtStart = info.LastWriteTimeUtc;
             RealFileLengthAtStart = info.Length;
+            RealFileHashAtStart = HashFile(RealFilePath);
         }
 
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
+            // A verificação a sério é AQUI, depois de todos os testes: o xUnit
+            // corre classes em paralelo e por ordem arbitrária, por isso um
+            // [Fact] com a mesma comparação podia passar antes de qualquer
+            // escrita acontecer. Se a suite tocou no ficheiro real, o processo
+            // de testes sai com código de erro mesmo com os testes verdes.
+            try
+            {
+                var violado = RealFileExistedAtStart
+                    ? !File.Exists(RealFilePath) || HashFile(RealFilePath) != RealFileHashAtStart
+                    : File.Exists(RealFilePath);
+                if (violado)
+                {
+                    Console.Error.WriteLine(
+                        "FALHA DE ISOLAMENTO: a suite de testes modificou " + RealFilePath);
+                    Environment.ExitCode = 1;
+                }
+            }
+            catch { }
             try { Directory.Delete(TempDir, true); } catch { }
         };
     }
@@ -78,5 +105,9 @@ public sealed class SuiteLogIsolationTests
         var info = new FileInfo(SuiteLogIsolation.RealFilePath);
         Assert.Equal(SuiteLogIsolation.RealFileWriteTimeAtStart, info.LastWriteTimeUtc);
         Assert.Equal(SuiteLogIsolation.RealFileLengthAtStart, info.Length);
+        // Conteúdo byte a byte: data e tamanho iguais não apanham uma
+        // escrita que reponha os mesmos bytes com o mesmo relógio.
+        Assert.Equal(SuiteLogIsolation.RealFileHashAtStart,
+            SuiteLogIsolation.HashFile(SuiteLogIsolation.RealFilePath));
     }
 }

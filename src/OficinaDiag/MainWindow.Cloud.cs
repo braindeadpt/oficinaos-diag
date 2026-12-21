@@ -95,11 +95,23 @@ public partial class MainWindow : Window
                 // é explícito, por isso é aqui — e só aqui — que volta a texto.
                 tail = OficinaDiag.Log.LogFile.DecodeText(tail);
             }
-            if (!string.IsNullOrWhiteSpace(extraContext))
-                tail = extraContext + "\n\n—— registo da app ——\n" + tail;
             // A Cloud recusa logs vazios ou acima de 200k — corta para a
             // cauda (com marcador) ou devolve null quando não há nada.
-            var preparado = Cloud.IntakeRules.PrepareLogForUpload(tail);
+            // O contexto do erro (a mensagem que o operador quis enviar) fica
+            // na CABEÇA e o corte de 200k é feito já com ele descontado: se o
+            // contexto entrasse antes do corte sem orçamento próprio, um registo
+            // grande empurrava-o para fora da cauda (e o corte interno do
+            // CloudClient, que guarda a cauda, voltaria a apagá-lo) — o suporte
+            // recebia o log sem a razão do envio, a parte que interessa.
+            var cabeca = string.IsNullOrWhiteSpace(extraContext)
+                ? ""
+                : extraContext + "\n\n—— registo da app ——\n";
+            var preparado = Cloud.IntakeRules.PrepareLogForUpload(
+                tail, Cloud.IntakeRules.LogMaxChars - cabeca.Length);
+            if (preparado is not null && cabeca.Length > 0)
+                preparado = cabeca + preparado;
+            if (preparado is null && cabeca.Length > 0)
+                preparado = extraContext;
             if (preparado is null) { Log(L10n.T("log.log.none")); return false; }
             var hint = _report is not null
                 ? $"{_report.Platform} {_report.Device.Brand} {_report.Device.Model} {_report.Device.Os} {_report.Device.OsVersion}".Trim()

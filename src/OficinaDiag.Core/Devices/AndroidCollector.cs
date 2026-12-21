@@ -28,9 +28,12 @@ public sealed class AndroidCollector
     internal const int ScanBudgetMs = 90_000;
     internal const int BugreportTimeoutMs = 300_000;
     // O máximo de bugreports consentidos é duas recolhas: a primeira e uma
-    // nova tentativa explícita. O teto do scan já inclui esse pior caso —
-    // nunca se reinicia um orçamento novo a cada retry.
-    internal const int ScanWithBugreportBudgetMs = 2 * BugreportTimeoutMs + 40_000;
+    // nova tentativa explícita. O teto do scan cobre esse pior caso INTEIRO
+    // (2 × 300 s) mais os restantes passos (o orçamento de um scan sem
+    // bugreport): um teto mais curto cortava a segunda tentativa a meio e
+    // o operador via «tempo limite» sem o teto anunciado ter sido respeitado.
+    // Nunca se reinicia um orçamento novo a cada retry.
+    internal const int ScanWithBugreportBudgetMs = 2 * BugreportTimeoutMs + ScanBudgetMs;
     internal const int BugreportMaxAttempts = 2;
 
     /// <param name="securityAudit">

@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using OficinaDiag.Cloud;
@@ -79,7 +80,27 @@ public partial class MainWindow
         {
             // «Tentar outra vez» recomeça o fluxo inteiro — a reserva anterior
             // já foi abortada e não pode ser reutilizada.
-            while (await TryRunCorujaInstallOnceAsync(target, voucher, token, TargetStillValid))
+            // A confirmação da reposição de fábrica pede-se UMA vez por fluxo:
+            // num erro de rede ou de catálogo (que não alterou o aparelho),
+            // reconfirmar em cada repetição era ruído e treinava o operador a
+            // aceitar por hábito um passo destrutivo. O alvo não pode mudar a
+            // meio — o TargetStillValid aborta nesse caso.
+            var resetConfirmed = false;
+            bool ConfirmFactoryResetOnce()
+            {
+                if (resetConfirmed) return true;
+                var confirmSerial = target.Id.TrimEnd('!');
+                var answer = MessageBox.Show(this,
+                    L10n.F("install.reset.confirm", target.Label, confirmSerial),
+                    L10n.T("coruja.reset.title"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No);
+                if (answer != MessageBoxResult.Yes) return false;
+                resetConfirmed = true;
+                return true;
+            }
+            while (await TryRunCorujaInstallOnceAsync(target, voucher, token, TargetStillValid, ConfirmFactoryResetOnce))
             {
             }
         }
@@ -99,7 +120,8 @@ public partial class MainWindow
         Devices.DetectedDevice target,
         string? voucher,
         string? token,
-        Func<bool> targetStillValid)
+        Func<bool> targetStillValid,
+        Func<bool> confirmFactoryReset)
     {
         var serial = target.Id.TrimEnd('!');
         var exec = new DeviceExec(_adbPath);
@@ -113,13 +135,7 @@ public partial class MainWindow
             return await ShowInstallErrorAsync(precheck.ErrorKey ?? "coruja.err.nodevice",
                 precheck.Detail, allowRetry: true, target);
 
-        var reset = MessageBox.Show(this,
-            L10n.F("install.reset.confirm", target.Label, serial),
-            L10n.T("coruja.reset.title"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-        if (reset != MessageBoxResult.Yes) return false;
+        if (!confirmFactoryReset()) return false;
 
         if (!targetStillValid())
         {
@@ -204,11 +220,19 @@ public partial class MainWindow
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 await AbortInstallQuietlyAsync(claim);
-                var key = RecipeRunViewModel.CorujaSimpleErrorKey(ex.Message);
-                var simpleKey = key == "recipe.error.network" ? "recipe.error.network" : "install.catalog.artifactinvalid";
+                // A mensagem nem sempre denuncia a rede (HttpRequestException
+                // localizada, SocketException embrulhada): o tipo da exceção
+                // manda. Um corte de rede transitório tem de oferecer «Tentar
+                // outra vez» — classificá-lo como catálogo inválido mandava o
+                // operador ao suporte por um problema que uma nova tentativa
+                // resolve.
+                var isNetwork = RecipeRunViewModel.CorujaSimpleErrorKey(ex.Message) == "recipe.error.network"
+                    || ex is HttpRequestException or System.Net.Sockets.SocketException
+                    || ex.InnerException is System.Net.Sockets.SocketException;
+                var simpleKey = isNetwork ? "recipe.error.network" : "install.catalog.artifactinvalid";
                 return await ShowInstallErrorAsync(simpleKey,
                     artifactId + ": " + ex.Message,
-                    allowRetry: key == "recipe.error.network", target);
+                    allowRetry: isNetwork, target);
             }
         }
         InstallScreen.HideInstallResult();
