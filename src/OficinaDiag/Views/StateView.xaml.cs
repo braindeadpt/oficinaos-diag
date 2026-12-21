@@ -49,7 +49,11 @@ public partial class StateView : UserControl
         AutomationProperties.SetName(NextButton, NextLabel.Text);
         Verdict.ShowAspectAction = editable && state.AspectGrade.Provisional && _next != "inspect" && profile != UserProfile.Particular;
         SaveButton.Visibility = profile == UserProfile.Particular ? Visibility.Collapsed : Visibility.Visible;
-        if (_reportId != state.ReportId) PageScroll.ScrollToTop();
+        if (_reportId != state.ReportId)
+        {
+            PageScroll.ScrollToTop();
+            Statuses.CollapseDetails();
+        }
         _reportId = state.ReportId;
     }
 
@@ -68,6 +72,8 @@ public partial class StateView : UserControl
     private void ApplyResponsiveLayout()
     {
         var narrow = ActualWidth > 0 && ActualWidth < 820;
+        PhoneViewport.Width = ActualWidth < 1200 ? 148 : 194;
+        MapPanel.Width = ActualWidth < 1200 ? 206 : 226;
         ContentLayout.ColumnDefinitions.Clear();
         ContentLayout.RowDefinitions.Clear();
         if (narrow)
@@ -100,6 +106,7 @@ public partial class StateView : UserControl
 
     private void ApplyStrings()
     {
+        MoreDetails.Header = L10n.T("ux6.more");
         RepairButton.Content = L10n.T("state.action.repair");
         SaveButton.Content = L10n.T("state.action.save");
         RescanButton.Content = L10n.T("state.action.rescan");
@@ -181,6 +188,7 @@ public partial class StateView : UserControl
         TechnicalDetails.Title = L10n.T("state.action.technical");
         TechnicalDetails.DetailsText = string.Join(Environment.NewLine, state.TechnicalLines);
         TechnicalDetails.IsOpen = technicianMode;
+        MoreDetails.IsExpanded = technicianMode;
         LogDetails.Title = L10n.T("home.techlog");
         LogDetails.DetailsText = logText;
         LogDetails.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;

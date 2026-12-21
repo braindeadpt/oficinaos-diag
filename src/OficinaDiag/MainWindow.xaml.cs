@@ -117,6 +117,31 @@ public partial class MainWindow : Window
         AddHandler(PreviewKeyDownEvent,
             new KeyEventHandler((_, e) =>
             {
+                if (_scanConsentPanel is not null)
+                {
+                    if (e.Key == Key.Escape)
+                    {
+                        _scanConsentPanel.CancelPanel();
+                        e.Handled = true;
+                    }
+                    else if ((Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Control | ModifierKeys.Windows)) != 0
+                        && e.Key != Key.Tab)
+                        e.Handled = true;
+                    return;
+                }
+                if (_settingsPanel is not null)
+                {
+                    if (e.Key == Key.Escape)
+                    {
+                        _settingsPanel.CancelPanel();
+                        e.Handled = true;
+                    }
+                    else if ((Keyboard.Modifiers & (ModifierKeys.Alt | ModifierKeys.Control | ModifierKeys.Windows)) != 0
+                        && e.Key != Key.Tab && Keyboard.FocusedElement is not TextBoxBase
+                        && Keyboard.FocusedElement is not PasswordBox)
+                        e.Handled = true;
+                    return;
+                }
                 if (ChecklistScreen.Visibility == Visibility.Visible
                     && Keyboard.FocusedElement is not TextBoxBase
                     && ChecklistScreen.HandleKey(e.Key))
@@ -125,6 +150,15 @@ public partial class MainWindow : Window
                     return;
                 }
                 if (e.Key is Key.Enter or Key.Space) LembrarAcao(Keyboard.FocusedElement);
+            }), true);
+        AddHandler(Keyboard.PreviewGotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler((_, e) =>
+            {
+                FrameworkElement? host = _scanConsentPanel is not null ? ScanConsentHost
+                    : _settingsPanel is not null ? SettingsHost : null;
+                if (host is null || e.NewFocus is not DependencyObject target
+                    || target == host || host.IsAncestorOf(target)) return;
+                e.Handled = true;
             }), true);
         AddHandler(ButtonBase.ClickEvent,
             new RoutedEventHandler((_, e) =>
@@ -423,6 +457,12 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (_corujaFlowActive)
+        {
+            e.Cancel = true;
+            _ = RequestCorujaOwnerCloseAsync();
+            return;
+        }
         if (!LeaveInspection()) { e.Cancel = true; return; }
         // Uma sessão interativa a medir não morre em silêncio com o X: em
         // Android a fase de carga deixa brilho máximo e stay-on ligados no

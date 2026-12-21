@@ -24,8 +24,8 @@ public partial class AppHeader : System.Windows.Controls.UserControl
         InitializeComponent();
         SizeChanged += (_, _) =>
         {
-            TitleText.Visibility = ActualWidth < 810 ? Visibility.Collapsed : Visibility.Visible;
-            BrandIcon.Visibility = ActualWidth < 720 ? Visibility.Collapsed : Visibility.Visible;
+            TitleText.Visibility = ActualWidth < 880 ? Visibility.Collapsed : Visibility.Visible;
+            BrandIcon.Visibility = ActualWidth < 790 ? Visibility.Collapsed : Visibility.Visible;
         };
         Loaded += (_, _) =>
         {
@@ -74,6 +74,9 @@ public partial class AppHeader : System.Windows.Controls.UserControl
         SettingsButton.ToolTip = L10n.T("btn.settings");
         MenuButton.ToolTip = L10n.T("ux.menu");
         AutomationProperties.SetName(MenuButton, L10n.T("ux.menu"));
+        ParticularButton.Content = L10n.T("profile.particular");
+        AutomationProperties.SetName(ParticularButton, L10n.T("profile.particular"));
+        PaintProfile(ParticularButton, CurrentProfile == UserProfile.Particular);
         BalcaoButton.Content = L10n.T("profile.balcao");
         TecnicoButton.Content = L10n.T("profile.tecnico");
         ProfileSwitch.Visibility = ShowProfileSwitch ? Visibility.Visible : Visibility.Collapsed;
@@ -99,6 +102,9 @@ public partial class AppHeader : System.Windows.Controls.UserControl
 
     private void Settings_Click(object sender, RoutedEventArgs e) =>
         SettingsRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Particular_Click(object sender, RoutedEventArgs e) =>
+        ProfileRequested?.Invoke(this, UserProfile.Particular);
 
     private void Balcao_Click(object sender, RoutedEventArgs e) =>
         ProfileRequested?.Invoke(this, UserProfile.Balcao);

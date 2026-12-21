@@ -507,6 +507,7 @@ internal static partial class Program
             // a janela de execução de receitas nos cinco estados (DG-2b)
             CapturasReceitas(destino, tema);
             CapturasCorujaInstall(destino, tema);
+            CapturasUx6(destino, tema, relatorio, historicoDgux3, entregaAtual);
             // ecrã curto: força o scroll das Opções (o que o SizeToContent escondia)
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}-curta.png"), 420, 560, LimitarScroll);
@@ -554,6 +555,10 @@ internal static partial class Program
         // Troca de tema com as janelas já abertas: antes só se provava abrir
         // já no tema; o T-06 pede a troca a quente.
         ProvarTrocaTema(destino, relatorio);
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+        Marcar("vale de sessão da instalação");
+        ProvarValeDeSessaoInstalar();
 
         ThemeManager.Apply(ThemeManager.Claro);
         Marcar("ScopeView sem Pen por frame");
@@ -627,6 +632,9 @@ internal static partial class Program
             Marcar("baselines visuais");
             CompararBaselines(destino, baselines);
         }
+
+        Marcar("limpezas apontadas na revisão");
+        ProvarLimpezasDaRevisao();
 
         // O último passo do harness não é uma prova: é o `Terminar` de
         // produção a correr a sério, a fechar a app como faria na bancada. Não
@@ -789,8 +797,10 @@ internal static partial class Program
     {
         var app = Application.Current;
         if (app is null) return [];
-        List<ScanConsentDialog> Ler() => app.Windows.OfType<ScanConsentDialog>()
-            .Where(w => w.IsVisible).ToList();
+        List<ScanConsentDialog> Ler() => app.Windows.OfType<MainWindow>()
+            .Select(w => typeof(MainWindow).GetField("_scanConsentPanel",
+                BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(w))
+            .OfType<ScanConsentDialog>().ToList();
         return app.Dispatcher.CheckAccess() ? Ler() : app.Dispatcher.Invoke(Ler);
     }
 
@@ -801,24 +811,21 @@ internal static partial class Program
         if (app is null) return false;
         return app.Dispatcher.Invoke(() =>
         {
-            if (!dialogo.IsVisible) return false;
+            if (!ConsentimentosDeScan().Contains(dialogo)) return false;
             return dialogo.FindName("NoButton") is Button botao && Clicar(botao);
         });
     }
 
     private static bool ConsentimentoFechado(ScanConsentDialog dialogo, int timeoutMs)
     {
-        var app = Application.Current;
-        if (app is null) return true;
         var fim = Environment.TickCount64 + timeoutMs;
         while (Environment.TickCount64 < fim)
         {
-            if (!app.Dispatcher.Invoke(() => dialogo.IsVisible)) return true;
-            Thread.Sleep(50);
+            if (!ConsentimentosDeScan().Contains(dialogo)) return true;
+            Thread.Sleep(30);
         }
-        return !app.Dispatcher.Invoke(() => dialogo.IsVisible);
+        return !ConsentimentosDeScan().Contains(dialogo);
     }
-
     /// <summary>
     /// Responde «Não» a prompts de scan enquanto conta quantos chegam a estar
     /// abertos ao mesmo tempo. Se houver dois empilhados, fecha-os para a prova
@@ -851,7 +858,7 @@ internal static partial class Program
             {
                 // Fallback de limpeza: o clique falhar já regista a exceção no
                 // log da prova; aqui só se evita um modal órfão a prender o run.
-                Application.Current?.Dispatcher.Invoke(() => dialogo.Close());
+                Application.Current?.Dispatcher.Invoke(() => (dialogo.FindName("NoButton") as Button)?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
                 fechou = ConsentimentoFechado(dialogo, 1000);
             }
             if (clicou && fechou) respondidos++;
@@ -1033,7 +1040,7 @@ internal static partial class Program
             new ScanProgressStep("security", "scan.step.security", ScanStepVisualState.Done),
             new ScanProgressStep("battery", "scan.step.battery", ScanStepVisualState.Done),
             new ScanProgressStep("hardware", "scan.step.hardware", ScanStepVisualState.Done),
-            new ScanProgressStep("logs", "scan.step.logs", ScanStepVisualState.Done),
+            new ScanProgressStep("logs", "ux6.logs", ScanStepVisualState.Done),
             new ScanProgressStep("bugreport", "scan.step.bugreport.simple",
                 erro ? ScanStepVisualState.Error : ScanStepVisualState.Running),
         };

@@ -38,13 +38,38 @@ public sealed partial class InstallErrorDialog : Window
     /// <summary>Verdade quando o operador escolheu «Tentar outra vez».</summary>
     public bool RetryRequested { get; private set; }
 
+    private TaskCompletionSource<bool>? _embeddedCompletion;
+    internal void DismissEmbedded()
+    {
+        if (_embeddedCompletion?.TrySetResult(false) == true) Close();
+    }
+
+    internal Task<bool> ShowEmbeddedAsync(Action<FrameworkElement> show)
+    {
+        _embeddedCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var content = Content as FrameworkElement ?? throw new InvalidOperationException();
+        Content = null;
+        var host = new System.Windows.Controls.ContentControl { Content = content };
+        foreach (System.Collections.DictionaryEntry entry in Resources)
+            host.Resources[entry.Key] = entry.Value;
+        try { show(host); }
+        catch { Close(); throw; }
+        return _embeddedCompletion.Task;
+    }
+
+    private void Finish()
+    {
+        if (_embeddedCompletion is null) Close();
+        else if (_embeddedCompletion.TrySetResult(RetryRequested)) Close();
+    }
+
     private void Retry_Click(object sender, RoutedEventArgs e)
     {
         RetryRequested = true;
-        Close();
+        Finish();
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => Finish();
 
     private async void Support_Click(object sender, RoutedEventArgs e)
     {

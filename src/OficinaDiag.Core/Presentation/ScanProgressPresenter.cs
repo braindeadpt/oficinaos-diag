@@ -165,9 +165,12 @@ public sealed class ScanProgressPresenter
                 : step == _current
                     ? _error is null ? ScanStepVisualState.Running : ScanStepVisualState.Error
                     : ScanStepVisualState.Pending;
-            var labelKey = step == "bugreport" && !_technicalTerms
-                ? "scan.step.bugreport.simple"
-                : $"scan.step.{step}";
+            var labelKey = (step, _technicalTerms) switch
+            {
+                ("bugreport", false) => "scan.step.bugreport.simple",
+                ("logs", false) => "ux6.logs",
+                _ => $"scan.step.{step}",
+            };
             rows.Add(new ScanProgressStep(step, labelKey, state));
         }
         var elapsed = _started ? now - _startedAt : TimeSpan.Zero;

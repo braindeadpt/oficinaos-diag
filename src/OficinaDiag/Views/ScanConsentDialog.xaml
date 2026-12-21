@@ -5,18 +5,22 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
         FontFamily="{DynamicResource UiFont}">
-    <StackPanel Margin="28,26">
+    <StackPanel Margin="24,22" MaxWidth="490" VerticalAlignment="Center">
+        <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Left" Margin="0,0,0,12">
+            <Path Data="M1,10 H5 L8,3 L12,17 L15,10 H20" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="2"
+                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+        </Border>
         <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="24"
                    FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-        <TextBlock x:Name="QuestionText" Margin="0,14,0,0" FontSize="16" LineHeight="24"
+        <TextBlock x:Name="QuestionText" Margin="0,8,0,0" FontSize="15" LineHeight="22"
                    FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-        <TextBlock x:Name="BodyText" Margin="0,10,0,0" FontSize="14" LineHeight="21"
+        <TextBlock x:Name="BodyText" Margin="0,6,0,0" FontSize="14" LineHeight="21"
                    Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
-        <StackPanel Orientation="Horizontal" Margin="0,22,0,0" HorizontalAlignment="Right">
+        <WrapPanel Orientation="Horizontal" Margin="0,18,0,0" HorizontalAlignment="Right">
             <Button x:Name="NoButton" Style="{DynamicResource TermButton}" Padding="18,9" IsCancel="True"
                     Margin="0,0,10,0" Click="No_Click"/>
             <Button x:Name="YesButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
                     Padding="20,10" FontWeight="Bold" IsDefault="True" Click="Yes_Click"/>
-        </StackPanel>
+        </WrapPanel>
     </StackPanel>
 </Window>

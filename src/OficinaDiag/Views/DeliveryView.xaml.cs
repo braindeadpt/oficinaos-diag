@@ -114,7 +114,7 @@ public sealed partial class DeliveryView : UserControl
     {
         var grid = new Grid
         {
-            Margin = new Thickness(16, 10, 16, 10),
+            Margin = new Thickness(14, 7, 14, 7),
         };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -252,8 +252,8 @@ public sealed partial class DeliveryView : UserControl
     private void LayoutRoot_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var compact = LayoutRoot.ActualWidth < 860;
-        GapColumn.Width = new GridLength(compact ? 0 : 28);
-        SidebarColumn.Width = new GridLength(compact ? 0 : 330);
+        GapColumn.Width = new GridLength(compact ? 0 : 18);
+        SidebarColumn.Width = new GridLength(compact ? 0 : 316);
         Grid.SetColumn(SidebarCard, compact ? 0 : 2);
         Grid.SetRow(SidebarCard, compact ? 1 : 0);
         SidebarCard.Margin = compact ? new Thickness(0, 16, 0, 8) : new Thickness(0);

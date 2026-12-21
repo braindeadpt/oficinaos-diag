@@ -11,6 +11,48 @@ namespace OficinaDiag;
 
 public partial class MainWindow : Window
 {
+    private ScanConsentDialog? _scanConsentPanel;
+
+    internal Task<bool> OpenScanConsent()
+    {
+        if (_scanConsentPanel is not null) return Task.FromResult(false);
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialog = new ScanConsentDialog(_profile);
+        var previousFocus = System.Windows.Input.Keyboard.FocusedElement;
+        _scanConsentPanel = dialog;
+        try { ScanConsentHost.Content = dialog.TakePanelContent(); }
+        catch
+        {
+            _scanConsentPanel = null;
+            ScanConsentHost.Content = null;
+            ScanConsentOverlay.Visibility = Visibility.Collapsed;
+            dialog.ReleaseUnused();
+            throw;
+        }
+        void Finish(bool accepted)
+        {
+            if (_scanConsentPanel != dialog) return;
+            Closed -= OwnerClosed;
+            ScanConsentHost.Content = null;
+            ScanConsentOverlay.Visibility = Visibility.Collapsed;
+            _scanConsentPanel = null;
+            try
+            {
+                if (IsLoaded && previousFocus is not null) System.Windows.Input.Keyboard.Focus(previousFocus);
+            }
+            finally { completion.TrySetResult(accepted); }
+        }
+        void OwnerClosed(object? sender, EventArgs e) => dialog.CancelPanel();
+        dialog.PanelClosed += Finish;
+        Closed += OwnerClosed;
+        ScanConsentOverlay.Visibility = Visibility.Visible;
+        System.Windows.Input.KeyboardNavigation.SetTabNavigation(ScanConsentHost,
+            System.Windows.Input.KeyboardNavigationMode.Cycle);
+        System.Windows.Input.KeyboardNavigation.SetControlTabNavigation(ScanConsentHost,
+            System.Windows.Input.KeyboardNavigationMode.Cycle);
+        ScanConsentHost.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+        return completion.Task;
+    }
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
         // No harness o dispatcher é partilhado por várias janelas e um scan
@@ -88,8 +130,7 @@ public partial class MainWindow : Window
             try
             {
                 if (!IsLoaded) { AbandonarLeitura(); return; }
-                var consent = new ScanConsentDialog(_profile) { Owner = this };
-                bugreportConsent = consent.ShowDialog() == true;
+                bugreportConsent = await OpenScanConsent();
             }
             catch (InvalidOperationException) when (!IsLoaded)
             {

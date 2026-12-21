@@ -47,6 +47,8 @@
                 <Border x:Name="ProfileSwitch" Background="{DynamicResource SubtleBrush}" CornerRadius="6"
                         Padding="3" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal">
+                        <Button x:Name="ParticularButton" Style="{DynamicResource TermButton}" Margin="0" Padding="10,7" MinHeight="40"
+                                BorderThickness="0" Click="Particular_Click"/>
                         <Button x:Name="BalcaoButton" Style="{DynamicResource TermButton}" Margin="0" Padding="12,7" MinHeight="40" BorderThickness="0"
                                 Click="Balcao_Click"/>
                         <Button x:Name="TecnicoButton" Style="{DynamicResource TermButton}" Margin="0" Padding="12,7" MinHeight="40" BorderThickness="0"

@@ -75,10 +75,20 @@ public sealed partial class ResolverView : UserControl
         Build();
     }
 
+    private void ResolutionColumns_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool narrow = e.NewSize.Width < 790;
+        Grid.SetColumnSpan(FindingsPanel, narrow || ActionCards.Children.Count == 0 ? 3 : 1);
+        Grid.SetColumn(OptionsPanel, narrow ? 0 : 2);
+        Grid.SetColumnSpan(OptionsPanel, narrow ? 3 : 1);
+        Grid.SetRow(OptionsPanel, narrow ? 1 : 0);
+    }
+
     private void Build()
     {
         if (FindingsPanel is null) return;
         FindingsPanel.Children.Clear();
+        ActionCards.Children.Clear();
         _actions.Clear();
         var hasFindings = _plan.Software.Count > 0 || _plan.Hardware.Count > 0;
         TitleText.Text = hasFindings && _plan.Software.Count > 0
@@ -108,10 +118,11 @@ public sealed partial class ResolverView : UserControl
                     var names = string.Join(", ", group.Findings.Select(x => L10n.T(x.TitleKey)).Distinct());
                     panel.Children.Add(ActionLine(group.Action, names));
                 }
-                FindingsPanel.Children.Add(card);
+                ActionCards.Children.Add(card);
             }
         }
 
+        Grid.SetColumnSpan(FindingsPanel, ResolutionColumns.ActualWidth < 790 || ActionCards.Children.Count == 0 ? 3 : 1);
         LockedCard.Visibility = !_technician && _plan.HasTechnicianOnlySuggestion
             ? Visibility.Visible : Visibility.Collapsed;
         UpdateApplyState();
@@ -147,7 +158,7 @@ public sealed partial class ResolverView : UserControl
         panel.Children.Add(new TextBlock
         {
             Text = L10n.T(finding.SummaryKey),
-            Margin = new Thickness(0, 8, 0, 10),
+            Margin = new Thickness(0, 6, 0, 0),
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),
@@ -189,8 +200,8 @@ public sealed partial class ResolverView : UserControl
 
     private Border Card() => new()
     {
-        Margin = new Thickness(0, 0, 0, 16),
-        Padding = new Thickness(16),
+        Margin = new Thickness(0, 0, 0, 10),
+        Padding = new Thickness(12, 10, 12, 10),
         CornerRadius = new CornerRadius(8),
         Background = (Brush)FindResource("PanelBrush"),
         BorderBrush = (Brush)FindResource("LineBrush"),
