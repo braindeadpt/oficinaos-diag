@@ -101,6 +101,26 @@ public class DiagConfigTests : IDisposable
         Assert.Equal("Marina", DiagConfig.Load().AttendantName);
     }
 
+    [Fact]
+    public void CaixaDaJanela_SobreviveAoSaveLoad()
+    {
+        var cfg = new DiagConfig
+        {
+            WindowWidth = 1111.5,
+            WindowHeight = 722.25,
+            WindowLeft = 120,
+            WindowTop = 80,
+            WindowMaximized = true,
+        };
+        cfg.Save();
+        var lido = DiagConfig.Load();
+        Assert.Equal(1111.5, lido.WindowWidth);
+        Assert.Equal(722.25, lido.WindowHeight);
+        Assert.Equal(120, lido.WindowLeft);
+        Assert.Equal(80, lido.WindowTop);
+        Assert.True(lido.WindowMaximized);
+    }
+
     [Theory]
     [InlineData("ABCD-1234", true)]
     [InlineData("5axu-69v4", true)]   // case-insensitive — quem escreve em minúsculas não falha

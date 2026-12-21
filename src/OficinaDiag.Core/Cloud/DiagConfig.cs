@@ -57,6 +57,15 @@ public sealed class DiagConfig
     /// <summary>Nome opcional mostrado no rodapé do Estado («Atendido por …»).</summary>
     public string? AttendantName { get; set; }
 
+    /// <summary>Última caixa normal da janela principal, em DIP. Null = ainda não há memória.</summary>
+    public double? WindowWidth { get; set; }
+    public double? WindowHeight { get; set; }
+    public double? WindowLeft { get; set; }
+    public double? WindowTop { get; set; }
+
+    /// <summary>A janela estava maximizada quando fechou — a caixa acima é o tamanho a que volta ao restaurar.</summary>
+    public bool WindowMaximized { get; set; }
+
     // Consentimento do modo técnico — só local, nunca sai do PC. Guarda a data
     // e a versão do texto aceite; se a versão do aviso subir, volta a perguntar.
     public DateTimeOffset? TechnicianConsentAt { get; set; }

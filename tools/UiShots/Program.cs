@@ -2099,6 +2099,18 @@ internal static partial class Program
         typeof(MainWindow).GetMethod(metodo, BindingFlags.NonPublic | BindingFlags.Instance)!
             .Invoke(janela, [arg]);
 
+    /// <summary>Limpa só a memória geométrica, mantendo perfil/idioma do config do harness.</summary>
+    private static void LimparCaixaGuardadaDaJanela()
+    {
+        var cfg = DiagConfig.Load();
+        cfg.WindowWidth = null;
+        cfg.WindowHeight = null;
+        cfg.WindowLeft = null;
+        cfg.WindowTop = null;
+        cfg.WindowMaximized = false;
+        cfg.Save();
+    }
+
     /// <summary>
     /// A janela cabe na área útil a 100, 125 e 150% — sem mudar a escala do
     /// sistema. A área, já em DIP, é injectada **antes** de a janela abrir: quem
@@ -2110,6 +2122,7 @@ internal static partial class Program
         Console.WriteLine("== a janela cabe na área útil a 100/125/150% ==");
         ThemeManager.Apply(ThemeManager.Claro);
         L10n.Set("pt");
+        LimparCaixaGuardadaDaJanela();
         try
         {
             foreach (var escala in new double[] { 1.0, 1.25, 1.5 })
@@ -2133,10 +2146,87 @@ internal static partial class Program
                         janela.Left >= area.Left - 0.5 && janela.Top >= area.Top - 0.5
                         && janela.Left + janela.ActualWidth <= area.Left + area.Width + 0.5
                         && janela.Top + janela.ActualHeight <= area.Top + area.Height + 0.5);
+                    var inicial = OficinaDiag.Ui.WindowFit.TamanhoInicial(area);
+                    Verificar($"dpi: o primeiro arranque a {pct}% usa ~85% " +
+                        $"({janela.ActualWidth:0}x{janela.ActualHeight:0} de {inicial.Width:0}x{inicial.Height:0})",
+                        Math.Abs(janela.ActualWidth - inicial.Width) < 1.0
+                        && Math.Abs(janela.ActualHeight - inicial.Height) < 1.0);
 
                 }
-                finally { Fechar(janela); }
+                finally
+                {
+                    Fechar(janela);
+                    Respirar();
+                    LimparCaixaGuardadaDaJanela();
+                }
             }
+
+            // Memória da janela: uma caixa válida fecha e volta; maximizado
+            // também volta; uma posição num monitor que já não existe cai no
+            // arranque inicial de 85%, em vez de abrir fora do ecrã.
+            var areaMemoria = new OficinaDiag.Ui.AreaEcra(0, 0, 1280, 800);
+            OficinaDiag.Ui.WindowFit.AreaForcada = areaMemoria;
+            LimparCaixaGuardadaDaJanela();
+            var primeira = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual };
+            primeira.Show();
+            Respirar();
+            primeira.Width = 950;
+            primeira.Height = 570;
+            primeira.Left = 90;
+            primeira.Top = 70;
+            Respirar();
+            Fechar(primeira);
+            Respirar();
+            var gravada = DiagConfig.Load();
+            Verificar($"dpi: fechar guarda a caixa da janela ({gravada.WindowWidth:0}x{gravada.WindowHeight:0} em L{gravada.WindowLeft:0} T{gravada.WindowTop:0})",
+                Math.Abs((gravada.WindowWidth ?? 0) - 950) < 1.0
+                && Math.Abs((gravada.WindowHeight ?? 0) - 570) < 1.0
+                && Math.Abs((gravada.WindowLeft ?? 0) - 90) < 1.0
+                && Math.Abs((gravada.WindowTop ?? 0) - 70) < 1.0
+                && !gravada.WindowMaximized);
+
+            var reposta = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual };
+            reposta.Show();
+            Respirar();
+            Verificar($"dpi: a caixa guardada é reposta no arranque seguinte ({reposta.ActualWidth:0}x{reposta.ActualHeight:0} em L{reposta.Left:0} T{reposta.Top:0})",
+                Math.Abs(reposta.ActualWidth - 950) < 1.0
+                && Math.Abs(reposta.ActualHeight - 570) < 1.0
+                && Math.Abs(reposta.Left - 90) < 1.0
+                && Math.Abs(reposta.Top - 70) < 1.0);
+            reposta.WindowState = WindowState.Maximized;
+            Respirar();
+            Fechar(reposta);
+            Respirar();
+
+            var maximizada = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual };
+            maximizada.Show();
+            Respirar();
+            Verificar("dpi: o estado maximizado é reposto no arranque seguinte",
+                maximizada.WindowState == WindowState.Maximized);
+            maximizada.WindowState = WindowState.Normal;
+            Respirar();
+            Verificar($"dpi: sair de maximizado volta à caixa guardada ({maximizada.ActualWidth:0}x{maximizada.ActualHeight:0})",
+                Math.Abs(maximizada.ActualWidth - 950) < 2.0
+                && Math.Abs(maximizada.ActualHeight - 570) < 2.0);
+            Fechar(maximizada);
+            Respirar();
+
+            var cfgFora = DiagConfig.Load();
+            cfgFora.WindowLeft = 5000;
+            cfgFora.WindowTop = 3000;
+            cfgFora.WindowMaximized = false;
+            cfgFora.Save();
+            var semMonitor = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual };
+            semMonitor.Show();
+            Respirar();
+            var medidaInicial = OficinaDiag.Ui.WindowFit.TamanhoInicial(areaMemoria);
+            Verificar($"dpi: posição num monitor desligado cai no arranque de 85% ({semMonitor.ActualWidth:0}x{semMonitor.ActualHeight:0})",
+                Math.Abs(semMonitor.ActualWidth - medidaInicial.Width) < 1.0
+                && Math.Abs(semMonitor.ActualHeight - medidaInicial.Height) < 1.0
+                && semMonitor.Left < areaMemoria.Width);
+            Fechar(semMonitor);
+            Respirar();
+            LimparCaixaGuardadaDaJanela();
 
             // O caso que a correcção existe para apanhar: portátil 1366×768 à
             // escala recomendada de 150% — 910×512 DIP, menos que a janela.
@@ -2186,6 +2276,7 @@ internal static partial class Program
         finally
         {
             OficinaDiag.Ui.WindowFit.AreaForcada = null;
+            LimparCaixaGuardadaDaJanela();
         }
     }
 
@@ -3698,6 +3789,10 @@ internal static partial class Program
 
         ThemeManager.Apply(ThemeManager.Claro);
         var janela = ForaDoEcra(ComRelatorio(new MainWindow(), relatorio));
+        // Esta captura pede 1000×700 à mão: sem desligar a memória da janela,
+        // o arranque aplicava os 85% da área útil por cima do tamanho da prova.
+        typeof(MainWindow).GetProperty("GerirCaixaDaJanela", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(janela, false);
         janela.Width = 1000;
         janela.Height = 700;
         janela.Show();
@@ -4342,6 +4437,11 @@ internal static partial class Program
         try
         {
             janela = criar();
+            // As capturas pedem o tamanho à mão: não são a primeira abertura
+            // do utilizador e não podem herdar/gravar a memória da janela.
+            if (janela is MainWindow main)
+                typeof(MainWindow).GetProperty("GerirCaixaDaJanela", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(main, false);
             janela.WindowStartupLocation = WindowStartupLocation.Manual;
             janela.ShowInTaskbar = false;
             janela.Left = -20_000;

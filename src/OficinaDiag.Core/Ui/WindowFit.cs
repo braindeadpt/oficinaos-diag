@@ -17,6 +17,9 @@ public readonly record struct AreaEcra(double Left, double Top, double Width, do
 public readonly record struct CaixaJanela(
     double MaxWidth, double MaxHeight, double Width, double Height, double? Left, double? Top);
 
+/// <summary>Medida em DIP da janela principal.</summary>
+public readonly record struct MedidaJanela(double Width, double Height);
+
 /// <summary>
 /// A conta da janela dentro da área útil, sem WPF e sem P/Invoke: o
 /// <c>MainWindow</c> só aplica. Assim a regra é testável em qualquer sistema e
@@ -52,6 +55,47 @@ public static class WindowFit
         return new(a.Width, a.Height, largura, altura,
             Encaixar(esquerdaPedida ?? a.Left, a.Left, a.Width - largura),
             Encaixar(topoPedido ?? a.Top, a.Top, a.Height - altura));
+    }
+
+    /// <summary>
+    /// Tamanho do primeiro arranque: cerca de 85% da área útil, sem descer de
+    /// 960×640 quando há espaço. Num ecrã mais pequeno que esse mínimo manda a
+    /// área real — a janela nunca nasce maior que o monitor.
+    /// </summary>
+    public static MedidaJanela TamanhoInicial(
+        AreaEcra? area, double larguraMinima = 960, double alturaMinima = 640, double proporcao = 0.85)
+    {
+        if (area is not { } a || !a.Valida) return new MedidaJanela(larguraMinima, alturaMinima);
+        return new MedidaJanela(
+            Math.Min(a.Width, Math.Max(larguraMinima, a.Width * proporcao)),
+            Math.Min(a.Height, Math.Max(alturaMinima, a.Height * proporcao)));
+    }
+
+    /// <summary>
+    /// Uma posição guardada só é restaurada quando continua visível num dos
+    /// monitores ligados. Exigem-se 48 DIP (ou a janela inteira, se for mais
+    /// estreita/baixa) nas duas direções — um resto de poucos píxeis não conta
+    /// como «está no ecrã».
+    /// </summary>
+    public static bool CaixaVisivelEmMonitor(
+        IEnumerable<AreaEcra> monitores, double left, double top, double width, double height)
+    {
+        if (!double.IsFinite(left) || !double.IsFinite(top)
+            || !double.IsFinite(width) || !double.IsFinite(height)
+            || width <= 0 || height <= 0)
+            return false;
+        var precisaX = Math.Min(48, width);
+        var precisaY = Math.Min(48, height);
+        foreach (var monitor in monitores)
+        {
+            if (!monitor.Valida) continue;
+            var sobreX = Math.Min(left + width, monitor.Left + monitor.Width)
+                - Math.Max(left, monitor.Left);
+            var sobreY = Math.Min(top + height, monitor.Top + monitor.Height)
+                - Math.Max(top, monitor.Top);
+            if (sobreX >= precisaX && sobreY >= precisaY) return true;
+        }
+        return false;
     }
 
     /// <summary>Mantém o valor, empurrando-o para dentro se estiver fora.</summary>
