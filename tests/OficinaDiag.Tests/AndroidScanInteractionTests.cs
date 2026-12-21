@@ -5,6 +5,7 @@ using OficinaDiag.Devices.Exec;
 
 namespace OficinaDiag.Tests;
 
+[Collection(SerialCollection.Name)]
 public class AndroidScanInteractionTests
 {
     private const string Serial = "SERIALINTERACAO1";
