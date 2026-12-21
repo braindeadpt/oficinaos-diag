@@ -570,7 +570,13 @@ public sealed class AndroidCollector
         var buildTags = Prop("ro.build.tags");
         var bootloader = AndroidDecisions.Bootloader(vbState);
         r.Set("security.bootloader", bootloader.Status, bootloader.Value, bootloader.Note);
-        if (buildTags?.Contains("test-keys") == true)
+        // Prop ausente é «não se sabe», nunca «pass»: uma compilação que não
+        // expõe as tags não provou ser de produção — e com o passo identity
+        // saltado os props chegam vazios, o que tornava este caso sistemático.
+        if (buildTags is null)
+            r.Set("security.build", "skipped", "prop ausente",
+                "ro.build.tags não exposto neste Android — não verificável");
+        else if (buildTags.Contains("test-keys"))
             r.Set("security.build", "warn", buildTags, "compilação assinada com chaves de teste; software modificado");
         else
             r.Set("security.build", "pass", buildTags);

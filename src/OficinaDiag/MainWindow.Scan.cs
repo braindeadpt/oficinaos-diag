@@ -77,21 +77,30 @@ public partial class MainWindow : Window
                 _profile == UserProfile.Tecnico);
             HomeScreen.ShowScanProgress(scanPresenter.Start(DateTimeOffset.UtcNow));
             _scanConsentOpen = true;
+            // Qualquer saída antecipada depois de mostrar «a ler» tem de o
+            // desfazer: a janela pode até já não existir, mas em harness e
+            // em reutilizações futuras o estado não pode ficar preso.
+            void AbandonarLeitura()
+            {
+                HomeScreen.HideScanProgress();
+                _scanReadingActive = false;
+            }
             try
             {
-                if (!IsLoaded) return;
+                if (!IsLoaded) { AbandonarLeitura(); return; }
                 var consent = new ScanConsentDialog(_profile) { Owner = this };
                 bugreportConsent = consent.ShowDialog() == true;
             }
             catch (InvalidOperationException) when (!IsLoaded)
             {
+                AbandonarLeitura();
                 return;
             }
             finally { _scanConsentOpen = false; }
             // Fechar a janela com o consentimento aberto também fecha o
             // diálogo, mas a continuação do clique ainda corria sobre controlos
             // já descarregados. Sem scan não há decisão a consumir — sai-se já.
-            if (!IsLoaded) return;
+            if (!IsLoaded) { AbandonarLeitura(); return; }
             scanPresenter = new ScanProgressPresenter(scannedLabel,
                 AndroidCollector.PlanSteps(securityAudit, bugreportConsent), bugreportConsent,
                 _profile == UserProfile.Tecnico);
