@@ -21,6 +21,12 @@ public static class DeviceValueText
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex IosIdentitySuffix = new(
         @"\s+\([A-Za-z0-9][A-Za-z0-9,.\-]*\)$", RegexOptions.Compiled);
+    private static readonly Regex AuditPermissionNames = new(
+        @"\b(?:android\.permission\.)?(SEND_SMS|RECEIVE_SMS|READ_SMS|READ_CONTACTS|WRITE_CONTACTS|GET_ACCOUNTS|READ_CALL_LOG|WRITE_CALL_LOG|PROCESS_OUTGOING_CALLS|ANSWER_PHONE_CALLS|READ_PHONE_STATE|READ_PHONE_NUMBERS)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex AuditPackageNames = new(
+        @"(?<![A-Za-z0-9_])([a-z][a-z0-9_]*(?:\.[A-Za-z0-9_]+)+)(?:/[^\s,;)]+)?",
+        RegexOptions.Compiled);
 
     /// <summary>
     /// Valor para as camadas simples. Só se traduzem enumerados estáveis do
@@ -74,11 +80,68 @@ public static class DeviceValueText
         if (key == "security.password" && d.StartsWith("true =", StringComparison.OrdinalIgnoreCase))
             return "código de desbloqueio definido";
         if (key.StartsWith("security.audit.", StringComparison.Ordinal))
-        {
-            var separator = d.LastIndexOf(" — ", StringComparison.Ordinal);
-            return separator >= 0 && separator + 3 < d.Length ? d[(separator + 3)..] : null;
-        }
+            return AuditDetail(key, d);
         return detail;
+    }
+
+    /// <summary>
+    /// Nas auditorias com inventário de apps, a identificação é parte da ação
+    /// («qual app rever?»). O perfil simples não pode levar pacotes/permissões
+    /// crus, mas também não pode reduzir tudo à recomendação genérica: usa um
+    /// rótulo curto derivado do pacote e traduz as permissões sensíveis.
+    /// </summary>
+    private static string? AuditDetail(string key, string detail)
+    {
+        var separator = detail.LastIndexOf(" — ", StringComparison.Ordinal);
+        var guidance = separator >= 0 && separator + 3 < detail.Length ? detail[(separator + 3)..] : null;
+        var inventoryKey = key is "security.audit.sideload" or "security.audit.permissions"
+            or "security.audit.installpackages" or "security.audit.accessibility"
+            or "security.audit.disabled";
+        if (!inventoryKey || separator < 0) return guidance;
+        var subject = detail[..separator];
+        if (!AuditPackageNames.IsMatch(subject)) return guidance;
+        var readable = AuditPermissionNames.Replace(subject,
+            m => AuditPermissionLabel(m.Groups[1].Value));
+        readable = AuditPackageNames.Replace(readable,
+            m => AuditPackageLabel(m.Groups[1].Value));
+        readable = readable.Replace(" (via origem desconhecida)", " (origem desconhecida)", StringComparison.Ordinal);
+        readable = readable.Replace(" (via ", " (origem: ", StringComparison.Ordinal);
+        return guidance is null ? readable : $"{readable} — {guidance}";
+    }
+
+    private static string AuditPermissionLabel(string permission) => permission.ToUpperInvariant() switch
+    {
+        "SEND_SMS" => "enviar SMS",
+        "RECEIVE_SMS" => "receber SMS",
+        "READ_SMS" => "ler SMS",
+        "READ_CONTACTS" => "ler contactos",
+        "WRITE_CONTACTS" => "alterar contactos",
+        "GET_ACCOUNTS" => "ver contas",
+        "READ_CALL_LOG" => "ler o registo de chamadas",
+        "WRITE_CALL_LOG" => "alterar o registo de chamadas",
+        "PROCESS_OUTGOING_CALLS" => "gerir chamadas feitas",
+        "ANSWER_PHONE_CALLS" => "atender chamadas",
+        "READ_PHONE_STATE" => "ler o estado do telefone",
+        "READ_PHONE_NUMBERS" => "ler números de telefone",
+        _ => "permissão sensível",
+    };
+
+    private static string AuditPackageLabel(string package)
+    {
+        var store = package switch
+        {
+            "com.android.vending" => "Play Store",
+            "com.sec.android.app.samsungapps" => "Galaxy Store",
+            "com.xiaomi.mipicks" => "GetApps",
+            "com.huawei.appmarket" => "AppGallery",
+            "com.amazon.venezia" => "Amazon Appstore",
+            _ => null,
+        };
+        if (store is not null) return store;
+        var parts = package.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var skip = parts.Length > 1 && parts[0] is "com" or "org" or "net" or "io" or "br" or "pt" ? 1 : 0;
+        var words = string.Join(' ', parts.Skip(skip));
+        return $"app “{(words.Length == 0 ? package : words)}”";
     }
 
     private static string BatteryHealth(string value)
@@ -86,11 +149,12 @@ public static class DeviceValueText
         if (Regex.IsMatch(value, @"^\d{1,3}\s*%$")) return value; // iOS legacy: percentagem, não enum
         return value.ToLowerInvariant() switch
         {
-            "good" or "bom" or "boa" => "Boa",
-            "overheat" or "overheating" => "Sobreaquecida",
+            "good" or "bom" or "boa" or "warm" or "cool" => "Boa",
+            "overheat" or "overheating" or "hot" => "Sobreaquecida",
             "dead" => "Avariada",
             "over voltage" or "over-voltage" or "overvoltage" => "Tensão excessiva",
             "cold" => "Fria",
+            "calibration required" => "a precisar de calibração",
             "unspecified failure" or "failure" => "Falha",
             "unknown" or "desconhecido" or "desconhecida" => "Desconhecida",
             _ => "Desconhecida",
