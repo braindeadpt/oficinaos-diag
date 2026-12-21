@@ -39,9 +39,11 @@ public class AndroidScanInteractionTests
             await identityStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             control.SkipCurrentStep();
-            await collect.WaitAsync(TimeSpan.FromSeconds(5));
+            var report = await collect.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.Contains(events, p => p.StepId == "identity" && p.Event == AndroidScanStepEvent.Skipped);
+            Assert.Equal("warn", report.Results["scan"].Status);
+            Assert.Contains("identidade", report.Results["scan"].Detail);
             Assert.Contains(events, p => p.StepId == "security" && p.Event == AndroidScanStepEvent.Started);
             Assert.Contains(events, p => p.StepId == "logs" && p.Event == AndroidScanStepEvent.Started);
         }
@@ -133,6 +135,54 @@ public class AndroidScanInteractionTests
             Assert.Equal("skipped", report.Results["logs.bugreport"].Status);
         }
         finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task BugreportRetriesTemTetoMesmoSeHandlerInsistir()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-scan-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var attempts = 0;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult("running=0\nsvcz=stopped\nsvc=stopped\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("bugreport"))
+                {
+                    attempts++;
+                    return new ToolProcessResult(null, "", null, true, false, true);
+                }
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var handler = new AlwaysRetryHandler();
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true,
+                failureHandler: handler);
+
+            var report = await collector.CollectAsync(Serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal(AndroidCollector.BugreportMaxAttempts, attempts);
+            Assert.Equal(AndroidCollector.BugreportMaxAttempts - 1, handler.Calls);
+            Assert.Equal("skipped", report.Results["logs.bugreport"].Status);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    private sealed class AlwaysRetryHandler : IAndroidScanFailureHandler
+    {
+        public int Calls { get; private set; }
+
+        public Task<AndroidScanFailureDecision> ResolveAsync(
+            AndroidScanStepFailure failure, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(AndroidScanFailureDecision.Retry);
+        }
     }
 
     private sealed class SkipHandler : IAndroidScanFailureHandler

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using OficinaDiag.Devices;
 using OficinaDiag.Grading;
 using OficinaDiag.Health;
@@ -22,7 +23,7 @@ public partial class MainWindow : Window
         // painel continuaria a mostrar o scan anterior — a prova da reparação
         // tinha dados viciados das duas colunas.
         CompareHost.Content = null;
-        if (_busy || _scanConsentOpen) return;
+        if (_busy || _scanConsentOpen || BusyBar.Visibility == Visibility.Visible) return;
         // A primeira utilização/consentimento técnico é uma sobreposição na
         // mesma janela, não um diálogo modal — os botões do shell continuam
         // na ordem de tabulação e o Tab chegava ao «Começar diagnóstico»
@@ -237,7 +238,22 @@ public partial class MainWindow : Window
         {
             var decision = new TaskCompletionSource<AndroidScanFailureDecision>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
-            _owner.Dispatcher.Invoke(() => _owner._scanFailureDecision = decision);
+            try
+            {
+                // Send passa à frente do clique pendente no botão de erro: a
+                // decisão só pode ser resolvida depois de registada. E se o
+                // EndBusy já tiver corrido, não fica um TCS órfão no campo
+                // à espera de um clique que já não vai existir.
+                _owner.Dispatcher.Invoke(() =>
+                {
+                    if (_owner._busy) _owner._scanFailureDecision = decision;
+                    else decision.TrySetResult(AndroidScanFailureDecision.Skip);
+                }, DispatcherPriority.Send);
+            }
+            catch
+            {
+                decision.TrySetResult(AndroidScanFailureDecision.Skip);
+            }
             using var cancelled = cancellationToken.Register(() =>
                 decision.TrySetResult(AndroidScanFailureDecision.Skip));
             return await decision.Task;
