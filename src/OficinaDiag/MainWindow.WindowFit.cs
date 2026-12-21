@@ -11,10 +11,17 @@ public partial class MainWindow : Window
     private const uint MonitorDefaultToNearest = 2;
     private IntPtr _monitorAtual;
     private bool _aAjustar;
+    private bool _maximizarDepoisDoAjusteInicial;
     private DpiChangedEventHandler? _assinaturaDpi;
 
     /// <summary>A prova do harness lê isto: a assinatura do `DpiChanged` existe?</summary>
     internal bool DpiLigado => _assinaturaDpi is not null;
+
+    /// <summary>
+    /// Falso só nas janelas artificiais do harness de capturas: elas pedem o
+    /// próprio tamanho antes do Show e não podem herdar nem gravar memória.
+    /// </summary>
+    internal bool GerirCaixaDaJanela { get; set; } = true;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RectNativo { public int Left, Top, Right, Bottom; }
@@ -67,6 +74,90 @@ public partial class MainWindow : Window
         // Último recurso: a work area do WPF (monitor principal), como antes.
         var wa = SystemParameters.WorkArea;
         return new AreaEcra(wa.Left, wa.Top, wa.Width, wa.Height);
+    }
+
+    /// <summary>
+    /// Prepara a caixa do arranque e devolve se ela deve ser centrada: sem
+    /// memória válida usa 85% da área útil (mínimo 960×640 quando cabe); com
+    /// memória visível num monitor ligado restaura-a. O maximizado é aplicado
+    /// só depois do ajuste, para a caixa guardada ficar como restore bounds.
+    /// </summary>
+    private bool PrepararArranqueJanela()
+    {
+        _maximizarDepoisDoAjusteInicial = false;
+        if (!GerirCaixaDaJanela) return true;
+        if (_config.WindowWidth is { } largura && _config.WindowHeight is { } altura
+            && _config.WindowLeft is { } esquerda && _config.WindowTop is { } topo
+            && WindowFit.CaixaVisivelEmMonitor(AreasDosMonitoresLigados(), esquerda, topo, largura, altura))
+        {
+            Width = largura;
+            Height = altura;
+            Left = esquerda;
+            Top = topo;
+            _maximizarDepoisDoAjusteInicial = _config.WindowMaximized;
+            return false;
+        }
+
+        var medida = WindowFit.TamanhoInicial(AreaCorrente());
+        Width = medida.Width;
+        Height = medida.Height;
+        return true;
+    }
+
+    /// <summary>
+    /// Monitores ligados convertidos para a escala da janela. Em multi-DPI a
+    /// conversão absoluta é uma aproximação — chega para distinguir «monitor
+    /// ainda ligado» de «posição ficou num ecrã que já não existe», que é o
+    /// propósito desta validação. A área forçada do harness substitui tudo.
+    /// </summary>
+    private List<AreaEcra> AreasDosMonitoresLigados()
+    {
+        if (WindowFit.AreaForcada is { } forcada) return [forcada];
+        try
+        {
+            var escala = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+            if (!(escala > 0)) escala = 1.0;
+            var dpi = 96 * escala;
+            var areas = MonitorRects()
+                .Select(r => new AreaEcra(
+                    WindowFit.ParaDip(r.Left, dpi),
+                    WindowFit.ParaDip(r.Top, dpi),
+                    WindowFit.ParaDip(r.Right - r.Left, dpi),
+                    WindowFit.ParaDip(r.Bottom - r.Top, dpi)))
+                .Where(a => a.Valida)
+                .ToList();
+            if (areas.Count > 0) return areas;
+        }
+        catch { /* sem enumeração, cai na área corrente */ }
+        return [AreaCorrente()];
+    }
+
+    /// <summary>
+    /// Guarda a caixa normal e o estado maximizado. Uma caixa já invisível
+    /// (o harness põe janelas a -20000; um monitor pode ter sido desligado)
+    /// não substitui a última memória útil.
+    /// </summary>
+    private void GuardarCaixaJanela()
+    {
+        if (!GerirCaixaDaJanela) return;
+        try
+        {
+            var maximizada = WindowState == WindowState.Maximized;
+            var caixa = WindowState == WindowState.Normal
+                ? new Rect(Left, Top, Width, Height)
+                : RestoreBounds;
+            if (caixa.IsEmpty
+                || !WindowFit.CaixaVisivelEmMonitor(AreasDosMonitoresLigados(),
+                    caixa.Left, caixa.Top, caixa.Width, caixa.Height))
+                return;
+            _config.WindowWidth = caixa.Width;
+            _config.WindowHeight = caixa.Height;
+            _config.WindowLeft = caixa.Left;
+            _config.WindowTop = caixa.Top;
+            _config.WindowMaximized = maximizada;
+            _config.Save();
+        }
+        catch { /* lembrar a janela é preferência, nunca motivo para impedir o fecho */ }
     }
 
     /// <summary>

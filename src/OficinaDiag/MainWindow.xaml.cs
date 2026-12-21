@@ -168,8 +168,12 @@ public partial class MainWindow : Window
         _ = DrenarFilaAsync();
         // A área útil é a do monitor onde a janela está, não a do principal:
         // `SystemParameters.WorkArea` num portátil com dock deixa a janela
-        // maior do que o ecrã onde ela nasceu.
-        AjustarAoEcra();
+        // maior do que o ecrã onde ela nasceu. Antes de ajustar, escolhe-se a
+        // caixa do arranque: a memória do utilizador ou 85% da área útil.
+        var centrarNoArranque = PrepararArranqueJanela();
+        AjustarAoEcra(centrarNoArranque);
+        if (_maximizarDepoisDoAjusteInicial)
+            WindowState = WindowState.Maximized;
         // Mudar a escala com a app aberta (125% → 150%) não passava por aqui.
         // Linha única de propósito: o delegado fica em `_assinaturaDpi`, que só
         // existe se **esta** linha correr — é o que a prova do harness lê, porque
@@ -456,6 +460,7 @@ public partial class MainWindow : Window
         _reportShareServer?.Dispose();
         _detector?.Dispose();
         _telemetryCts?.Cancel();
+        GuardarCaixaJanela();
         base.OnClosing(e);
     }
 }

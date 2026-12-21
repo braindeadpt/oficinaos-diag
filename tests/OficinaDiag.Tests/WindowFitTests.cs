@@ -155,4 +155,64 @@ public class WindowFitTests
         Assert.Equal(1920, WindowFit.ParaDip(1920, 0));
         Assert.Equal(1920, WindowFit.ParaDip(1920, -96));
     }
+
+    [Fact]
+    public void PrimeiroArranqueUsa85PorCentoDaAreaUtil()
+    {
+        var c = WindowFit.TamanhoInicial(new AreaEcra(0, 0, 1920, 1040));
+        Assert.Equal(1632, c.Width, 3);
+        Assert.Equal(884, c.Height, 3);
+    }
+
+    [Fact]
+    public void PrimeiroArranqueNaoDesceDe960Por640QuandoHaEspaco()
+    {
+        var c = WindowFit.TamanhoInicial(new AreaEcra(0, 0, 1100, 700));
+        Assert.Equal(960, c.Width, 3);
+        Assert.Equal(640, c.Height, 3);
+    }
+
+    [Fact]
+    public void PrimeiroArranqueNumEcraPequenoNaoPassaDaArea()
+    {
+        var area = new AreaEcra(0, 0, 910, 512);
+        var c = WindowFit.TamanhoInicial(area);
+        Assert.Equal(area.Width, c.Width, 3);
+        Assert.Equal(area.Height, c.Height, 3);
+    }
+
+    [Fact]
+    public void CaixaGuardadaVisivelNumMonitorLigadoEValida()
+    {
+        var monitores = new[]
+        {
+            new AreaEcra(0, 0, 1920, 1080),
+            new AreaEcra(1920, 0, 1280, 720),
+        };
+        Assert.True(WindowFit.CaixaVisivelEmMonitor(monitores, 2000, 60, 960, 640));
+    }
+
+    [Fact]
+    public void CaixaGuardadaNumMonitorDesligadoEInvalida()
+    {
+        var monitores = new[] { new AreaEcra(0, 0, 1920, 1080) };
+        Assert.False(WindowFit.CaixaVisivelEmMonitor(monitores, 2400, 60, 960, 640));
+    }
+
+    [Fact]
+    public void CaixaGuardadaComUmaFaixaMinusculaNaoContaComoVisivel()
+    {
+        var monitores = new[] { new AreaEcra(0, 0, 1920, 1080) };
+        Assert.False(WindowFit.CaixaVisivelEmMonitor(monitores, 1900, 0, 960, 640));
+        Assert.True(WindowFit.CaixaVisivelEmMonitor(monitores, 1870, 0, 960, 640));
+    }
+
+    [Fact]
+    public void CaixaGuardadaComMedidasCorrompidasEInvalida()
+    {
+        var monitores = new[] { new AreaEcra(0, 0, 1920, 1080) };
+        Assert.False(WindowFit.CaixaVisivelEmMonitor(monitores, 0, 0, 0, 640));
+        Assert.False(WindowFit.CaixaVisivelEmMonitor(monitores, 0, 0, 960, double.NaN));
+        Assert.False(WindowFit.CaixaVisivelEmMonitor(monitores, double.PositiveInfinity, 0, 960, 640));
+    }
 }
