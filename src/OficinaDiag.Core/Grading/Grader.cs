@@ -9,10 +9,14 @@ public sealed record ChecklistItem(string Key, string LabelPt, string LabelEn, i
 /// <summary>Resultado do grading — grau, razões legíveis, peças sugeridas e frase de fecho.</summary>
 public sealed class GradeResult
 {
-    public required string Grade { get; init; } // A | B | C | D
+    public required string Grade { get; init; } // A | B | C | D | —
     public required IReadOnlyList<string> Reasons { get; init; }
     public required IReadOnlyList<string> Parts { get; init; }
     public required string Verdict { get; init; }
+    public required int TotalTests { get; init; }
+    public required int TestedCount { get; init; }
+    public required int PassedCount { get; init; }
+    public required bool Provisional { get; init; }
 }
 
 /// <summary>
@@ -58,6 +62,23 @@ public static class Grader
     {
         var reasons = new List<string>();
         var parts = new List<string>();
+        var assessment = FunctionalTests.Assess(r);
+        // Warn/fail do checklist físico já têm pesos próprios nas regras
+        // específicas abaixo; por isso as anomalias do piso genérico vêm só
+        // dos testes do scan, para uma avaria cosmética não virar falha
+        // funcional. A cobertura continua a vir do assessment inteiro: um
+        // item físico «skipped» é mesmo uma avaliação em falta e mantém a
+        // nota provisória — só não é contado como falha funcional do scan.
+        var scanEntries = assessment.Entries
+            .Where(e => !e.Key.StartsWith("checklist.", StringComparison.Ordinal)
+                && !FunctionalTests.IsMeasurementLimitation(e.Key, e.Status))
+            .ToList();
+        var functional = GradeCalculator.Function(new FunctionGradeInput(
+            assessment.TotalTests,
+            assessment.TestedCount,
+            scanEntries.Count(e => e.Status == "warn"),
+            scanEntries.Count(e => e.Status == "fail"),
+            scanEntries.Count(e => FunctionalTests.IsCritical(e.Key, e.Status))));
         // 0=A 1=B 2=C 3=D — o grau final é o pior teto encontrado
         var ceiling = 0;
         void Cap(int level, string reason)
@@ -222,6 +243,24 @@ public static class Grader
         if (Stat("logs.panics") is "fail" or "warn")
             Cap(2, $"kernel panics / falhas de sistema no histórico ({Val("logs.panics")}) — investigar placa");
 
+        // ── piso comum da cobertura/anomalias ────────────────────────────
+        // As regras específicas acima continuam a explicar os casos conhecidos;
+        // este piso garante que qualquer aviso/falha ou teste em falta conta
+        // da mesma maneira no ecrã, no relatório e no registo.
+        if (functional.Letter is not "—")
+        {
+            var floor = "ABCD".IndexOf(functional.Letter);
+            if (floor > ceiling)
+            {
+                ceiling = floor;
+                reasons.Add(scanEntries.Any(e => e.Status == "fail")
+                    ? "falhas funcionais encontradas"
+                    : scanEntries.Any(e => e.Status == "warn")
+                        ? "avisos funcionais encontrados"
+                        : "testes por concluir — o grau pode melhorar ou piorar");
+            }
+        }
+
         // ── scan falhado: recolha incompleta — teto B, nunca A ───────────
         // Um scan que morreu a meio leu só parte do aparelho. E se nem um
         // check crítico foi lido, não há base para grau nenhum ("—" abaixo).
@@ -238,51 +277,35 @@ public static class Grader
 
         // ── montagem do veredicto ────────────────────────────────────────
         var grade = "ABCD"[ceiling].ToString();
-        // "scan" é meta-estado da recolha, não um check do aparelho — sem o
-        // excluir, um scan falhado (só com scan:fail) passava no coverage e
-        // recebia grau A. "health.*" também é derivado (HealthScore.Apply
-        // grava-o em todo o relatório, mesmo vazio): contá-lo aqui inflava a
-        // cobertura e um relatório sem dados ganhava grau à segunda passada.
-        // "skipped" é uma tentativa sem medição (MDM não consultável, bancada
-        // sem amostras) — não é dado do aparelho; um relatório só com skipped
-        // não tem base para grau e cai em "—" como um relatório vazio.
-        // "unavailable" é a medição que o aparelho não tem de todo — também
-        // não é dado, e na cobertura da apresentação nem conta como falta.
-        // "perf.*" são medições de bancada de contexto (perfil de stress) —
-        // sem um scan não há base para grau: um perfil sozinho não pode dar A.
-        // "tpl.*"/"service.*" são o registo do atendimento (checklist do
-        // serviço): verificam o TRABALHO feito, não a condição do aparelho —
-        // o grau continua a sair do scan + checklist físico.
-        var coverage = r.Results.Count(kv =>
-            !kv.Key.StartsWith("grade.", StringComparison.Ordinal)
-            && !kv.Key.StartsWith("suggest.", StringComparison.Ordinal)
-            && !kv.Key.StartsWith("health.", StringComparison.Ordinal)
-            && !kv.Key.StartsWith("perf.", StringComparison.Ordinal)
-            && !kv.Key.StartsWith("tpl.", StringComparison.Ordinal)
-            && !kv.Key.StartsWith("service.", StringComparison.Ordinal)
-            && kv.Key != "scan"
-            && kv.Value.Status != "skipped"
-            && kv.Value.Status != "unavailable");
-        if (coverage == 0)
-        {
-            grade = "—";
-            reasons.Clear();
-            reasons.Add("sem dados de scan — ligue um telemóvel ou execute o SCAN primeiro");
-        }
-        else if (scanFailed && !criticalRead)
+        // A cobertura vem de FunctionalTests: meta-estado ("scan"), derivados
+        // ("grade.*", "health.*", "suggest.*"), registo de atendimento e
+        // medições de contexto não são testes; "skipped" fica no denominador
+        // mas não conta como feito; "unavailable" não é testável neste aparelho.
+        // Assim o denominador aqui é exatamente o que o ecrã mostra.
+        var tested = assessment.TestedCount;
+        if (scanFailed && !criticalRead)
         {
             grade = "—";
             reasons.Clear();
             reasons.Add("scan falhou antes de ler os checks críticos (bateria, IMEI, bootloader) — sem base para um grau");
+        }
+        else if (tested == 0)
+        {
+            grade = "—";
+            reasons.Clear();
+            reasons.Add("sem dados de scan — ligue um telemóvel ou execute o SCAN primeiro");
         }
         else if (checklistDone == 0)
         {
             reasons.Add("checklist físico por preencher — o grau pode melhorar ou piorar");
         }
 
+        var coverageText = tested == assessment.TotalTests
+            ? $"{tested} testes feitos"
+            : $"{tested} de {assessment.TotalTests} testes feitos";
         var verdict = reasons.Count == 0
-            ? $"Grau {grade} — sem anomalias nas {coverage} verificações."
-            : $"Grau {grade} — {string.Join("; ", reasons.Distinct())}.";
+            ? $"Grau {grade} — sem anomalias nos {assessment.TotalTests} testes."
+            : $"Grau {grade} — {string.Join("; ", reasons.Distinct())}; {coverageText}.";
 
         return new GradeResult
         {
@@ -290,6 +313,10 @@ public static class Grader
             Reasons = reasons.Distinct().ToList(),
             Parts = parts.Distinct().ToList(),
             Verdict = verdict,
+            TotalTests = assessment.TotalTests,
+            TestedCount = assessment.TestedCount,
+            PassedCount = assessment.PassedCount,
+            Provisional = scanFailed || assessment.Provisional,
         };
     }
 

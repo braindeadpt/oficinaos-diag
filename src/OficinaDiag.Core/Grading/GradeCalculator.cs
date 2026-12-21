@@ -2,7 +2,7 @@ using OficinaDiag.Zones;
 
 namespace OficinaDiag.Grading;
 
-/// <summary>Grau do redesenho, separado do grau de retoma legado A–D.</summary>
+/// <summary>Grau simples A–D com indicação de cobertura provisória.</summary>
 public sealed record SimpleGrade(string Letter, bool Provisional)
 {
     public static readonly SimpleGrade None = new("—", true);
@@ -49,9 +49,10 @@ public sealed record AspectMark(
 }
 
 /// <summary>
-/// Calcula os dois graus do redesenho: funcionamento (testes) e aspeto
-/// (inspeção física). A regra tipo Blancco é explícita: enquanto houver algo
-/// por avaliar, o grau nunca é A e fica marcado como provisório.
+/// Calcula o piso funcional (testes) e o grau de aspeto (inspeção física).
+/// A regra tipo Blancco é explícita: enquanto houver algo por avaliar, o grau
+/// nunca é A e fica marcado como provisório. O Grader usa este piso e acrescenta
+/// as regras específicas de retoma — uma única nota para ecrã, relatório e registo.
 /// </summary>
 public static class GradeCalculator
 {

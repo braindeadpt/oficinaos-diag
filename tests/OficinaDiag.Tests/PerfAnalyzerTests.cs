@@ -357,12 +357,13 @@ public sealed class PerfAnalyzerTests
         report.Set("identity.imei", "pass", "35…");
         report.Set("security.bootloader", "pass", "locked");
         report.Set("checklist.frame", "pass", "ok"); // checklistDone>0 → veredicto limpo
+        report.Set("test.touch", "pass", "ok", "ecrã responde em toda a área");
         Copiar(PerfAnalyzer.Analyze(SessaoCompleta(), Page(), 300, 0), report);
 
         var g = Grader.Compute(report);
         Assert.Equal("A", g.Grade);
-        // A cobertura conta os 5 checks do aparelho — os 7 perf.* não entram.
-        Assert.Contains("5 verificações", g.Verdict);
+        // A cobertura conta os 5 testes do aparelho — os 7 perf.* não entram.
+        Assert.Contains("5 testes", g.Verdict);
     }
 
     [Fact]
