@@ -573,7 +573,10 @@ public sealed class DGUXStateTests
 
     [Theory]
     [InlineData("good", "Boa")]
+    [InlineData("warm", "Boa")]
+    [InlineData("cool", "Boa")]
     [InlineData("overheat", "Sobreaquecida")]
+    [InlineData("hot", "Sobreaquecida")]
     [InlineData("dead", "Avariada")]
     [InlineData("over-voltage", "Tensão excessiva")]
     [InlineData("cold", "Fria")]
@@ -628,7 +631,7 @@ public sealed class DGUXStateTests
         foreach (var cru in new[]
         {
             "overheat", "NETWORK_LOCKED", "Bootloader verification state", "test-keys",
-            "Permissive", "app crashes", "ANRs", "SM-A105FN", "android.permission", "com.exemplo",
+            "Permissive", "app crashes", "ANRs", "SM-A105FN", "android.permission", "SEND_SMS", "com.exemplo",
         })
             Assert.DoesNotContain(cru, visivel, StringComparison.OrdinalIgnoreCase);
 
@@ -639,7 +642,33 @@ public sealed class DGUXStateTests
         Assert.Contains("compilação de teste", visivel);
         Assert.Contains("modo permissivo", visivel);
         Assert.Contains("falhas de aplicações: 2", visivel);
+        Assert.Contains("app “exemplo loja”", visivel);
+        Assert.Contains("enviar SMS", visivel);
         Assert.Contains("SMS/contactos fora da loja oficial", visivel);
+    }
+
+    [Fact]
+    public void AuditoriaSimplesMantemAppPermissaoEOrigemLegiveis()
+    {
+        var detail = DeviceValueText.Detail("security.audit.permissions",
+            "com.exemplo.loja: READ_CONTACTS, SEND_SMS (via com.android.vending), " +
+            "com.outra.app: READ_SMS (via origem desconhecida) — rever com o cliente");
+
+        Assert.Equal(
+            "app “exemplo loja”: ler contactos, enviar SMS (origem: Play Store), " +
+            "app “outra app”: ler SMS (origem desconhecida) — rever com o cliente",
+            detail);
+        Assert.DoesNotContain("com.exemplo", detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("READ_CONTACTS", detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AuditoriaSemInventarioMantemSoOrientacaoSimples()
+    {
+        var detail = DeviceValueText.Detail("security.audit.permissions",
+            "dumpsys package ilegível — permissões sensíveis não auditadas");
+
+        Assert.Equal("permissões sensíveis não auditadas", detail);
     }
 
     [Fact]

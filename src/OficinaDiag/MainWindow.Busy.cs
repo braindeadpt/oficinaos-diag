@@ -119,8 +119,13 @@ public partial class MainWindow
         // Depois do cancelamento o texto «a cancelar…» é a única verdade útil —
         // o relógio do passo já não volta a escrever por cima.
         if (_opCts?.IsCancellationRequested == true) return;
+        double? percent = null;
         if (_scanProgressPresenter is not null)
-            HomeScreen.UpdateScanProgress(_scanProgressPresenter.Tick(DateTimeOffset.UtcNow));
+        {
+            var snapshot = _scanProgressPresenter.Tick(DateTimeOffset.UtcNow);
+            HomeScreen.UpdateScanProgress(snapshot);
+            percent = snapshot.Percent;
+        }
         var stepKey = progress.StepId == "bugreport" && _profile != UserProfile.Tecnico
             ? "scan.step.bugreport.simple"
             : $"scan.step.{progress.StepId}";
@@ -128,12 +133,15 @@ public partial class MainWindow
         var elapsed = DateTimeOffset.UtcNow - _scanProgressStarted;
         var clock = elapsed.ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
         var text = L10n.F("busy.scan.step", progress.StepNumber, progress.TotalSteps, step, clock);
-        // Percentagem de passos CONCLUÍDOS: o último passo nunca mostra 100%
-        // enquanto ainda está a correr — uma barra cheia parada era outra mentira.
-        var percent = progress.TotalSteps == 0 ? 0 : (progress.StepNumber - 1) * 100.0 / progress.TotalSteps;
+        if (_scanProgressPresenter is null)
+        {
+            // Scans sem presenter (hoje iOS) continuam com a régua grossa de
+            // passos; no Android a regra é medida real ou indeterminado.
+            percent = progress.TotalSteps == 0 ? 0 : (progress.StepNumber - 1) * 100.0 / progress.TotalSteps;
+        }
         BusyText.Text = text;
-        BusyProgress.IsIndeterminate = false;
-        BusyProgress.Value = percent;
+        BusyProgress.IsIndeterminate = percent is null;
+        BusyProgress.Value = percent ?? 0;
         HomeScreen.SetOperation(true, text, percent);
     }
 

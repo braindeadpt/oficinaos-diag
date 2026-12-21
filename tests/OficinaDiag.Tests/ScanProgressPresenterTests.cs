@@ -68,6 +68,48 @@ public class ScanProgressPresenterTests
 
 
 
+
+    [Fact]
+    public void PercentagemAvancaDuranteOBugreportComBytesReais()
+    {
+        var steps = AndroidCollector.PlanSteps(securityAudit: false, bugreportConsent: true);
+        var presenter = new ScanProgressPresenter("Samsung Galaxy A10", steps, withBugreport: true);
+        var now = DateTimeOffset.UtcNow;
+        presenter.Start(now);
+        var total = steps.Count;
+        for (var i = 0; i < total - 1; i++)
+            presenter.Report(new AndroidScanProgress(steps[i], i + 1, total), now);
+        var basePercent = (total - 1) * 100.0 / total;
+
+        var primeiro = presenter.Report(new AndroidScanProgress("bugreport", total, total,
+            AndroidScanStepEvent.Updated, "receiving", 6L * 1024 * 1024, 24L * 1024 * 1024), now);
+        var segundo = presenter.Report(new AndroidScanProgress("bugreport", total, total,
+            AndroidScanStepEvent.Updated, "receiving", 12L * 1024 * 1024, 24L * 1024 * 1024),
+            now.AddSeconds(3));
+
+        Assert.NotNull(primeiro.Percent);
+        Assert.True(primeiro.Percent.Value > basePercent,
+            $"bytes reais têm de fazer a percentagem sair do patamar {basePercent:0.#}: {primeiro.Percent}");
+        Assert.True(segundo.Percent!.Value > primeiro.Percent.Value,
+            $"mais bytes têm de avançar a barra: {primeiro.Percent} → {segundo.Percent}");
+    }
+
+    [Fact]
+    public void PercentagemSemMedicaoRealEIndeterminada()
+    {
+        var steps = AndroidCollector.PlanSteps(securityAudit: false, bugreportConsent: true);
+        var presenter = new ScanProgressPresenter("Samsung Galaxy A10", steps, withBugreport: true);
+        var now = DateTimeOffset.UtcNow;
+        presenter.Start(now);
+
+        var identidade = presenter.Report(new AndroidScanProgress("identity", 1, steps.Count), now);
+        var pedido = presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count,
+            AndroidScanStepEvent.Updated, "requesting"), now.AddSeconds(2));
+
+        Assert.Null(identidade.Percent);
+        Assert.Null(pedido.Percent);
+    }
+
     [Fact]
     public void PollingRepetidoSemNovidadeNaoEscondeOAindaATrabalhar()
     {
@@ -107,6 +149,24 @@ public class ScanProgressPresenterTests
     }
 
     [Fact]
+    public void FinishDepoisDeFalhaNaoConverteErroEmFeito()
+    {
+        var steps = AndroidCollector.PlanSteps(securityAudit: false, bugreportConsent: true);
+        var presenter = new ScanProgressPresenter("Samsung Galaxy A10", steps, withBugreport: true);
+        var now = DateTimeOffset.UtcNow;
+        presenter.Start(now);
+        presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count), now);
+        presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count,
+            AndroidScanStepEvent.Failed, Error: "read-failed"), now.AddSeconds(1));
+
+        var finished = presenter.Finish(now.AddSeconds(2));
+
+        Assert.Equal(ScanStepVisualState.Error,
+            finished.Steps.Single(s => s.StepId == "bugreport").State);
+        Assert.Null(finished.Error);
+    }
+
+    [Fact]
     public void NovaTentativaDepoisDeErroLimpaOEStadoDeErro()
     {
         var steps = AndroidCollector.PlanSteps(securityAudit: false, bugreportConsent: true);
@@ -114,6 +174,8 @@ public class ScanProgressPresenterTests
         var now = DateTimeOffset.UtcNow;
         presenter.Start(now);
         presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count), now);
+        presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count,
+            AndroidScanStepEvent.Updated, "receiving", 8L * 1024 * 1024, 24L * 1024 * 1024), now);
         var failed = presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count,
             AndroidScanStepEvent.Failed, Error: "timeout"), now.AddSeconds(1));
         Assert.Equal(ScanStepVisualState.Error, failed.Steps.Single(s => s.StepId == "bugreport").State);
@@ -123,6 +185,27 @@ public class ScanProgressPresenterTests
 
         Assert.Null(retried.Error);
         Assert.Equal(ScanStepVisualState.Running, retried.Steps.Single(s => s.StepId == "bugreport").State);
+        Assert.Null(retried.BytesReceived);
+        Assert.Null(retried.Percent);
+    }
+
+    [Fact]
+    public void SaltarDepoisDeErroFechaOPassoELimpaOCartao()
+    {
+        var steps = AndroidCollector.PlanSteps(securityAudit: false, bugreportConsent: true);
+        var presenter = new ScanProgressPresenter("Samsung Galaxy A10", steps, withBugreport: true);
+        var now = DateTimeOffset.UtcNow;
+        presenter.Start(now);
+        presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count), now);
+        presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count,
+            AndroidScanStepEvent.Failed, Error: "timeout"), now.AddSeconds(1));
+
+        var skipped = presenter.Report(new AndroidScanProgress("bugreport", steps.Count, steps.Count,
+            AndroidScanStepEvent.Skipped), now.AddSeconds(2));
+
+        Assert.Null(skipped.Error);
+        Assert.Equal(ScanStepVisualState.Skipped,
+            skipped.Steps.Single(s => s.StepId == "bugreport").State);
     }
 
     [Fact]
