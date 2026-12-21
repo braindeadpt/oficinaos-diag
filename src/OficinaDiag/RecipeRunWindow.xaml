@@ -66,7 +66,7 @@
                                         <CheckBox Padding="5,0" Margin="0,4" Content="{Binding Label}" IsChecked="{Binding BoolValue, Mode=TwoWay}"
                                                   Visibility="{Binding IsBoolean, Converter={StaticResource BoolToVis}}"/>
                                         <StackPanel Visibility="{Binding IsTextLike, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="{Binding Label}" Margin="0"/>
+                                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource FgBrush}" Margin="0"/>
                                             <TextBox Padding="8,5" Margin="0,4,0,0" Text="{Binding TextValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                      Visibility="{Binding IsNotSensitive, Converter={StaticResource BoolToVis}}"
                                                      Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource FgBrush}"
@@ -78,12 +78,12 @@
                                         </StackPanel>
                                         <StackPanel Visibility="{Binding IsSingleChoice, Converter={StaticResource BoolToVis}}"
                                                     Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Label}" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource FgBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                             <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding TextValue, Mode=TwoWay}"
                                                       Width="200" Style="{DynamicResource TermCombo}"/>
                                         </StackPanel>
                                         <StackPanel Visibility="{Binding IsMultiChoice, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="{Binding Label}" Margin="0"/>
+                                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource FgBrush}" Margin="0"/>
                                             <ListBox ItemsSource="{Binding Options}" SelectionMode="Multiple" Tag="{Binding}"
                                                      MaxHeight="150" SelectionChanged="MultiList_SelectionChanged"
                                                      Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource FgBrush}"

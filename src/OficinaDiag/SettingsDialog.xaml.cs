@@ -283,7 +283,9 @@ public partial class SettingsDialog : Window
         _accepted = accepted;
         if (!_embedded)
         {
-            DialogResult = accepted;
+            // As provas de teclado também abrem esta janela sem ShowDialog.
+            if (accepted && System.Windows.Interop.ComponentDispatcher.IsThreadModal) DialogResult = true;
+            else Close();
             return;
         }
         try { Cleanup(); }
@@ -322,10 +324,5 @@ public partial class SettingsDialog : Window
         _accepted = DialogResult == true || _accepted;
         Cleanup();
         base.OnClosing(e);
-    }
-
-    protected override void OnClosed(EventArgs e)
-    {
-        base.OnClosed(e);
     }
 }

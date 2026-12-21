@@ -168,8 +168,8 @@ internal static partial class Program
           "timeoutMs": 8000
         }
       ],
-      "title": "maint.title",
-      "summary": "maint.desc",
+      "title": "coruja.recipe.title",
+      "summary": "coruja.recipe.summary",
       "estimatedSeconds": 15
     }
     """;
