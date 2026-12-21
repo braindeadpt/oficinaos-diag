@@ -4,6 +4,7 @@ using System.Text;
 using OficinaDiag.Devices;
 using OficinaDiag.Grading;
 using OficinaDiag.Zones;
+using GroupId = OficinaDiag.Grading.FunctionalTestGroup;
 
 namespace OficinaDiag.Presentation;
 
@@ -74,12 +75,6 @@ public sealed record CustomerPresentation(
 /// </summary>
 public static class DeviceStatePresenter
 {
-    private enum GroupId
-    {
-        Screen, Battery, Charging, Thermal, Connectivity, Sim, CameraAudio,
-        Sensors, Storage, Exterior, Security,
-    }
-
     private sealed record Entry(string Key, string Status, string Text, DeviceZone? Zone);
 
     public static DeviceStatePresentation Build(DeviceReport report)
@@ -87,8 +82,8 @@ public static class DeviceStatePresenter
         var grouped = new Dictionary<GroupId, List<Entry>>();
         foreach (var (key, check) in report.Results.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
-            if (IsMeta(key)) continue;
-            if (!TryGroup(key, out var group)) continue;
+            if (FunctionalTests.IsMeta(key)) continue;
+            if (!FunctionalTests.TryGroup(key, out var group)) continue;
             // «unavailable» é a medição que o aparelho não tem («não
             // disponível neste aparelho», «requer root», «sem bateria
             // exposta») — nunca vai poder ser testada nele. Tratá-la como
@@ -100,7 +95,7 @@ public static class DeviceStatePresenter
             // a leitura existe mas falhou ou ficou por correr — conta para
             // a cobertura e segura a nota provisória com o motivo visível.
             if (check.Status == "unavailable") continue;
-            if (IsTechnicalOnlyReading(key, check)) continue;
+            if (FunctionalTests.IsTechnicalOnlyReading(key, check)) continue;
             var text = HumanText(key, check);
             if (string.IsNullOrWhiteSpace(text)) continue;
             if (!grouped.TryGetValue(group, out var entries)) grouped[group] = entries = [];
@@ -151,7 +146,7 @@ public static class DeviceStatePresenter
                 Detail: detail,
                 Zone: entries.Select(e => e.Zone).FirstOrDefault(z => z is not null),
                 CanTest: canTest,
-                Critical: entries.Any(e => IsCritical(e.Key, e.Status))));
+                Critical: entries.Any(e => FunctionalTests.IsCritical(e.Key, e.Status))));
         }
 
         items = items
@@ -169,25 +164,13 @@ public static class DeviceStatePresenter
             markers.Add(MarkerFor(zone, number++, item));
         }
 
-        // O agrupamento é só visual. A regra Blancco conta os checks reais
-        // com veredicto; se contássemos os grupos, oito leituras da bateria
-        // viravam «um teste» e a cobertura deixava de significar alguma coisa.
-        // «info» é medida/contexto sem veredicto — não entra no denominador.
-        // Segurança conta para o grau como qualquer outro check real —
-        // um aparelho com bloqueio de ativação ou MDM não pode sair A.
-        // Esconder o verde de segurança é só uma regra de apresentação.
-        var functionalEntries = grouped
-            .SelectMany(kv => kv.Value)
-            .Where(e => e.Status is "pass" or "warn" or "fail" or "skipped")
-            .ToList();
-        var tested = functionalEntries.Count(i => i.Status != "skipped");
-        var total = functionalEntries.Count;
-        var functional = GradeCalculator.Function(new FunctionGradeInput(
-            total,
-            tested,
-            functionalEntries.Count(i => i.Status == "warn"),
-            functionalEntries.Count(i => i.Status == "fail"),
-            functionalEntries.Count(i => IsCritical(i.Key, i.Status))));
+        // O resultado passa a vir do Grader: é a única fonte da nota e das
+        // contagens para ecrã, relatório, etiqueta e registo. O agrupamento
+        // acima continua a ser só apresentação visual.
+        var grade = Grader.Compute(report);
+        var tested = grade.TestedCount;
+        var total = grade.TotalTests;
+        var functional = new SimpleGrade(grade.Grade, grade.Provisional);
         var aspect = GradeCalculator.Aspect(AspectMarks(report));
         var headline = tested == 0 ? L10n.T("state.headline.empty") : Headline(attention, functional.Provisional);
         var subtitle = Subtitle(tested, total);
@@ -214,7 +197,7 @@ public static class DeviceStatePresenter
         {
             Tested = tested,
             Total = total,
-            Approved = functionalEntries.Count(e => e.Status == "pass"),
+            Approved = grade.PassedCount,
         };
     }
 
@@ -376,63 +359,6 @@ public static class DeviceStatePresenter
         return tokens;
     }
 
-    private static bool IsMeta(string key) =>
-        key == "scan" || key == "os.version"
-        || key.StartsWith("identity.", StringComparison.Ordinal)
-        || key.StartsWith("grade.", StringComparison.Ordinal)
-        || key.StartsWith("health.", StringComparison.Ordinal)
-        || key.StartsWith("suggest.", StringComparison.Ordinal)
-        || key.StartsWith("tpl.", StringComparison.Ordinal)
-        || key.StartsWith("service.", StringComparison.Ordinal)
-        || key is "power.session" or "perf.session" or "perf.workload" or "logs.bugreport";
-
-    private static bool IsTechnicalOnlyReading(string key, CheckResult check) =>
-        check.Status == "info" && key is "device.baseband" or "device.wifi" or "device.bluetooth";
-
-    private static bool TryGroup(string key, out GroupId group)
-    {
-        group = key switch
-        {
-            "test.screen" or "test.touch" or "test.edges" or "test.touchrate"
-                or "test.brightness" or "sensor.multitouch" or "checklist.screen_visual"
-                or "display" or "screen.specs" => GroupId.Screen,
-            "power.resistance" => GroupId.Battery,
-            "power.charge" or "power.temp" or "power.thermal" or "usb.stability"
-                or "perf.usb" or "checklist.charge_port" => GroupId.Charging,
-            "perf.thermal" or "perf.throttle" or "perf.battery" or "perf.current"
-                or "test.gpu" or "logs.panics" or "logs.thermal" or "logs.crashes" => GroupId.Thermal,
-            "device.wifi" or "device.bluetooth" => GroupId.Connectivity,
-            "device.sim" or "device.telephony" or "device.baseband" or "checklist.sim_tray" => GroupId.Sim,
-            "test.camera_front" or "test.camera_back" or "sensor.speaker" or "sensor.earpiece"
-                or "sensor.mic" or "checklist.cameras" or "checklist.speaker"
-                or "checklist.earpiece" or "checklist.mic" or "checklist.biometrics" => GroupId.CameraAudio,
-            "sensors" or "sensor.accel" or "sensor.gyro" or "sensor.orient" or "sensor.light"
-                or "sensor.vibrate" or "test.gps" => GroupId.Sensors,
-            "memory" or "storage" => GroupId.Storage,
-            "checklist.frame" or "checklist.backglass" or "checklist.buttons" or "checklist.liquid" => GroupId.Exterior,
-            "device.activation" => GroupId.Security,
-            _ when key.StartsWith("battery.", StringComparison.Ordinal) => GroupId.Battery,
-            _ when key.StartsWith("storage.", StringComparison.Ordinal) => GroupId.Storage,
-            _ when key.StartsWith("security.", StringComparison.Ordinal) => GroupId.Security,
-            _ => (GroupId)(-1),
-        };
-        if ((int)group >= 0) return true;
-
-        // Regra de segurança para chaves novas: se o ZoneMap já lhes atribui um
-        // sítio físico, entram no grupo desse sítio em vez de desaparecerem.
-        group = ZoneMap.ForTest(key) switch
-        {
-            DeviceZone.Screen => GroupId.Screen,
-            DeviceZone.Port => GroupId.Charging,
-            DeviceZone.Sim => GroupId.Sim,
-            DeviceZone.Cameras => GroupId.CameraAudio,
-            DeviceZone.Back or DeviceZone.Frame or DeviceZone.Buttons => GroupId.Exterior,
-            DeviceZone.Interior => GroupId.Sensors,
-            _ => (GroupId)(-1),
-        };
-        return (int)group >= 0;
-    }
-
     private static bool IncludeInState(GroupId group, string status, List<Entry> entries)
     {
         if (status is "warn" or "fail" or "skipped" or "pass") return true;
@@ -462,9 +388,6 @@ public static class DeviceStatePresenter
         "pass" => 1,
         _ => 0,
     };
-
-    private static bool IsCritical(string key, string status) =>
-        status == "fail" && key is "device.activation" or "security.mdm" or "test.touch";
 
     private static bool IsTestableKey(string key) =>
         key.StartsWith("test.", StringComparison.Ordinal)
@@ -563,7 +486,7 @@ public static class DeviceStatePresenter
         if (failures.Count == 1)
         {
             var key = failures[0].Key;
-            TryGroup(key, out var group);
+            FunctionalTests.TryGroup(key, out var group);
             var area = L10n.T(group switch
             {
                 GroupId.Screen => "state.summary.area.screen",

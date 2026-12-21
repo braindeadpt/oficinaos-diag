@@ -11,7 +11,8 @@ public sealed class GraderTests
     {
         var r = new DeviceReport { Platform = "android" };
         r.Set("scan", "pass", "completo");
-        r.Set("battery.level", "info", "85%"); // check real — "scan" não conta para coverage
+        r.Set("battery.capacity", "pass", "91%");
+        r.Set("test.touch", "pass", "ok", "ecrã responde em toda a área");
         return r;
     }
 
@@ -36,7 +37,7 @@ public sealed class GraderTests
     {
         // Cadeia completa com a saída real do Galaxy A10 (2026-12-19): nos
         // Samsung o dumpsys account só mostra histórico e serviços — o parser
-        // não prova nada, a decisão é skipped e o Grader NÃO capa. Antes a
+        // não prova nada, a decisão é skipped e o Grader NÃO capa em C. Antes a
         // incógnita era warn: todo o Samsung saía capado em C com «conta(s)
         // ativas» inventadas — a mentira que esta ronda veio matar.
         var dumpSamsungReal =
@@ -58,13 +59,13 @@ public sealed class GraderTests
         var r = Report();
         r.Set("security.accounts", leitura.Status, leitura.Value, leitura.Note);
         var g = Grader.Compute(r);
-        Assert.Equal("A", g.Grade);
+        Assert.Equal("B", g.Grade);
+        Assert.True(g.Provisional);
         Assert.DoesNotContain(g.Reasons, x => x.Contains("conta(s) ativas"));
 
         // E a nota fica provisória — nunca definitiva enquanto as contas
-        // não forem verificadas (Definições › Contas). O teste do ecrã entra
-        // como feito para a ÚNICA falta na cobertura ser a das contas.
-        r.Set("test.touch", "pass", "ok", "ecrã responde em toda a área");
+        // não forem verificadas (Definições › Contas). O teste do ecrã já
+        // entra feito no relatório base, logo a única falta é a das contas.
         var state = Presentation.DeviceStatePresenter.Build(r);
         Assert.True(state.FunctionalGrade.Provisional);
     }
@@ -92,7 +93,9 @@ public sealed class GraderTests
         // iOS sem MDM consultável fica "skipped" — nunca deve chumbar a retoma.
         r.Set("security.mdm", "skipped", "indeterminado");
         r.Set("device.activation", "skipped", null);
-        Assert.Equal("A", Grader.Compute(r).Grade);
+        var g = Grader.Compute(r);
+        Assert.Equal("B", g.Grade);
+        Assert.True(g.Provisional);
     }
 
     [Fact]
@@ -167,8 +170,10 @@ public sealed class GraderTests
         var r = Report();
         r.Set("checklist.mic", "skipped", null);
         var g = Grader.Compute(r);
-        Assert.Equal("A", g.Grade);
+        Assert.Equal("B", g.Grade);
+        Assert.True(g.Provisional);
         Assert.Contains(g.Reasons, x => x.Contains("checklist físico por preencher"));
+        Assert.Contains(g.Reasons, x => x.Contains("testes por concluir"));
     }
 
     [Fact]
@@ -190,7 +195,9 @@ public sealed class GraderTests
         // emitida como "warn" → cap C "software modificado" sem prova.
         var r = Report();
         r.Set("security.bootloader", "skipped", "prop ausente");
-        Assert.Equal("A", Grader.Compute(r).Grade);
+        var g = Grader.Compute(r);
+        Assert.Equal("B", g.Grade);
+        Assert.True(g.Provisional);
     }
 
     [Fact]

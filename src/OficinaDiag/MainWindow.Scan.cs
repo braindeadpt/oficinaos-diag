@@ -201,14 +201,14 @@ public partial class MainWindow : Window
             var elapsedMinutes = Math.Max(1,
                 (int)Math.Ceiling((DateTimeOffset.UtcNow - scanStartedAt).TotalMinutes));
             _notice = L10n.F("scan.completed.notice", elapsedMinutes);
-            ApplyGrade();
+            var grade = ApplyGrade();
             // histórico guarda o scan já com grau — o antes/depois mostra-o na lista
             _history.Add(_report);
             if (_report.Results.TryGetValue("scan", out var scanMeta) && scanMeta.Status == "warn")
-                Log(L10n.F("log.scan.partial", _report.Results.Count,
+                Log(L10n.F("log.scan.partial", grade!.TestedCount, grade.TotalTests,
                     scanMeta.Detail ?? scanMeta.Value ?? ""));
             else
-                Log(L10n.F("log.scan.done", _report.Results.Count));
+                Log(L10n.F("log.scan.done", grade!.TestedCount, grade.TotalTests));
             // O re-scan criou a referência que faltava — o aviso de «sem
             // scans anteriores» na etapa ③ ficava desatualizado até ao
             // próximo clique em Comparar.
@@ -260,9 +260,9 @@ public partial class MainWindow : Window
     /// Recomputa o grau A–D sempre que o relatório ganha dados (scan, SCAN+,
     /// teste no ecrã, checklist) — o veredicto vai para o log e para o HTML.
     /// </summary>
-    private void ApplyGrade()
+    private GradeResult? ApplyGrade()
     {
-        if (_report is null) return;
+        if (_report is null) return null;
         var g = Grader.Apply(_report);
         // Health score 0–100 — derivado como o grau: recalcula-se sempre que
         // o relatório ganha dados (scan, teste no ecrã, bancada, checklist).
@@ -277,6 +277,7 @@ public partial class MainWindow : Window
         Log(L10n.F("log.grade", g.Grade, g.Verdict));
         if (h.Score is { } hs)
             Log(L10n.F("log.health", hs, L10n.T(h.BandL10nKey)));
+        return g;
     }
 
     /// <summary>Checklist físico — o que o USB não vê; entra no relatório e no grau.</summary>
