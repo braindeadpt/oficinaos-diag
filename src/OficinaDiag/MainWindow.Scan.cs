@@ -17,10 +17,18 @@ public partial class MainWindow : Window
     {
         if (_scanConsentPanel is not null) return Task.FromResult(false);
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var dialog = new ScanConsentDialog(_profile) { Owner = this };
+        var dialog = new ScanConsentDialog(_profile);
         var previousFocus = System.Windows.Input.Keyboard.FocusedElement;
         _scanConsentPanel = dialog;
-        ScanConsentHost.Content = dialog.TakePanelContent();
+        try { ScanConsentHost.Content = dialog.TakePanelContent(); }
+        catch
+        {
+            _scanConsentPanel = null;
+            ScanConsentHost.Content = null;
+            ScanConsentOverlay.Visibility = Visibility.Collapsed;
+            dialog.ReleaseUnused();
+            throw;
+        }
         void Finish(bool accepted)
         {
             if (_scanConsentPanel != dialog) return;
@@ -28,8 +36,11 @@ public partial class MainWindow : Window
             ScanConsentHost.Content = null;
             ScanConsentOverlay.Visibility = Visibility.Collapsed;
             _scanConsentPanel = null;
-            if (IsLoaded && previousFocus is not null) System.Windows.Input.Keyboard.Focus(previousFocus);
-            completion.TrySetResult(accepted);
+            try
+            {
+                if (IsLoaded && previousFocus is not null) System.Windows.Input.Keyboard.Focus(previousFocus);
+            }
+            finally { completion.TrySetResult(accepted); }
         }
         void OwnerClosed(object? sender, EventArgs e) => dialog.CancelPanel();
         dialog.PanelClosed += Finish;

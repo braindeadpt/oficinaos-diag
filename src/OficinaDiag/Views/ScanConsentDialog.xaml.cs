@@ -47,6 +47,12 @@ public partial class ScanConsentDialog : Window
         return panel;
     }
 
+    internal void ReleaseUnused()
+    {
+        _finished = true;
+        Release();
+        Close();
+    }
     private void Release() => L10n.Changed -= ApplyStrings;
 
     internal void CancelPanel() => Finish(false);

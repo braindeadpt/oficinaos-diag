@@ -118,7 +118,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         InitializeCorujaWizard();
         host.PreviewKeyDown += EmbeddedKeyDown;
         show(host);
-        _ = InitializeEmbeddedAsync();
+        _ = InitializeEmbeddedAsync(); // Propaga também as falhas de inicialização ao dono.
         return _embeddedCompletion.Task;
     }
 
@@ -141,10 +141,16 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
 
     private async Task InitializeEmbeddedAsync()
     {
-        await _vm.InitializeAsync();
+        try { await _vm.InitializeAsync(); }
+        catch (Exception ex)
+        {
+            _embeddedCompletion?.TrySetException(ex);
+            return;
+        }
         if (!_corujaWizard) return;
-        _corujaReady = true;
+        // O pedido de fecho e a continuação são serializados pelo Dispatcher.
         if (_corujaClosePending) { FinishOrClose(); return; }
+        _corujaReady = true;
         if (_vm.State == RecipeRunViewState.ResumeOffer) SetCorujaPhase(4);
         UpdateCorujaVisibility();
         UpdateButtons();
@@ -295,8 +301,8 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             FinishOrClose();
             return;
         }
-        if (_corujaWizard && _vm.State == RecipeRunViewState.Plan && (_corujaPhase != 4 || !_corujaPlanReady)) return;
         if (await AdvanceCorujaAsync()) return;
+        if (_corujaWizard && _vm.State == RecipeRunViewState.Plan && !_corujaPlanReady) return;
         PrimaryBtn.IsEnabled = false;
         try
         {

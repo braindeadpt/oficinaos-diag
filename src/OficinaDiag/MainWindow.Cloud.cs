@@ -140,7 +140,16 @@ public partial class MainWindow : Window
         _settingsPreviousFocus = System.Windows.Input.Keyboard.FocusedElement;
         var dlg = new SettingsDialog(_config, _history);
         _settingsPanel = dlg;
-        SettingsHost.Content = dlg.TakePanelContent(this);
+        try { SettingsHost.Content = dlg.TakePanelContent(this); }
+        catch
+        {
+            _settingsPanel = null;
+            _settingsPreviousFocus = null;
+            SettingsHost.Content = null;
+            SettingsOverlay.Visibility = Visibility.Collapsed;
+            dlg.ReleaseUnused();
+            throw;
+        }
         var ownerClosed = false;
         void OwnerClosed(object? sender, EventArgs e)
         {

@@ -47,10 +47,6 @@ public partial class SettingsDialog : Window
 
         LangBox.SelectedItem = LangBox.Items.OfType<ComboBoxItem>()
             .FirstOrDefault(i => i.Tag?.ToString() == L10n.Current) ?? LangBox.Items[0];
-        var temaAtual = ThemeManager.Preference is ThemeManager.System or ThemeManager.Fluent ? "system"
-            : ThemeManager.Preference == ThemeManager.Escuro ? "escuro" : "claro";
-        ThemeBox.SelectedItem = ThemeBox.Items.OfType<ComboBoxItem>()
-            .FirstOrDefault(i => i.Tag?.ToString() == temaAtual) ?? ThemeBox.Items[0];
         var perfilAtual = ProfileStore.Load(config) ?? UserProfile.Balcao;
         ProfileParticular.IsChecked = perfilAtual == UserProfile.Particular;
         ProfileBalcao.IsChecked = perfilAtual == UserProfile.Balcao;
@@ -84,6 +80,11 @@ public partial class SettingsDialog : Window
 
     private void ApplyStrings()
     {
+        var temaAtual = ThemeManager.Preference is ThemeManager.System or ThemeManager.Fluent ? "system"
+            : ThemeManager.Preference == ThemeManager.Escuro ? "escuro" : "claro";
+        ThemeBox.SelectedItem = ThemeBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(i => i.Tag?.ToString() == temaAtual) ?? ThemeBox.Items[0];
+
         Title = L10n.T("set.title");
         HeaderText.Text = L10n.T("set.title");
         AutomationProperties.SetName(CloseSettingsBtn, L10n.T("ux6.close"));
@@ -285,25 +286,37 @@ public partial class SettingsDialog : Window
             DialogResult = accepted;
             return;
         }
-        Cleanup();
-        try { PanelClosed?.Invoke(accepted); }
+        try { Cleanup(); }
+        finally
+        {
+            try { PanelClosed?.Invoke(accepted); }
+            finally { Close(); }
+        }
+    }
+    internal void ReleaseUnused()
+    {
+        try { Cleanup(); }
         finally { Close(); }
     }
-
     private void Cleanup()
     {
         if (_closing) return;
         _closing = true;
-        _cts.Cancel();
         ThemeManager.Changed -= ApplyStrings;
-        if (!_accepted)
+        try { _cts.Cancel(); }
+        finally
         {
-            L10n.Set(_origLang);
-            ThemeManager.Apply(_origTheme);
+            try
+            {
+                if (!_accepted)
+                {
+                    try { L10n.Set(_origLang); }
+                    finally { ThemeManager.Apply(_origTheme); }
+                }
+            }
+            finally { _cts.Dispose(); }
         }
-        _cts.Dispose();
     }
-
     protected override void OnClosing(CancelEventArgs e)
     {
         _accepted = DialogResult == true || _accepted;

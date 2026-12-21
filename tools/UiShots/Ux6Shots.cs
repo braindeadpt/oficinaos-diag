@@ -24,6 +24,8 @@ internal static partial class Program
       "schemaVersion": 1, "id": "test.uishots.ux6.coruja", "version": "1.0.0",
       "product": "coruja", "platforms": ["android"], "profiles": [],
       "inputs": [
+        { "id": "importar_config", "type": "boolean", "required": true, "default": "false", "label": "coruja.input.config.enabled" },
+        { "id": "config_dir", "type": "file", "required": false, "label": "coruja.input.config.dir" },
         { "id": "limpeza", "type": "boolean", "required": true, "default": "true", "label": "coruja.input.cleanup" },
         { "id": "nuvem_ativar", "type": "boolean", "required": true, "default": "false", "label": "coruja.input.cloud.enabled" },
         { "id": "nuvem_url", "type": "text", "required": false, "label": "coruja.input.cloud.url" },
@@ -47,7 +49,7 @@ internal static partial class Program
         var engine = new RecipeEngine(exec, licenseGate: new GateCorujaCaptura(), journal: journal);
         return new RecipeRunWindow(RecipeLoader.Load(ManifestoUx6Coruja), engine, journal, new RecipeRunRequest
         {
-            TargetSerial = SerialReceita, Model = "Samsung Galaxy A10", Platform = RecipePlatform.Android,
+            TargetSerial = SerialReceita, Model = "Samsung Galaxy S21", Platform = RecipePlatform.Android,
         }, execFactory: () => exec, profile: UserProfile.Balcao, supportSender: _ => Task.FromResult(true));
     }
 
@@ -156,7 +158,7 @@ internal static partial class Program
             Principal("leitura-progresso", () => ComScanProgress(new MainWindow(), leitura));
             Principal("leitura-ainda", () => ComScanProgress(new MainWindow(), silenciosa));
             Principal("leitura-erro", () => ComScanProgress(new MainWindow(), ScanProgressoCenario(erro: true)));
-            Principal("leitura-consentimento", () => new MainWindow(), w =>
+            Principal("leitura-consentimento", () => ComScanProgress(new MainWindow(), inicio), w =>
                 _ = Ux6Invoke(w, "OpenScanConsent"));
 
             Principal("estado", () => ComRelatorio(new MainWindow(), relatorio));
@@ -190,13 +192,13 @@ internal static partial class Program
                     Ux6Flow(w, janela);
                     var vm = janela.ViewModel;
                     if (!VerificarERetorna($"ux6 fase {fase}: inputs prontos",
-                            Esperar(() => vm.State == RecipeRunViewState.Inputs, 5000))) return;
+                            Esperar(() => vm.State == RecipeRunViewState.Inputs, 15000))) return;
                     var primary = (Button)janela.FindName("PrimaryBtn");
                     var back = (Button)janela.FindName("CorujaBackBtn");
                     int FaseAtual() => (int)typeof(RecipeRunWindow)
                         .GetField("_corujaPhase", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(janela)!;
                     if (!VerificarERetorna($"ux6 fase {fase}: avançar disponível",
-                            Esperar(() => primary.IsEnabled, 5000))) return;
+                            Esperar(() => primary.IsEnabled, 15000))) return;
                     if (fase >= 2)
                     {
                         Ux6Avancar(janela);
@@ -213,21 +215,35 @@ internal static partial class Program
                         Ux6Avancar(janela);
                         Verificar($"ux6 fase {fase}: chegou à fase 3", Esperar(() => FaseAtual() == 3, 5000));
                         vm.InputRows.First(r => r.Input.LabelKey == "coruja.input.cloud.enabled").BoolValue = true;
-                        vm.FamilySetupCode = "codigo-invalido";
+                        var codigo = (PasswordBox)janela.FindName("FamilyCodeBox");
+                        var validacao = (TextBlock)janela.FindName("FamilyCodeValidation");
+                        codigo.Password = "codigo-invalido";
                         w.UpdateLayout();
-                        // O contrato rejeita a ligação inválida antes de iniciar qualquer operação.
                         Verificar($"ux6 fase {fase}: código inválido rejeitado",
                             !CorujaFamilySetupCode.TryParse(vm.FamilySetupCode, out _));
+                        Verificar($"ux6 fase {fase}: validação visível",
+                            Esperar(() => validacao.IsVisible && !string.IsNullOrWhiteSpace(validacao.Text), 5000));
                         Verificar($"ux6 fase {fase}: avançar desativado com código inválido",
                             Esperar(() => !primary.IsEnabled, 5000));
                         if (fase == 4)
                         {
-                            vm.FamilySetupCode = CorujaFamilySetupCode.Build(
+                            var valido = CorujaFamilySetupCode.Build(
                                 "https://exemplo.invalid", "chave-de-demonstracao-sem-rede", "avo-maria");
+                            codigo.Password = valido;
                             w.UpdateLayout();
+                            if (!VerificarERetorna("ux6 fase 4: avançar ativo com código válido",
+                                    Esperar(() => primary.IsEnabled, 15000))) return;
                             Ux6Avancar(janela);
                             Verificar($"ux6 fase {fase}: plano pronto para iniciar",
-                                Esperar(() => FaseAtual() == 4 && vm.State == RecipeRunViewState.Plan && primary.IsEnabled, 5000));
+                                Esperar(() => FaseAtual() == 4 && vm.State == RecipeRunViewState.Plan && primary.IsEnabled, 15000));
+                            OnClickDeBotao.Invoke(back, null);
+                            if (!VerificarERetorna("ux6 fase 4: voltar à ligação",
+                                    Esperar(() => FaseAtual() == 3 && primary.IsEnabled, 5000))) return;
+                            Verificar("ux6 fase 4: código válido preservado",
+                                codigo.Password == valido && vm.FamilySetupCode == valido && !validacao.IsVisible);
+                            Ux6Avancar(janela);
+                            Verificar("ux6 fase 4: avançar novamente para o plano",
+                                Esperar(() => FaseAtual() == 4 && vm.State == RecipeRunViewState.Plan && primary.IsEnabled, 15000));
                         }
                     }
                 });

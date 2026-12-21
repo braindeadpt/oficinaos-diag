@@ -14,7 +14,7 @@ public partial class InstallView : UserControl
     ];
     private int _image;
     private bool _familyLinked, _hasAccess, _familyPage;
-    private string? _appliedVoucher;
+    private string? _pendingVoucher;
     private InstallPlan _plan = new(CorujaCompatibility.NoDevice, "", null, TvBoxVerdict.Unknown);
 
     public event EventHandler<string?>? InstallRequested;
@@ -215,20 +215,21 @@ public partial class InstallView : UserControl
     {
         if (ApplyVoucherButton is null || InstallButton is null) return;
         bool entered = !string.IsNullOrWhiteSpace(VoucherBox.Text);
-        bool unlocked = _hasAccess || _appliedVoucher is not null;
-        PriceLabel.Text = L10n.T(unlocked ? "install.price.pending" : "ux6.noAccess");
-        ApplyVoucherButton.IsEnabled = entered && _appliedVoucher is null;
-        ShopButton.Visibility = _hasAccess ? Visibility.Collapsed : Visibility.Visible;
-        ShopButton.SetResourceReference(StyleProperty, unlocked ? "TermButton" : "TermStageButton");
-        ShopButton.Tag = unlocked ? null : "ativo";
-        InstallButton.IsEnabled = unlocked && (!entered || _appliedVoucher is not null)
-            && _plan.Compatibility is CorujaCompatibility.Compatible or CorujaCompatibility.UnknownVersion;
-        if (_appliedVoucher is not null) VoucherError.Text = L10n.T("ux6.applied");
+        bool canCheck = _hasAccess || _pendingVoucher is not null;
+        PriceLabel.Text = L10n.T(canCheck ? "install.price.pending" : "ux6.noAccess");
+        ApplyVoucherButton.IsEnabled = entered && _pendingVoucher is null;
+        bool compatible = _plan.Compatibility is CorujaCompatibility.Compatible or CorujaCompatibility.UnknownVersion;
+        VoucherPanel.Visibility = compatible ? Visibility.Visible : Visibility.Collapsed;
+        ShopButton.Visibility = !compatible || _hasAccess ? Visibility.Collapsed : Visibility.Visible;
+        ShopButton.SetResourceReference(StyleProperty, canCheck ? "TermButton" : "TermStageButton");
+        ShopButton.Tag = canCheck ? null : "ativo";
+        InstallButton.IsEnabled = compatible && canCheck && (!entered || _pendingVoucher is not null);
+        if (_pendingVoucher is not null) VoucherError.Text = L10n.T("ux6.voucherPending");
     }
 
     private void Voucher_Changed(object sender, TextChangedEventArgs e)
     {
-        _appliedVoucher = null;
+        _pendingVoucher = null;
         if (VoucherError is not null) VoucherError.Visibility = Visibility.Collapsed;
         UpdateAccess();
     }
@@ -238,8 +239,8 @@ public partial class InstallView : UserControl
         var voucher = VoucherBox.Text.Trim();
         if (voucher.Length == 0) return;
         var valid = VoucherFormat.IsValidOrEmpty(voucher);
-        _appliedVoucher = valid ? voucher : null;
-        VoucherError.Text = L10n.T(valid ? "ux6.applied" : "install.voucher.invalid");
+        _pendingVoucher = valid ? voucher : null;
+        VoucherError.Text = L10n.T(valid ? "ux6.voucherPending" : "install.voucher.invalid");
         VoucherError.SetResourceReference(TextBlock.ForegroundProperty, valid ? "BodyDimBrush" : "WarningTextBrush");
         VoucherError.Visibility = Visibility.Visible;
         UpdateAccess();
@@ -248,7 +249,7 @@ public partial class InstallView : UserControl
     private void Shop_Click(object sender, RoutedEventArgs e) => ShopRequested?.Invoke(this, EventArgs.Empty);
     private void Install_Click(object sender, RoutedEventArgs e)
     {
-        if (InstallButton.IsEnabled) InstallRequested?.Invoke(this, _appliedVoucher);
+        if (InstallButton.IsEnabled) InstallRequested?.Invoke(this, _pendingVoucher);
     }
 
     public void ShowCompatLine(string? text)

@@ -37,9 +37,12 @@ public partial class MainWindow
         panel.Children.Add(buttons);
         var host = new Border { Background = (Brush)FindResource("PanelBrush"), CornerRadius = new CornerRadius(8),
             Child = panel, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        InstallScreen.ShowFlow(host);
-        no.Focus();
-        try { return await completion.Task; }
+        try
+        {
+            InstallScreen.ShowFlow(host);
+            no.Focus();
+            return await completion.Task;
+        }
         finally { _corujaCloseRequest = previousClose; InstallScreen.HideFlow(); }
     }
 }

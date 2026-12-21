@@ -37,7 +37,7 @@
                     <StackPanel x:Name="BulletsPanel"/>
                     <TextBlock x:Name="CompatCloudLine" FontSize="13" Margin="0,0,0,6" TextWrapping="Wrap"
                                Foreground="{DynamicResource BodyDimBrush}" Visibility="Collapsed"/>
-                    <Border Background="{DynamicResource PanelBrush}" Padding="14,10" BorderBrush="{DynamicResource LineBrush}"
+                    <Border x:Name="VoucherPanel" Background="{DynamicResource PanelBrush}" Padding="14,10" BorderBrush="{DynamicResource LineBrush}"
                             CornerRadius="8" BorderThickness="1">
                         <StackPanel>
                             <TextBlock x:Name="PriceLabel" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,6"

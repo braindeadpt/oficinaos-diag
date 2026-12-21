@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using OficinaDiag.Profiles;
+using OficinaDiag.Recipes;
 using OficinaDiag.Recipes.Ui;
 
 namespace OficinaDiag;
@@ -20,7 +21,13 @@ public sealed partial class RecipeRunWindow
     private bool _corujaClosePending;
     private int _corujaPhase = 1;
     private ListCollectionView? _corujaInputs;
-    private TextBlock? _familyOnlineText;
+    internal bool FamilyConnectionSucceeded => HasValidatedCorujaFamilyCode &&
+        _vm.StepRows.Any(row => row.LabelKey == "coruja.step.cloud" && row.Status == RecipeStepRunStatus.Ok);
+
+    private void FamilyCode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_vm is not null) _vm.FamilySetupCode = FamilyCodeBox.Password;
+    }
     internal bool HasValidatedCorujaFamilyCode => _vm.UsesFamilySetupCode
         && _vm.InputRows.Any(r => r.Input.LabelKey == "coruja.input.cloud.enabled" && r.BoolValue)
         && OficinaDiag.Install.CorujaFamilySetupCode.TryParse(_vm.FamilySetupCode, out _);
@@ -32,7 +39,7 @@ public sealed partial class RecipeRunWindow
         CorujaIntroHint.Text = L10n.T("ux6.intro.hint");
         CorujaOffline.Text = L10n.T("ux6.offline");
         CorujaPlan.Text = L10n.T("ux6.plan");
-        if (_familyOnlineText is not null) _familyOnlineText.Text = L10n.T("install.family.online");
+        FamilyCodeValidation.Text = L10n.T("coruja.input.cloud.setupcode.invalid");
     }
 
     private static bool IsFamilyInput(RecipeInputRow row) =>
@@ -43,10 +50,11 @@ public sealed partial class RecipeRunWindow
         if (!_isCoruja || _corujaWizard) return;
         _corujaWizard = true;
         ApplyCorujaStrings();
-        _familyOnlineText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-        _familyOnlineText.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
-        FamilyCodePanel.Children.Add(_familyOnlineText);
-        _familyOnlineText.Text = L10n.T("install.family.online");
+        RecipeTitle.FontSize = 23;
+        RecipeTitle.FontWeight = FontWeights.Bold;
+        RecipeDevice.Text = _vm.DeviceLine.Replace(" — ", "   ");
+        RecipeDevice.FontSize = 13;
+        RecipeSummary.FontSize = EstimatedLineText.FontSize = 14;
         BindingOperations.ClearBinding(InputsPanel, VisibilityProperty);
         _corujaInputs = new ListCollectionView(_vm.InputRows);
         _corujaInputs.Filter = item => item is RecipeInputRow row
@@ -65,6 +73,8 @@ public sealed partial class RecipeRunWindow
     {
         if (e.PropertyName == nameof(RecipeInputRow.BoolValue))
         {
+            if (sender is RecipeInputRow { BoolValue: false } row && row.Input.LabelKey == "coruja.input.cloud.enabled")
+                FamilyCodeBox.Clear();
             _corujaInputs?.Refresh();
             UpdateCorujaVisibility();
             UpdateCorujaButtons();
@@ -126,7 +136,7 @@ public sealed partial class RecipeRunWindow
                 Margin = new Thickness(7, 0, 3, 0)
             };
             label.SetResourceReference(TextBlock.ForegroundProperty, active ? "FgBrush" : "DimBrush");
-            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 4, 4) };
+            var item = new DockPanel { Margin = new Thickness(0, 4, 4, 4) };
             item.Children.Add(circle);
             item.Children.Add(label);
             CorujaSteps.Children.Add(item);
@@ -150,6 +160,12 @@ public sealed partial class RecipeRunWindow
         FamilyCodePanel.Visibility = V(editing && _corujaPhase == 3 && connected && _vm.UsesFamilySetupCode);
         CorujaOffline.Visibility = V(editing && _corujaPhase == 3 && !connected);
         InputsHintText.Visibility = Visibility.Collapsed;
+        RecipeTitle.Text = _corujaPhase switch
+        {
+            2 => L10n.T("ux6.phase2"),
+            3 => L10n.T("ux6.phase3"),
+            _ => _vm.Title,
+        };
         RecipeSummary.Visibility = V(_corujaPhase == 4);
         EstimatedLineText.Visibility = V(_corujaPhase == 4);
         CorujaPlan.Visibility = V(_corujaPhase == 4 && state == RecipeRunViewState.Plan);
@@ -170,6 +186,8 @@ public sealed partial class RecipeRunWindow
         PrimaryBtn.Content = L10n.Btn(_corujaPhase == 4 ? "ux6.install" : "ux6.next");
         var familyEnabled = _vm.InputRows.Any(r => r.Input.LabelKey == "coruja.input.cloud.enabled" && r.BoolValue);
         var familyReady = _corujaPhase != 3 || !familyEnabled || !_vm.UsesFamilySetupCode || HasValidatedCorujaFamilyCode;
+        FamilyCodeValidation.Visibility = !familyReady && !_vm.HasFamilySetupCodeError &&
+            !string.IsNullOrWhiteSpace(_vm.FamilySetupCode) ? Visibility.Visible : Visibility.Collapsed;
         PrimaryBtn.IsEnabled = !_corujaAdvancing && _corujaReady && familyReady && (_corujaPhase != 4 || (_corujaPlanReady && _vm.CanStart));
         SecondaryBtn.Visibility = Visibility.Collapsed;
     }
@@ -203,7 +221,8 @@ public sealed partial class RecipeRunWindow
                 else if (_vm.HasError && _vm.ErrorText != L10n.T("recipe.blocked") && !_vm.HasFamilySetupCodeError)
                 {
                     var invalidRow = _vm.InputRows.FirstOrDefault(row =>
-                        _vm.ErrorText?.EndsWith(": " + row.Id, StringComparison.Ordinal) == true);
+                        _vm.ErrorText?.EndsWith(": " + row.Id, StringComparison.Ordinal) == true ||
+                        _vm.ErrorText?.Contains("{input:" + row.Id + "}", StringComparison.Ordinal) == true);
                     SetCorujaPhase(invalidRow is not null && IsFamilyInput(invalidRow) ? 3 : 2);
                 }
             }
