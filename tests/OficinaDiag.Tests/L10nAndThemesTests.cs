@@ -23,7 +23,7 @@ public sealed class L10nAndThemesTests
     {
         "ADB", "AI", "ANR", "ANRs", "API", "APK", "CPU", "DFU", "EDL", "GDPR", "GPS", "GPU",
         "HTML", "HTTPS", "HTTP", "IA", "IMEI", "IMSI", "IP", "IVA", "JSON", "LAN", "LCD", "LLM",
-        "MAC", "MDM", "MMS", "NFC", "NIF", "OEM", "OLED", "OS", "OTP", "PC", "PDF", "QR", "RAM",
+        "MAC", "MB", "MDM", "MMS", "NFC", "NIF", "OEM", "OLED", "OS", "OTP", "PC", "PDF", "QR", "RAM",
         "OD", "RGPD", "ROM", "SIM", "SMS", "SoC", "SSD", "SSL", "TCP", "TLS", "TV", "UI", "URL", "USB", "VAT",
     };
 

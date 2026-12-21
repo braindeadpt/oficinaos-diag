@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
+using OficinaDiag.Profiles;
 
 namespace OficinaDiag;
 
@@ -9,6 +11,11 @@ public partial class MainWindow
 {
     private CancellationTokenSource? _opCts;
     private AndroidScanProgress? _scanProgress;
+    private ScanProgressPresenter? _scanProgressPresenter;
+    private AndroidScanControl? _scanControl;
+    private readonly object _scanFailureDecisionGate = new();
+    private TaskCompletionSource<AndroidScanFailureDecision>? _scanFailureDecision;
+    private bool _scanReadingActive;
     private DateTimeOffset _scanProgressStarted;
     private DispatcherTimer? _scanProgressTimer;
     // Identidade da operação em curso: os eventos de Progress<T> chegam por
@@ -58,8 +65,16 @@ public partial class MainWindow
         if (!_busy) return;
         BusyBar.Visibility = Visibility.Collapsed;
         _scanProgress = null;
+        _scanProgressPresenter = null;
+        _scanControl = null;
+        lock (_scanFailureDecisionGate)
+        {
+            _scanFailureDecision?.TrySetResult(AndroidScanFailureDecision.Skip);
+            _scanFailureDecision = null;
+        }
         _scanProgressStarted = default;
         _scanProgressTimer?.Stop();
+        HomeScreen.HideScanProgress();
         HomeScreen.SetOperation(false, "");
         BusyText.Text = "";
         BusyCancelButton.Visibility = Visibility.Collapsed;
@@ -73,6 +88,11 @@ public partial class MainWindow
         SelectDevice(_current, announce: false);
         ChecklistButton.IsEnabled = ServiceButton.IsEnabled = true;
         SyncReportButtons();
+        if (_scanReadingActive)
+        {
+            _scanReadingActive = false;
+            ShowRedesign();
+        }
     }
 
     private void UpdateScanProgress(AndroidScanProgress progress)
@@ -82,6 +102,8 @@ public partial class MainWindow
         if (!_busy) return;
         if (_scanProgress is null) _scanProgressStarted = DateTimeOffset.UtcNow;
         _scanProgress = progress;
+        if (_scanProgressPresenter is not null)
+            HomeScreen.UpdateScanProgress(_scanProgressPresenter.Report(progress, DateTimeOffset.UtcNow));
         if (_scanProgressTimer is null)
         {
             _scanProgressTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -97,16 +119,29 @@ public partial class MainWindow
         // Depois do cancelamento o texto «a cancelar…» é a única verdade útil —
         // o relógio do passo já não volta a escrever por cima.
         if (_opCts?.IsCancellationRequested == true) return;
-        var step = L10n.T($"scan.step.{progress.StepId}");
+        double? percent = null;
+        if (_scanProgressPresenter is not null)
+        {
+            var snapshot = _scanProgressPresenter.Tick(DateTimeOffset.UtcNow);
+            HomeScreen.UpdateScanProgress(snapshot);
+            percent = snapshot.Percent;
+        }
+        var stepKey = progress.StepId == "bugreport" && _profile != UserProfile.Tecnico
+            ? "scan.step.bugreport.simple"
+            : $"scan.step.{progress.StepId}";
+        var step = L10n.T(stepKey);
         var elapsed = DateTimeOffset.UtcNow - _scanProgressStarted;
         var clock = elapsed.ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture);
         var text = L10n.F("busy.scan.step", progress.StepNumber, progress.TotalSteps, step, clock);
-        // Percentagem de passos CONCLUÍDOS: o último passo nunca mostra 100%
-        // enquanto ainda está a correr — uma barra cheia parada era outra mentira.
-        var percent = progress.TotalSteps == 0 ? 0 : (progress.StepNumber - 1) * 100.0 / progress.TotalSteps;
+        if (_scanProgressPresenter is null)
+        {
+            // Scans sem presenter (hoje iOS) continuam com a régua grossa de
+            // passos; no Android a regra é medida real ou indeterminado.
+            percent = progress.TotalSteps == 0 ? 0 : (progress.StepNumber - 1) * 100.0 / progress.TotalSteps;
+        }
         BusyText.Text = text;
-        BusyProgress.IsIndeterminate = false;
-        BusyProgress.Value = percent;
+        BusyProgress.IsIndeterminate = percent is null;
+        BusyProgress.Value = percent ?? 0;
         HomeScreen.SetOperation(true, text, percent);
     }
 

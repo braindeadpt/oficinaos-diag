@@ -3,6 +3,9 @@ using System.Windows.Media;
 using OficinaDiag.Devices;
 using OficinaDiag.Grading;
 using OficinaDiag.Health;
+using OficinaDiag.Presentation;
+using OficinaDiag.Profiles;
+using OficinaDiag.Views;
 
 namespace OficinaDiag;
 
@@ -10,11 +13,16 @@ public partial class MainWindow : Window
 {
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
+        // No harness o dispatcher é partilhado por várias janelas e um scan
+        // adiado pode aterrar depois do Close; em produção basta uma janela
+        // secundária viva para o mesmo acontecer. Um consentimento sem dono
+        // válido rebenta antes de perguntar seja o que for.
+        if (!IsLoaded) return;
         // Um scan novo invalida o antes/depois aberto: a coluna «Agora» do
         // painel continuaria a mostrar o scan anterior — a prova da reparação
         // tinha dados viciados das duas colunas.
         CompareHost.Content = null;
-        if (_busy || _scanConsentOpen) return;
+        if (_busy || _scanConsentOpen || BusyBar.Visibility == Visibility.Visible) return;
         // A primeira utilização/consentimento técnico é uma sobreposição na
         // mesma janela, não um diálogo modal — os botões do shell continuam
         // na ordem de tabulação e o Tab chegava ao «Começar diagnóstico»
@@ -32,6 +40,7 @@ public partial class MainWindow : Window
         // _current depois do prompt recolhia iOS com serial Android.
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
+        var scannedLabel = _current.Label;
         // Tanto o clique manual como o arranque automático consomem a tentativa
         // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
         // voltar a abrir o consentimento. O botão manual continua disponível.
@@ -45,22 +54,61 @@ public partial class MainWindow : Window
         // O prompt corre ANTES do busy: caso contrário a UI dizia «a recolher»
         // enquanto estava apenas parada à espera da resposta do operador.
         var bugreportConsent = false;
+        ScanProgressPresenter? scanPresenter = null;
         if (scannedKind == DeviceKind.Android)
         {
+            // Mesmo quando o arranque veio do Estado/Resolver, a leitura passa
+            // a ser o conteúdo principal — a barra fina no rodapé sozinha era
+            // o «parece bloqueado» que o dono reportou.
+            StateScreen.Visibility = Visibility.Collapsed;
+            ChecklistScreen.Visibility = Visibility.Collapsed;
+            ResolverScreen.Visibility = Visibility.Collapsed;
+            DeliveryScreen.Visibility = Visibility.Collapsed;
+            InstallScreen.Visibility = Visibility.Collapsed;
+            HomeScreen.Visibility = Visibility.Visible;
+            RedesignNav.Visibility = _report is null ? Visibility.Collapsed : Visibility.Visible;
+            _scanReadingActive = true;
+            // O conteúdo passa já a «a ler»: mesmo que o operador demore no
+            // consentimento, nunca fica a olhar para «Ligue o telemóvel»
+            // com um aparelho detetado. O passo do bugreport entra na lista
+            // depois do «sim» — antes disso ainda não é uma leitura autorizada.
+            scanPresenter = new ScanProgressPresenter(_current.Label,
+                AndroidCollector.PlanSteps(securityAudit, bugreportConsent: false), withBugreport: false,
+                _profile == UserProfile.Tecnico);
+            HomeScreen.ShowScanProgress(scanPresenter.Start(DateTimeOffset.UtcNow));
             _scanConsentOpen = true;
             try
             {
-                bugreportConsent = MessageBox.Show(this, L10n.T("scan.bugreport.prompt"),
-                    L10n.T("scan.bugreport.title"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                if (!IsLoaded) return;
+                var consent = new ScanConsentDialog(_profile) { Owner = this };
+                bugreportConsent = consent.ShowDialog() == true;
+            }
+            catch (InvalidOperationException) when (!IsLoaded)
+            {
+                return;
             }
             finally { _scanConsentOpen = false; }
+            // Fechar a janela com o consentimento aberto também fecha o
+            // diálogo, mas a continuação do clique ainda corria sobre controlos
+            // já descarregados. Sem scan não há decisão a consumir — sai-se já.
+            if (!IsLoaded) return;
+            scanPresenter = new ScanProgressPresenter(scannedLabel,
+                AndroidCollector.PlanSteps(securityAudit, bugreportConsent), bugreportConsent,
+                _profile == UserProfile.Tecnico);
+            HomeScreen.ShowScanProgress(scanPresenter.Start(DateTimeOffset.UtcNow));
         }
         // O diálogo modal bombeia o dispatcher sem bloquear os outros botões:
         // se outra operação arrancou entretanto (teste no ecrã, bancada, ou
         // um scan automático que já estava na fila), este scan não lhe
         // sobrescreve o estado nem corre em paralelo com ela.
-        if (_busy || BusyBar.Visibility == Visibility.Visible) return;
+        if (!IsLoaded) return;
+        if (_busy || BusyBar.Visibility == Visibility.Visible)
+        {
+            HomeScreen.HideScanProgress();
+            _scanReadingActive = false;
+            ShowRedesign();
+            return;
+        }
         // O consentimento é modal mas a janela continua a processar as
         // notificações USB. Se o aparelho foi trocado/desligado com o diálogo
         // aberto, recolher o ID capturado produzia um relatório «sem
@@ -70,11 +118,17 @@ public partial class MainWindow : Window
         if (_current?.State != "ready" || !DeviceIds.Same(_current.Id, scannedId))
         {
             Log(L10n.T("scan.consent.devswap"));
+            HomeScreen.HideScanProgress();
+            _scanReadingActive = false;
+            ShowRedesign();
             if (_current is not null) MaybeQueueAutoScan(_current);
             return;
         }
 
         BeginBusy(L10n.T("busy.scan"), cancellable: true);
+        _scanProgressPresenter = scanPresenter;
+        _scanControl = scannedKind == DeviceKind.Android ? new AndroidScanControl() : null;
+        var scanStartedAt = DateTimeOffset.UtcNow;
         Log(L10n.T("log.scan.run"));
         try
         {
@@ -89,7 +143,8 @@ public partial class MainWindow : Window
             var progress = new Progress<AndroidScanProgress>(
                 ponto => { if (geracao == _scanProgressGeneration) UpdateScanProgress(ponto); });
             var fresh = scannedKind == DeviceKind.Android
-                ? await Task.Run(() => new AndroidCollector(_adbPath, securityAudit, bugreportConsent)
+                ? await Task.Run(() => new AndroidCollector(_adbPath, securityAudit, bugreportConsent,
+                        _scanControl, new ScanFailurePrompt(this))
                     .CollectAsync(scannedId.TrimEnd('!'), ct, progress))
                 : await Task.Run(() => new IosCollector().CollectAsync(scannedId, ct));
             ct.ThrowIfCancellationRequested();
@@ -152,6 +207,11 @@ public partial class MainWindow : Window
 
             ResultsList.ItemsSource = ResultRowsView(_report);
 
+            if (_scanProgressPresenter is not null)
+                HomeScreen.UpdateScanProgress(_scanProgressPresenter.Finish(DateTimeOffset.UtcNow));
+            var elapsedMinutes = Math.Max(1,
+                (int)Math.Ceiling((DateTimeOffset.UtcNow - scanStartedAt).TotalMinutes));
+            _notice = L10n.F("scan.completed.notice", elapsedMinutes);
             ApplyGrade();
             // histórico guarda o scan já com grau — o antes/depois mostra-o na lista
             _history.Add(_report);
@@ -168,6 +228,43 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
         catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
         finally { EndBusy(); }
+    }
+
+    private bool ResolveScanFailure(AndroidScanFailureDecision decision)
+    {
+        TaskCompletionSource<AndroidScanFailureDecision>? pending;
+        lock (_scanFailureDecisionGate)
+        {
+            pending = _scanFailureDecision;
+            _scanFailureDecision = null;
+        }
+        return pending?.TrySetResult(decision) == true;
+    }
+
+    /// <summary>Implementação WPF da decisão de falha — o coletor espera fora da UI thread.</summary>
+    private sealed class ScanFailurePrompt : IAndroidScanFailureHandler
+    {
+        private readonly MainWindow _owner;
+
+        public ScanFailurePrompt(MainWindow owner) => _owner = owner;
+
+        public async Task<AndroidScanFailureDecision> ResolveAsync(
+            AndroidScanStepFailure failure, CancellationToken cancellationToken)
+        {
+            var decision = new TaskCompletionSource<AndroidScanFailureDecision>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            // O registo é síncrono e fora do dispatcher: enquanto o coletor
+            // espera, o scan não pode terminar — logo não há janela em que um
+            // clique ou o EndBusy procurem um TCS ainda por publicar.
+            lock (_owner._scanFailureDecisionGate)
+            {
+                _owner._scanFailureDecision?.TrySetResult(AndroidScanFailureDecision.Skip);
+                _owner._scanFailureDecision = decision;
+            }
+            using var cancelled = cancellationToken.Register(() =>
+                decision.TrySetResult(AndroidScanFailureDecision.Skip));
+            return await decision.Task;
+        }
     }
 
     /// <summary>

@@ -175,7 +175,7 @@ internal static partial class Program
         UpdateChecker.VerificarAtualizacao = false;
         // Os aparelhos sintéticos das provas são «ready»: sem isto o scan
         // automático do Início disparava dentro do harness e o consentimento
-        // do bugreport (MessageBox modal) pendurava o run — foi o que o
+        // do bugreport pendurava o run — foi o que o
         // vigia apanhou em «dois telemóveis no seletor». Em produção a flag
         // fica sempre ligada; aqui o scan continua a ser clicado à mão.
         typeof(MainWindow).GetField("_autoScanAoLigar", BindingFlags.NonPublic | BindingFlags.Static)!
@@ -193,7 +193,10 @@ internal static partial class Program
             new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         new Thread(() =>
         {
-            Thread.Sleep(TimeSpan.FromSeconds(180));
+            // O harness já leva mais de três minutos numa máquina local com
+            // disco/antivírus lento: o vigia é para deadlock, não para impor
+            // uma duração total que as próprias capturas novas ultrapassam.
+            Thread.Sleep(TimeSpan.FromSeconds(300));
             Console.WriteLine($"[FALHA] harness pendurado em: {_marcador}");
             Console.Out.Flush();
             Environment.Exit(4);
@@ -380,6 +383,18 @@ internal static partial class Program
                 Path.Combine(destino, $"tecnico-consentimento-{tema}.png"), 640, 640,
                 ajustar: w => Verificar($"tecnico-consentimento-{tema}: entrar desativado sem a caixa marcada",
                     (w.FindName("EnterButton") as Button)?.IsEnabled == false));
+            // DG-FIX: os estados novos da leitura e o consentimento sem
+            // MessageBox ficam com referência visual própria.
+            Capturar(() => new ScanConsentDialog(UserProfile.Balcao),
+                Path.Combine(destino, $"scan-consentimento-{tema}.png"), 560, 360);
+            Capturar(() => ComScanProgress(new MainWindow(), ScanProgressoCenario(erro: false)),
+                Path.Combine(destino, $"scan-progresso-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal);
+            Capturar(() => ComScanProgress(new MainWindow(), ScanProgressoCenario(erro: true)),
+                Path.Combine(destino, $"scan-erro-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal,
+                ajustar: w => Verificar($"scan-erro-{tema}: ações de erro visíveis",
+                    ((w.FindName("HomeScreen") as HomeView)?.FindName("ScanRetryButton") as Button)?.IsVisible == true));
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-{tema}.png"), 1280, 800,
                 ajustar: w =>
@@ -765,11 +780,93 @@ internal static partial class Program
             .ContinueWith(t => t.Result.Corpo, TaskScheduler.Default);
 
     /// <summary>
-    /// Responde «Não» a prompts de scan enquanto conta quantos chegam a estar
-    /// abertos ao mesmo tempo. Serve uma corrida manual/automática: se houver
-    /// dois prompts empilhados, responde aos dois para a prova falhar sem
-    /// pendurar o harness — a falha vem da contagem, não de um timeout mudo.
+    /// Janelas WPF do consentimento do scan. A prova corre dentro do processo:
+    /// procurar por título Win32/UIA só media o windowing do Windows, não a
+    /// janela que a app abriu — e num runner sem desktop esse caminho falhava.
     /// </summary>
+    private static List<ScanConsentDialog> ConsentimentosDeScan()
+    {
+        var app = Application.Current;
+        if (app is null) return [];
+        List<ScanConsentDialog> Ler() => app.Windows.OfType<ScanConsentDialog>()
+            .Where(w => w.IsVisible).ToList();
+        return app.Dispatcher.CheckAccess() ? Ler() : app.Dispatcher.Invoke(Ler);
+    }
+
+    /// <summary>Clica «Agora não» no diálogo real, na thread da UI.</summary>
+    private static bool RecusarConsentimentoDeScan(ScanConsentDialog dialogo)
+    {
+        var app = Application.Current;
+        if (app is null) return false;
+        return app.Dispatcher.Invoke(() =>
+        {
+            if (!dialogo.IsVisible) return false;
+            return dialogo.FindName("NoButton") is Button botao && Clicar(botao);
+        });
+    }
+
+    private static bool ConsentimentoFechado(ScanConsentDialog dialogo, int timeoutMs)
+    {
+        var app = Application.Current;
+        if (app is null) return true;
+        var fim = Environment.TickCount64 + timeoutMs;
+        while (Environment.TickCount64 < fim)
+        {
+            if (!app.Dispatcher.Invoke(() => dialogo.IsVisible)) return true;
+            Thread.Sleep(50);
+        }
+        return !app.Dispatcher.Invoke(() => dialogo.IsVisible);
+    }
+
+    /// <summary>
+    /// Responde «Não» a prompts de scan enquanto conta quantos chegam a estar
+    /// abertos ao mesmo tempo. Se houver dois empilhados, fecha-os para a prova
+    /// falhar pela contagem — nunca por um harness pendurado.
+    /// </summary>
+    private static Task<(int MaximoSimultaneos, int Respondidos)> ResponderConsentimentosDeScanNaoContando(
+        int observarMs = 1000) => Task.Run(() =>
+    {
+        var fim = Environment.TickCount64 + 15_000;
+        while (ConsentimentosDeScan().Count == 0 && Environment.TickCount64 < fim)
+            Thread.Sleep(50);
+        if (ConsentimentosDeScan().Count == 0) return (0, 0);
+
+        var maximo = 0;
+        var fimObservacao = Environment.TickCount64 + observarMs;
+        while (Environment.TickCount64 < fimObservacao)
+        {
+            maximo = Math.Max(maximo, ConsentimentosDeScan().Count);
+            Thread.Sleep(50);
+        }
+
+        var respondidos = 0;
+        for (var tentativas = 0; tentativas < 6; tentativas++)
+        {
+            var dialogo = ConsentimentosDeScan().FirstOrDefault();
+            if (dialogo is null) break;
+            var clicou = RecusarConsentimentoDeScan(dialogo);
+            var fechou = ConsentimentoFechado(dialogo, 1500);
+            if (!fechou)
+            {
+                // Fallback de limpeza: o clique falhar já regista a exceção no
+                // log da prova; aqui só se evita um modal órfão a prender o run.
+                Application.Current?.Dispatcher.Invoke(() => dialogo.Close());
+                fechou = ConsentimentoFechado(dialogo, 1000);
+            }
+            if (clicou && fechou) respondidos++;
+
+            // Um segundo prompt ilegítimo pode nascer logo depois da resposta:
+            // conta-se antes de sair, senão a corrida passava por pressa da prova.
+            var fimVigia = Environment.TickCount64 + 600;
+            while (Environment.TickCount64 < fimVigia)
+            {
+                maximo = Math.Max(maximo, ConsentimentosDeScan().Count);
+                Thread.Sleep(50);
+            }
+        }
+        return (maximo, respondidos);
+    });
+
     private static Task<(int MaximoSimultaneos, int Respondidos)> ResponderDialogosNaoContando(
         int observarMs = 1000) => Task.Run(() =>
     {
@@ -926,6 +1023,40 @@ internal static partial class Program
     /// medir o conteúdo como antes. Na app real os painéis vivem dentro
     /// do MainWindow, nunca em janelas soltas.
     /// </summary>
+    /// <summary>Estado visual determinístico da leitura — sem adb nem minutos de espera.</summary>
+    private static ScanProgressSnapshot ScanProgressoCenario(bool erro)
+    {
+        var rows = new[]
+        {
+            new ScanProgressStep("identity", "scan.step.identity", ScanStepVisualState.Done),
+            new ScanProgressStep("security", "scan.step.security", ScanStepVisualState.Done),
+            new ScanProgressStep("battery", "scan.step.battery", ScanStepVisualState.Done),
+            new ScanProgressStep("hardware", "scan.step.hardware", ScanStepVisualState.Done),
+            new ScanProgressStep("logs", "scan.step.logs", ScanStepVisualState.Done),
+            new ScanProgressStep("bugreport", "scan.step.bugreport.simple",
+                erro ? ScanStepVisualState.Error : ScanStepVisualState.Running),
+        };
+        return new ScanProgressSnapshot(
+            "Samsung Galaxy A10",
+            rows,
+            "bugreport",
+            erro ? null : "receiving",
+            erro ? null : 12L * 1024 * 1024,
+            erro ? null : 24L * 1024 * 1024,
+            TimeSpan.FromSeconds(74),
+            TimeSpan.FromMinutes(3.5),
+            StillWorking: false,
+            ExceededEstimate: false,
+            erro ? "timeout" : null,
+            5 * 100.0 / rows.Length);
+    }
+
+    private static Window ComScanProgress(MainWindow janela, ScanProgressSnapshot snapshot)
+    {
+        if (janela.FindName("HomeScreen") is HomeView home) home.ShowScanProgress(snapshot);
+        return janela;
+    }
+
     private static Window PainelEmJanela(UIElement painel) => new()
     {
         Content = painel,
@@ -1422,7 +1553,7 @@ internal static partial class Program
     /// Regressão da bancada real: um telemóvel ligado durante a primeira
     /// utilização não pode disparar o scan nem o consentimento do bugreport
     /// por baixo do ecrã de boas-vindas. A prova usa um iOS sintético para
-    /// não abrir MessageBox nenhum quando o scan retomado arranca — o que se
+    /// não abrir consentimento nenhum quando o scan retomado arranca — o que se
     /// mede é a ordem da UI, não a recolha.
     /// </summary>
     private static void ProvarPrimeiraUtilizacaoSemScanEscondido(string destino)
@@ -1751,8 +1882,12 @@ internal static partial class Program
                 Verificar("consentimento: a corrida manual/automática fica armada",
                     scanHome.Visibility == Visibility.Visible);
 
-                var respostas = ResponderDialogosNaoContando();
+                var respostas = ResponderConsentimentosDeScanNaoContando();
                 Verificar("consentimento: o scan manual aceita o clique", Clicar(scanHome));
+                // O respondedor WPF termina com várias chamadas ao dispatcher.
+                // Um GetResult síncrono aqui bloqueava exactamente essa thread
+                // e trancava a prova; bombear mensagens deixa-o concluir.
+                while (!respostas.IsCompleted) Pausa(20);
                 var contagem = respostas.GetAwaiter().GetResult();
                 CancelarOperacao(janela);
 
@@ -1765,7 +1900,7 @@ internal static partial class Program
                 Verificar("consentimento: só um scan arrancou", arranques == 1);
                 Pausa(400);
                 Verificar("consentimento: não fica segundo prompt à espreita",
-                    DialogoDaApp() == IntPtr.Zero);
+                    ConsentimentosDeScan().Count == 0);
             }
             finally { Fechar(janela); }
         }
@@ -1909,7 +2044,11 @@ internal static partial class Program
             for (var i = 1; i <= 3; i++)
             {
                 var n = i;
-                janela.Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                // Num clique real a exceção nasce dentro do próprio gesto.
+                // Background podia ficar segundos atrás de scans/timer numa
+                // máquina carregada e a janela de atribuição (5 s) expirava
+                // antes da exceção correr — a prova media a fila, não a app.
+                janela.Dispatcher.BeginInvoke(DispatcherPriority.Send,
                     new Action(() => throw new InvalidOperationException($"falha de produção {n}")));
             }
 

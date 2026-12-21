@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using OficinaDiag.Presentation;
 
 namespace OficinaDiag.Views;
 
@@ -16,6 +17,7 @@ public partial class HomeView : UserControl
     private bool _deviceCanScan;
     private bool _operationRunning;
     private double? _operationPercent;
+    private ScanProgressSnapshot? _scanSnapshot;
 
     public HomeView()
     {
@@ -33,6 +35,9 @@ public partial class HomeView : UserControl
     public event EventHandler? TodayRequested;
     public event EventHandler? CancelOperationRequested;
     public event EventHandler? ScanRequested;
+    public event EventHandler? ScanSkipRequested;
+    public event EventHandler? ScanRetryRequested;
+    public event EventHandler? ScanErrorSkipRequested;
 
 
     private void Home_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
@@ -122,6 +127,7 @@ public partial class HomeView : UserControl
         AutomationProperties.SetName(ScanButton, L10n.T("home.scan.action"));
         AutomationProperties.SetName(ToolProgress, L10n.T("home.tools.preparing"));
         AutomationProperties.SetName(CancelOperationButton, L10n.T("busy.cancel"));
+        if (_scanSnapshot is not null) PaintScanProgress(_scanSnapshot);
     }
 
     private void ApplyPlatformSteps()
@@ -205,8 +211,11 @@ public partial class HomeView : UserControl
 
     private void PaintDevice()
     {
-        PreviewPhone.ShowConnection(_operationRunning, _deviceLabel ?? L10n.T("home.phone.placeholder"), _operationPercent);
-        ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning
+        var scan = _scanSnapshot;
+        PreviewPhone.ShowConnection(_operationRunning || scan is not null,
+            scan?.DeviceName ?? _deviceLabel ?? L10n.T("home.phone.placeholder"),
+            scan?.Percent ?? _operationPercent);
+        ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning && _scanSnapshot is null
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -241,6 +250,143 @@ public partial class HomeView : UserControl
 
     /// <summary>Cancelamento pedido — o botão morre para não haver segundo clique no escuro.</summary>
     public void MarkOperationCancelling() => CancelOperationButton.IsEnabled = false;
+
+    /// <summary>O conteúdo principal passa a «a ler» — as instruções de ligação nunca ficam visíveis durante o scan.</summary>
+    public void ShowScanProgress(ScanProgressSnapshot snapshot)
+    {
+        _scanSnapshot = snapshot;
+        TitleText.Visibility = Visibility.Collapsed;
+        SubtitleText.Visibility = Visibility.Collapsed;
+        ScanButton.Visibility = Visibility.Collapsed;
+        AndroidTab.Visibility = Visibility.Collapsed;
+        IphoneTab.Visibility = Visibility.Collapsed;
+        StepsPanel.Visibility = Visibility.Collapsed;
+        HowToButton.Visibility = Visibility.Collapsed;
+        TroubleButton.Visibility = Visibility.Collapsed;
+        HowToPanel.Visibility = Visibility.Collapsed;
+        TroublePanel.Visibility = Visibility.Collapsed;
+        ScanPanel.Visibility = Visibility.Visible;
+        PaintScanProgress(snapshot);
+    }
+
+    public void UpdateScanProgress(ScanProgressSnapshot snapshot)
+    {
+        if (_scanSnapshot is null)
+        {
+            ShowScanProgress(snapshot);
+            return;
+        }
+        _scanSnapshot = snapshot;
+        PaintScanProgress(snapshot);
+    }
+
+    public void HideScanProgress()
+    {
+        _scanSnapshot = null;
+        ScanPanel.Visibility = Visibility.Collapsed;
+        TitleText.Visibility = Visibility.Visible;
+        SubtitleText.Visibility = Visibility.Visible;
+        AndroidTab.Visibility = Visibility.Visible;
+        IphoneTab.Visibility = Visibility.Visible;
+        StepsPanel.Visibility = Visibility.Visible;
+        HowToButton.Visibility = Visibility.Visible;
+        TroubleButton.Visibility = Visibility.Visible;
+        PaintDevice();
+    }
+
+    private static string ScanDuration(TimeSpan value)
+    {
+        var totalSeconds = Math.Max(0, (int)value.TotalSeconds);
+        return totalSeconds < 60
+            ? $"{totalSeconds} s"
+            : $"{totalSeconds / 60} min {totalSeconds % 60:00} s";
+    }
+
+    private static string ScanMegaBytes(long bytes) =>
+        (bytes / 1024.0 / 1024.0).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
+
+    private static System.Windows.Media.Brush ScanBrush(string key) =>
+        (System.Windows.Media.Brush)Application.Current.FindResource(key);
+
+    private void PaintScanProgress(ScanProgressSnapshot snapshot)
+    {
+        ScanTitleText.Text = L10n.F("scan.reading.title", snapshot.DeviceName);
+        ScanSubtitleText.Text = L10n.T("scan.reading.subtitle");
+        ScanElapsedText.Text = L10n.F("scan.elapsed", ScanDuration(snapshot.Elapsed));
+        ScanEstimateText.Text = L10n.F("scan.estimate", ScanDuration(snapshot.EstimatedTotal));
+        ScanRetryButton.Content = L10n.T("scan.retry");
+        ScanErrorSkipButton.Content = L10n.T("scan.skip");
+        ScanSkipButton.Content = L10n.T("scan.skip");
+        ScanErrorTitle.Text = L10n.T("scan.error.title");
+        PaintDevice();
+
+        ScanStepListPanel.Children.Clear();
+        foreach (var step in snapshot.Steps)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
+            var (mark, brush, weight) = step.State switch
+            {
+                ScanStepVisualState.Done => ("✓", "SuccessTextBrush", FontWeights.Normal),
+                ScanStepVisualState.Running => ("●", "AccentTextBrush", FontWeights.SemiBold),
+                ScanStepVisualState.Skipped => ("↷", "WarnBrush", FontWeights.Normal),
+                ScanStepVisualState.Error => ("!", "WarnBrush", FontWeights.SemiBold),
+                _ => ("○", "DimBrush", FontWeights.Normal),
+            };
+            row.Children.Add(new TextBlock
+            {
+                Text = mark,
+                Width = 24,
+                FontSize = 14,
+                Foreground = ScanBrush(brush),
+            });
+            row.Children.Add(new TextBlock
+            {
+                Text = L10n.T(step.LabelKey),
+                FontSize = 14,
+                FontWeight = weight,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = ScanBrush(step.State == ScanStepVisualState.Pending ? "DimBrush" : "FgBrush"),
+            });
+            ScanStepListPanel.Children.Add(row);
+        }
+
+        if (snapshot.SubphaseKey is { } subphase)
+        {
+            if (subphase == "receiving" && snapshot.BytesReceived is { } received)
+            {
+                ScanSubphaseText.Text = L10n.F("scan.subphase.receiving.bytes",
+                    ScanMegaBytes(received), ScanMegaBytes(snapshot.BytesEstimated ?? received));
+                ScanBytesText.Text = "";
+            }
+            else
+            {
+                ScanSubphaseText.Text = L10n.T("scan.subphase." + subphase);
+                ScanBytesText.Text = snapshot.BytesReceived is { } bytes
+                    ? $"{ScanMegaBytes(bytes)} MB"
+                    : "";
+            }
+        }
+        else
+        {
+            ScanSubphaseText.Text = "";
+            ScanBytesText.Text = "";
+        }
+
+        if (snapshot.Error is { } error)
+        {
+            var key = "scan.error." + error;
+            var text = L10n.T(key);
+            if (text == key) text = L10n.T("scan.error.unknown");
+            ScanErrorText.Text = text;
+            ScanErrorPanel.Visibility = Visibility.Visible;
+            ScanSkipButton.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            ScanErrorPanel.Visibility = Visibility.Collapsed;
+            ScanSkipButton.Visibility = snapshot.CurrentStepId is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
 
     public void SetShop(bool paired, string? shopName, int diagnosticsToday)
     {
@@ -292,6 +438,15 @@ public partial class HomeView : UserControl
 
     private void Scan_Click(object sender, RoutedEventArgs e) =>
         ScanRequested?.Invoke(this, EventArgs.Empty);
+
+    private void ScanSkip_Click(object sender, RoutedEventArgs e) =>
+        ScanSkipRequested?.Invoke(this, EventArgs.Empty);
+
+    private void ScanRetry_Click(object sender, RoutedEventArgs e) =>
+        ScanRetryRequested?.Invoke(this, EventArgs.Empty);
+
+    private void ScanErrorSkip_Click(object sender, RoutedEventArgs e) =>
+        ScanErrorSkipRequested?.Invoke(this, EventArgs.Empty);
 
     private void CancelOperation_Click(object sender, RoutedEventArgs e) =>
         CancelOperationRequested?.Invoke(this, EventArgs.Empty);
