@@ -13,6 +13,15 @@
             <Setter Property="Margin" Value="0,4,0,2"/>
         </Style>
         <Style TargetType="TextBlock" BasedOn="{StaticResource RecipeText}"/>
+        <Style x:Key="RecipeStepNote" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DataContext.IsCoruja, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                    <Setter Property="FontSize" Value="13"/>
+                    <Setter Property="Foreground" Value="{DynamicResource BodyDimBrush}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style TargetType="Button" BasedOn="{StaticResource TermButton}"/>
         <Style TargetType="CheckBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
@@ -176,14 +185,22 @@
                                TextWrapping="Wrap" Visibility="Collapsed"/>
                     <Border x:Name="CorujaRunning" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="1" CornerRadius="12" Margin="0,16,0,10" Padding="22,18" Visibility="Collapsed">
-                        <StackPanel>
-                            <TextBlock x:Name="CorujaProgress" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
-                            <ProgressBar x:Name="CorujaActivity" Height="5" Margin="0,15" BorderThickness="0"
-                                         Background="{DynamicResource AccentSoftBrush}" Foreground="{DynamicResource AccentBrush}"/>
-                            <TextBlock x:Name="CorujaKeepConnected" Foreground="{DynamicResource BodyDimBrush}"
-                                       TextWrapping="Wrap" FontSize="15" Margin="0"/>
-                        </StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" VerticalAlignment="Top" Width="42" Height="42"
+                                    Background="{DynamicResource AccentSoftBrush}" CornerRadius="12" Margin="0,0,16,0">
+                                <Path Data="M6,1 H16 Q19,1 19,4 V21 Q19,24 16,24 H6 Q3,24 3,21 V4 Q3,1 6,1 Z M11,6 V15 M7,11 L11,15 L15,11 M10,20 H12"
+                                      StrokeThickness="1.8" Stroke="{DynamicResource AccentTextBrush}" StrokeLineJoin="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel>
+                                <TextBlock x:Name="CorujaProgress" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,7"
+                                           Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
+                                <TextBlock x:Name="CorujaKeepConnected" Foreground="{DynamicResource BodyDimBrush}"
+                                           TextWrapping="Wrap" FontSize="15" Margin="0"/>
+                                <ProgressBar x:Name="CorujaActivity" Height="5" Margin="0,16,0,0" BorderThickness="0"
+                                             Background="{DynamicResource AccentSoftBrush}" Foreground="{DynamicResource AccentBrush}"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Border>
                     <StackPanel x:Name="StepsDetail" Visibility="{Binding ShowSteps, Converter={StaticResource BoolToVis}}">
                         <ItemsControl ItemsSource="{Binding PrecheckRows}">
@@ -229,11 +246,11 @@
                                                     <Run Text="{Binding Label, Mode=OneWay}"/><Run Text="{Binding UndoInline, Mode=OneWay}" FontSize="10"
                                                                                       Foreground="{DynamicResource DimBrush}"/>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding Detail}" FontSize="11" TextWrapping="Wrap" Margin="0"/>
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource RecipeStepNote}" TextWrapping="Wrap" Margin="0"/>
                                             </StackPanel>
                                             <!-- o «Interrompido — não se sabe se terminou» é comprido de propósito:
                                                  quebra dentro da coluna em vez de ficar cortado pela barra -->
-                                            <TextBlock Grid.Column="3" FontSize="11" VerticalAlignment="Top" TextWrapping="Wrap"
+                                            <TextBlock Grid.Column="3" Style="{StaticResource RecipeStepNote}" VerticalAlignment="Top" TextWrapping="Wrap"
                                                        Text="{Binding StatusText}" Margin="8,0,0,0"/>
                                         </Grid>
                                     </StackPanel>
