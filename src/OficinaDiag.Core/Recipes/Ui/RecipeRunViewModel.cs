@@ -925,9 +925,17 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
     /// ação sair. Um passo de escrita falhado a meio é incerto e nunca ganha
     /// botão de repetição automática.
     /// </summary>
-    private static bool CanOfferRetry(RecipeRunResult result, string simpleKey)
+    internal static bool CanOfferRetry(RecipeRunResult result, string simpleKey)
     {
         if (simpleKey == "recipe.error.catalog") return false;
+        // Um passo de escrita concluído é evidência de aparelho alterado —
+        // a repetição nunca se oferece por cima dele, nem quando o erro foi
+        // de validação «antes de escrever»: esse passo não escreveu, mas os
+        // passos ANTERIORES podem ter escrito, e repetir a receita inteira
+        // por cima deles era exactamente o cenário proibido.
+        var anyWriteCompleted = result.Steps.Any(s => s.Risk != DeviceRisk.Leitura
+            && s.Status is RecipeStepRunStatus.Ok or RecipeStepRunStatus.Warning or RecipeStepRunStatus.Reverted);
+        if (anyWriteCompleted) return false;
         if (result.Error?.StartsWith("passo inválido antes de escrever", StringComparison.Ordinal) == true)
             return true;
         return result.Steps.All(s => s.Risk == DeviceRisk.Leitura

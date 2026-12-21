@@ -383,6 +383,9 @@ public sealed class RecipeRunViewModelTests
         Assert.Equal(L10n.T("recipe.stop.undo"), vm.StopText);
 
         var run = vm.StartAsync();
+        // Cada fase tem o SEU orçamento: um deadline único desde o arranque
+        // fazia a convergência final herdar o tempo já gasto na confirmação
+        // — sob carga (CI) a prova falhava sem nada estar errado.
         var deadline = Environment.TickCount64 + 8000;
         while (!vm.HasPendingConfirmation && Environment.TickCount64 < deadline)
             await Task.Delay(20);
@@ -390,12 +393,14 @@ public sealed class RecipeRunViewModelTests
         harness.ReleaseWrites(); // o destrutivo completa — PNR atravessado
         // a execucao continua na leitura bloqueada — ja nao ha reversao
         // automatica: o botao e so «Parar»
+        deadline = Environment.TickCount64 + 8000;
         while (harness.ReadStarted == 0 && Environment.TickCount64 < deadline)
             await Task.Delay(20);
         Assert.Equal(1, harness.ReadStarted);
         // a entrega dos eventos do motor e assincrona — a prova espera a
         // convergencia em vez de assumir a ordem de chegada
         var convergiu = false;
+        deadline = Environment.TickCount64 + 8000;
         while (Environment.TickCount64 < deadline)
         {
             if (vm.StopText == L10n.T("recipe.stop")) { convergiu = true; break; }

@@ -225,13 +225,27 @@ public static class DeviceValueText
         _ => "desconhecido",
     };
 
-    private static string BuildTags(string value) => value.ToLowerInvariant() switch
+    private static string BuildTags(string value)
     {
-        "release-keys" => "compilação de produção",
-        "test-keys" => "compilação de teste",
-        "dev-keys" => "compilação de desenvolvimento",
-        _ => "desconhecida",
-    };
+        // O Android pode reportar tags combinadas («release-keys,test-keys»):
+        // uma compilação de produção assinada também com chaves de teste é um
+        // achado real e não pode cair no saco genérico do «desconhecida».
+        var lower = value.ToLowerInvariant();
+        if (lower.Contains(','))
+        {
+            if (lower.Contains("test-keys")) return "compilação com chaves de teste";
+            if (lower.Contains("dev-keys")) return "compilação com chaves de desenvolvimento";
+            if (lower.Contains("release-keys")) return "compilação de produção";
+            return "desconhecida";
+        }
+        return lower switch
+        {
+            "release-keys" => "compilação de produção",
+            "test-keys" => "compilação de teste",
+            "dev-keys" => "compilação de desenvolvimento",
+            _ => "desconhecida",
+        };
+    }
 
     private static string Selinux(string value) => value.ToLowerInvariant() switch
     {

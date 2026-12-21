@@ -27,12 +27,12 @@ public static partial class IntakeRules
     /// quando não há nada para enviar; quando passa do limite fica a cauda
     /// com o marcador "início cortado" — o fim é onde estão os erros novos.
     /// </summary>
-    public static string? PrepareLogForUpload(string? log)
+    public static string? PrepareLogForUpload(string? log, int maxChars = LogMaxChars)
     {
         if (string.IsNullOrWhiteSpace(log)) return null;
         var marker = L10n.T("log.log.truncated") + "\n";
-        if (log.Length <= LogMaxChars) return log;
-        var room = LogMaxChars - marker.Length;
+        if (log.Length <= maxChars) return log;
+        var room = maxChars - marker.Length;
         var start = log.Length - room;
         // Não partir um par surrogate nem começar a meio de uma linha: salta
         // para depois do primeiro '\n', como o corte do próprio ficheiro.

@@ -28,9 +28,12 @@ public sealed class AndroidCollector
     internal const int ScanBudgetMs = 90_000;
     internal const int BugreportTimeoutMs = 300_000;
     // O máximo de bugreports consentidos é duas recolhas: a primeira e uma
-    // nova tentativa explícita. O teto do scan já inclui esse pior caso —
-    // nunca se reinicia um orçamento novo a cada retry.
-    internal const int ScanWithBugreportBudgetMs = 2 * BugreportTimeoutMs + 40_000;
+    // nova tentativa explícita. O teto do scan cobre esse pior caso INTEIRO
+    // (2 × 300 s) mais os restantes passos (o orçamento de um scan sem
+    // bugreport): um teto mais curto cortava a segunda tentativa a meio e
+    // o operador via «tempo limite» sem o teto anunciado ter sido respeitado.
+    // Nunca se reinicia um orçamento novo a cada retry.
+    internal const int ScanWithBugreportBudgetMs = 2 * BugreportTimeoutMs + ScanBudgetMs;
     internal const int BugreportMaxAttempts = 2;
 
     /// <param name="securityAudit">
@@ -177,6 +180,17 @@ public sealed class AndroidCollector
                 degradedSteps.Add(id);
                 progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps,
                     AndroidScanStepEvent.Skipped));
+                return false;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Uma exceção inesperada num passo não pode deitar fora a
+                // recolha inteira nem passar em silêncio: o passo degrada-se
+                // com evento de falha e o relatório sai «incompleto» a nomeá-lo
+                // — nunca «completo» com um passo que rebentou a meio.
+                degradedSteps.Add(id);
+                progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps,
+                    AndroidScanStepEvent.Failed, Error: ex.GetType().Name));
                 return false;
             }
             finally
@@ -556,7 +570,13 @@ public sealed class AndroidCollector
         var buildTags = Prop("ro.build.tags");
         var bootloader = AndroidDecisions.Bootloader(vbState);
         r.Set("security.bootloader", bootloader.Status, bootloader.Value, bootloader.Note);
-        if (buildTags?.Contains("test-keys") == true)
+        // Prop ausente é «não se sabe», nunca «pass»: uma compilação que não
+        // expõe as tags não provou ser de produção — e com o passo identity
+        // saltado os props chegam vazios, o que tornava este caso sistemático.
+        if (buildTags is null)
+            r.Set("security.build", "skipped", "prop ausente",
+                "ro.build.tags não exposto neste Android — não verificável");
+        else if (buildTags.Contains("test-keys"))
             r.Set("security.build", "warn", buildTags, "compilação assinada com chaves de teste; software modificado");
         else
             r.Set("security.build", "pass", buildTags);
@@ -1291,10 +1311,14 @@ public sealed class AndroidCollector
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(BugreportMarkerPath(serial, Environment.ProcessId), "");
             }
-            catch
+            catch (Exception ex)
             {
+                // O tipo da exceção fica no detalhe técnico: «disco cheio»
+                // (IOException) e «sem permissões» (UnauthorizedAccess) pedem
+                // ações diferentes do operador, e o suporte precisa de os
+                // distinguir sem adivinhar.
                 return await BugreportFailureAsync(r, "temp-unavailable", "pasta temporária inacessível",
-                    "não foi possível escrever na pasta temporária — contagens profundas indisponíveis",
+                    $"não foi possível escrever na pasta temporária ({ex.GetType().Name}) — contagens profundas indisponíveis",
                     progress, stepNumber, totalSteps, attempt);
             }
 
