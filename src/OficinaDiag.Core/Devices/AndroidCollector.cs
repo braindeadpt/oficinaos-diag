@@ -19,7 +19,6 @@ public sealed class AndroidCollector
     private readonly IAndroidScanFailureHandler? _failureHandler;
     private CancellationToken _ct;
     private CancellationToken _stepToken;
-    private long _budgetStartedAt;
 
     // Medido no A10 real do dono: o bugreport levou 148 s com o aparelho
     // fresco e 165 s passadas horas de uso — o dumpstate cresce com os logs
@@ -120,7 +119,6 @@ public sealed class AndroidCollector
     {
         ct.ThrowIfCancellationRequested();
         using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        _budgetStartedAt = Environment.TickCount64;
         budgetCts.CancelAfter(_scanBudgetMs);
         _ct = budgetCts.Token;
         try
@@ -130,7 +128,6 @@ public sealed class AndroidCollector
         finally
         {
             _ct = CancellationToken.None;
-            _budgetStartedAt = 0;
         }
     }
 
@@ -163,6 +160,16 @@ public sealed class AndroidCollector
                 await work();
                 completedSteps.Add(id);
                 return true;
+            }
+            catch (ScanStepSkippedByOperatorException)
+            {
+                // Uma corrida de cancelamento do scan inteiro nunca vira um
+                // salto de passo bem-sucedido — o cancelamento continua a mandar.
+                if (_ct.IsCancellationRequested) throw new OperationCanceledException(_ct);
+                degradedSteps.Add(id);
+                progress?.Report(new AndroidScanProgress(id, stepNumber, totalSteps,
+                    AndroidScanStepEvent.Skipped));
+                return false;
             }
             catch (OperationCanceledException) when (scope?.SkipRequested == true
                 && !_ct.IsCancellationRequested)
@@ -221,7 +228,7 @@ public sealed class AndroidCollector
             {
                 var produced = false;
                 await RunStepAsync("bugreport", async () =>
-                    produced = await CollectBugreportCountsAsync(r, serial, budgetCts,
+                    produced = await CollectBugreportCountsAsync(r, serial,
                         progress, stepNumber, totalSteps));
                 if (!produced && !degradedSteps.Contains("bugreport"))
                     degradedSteps.Add("bugreport");
@@ -1097,21 +1104,26 @@ public sealed class AndroidCollector
         Retry,
     }
 
+    /// <summary>Salto explícito escolhido no cartão de erro — distinto de um timeout/erro de leitura.</summary>
+    private sealed class ScanStepSkippedByOperatorException : Exception { }
+
+    private sealed record BugreportFailureResolution(
+        AndroidScanFailureDecision Decision, bool OperatorAnswered);
+
     /// <summary>
     /// Contagens de crashes do `adb bugreport` — só corre com consentimento
     /// explícito do operador (o zip contém dados pessoais do dono). Daqui
     /// saem apenas contagens e tipos; o zip é sempre apagado no fim.
     /// </summary>
     private async Task<bool> CollectBugreportCountsAsync(DeviceReport r, string serial,
-        CancellationTokenSource budgetCts, IProgress<AndroidScanProgress>? progress,
-        int stepNumber, int totalSteps)
+        IProgress<AndroidScanProgress>? progress, int stepNumber, int totalSteps)
     {
         var outcome = BugreportAttemptOutcome.NotProduced;
         for (var attempt = 1; attempt <= BugreportMaxAttempts; attempt++)
         {
             try
             {
-                outcome = await CollectBugreportCountsCoreAsync(r, serial, budgetCts,
+                outcome = await CollectBugreportCountsCoreAsync(r, serial,
                     progress, stepNumber, totalSteps, attempt);
             }
             finally
@@ -1166,38 +1178,82 @@ public sealed class AndroidCollector
     }
 
     /// <summary>
-    /// Pausa o relógio do orçamento enquanto o operador decide. A espera da
-    /// decisão não é leitura do aparelho; quando a recolha retoma, o retry
-    /// consome o tempo que faltava no MESMO teto do scan.
+    /// Pede a decisão do operador sem pausar o relógio do orçamento: o teto
+    /// do scan é em tempo real e inclui a espera da resposta. Assim uma caixa
+    /// esquecida no ecrã nunca estende a recolha para lá do máximo anunciado;
+    /// se o orçamento vencer, o token do handler resolve como «Saltar».
     /// </summary>
-    private async Task<AndroidScanFailureDecision> ResolveBugreportFailureAsync(
-        string error, CancellationTokenSource budgetCts,
-        IProgress<AndroidScanProgress>? progress, int stepNumber, int totalSteps)
+    private async Task<BugreportFailureResolution> ResolveBugreportFailureAsync(
+        string error, IProgress<AndroidScanProgress>? progress, int stepNumber, int totalSteps)
     {
-        if (_failureHandler is null) return AndroidScanFailureDecision.Skip;
         progress?.Report(new AndroidScanProgress("bugreport", stepNumber, totalSteps,
             AndroidScanStepEvent.Failed, Error: error));
-        var elapsedBeforePause = Environment.TickCount64 - _budgetStartedAt;
-        var remainingAtPauseMs = elapsedBeforePause >= _scanBudgetMs
-            ? 0
-            : _scanBudgetMs - (int)elapsedBeforePause;
-        budgetCts.CancelAfter(Timeout.InfiniteTimeSpan);
+        if (_failureHandler is null)
+            return new BugreportFailureResolution(AndroidScanFailureDecision.Skip, false);
         var decision = await _failureHandler.ResolveAsync(
             new AndroidScanStepFailure("bugreport", error), _ct);
-        // O tempo de decisão não conta para a recolha, mas o retry consome o
-        // MESMO orçamento do scan — repor aqui uma janela nova permitia que
-        // uma recolha consentida durasse muito para lá do teto anunciado.
-        if (!budgetCts.IsCancellationRequested)
+        return new BugreportFailureResolution(decision, true);
+    }
+
+    /// <summary>
+    /// Trata uma falha recuperável da contagem profunda: pergunta quando há
+    /// operador, regista o motivo simples e transforma «Saltar» num salto de
+    /// passo explícito — nunca num passo que a UI fecha como feito.
+    /// </summary>
+    private async Task<BugreportAttemptOutcome> BugreportFailureAsync(
+        DeviceReport r, string error, string reportValue, string reportDetail,
+        IProgress<AndroidScanProgress>? progress, int stepNumber, int totalSteps, int attempt)
+    {
+        if (attempt < BugreportMaxAttempts)
         {
-            if (remainingAtPauseMs == 0) budgetCts.Cancel();
-            else budgetCts.CancelAfter(remainingAtPauseMs);
+            BugreportFailureResolution resolution;
+            try
+            {
+                resolution = await ResolveBugreportFailureAsync(error,
+                    progress, stepNumber, totalSteps);
+            }
+            catch (OperationCanceledException) when (_ct.IsCancellationRequested)
+            {
+                // Um handler que honre o token com exceção não pode apagar a
+                // entrada do passo: primeiro regista-se o motivo, depois o
+                // cancelamento do scan segue o seu caminho.
+                resolution = new BugreportFailureResolution(AndroidScanFailureDecision.Skip, false);
+            }
+            if (resolution.Decision == AndroidScanFailureDecision.Retry
+                && !_ct.IsCancellationRequested)
+                return BugreportAttemptOutcome.Retry;
+            // Mesmo quando o orçamento vence na mesma corrida, a entrada fica
+            // escrita antes de o cancelamento sair — senão o relatório perdia
+            // o motivo das contagens profundas faltarem.
+            r.Set("logs.bugreport", "skipped", reportValue, reportDetail);
+            _ct.ThrowIfCancellationRequested();
+            if (resolution.OperatorAnswered)
+                throw new ScanStepSkippedByOperatorException();
+            return BugreportAttemptOutcome.NotProduced;
         }
-        return decision;
+        // Na última tentativa já não há decisão a pedir — mas o passo tem de
+        // fechar vermelho, nunca como «feito» só porque o scan chegou ao fim.
+        progress?.Report(new AndroidScanProgress("bugreport", stepNumber, totalSteps,
+            AndroidScanStepEvent.Failed, Error: error));
+        r.Set("logs.bugreport", "skipped", reportValue, reportDetail);
+        return BugreportAttemptOutcome.NotProduced;
+    }
+
+    /// <summary>
+    /// «Saltar este passo» cancela o token do passo, não o scan. Sem esta
+    /// tradução explícita o bugreport caía no caminho de timeout/erro (ou nem
+    /// chegava a ter entrada) e o relatório contradizia a escolha do operador.
+    /// </summary>
+    private void ThrowIfBugreportStepSkipped(DeviceReport r)
+    {
+        if (!_stepToken.IsCancellationRequested || _ct.IsCancellationRequested) return;
+        r.Set("logs.bugreport", "skipped", "passo saltado",
+            "o operador saltou a recolha do bugreport — contagens profundas indisponíveis");
+        throw new ScanStepSkippedByOperatorException();
     }
 
     private async Task<BugreportAttemptOutcome> CollectBugreportCountsCoreAsync(DeviceReport r, string serial,
-        CancellationTokenSource budgetCts, IProgress<AndroidScanProgress>? progress,
-        int stepNumber, int totalSteps, int attempt)
+        IProgress<AndroidScanProgress>? progress, int stepNumber, int totalSteps, int attempt)
     {
         // Pasta dedicada: se a app morrer a meio da recolha, o zip com dados
         // pessoais não fica esquecido no temp comum — a recolha seguinte
@@ -1221,11 +1277,9 @@ public sealed class AndroidCollector
             // antes de ocupar, e o finally volta a limpar no cancelamento.
             var (slotFree, slotBusyNote) = await FreeBugreportSlotAsync(serial);
             if (!slotFree)
-            {
-                r.Set("logs.bugreport", "skipped", "slot de bugreport ocupado",
-                    $"{slotBusyNote} — contagens profundas indisponíveis");
-                return BugreportAttemptOutcome.NotProduced;
-            }
+                return await BugreportFailureAsync(r, "slot-busy", "slot de bugreport ocupado",
+                    $"{slotBusyNote} — contagens profundas indisponíveis",
+                    progress, stepNumber, totalSteps, attempt);
 
             // Marcador de posse ANTES de ocupar o slot: é o que distingue um
             // órfão nosso de uma recolha alheia num scan futuro — ver
@@ -1239,9 +1293,9 @@ public sealed class AndroidCollector
             }
             catch
             {
-                r.Set("logs.bugreport", "skipped", "pasta temporária inacessível",
-                    "não foi possível escrever na pasta temporária — contagens profundas indisponíveis");
-                return BugreportAttemptOutcome.NotProduced;
+                return await BugreportFailureAsync(r, "temp-unavailable", "pasta temporária inacessível",
+                    "não foi possível escrever na pasta temporária — contagens profundas indisponíveis",
+                    progress, stepNumber, totalSteps, attempt);
             }
 
             // O bugreport domina o orçamento quando o operador o consente:
@@ -1274,6 +1328,10 @@ public sealed class AndroidCollector
                 pollCts.Cancel();
                 try { await polling; } catch { }
             }
+            // Antes de classificar timeout/erro, o cancelamento do token do
+            // passo ganha: foi uma escolha explícita do operador, não uma
+            // falha do aparelho.
+            ThrowIfBugreportStepSkipped(r);
             // O DeviceExec já dá prioridade ao cancelamento na sua própria
             // classificação: se devolveu TimedOut, o prazo do processo venceu
             // mesmo a corrida — e esse facto regista-se ANTES de lançar o
@@ -1282,44 +1340,47 @@ public sealed class AndroidCollector
             // «tempo limite» nem «cancelado» — a pior das honestidades.
             if (result.TimedOut)
             {
-                if (attempt < BugreportMaxAttempts
-                    && await ResolveBugreportFailureAsync("timeout", budgetCts,
-                        progress, stepNumber, totalSteps) == AndroidScanFailureDecision.Retry)
-                    return BugreportAttemptOutcome.Retry;
-                r.Set("logs.bugreport", "skipped", "tempo limite",
-                    $"o bugreport não terminou em {BugreportTimeoutMs / 1000} s — contagens profundas indisponíveis");
+                var outcome = await BugreportFailureAsync(r, "timeout", "tempo limite",
+                    $"o bugreport não terminou em {BugreportTimeoutMs / 1000} s — contagens profundas indisponíveis",
+                    progress, stepNumber, totalSteps, attempt);
                 // O cancelamento/orçamento continua a vencer o scan como um
                 // todo — mas a entrada do passo já cá ficou a dizer porquê.
                 _ct.ThrowIfCancellationRequested();
-                return BugreportAttemptOutcome.NotProduced;
+                return outcome;
             }
-            // Cancelamento sem timeout: o motivo real é a interrupção. O token
-            // do passo também cobre «Saltar este passo».
-            var finishedToken = _stepToken == CancellationToken.None ? _ct : _stepToken;
-            finishedToken.ThrowIfCancellationRequested();
+            // Cancelamento sem timeout: salto do passo é decisão do operador;
+            // cancelamento do scan continua a ser cancelamento do scan.
+            ThrowIfBugreportStepSkipped(r);
             _ct.ThrowIfCancellationRequested();
             if (!File.Exists(tmp) || new FileInfo(tmp).Length == 0)
-            {
-                r.Set("logs.bugreport", "skipped", "bugreport não produzido",
-                    "o aparelho não gerou o bugreport — contagens profundas indisponíveis");
-                return BugreportAttemptOutcome.NotProduced;
-            }
+                return await BugreportFailureAsync(r, "not-produced", "bugreport não produzido",
+                    "o aparelho não gerou o bugreport — contagens profundas indisponíveis",
+                    progress, stepNumber, totalSteps, attempt);
             ReportBugreportProgress(progress, stepNumber, totalSteps, "analyzing", tmp);
             using var zip = System.IO.Compression.ZipFile.OpenRead(tmp);
             var counts = BugreportCrashes.CountEntries(zip);
+            // Um clique em «Saltar» durante a análise também é decisão final —
+            // o passo não fecha como lido só porque o zip já existia.
+            ThrowIfBugreportStepSkipped(r);
             r.Set("logs.bugreport", BugreportCrashes.Status(counts),
                 BugreportCrashes.Summarize(counts),
                 "contagens do bugreport (com consentimento) — tipos e quantidades; conteúdo nunca extraído/guardado; " +
                 "tombstones/panics repetidos são indício de hardware, não prova");
             return BugreportAttemptOutcome.Produced;
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException)
+        {
+            ThrowIfBugreportStepSkipped(r);
+            throw;
+        }
+        catch (ScanStepSkippedByOperatorException) { throw; }
         catch (Exception)
         {
-            // Nunca rebenta o scan por causa da contagem profunda.
-            r.Set("logs.bugreport", "skipped", "leitura falhou",
-                "o bugreport foi produzido mas não se conseguiu contar");
-            return BugreportAttemptOutcome.NotProduced;
+            // Nunca rebenta o scan por causa da contagem profunda — mas o
+            // operador decide se vale uma segunda tentativa antes de desistir.
+            return await BugreportFailureAsync(r, "read-failed", "leitura falhou",
+                "o bugreport foi produzido mas não se conseguiu contar",
+                progress, stepNumber, totalSteps, attempt);
         }
         finally
         {

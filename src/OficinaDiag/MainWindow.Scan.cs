@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         // _current depois do prompt recolhia iOS com serial Android.
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
+        var scannedLabel = _current.Label;
         // Tanto o clique manual como o arranque automático consomem a tentativa
         // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
         // voltar a abrir o consentimento. O botão manual continua disponível.
@@ -78,11 +79,20 @@ public partial class MainWindow : Window
             _scanConsentOpen = true;
             try
             {
+                if (!IsLoaded) return;
                 var consent = new ScanConsentDialog(_profile) { Owner = this };
                 bugreportConsent = consent.ShowDialog() == true;
             }
+            catch (InvalidOperationException) when (!IsLoaded)
+            {
+                return;
+            }
             finally { _scanConsentOpen = false; }
-            scanPresenter = new ScanProgressPresenter(_current.Label,
+            // Fechar a janela com o consentimento aberto também fecha o
+            // diálogo, mas a continuação do clique ainda corria sobre controlos
+            // já descarregados. Sem scan não há decisão a consumir — sai-se já.
+            if (!IsLoaded) return;
+            scanPresenter = new ScanProgressPresenter(scannedLabel,
                 AndroidCollector.PlanSteps(securityAudit, bugreportConsent), bugreportConsent,
                 _profile == UserProfile.Tecnico);
             HomeScreen.ShowScanProgress(scanPresenter.Start(DateTimeOffset.UtcNow));
@@ -91,6 +101,7 @@ public partial class MainWindow : Window
         // se outra operação arrancou entretanto (teste no ecrã, bancada, ou
         // um scan automático que já estava na fila), este scan não lhe
         // sobrescreve o estado nem corre em paralelo com ela.
+        if (!IsLoaded) return;
         if (_busy || BusyBar.Visibility == Visibility.Visible)
         {
             HomeScreen.HideScanProgress();
@@ -219,7 +230,7 @@ public partial class MainWindow : Window
         finally { EndBusy(); }
     }
 
-    private void ResolveScanFailure(AndroidScanFailureDecision decision)
+    private bool ResolveScanFailure(AndroidScanFailureDecision decision)
     {
         TaskCompletionSource<AndroidScanFailureDecision>? pending;
         lock (_scanFailureDecisionGate)
@@ -227,7 +238,7 @@ public partial class MainWindow : Window
             pending = _scanFailureDecision;
             _scanFailureDecision = null;
         }
-        pending?.TrySetResult(decision);
+        return pending?.TrySetResult(decision) == true;
     }
 
     /// <summary>Implementação WPF da decisão de falha — o coletor espera fora da UI thread.</summary>
