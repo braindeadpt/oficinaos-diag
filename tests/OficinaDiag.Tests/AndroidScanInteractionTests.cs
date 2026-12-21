@@ -173,6 +173,46 @@ public class AndroidScanInteractionTests
         finally { dir.Delete(true); }
     }
 
+    [Fact]
+    public async Task RetryDoBugreportConsomeOMesmoOrcamentoDoScan()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-scan-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var attempts = 0;
+            var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (line.Contains("dumpstate.is_running"))
+                    return new ToolProcessResult("running=0\nsvcz=stopped\nsvc=stopped\n",
+                        "", 0, false, false, true);
+                if (arguments.Contains("bugreport"))
+                {
+                    attempts++;
+                    if (attempts == 1)
+                        return new ToolProcessResult(null, "", null, true, false, true);
+                    token.WaitHandle.WaitOne(5000);
+                    return new ToolProcessResult(null, "", null, false,
+                        token.IsCancellationRequested, true);
+                }
+                return new ToolProcessResult("", "", 0, false, false, true);
+            });
+            var handler = new DelayedRetryHandler(700);
+            var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true,
+                scanBudgetMs: 1000, failureHandler: handler);
+
+            var report = await collector.CollectAsync(Serial, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(4));
+
+            Assert.Equal(2, attempts);
+            Assert.Equal(1, handler.Calls);
+            Assert.Equal("warn", report.Results["scan"].Status);
+        }
+        finally { dir.Delete(true); }
+    }
+
     private sealed class AlwaysRetryHandler : IAndroidScanFailureHandler
     {
         public int Calls { get; private set; }
@@ -182,6 +222,19 @@ public class AndroidScanInteractionTests
         {
             Calls++;
             return Task.FromResult(AndroidScanFailureDecision.Retry);
+        }
+    }
+
+    private sealed class DelayedRetryHandler(int delayMs) : IAndroidScanFailureHandler
+    {
+        public int Calls { get; private set; }
+
+        public async Task<AndroidScanFailureDecision> ResolveAsync(
+            AndroidScanStepFailure failure, CancellationToken cancellationToken)
+        {
+            Calls++;
+            await Task.Delay(delayMs, cancellationToken);
+            return AndroidScanFailureDecision.Retry;
         }
     }
 

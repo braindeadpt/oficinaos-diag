@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Threading;
 using OficinaDiag.Devices;
 using OficinaDiag.Grading;
 using OficinaDiag.Health;
@@ -222,7 +221,12 @@ public partial class MainWindow : Window
 
     private void ResolveScanFailure(AndroidScanFailureDecision decision)
     {
-        var pending = Interlocked.Exchange(ref _scanFailureDecision, null);
+        TaskCompletionSource<AndroidScanFailureDecision>? pending;
+        lock (_scanFailureDecisionGate)
+        {
+            pending = _scanFailureDecision;
+            _scanFailureDecision = null;
+        }
         pending?.TrySetResult(decision);
     }
 
@@ -238,21 +242,13 @@ public partial class MainWindow : Window
         {
             var decision = new TaskCompletionSource<AndroidScanFailureDecision>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
-            try
+            // O registo é síncrono e fora do dispatcher: enquanto o coletor
+            // espera, o scan não pode terminar — logo não há janela em que um
+            // clique ou o EndBusy procurem um TCS ainda por publicar.
+            lock (_owner._scanFailureDecisionGate)
             {
-                // Send passa à frente do clique pendente no botão de erro: a
-                // decisão só pode ser resolvida depois de registada. E se o
-                // EndBusy já tiver corrido, não fica um TCS órfão no campo
-                // à espera de um clique que já não vai existir.
-                _owner.Dispatcher.Invoke(() =>
-                {
-                    if (_owner._busy) _owner._scanFailureDecision = decision;
-                    else decision.TrySetResult(AndroidScanFailureDecision.Skip);
-                }, DispatcherPriority.Send);
-            }
-            catch
-            {
-                decision.TrySetResult(AndroidScanFailureDecision.Skip);
+                _owner._scanFailureDecision?.TrySetResult(AndroidScanFailureDecision.Skip);
+                _owner._scanFailureDecision = decision;
             }
             using var cancelled = cancellationToken.Register(() =>
                 decision.TrySetResult(AndroidScanFailureDecision.Skip));

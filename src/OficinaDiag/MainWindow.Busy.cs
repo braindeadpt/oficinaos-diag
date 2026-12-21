@@ -13,6 +13,7 @@ public partial class MainWindow
     private AndroidScanProgress? _scanProgress;
     private ScanProgressPresenter? _scanProgressPresenter;
     private AndroidScanControl? _scanControl;
+    private readonly object _scanFailureDecisionGate = new();
     private TaskCompletionSource<AndroidScanFailureDecision>? _scanFailureDecision;
     private bool _scanReadingActive;
     private DateTimeOffset _scanProgressStarted;
@@ -66,8 +67,11 @@ public partial class MainWindow
         _scanProgress = null;
         _scanProgressPresenter = null;
         _scanControl = null;
-        _scanFailureDecision?.TrySetResult(AndroidScanFailureDecision.Skip);
-        _scanFailureDecision = null;
+        lock (_scanFailureDecisionGate)
+        {
+            _scanFailureDecision?.TrySetResult(AndroidScanFailureDecision.Skip);
+            _scanFailureDecision = null;
+        }
         _scanProgressStarted = default;
         _scanProgressTimer?.Stop();
         HomeScreen.HideScanProgress();

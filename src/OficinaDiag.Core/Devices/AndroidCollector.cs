@@ -19,20 +19,20 @@ public sealed class AndroidCollector
     private readonly IAndroidScanFailureHandler? _failureHandler;
     private CancellationToken _ct;
     private CancellationToken _stepToken;
+    private long _budgetStartedAt;
 
     // Medido no A10 real do dono: o bugreport levou 148 s com o aparelho
     // fresco e 165 s passadas horas de uso — o dumpstate cresce com os logs
     // acumulados. 300 s cobrem essa deriva com margem; sem bugreport, 90 s
-    // já cobrem vários comandos hostis de 8–15 s. O teto é do SCAN TODO —
-    // não se somam minutos de bugreport a minutos de leituras.
+    // já cobrem vários comandos hostis de 8–15 s. O teto é do SCAN TODO:
+    // com bugreport inclui a primeira recolha e a única retry possível.
     internal const int ScanBudgetMs = 90_000;
-    internal const int ScanWithBugreportBudgetMs = 320_000;
     internal const int BugreportTimeoutMs = 300_000;
-    // Uma nova tentativa é uma decisão explícita e acontece no máximo uma
-    // vez: sem teto, «Tentar outra vez» transformava o orçamento do scan
-    // numa soma ilimitada de janelas de cinco minutos.
+    // O máximo de bugreports consentidos é duas recolhas: a primeira e uma
+    // nova tentativa explícita. O teto do scan já inclui esse pior caso —
+    // nunca se reinicia um orçamento novo a cada retry.
+    internal const int ScanWithBugreportBudgetMs = 2 * BugreportTimeoutMs + 40_000;
     internal const int BugreportMaxAttempts = 2;
-    internal const int BugreportRetryBudgetMs = BugreportTimeoutMs + 20_000;
 
     /// <param name="securityAudit">
     /// Falso no scan gratuito: a auditoria de segurança das apps é Pro
@@ -120,6 +120,7 @@ public sealed class AndroidCollector
     {
         ct.ThrowIfCancellationRequested();
         using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _budgetStartedAt = Environment.TickCount64;
         budgetCts.CancelAfter(_scanBudgetMs);
         _ct = budgetCts.Token;
         try
@@ -129,6 +130,7 @@ public sealed class AndroidCollector
         finally
         {
             _ct = CancellationToken.None;
+            _budgetStartedAt = 0;
         }
     }
 
@@ -1164,9 +1166,9 @@ public sealed class AndroidCollector
     }
 
     /// <summary>
-    /// Pausa o relógio do orçamento enquanto o operador decide. Sem esta pausa
-    /// os 300 s já gastos pelo bugreport tornavam «Tentar outra vez» uma ação
-    /// condenada à partida: restavam segundos para uma recolha de minutos.
+    /// Pausa o relógio do orçamento enquanto o operador decide. A espera da
+    /// decisão não é leitura do aparelho; quando a recolha retoma, o retry
+    /// consome o tempo que faltava no MESMO teto do scan.
     /// </summary>
     private async Task<AndroidScanFailureDecision> ResolveBugreportFailureAsync(
         string error, CancellationTokenSource budgetCts,
@@ -1175,14 +1177,21 @@ public sealed class AndroidCollector
         if (_failureHandler is null) return AndroidScanFailureDecision.Skip;
         progress?.Report(new AndroidScanProgress("bugreport", stepNumber, totalSteps,
             AndroidScanStepEvent.Failed, Error: error));
+        var elapsedBeforePause = Environment.TickCount64 - _budgetStartedAt;
+        var remainingAtPauseMs = elapsedBeforePause >= _scanBudgetMs
+            ? 0
+            : _scanBudgetMs - (int)elapsedBeforePause;
         budgetCts.CancelAfter(Timeout.InfiniteTimeSpan);
         var decision = await _failureHandler.ResolveAsync(
             new AndroidScanStepFailure("bugreport", error), _ct);
-        // A decisão é explícita: a nova tentativa recebe a janela de um
-        // bugreport completo (mais a finalização), não o orçamento inteiro
-        // do scan outra vez. Como as tentativas têm teto, esta extensão é
-        // limitada e não uma soma infinita de orçamentos.
-        budgetCts.CancelAfter(BugreportRetryBudgetMs);
+        // O tempo de decisão não conta para a recolha, mas o retry consome o
+        // MESMO orçamento do scan — repor aqui uma janela nova permitia que
+        // uma recolha consentida durasse muito para lá do teto anunciado.
+        if (!budgetCts.IsCancellationRequested)
+        {
+            if (remainingAtPauseMs == 0) budgetCts.Cancel();
+            else budgetCts.CancelAfter(remainingAtPauseMs);
+        }
         return decision;
     }
 
@@ -1236,10 +1245,9 @@ public sealed class AndroidCollector
             }
 
             // O bugreport domina o orçamento quando o operador o consente:
-            // 300 s de comando dentro dos 320 s do scan (o A10 real mediu
-            // 148 s fresco e 165 s depois de horas de uso — a margem cobre
-            // aparelhos mais lentos e com mais logs). O DeviceExec mata a
-            // árvore do adb em timeout/cancelamento.
+            // 300 s de comando dentro do teto total do scan, que já inclui
+            // uma única retry explícita. O DeviceExec mata a árvore do adb
+            // em timeout/cancelamento.
             ReportBugreportProgress(progress, stepNumber, totalSteps, "receiving", tmp);
             var activeToken = _stepToken == CancellationToken.None ? _ct : _stepToken;
             // O polling pertence ao passo, não só ao scan: «Saltar este passo»
