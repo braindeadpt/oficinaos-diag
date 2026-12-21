@@ -6,6 +6,26 @@ namespace OficinaDiag.Tests;
 
 public class ScanProgressPresenterTests
 {
+    [Theory]
+    [InlineData(false, "ux6.logs")]
+    [InlineData(true, "scan.step.logs")]
+    public void RotuloDosRegistosRespeitaTerminologiaDoPerfil(bool tecnico, string chave)
+    {
+        var steps = AndroidCollector.PlanSteps(securityAudit: false, bugreportConsent: true);
+        var presenter = new ScanProgressPresenter("Telemóvel", steps, withBugreport: true, technicalTerms: tecnico);
+        var now = DateTimeOffset.UtcNow;
+        presenter.Start(now);
+        var snapshot = presenter.Report(new AndroidScanProgress("logs", 1, steps.Count), now);
+
+        var logs = snapshot.Steps.Single(s => s.StepId == "logs");
+        Assert.Equal(chave, logs.LabelKey);
+        Assert.Equal(ScanStepVisualState.Running, logs.State);
+        var bugreport = snapshot.Steps.Single(s => s.StepId == "bugreport");
+        Assert.Equal(tecnico ? "scan.step.bugreport" : "scan.step.bugreport.simple", bugreport.LabelKey);
+        Assert.Equal(ScanStepVisualState.Pending, bugreport.State);
+        Assert.Equal("logs", snapshot.CurrentStepId);
+    }
+
     [Fact]
     public void PassoSimuladoDeTresMinutosAvancaSemFicarMudo()
     {

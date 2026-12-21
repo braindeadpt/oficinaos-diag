@@ -51,6 +51,32 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
     private static void OnItemsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((StatusGrid)d).Render();
 
+    internal void CollapseDetails()
+    {
+        PassedItems.Visibility = MeasurementItems.Visibility = Visibility.Collapsed;
+        UpdateDisclosures();
+    }
+
+    private void Passed_Click(object sender, RoutedEventArgs e)
+    {
+        PassedItems.Visibility = PassedItems.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        UpdateDisclosures();
+    }
+
+    private void Measurements_Click(object sender, RoutedEventArgs e)
+    {
+        MeasurementItems.Visibility = MeasurementItems.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        UpdateDisclosures();
+    }
+
+    private void UpdateDisclosures()
+    {
+        PassedAction.Text = L10n.T(PassedItems.Visibility == Visibility.Visible ? "ux6.hide" : "ux6.viewAll");
+        AutomationProperties.SetName(PassedToggle, PassedSummary.Text + ", " + PassedAction.Text);
+        MeasurementsToggle.Content = L10n.T("status.group.measurements")
+            + (MeasurementItems.Visibility == Visibility.Visible ? "  −" : "  +");
+    }
+
     private void Render()
     {
         AttentionHeader.Text = L10n.T("status.group.attention");
@@ -60,13 +86,16 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
         var items = ItemsSource?.Cast<StatusRowData>().ToList() ?? [];
         var attention = items.Where(i => i.Status is "warn" or "fail").ToList();
-        var groups = new[]
-        {
-            (Key: "status.group.pending", Items: items.Where(i => i.Status == "skipped").ToList()),
-            (Key: "status.group.tested", Items: items.Where(i => i.Status == "pass").ToList()),
-            (Key: "status.group.measurements", Items: items.Where(i =>
-                i.Status is not ("warn" or "fail" or "skipped" or "pass")).ToList()),
-        };
+        var pending = items.Where(i => i.Status == "skipped").ToList();
+        PassedItems.Children.Clear();
+        MeasurementItems.Children.Clear();
+        foreach (var item in items.Where(i => i.Status is not ("warn" or "fail" or "skipped")))
+            (item.Status == "pass" ? PassedItems : MeasurementItems).Children.Add(CompactItem(item));
+        int passed = PassedItems.Children.Count;
+        PassedToggle.Visibility = passed > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MeasurementsToggle.Visibility = MeasurementItems.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PassedSummary.Text = passed == 1 ? L10n.T("ux6.passedOne") : L10n.F("ux6.passedMany", passed);
+        UpdateDisclosures();
 
         for (var i = 0; i < attention.Count; i++)
         {
@@ -86,48 +115,47 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
                 ShowTestAction = item.ShowTestAction,
                 MarkerNumber = item.MarkerNumber,
                 OuterBorder = false,
-                IsExpanded = i == 0 && !string.IsNullOrWhiteSpace(item.Detail),
+                IsExpanded = false,
             };
             row.TestRequested += (_, _) => TestRequested?.Invoke(this, item);
             AttentionList.Children.Add(row);
         }
 
         var nextRow = 0;
-        foreach (var group in groups.Where(g => g.Items.Count > 0))
+        if (pending.Count > 0)
         {
             CompactGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var header = new TextBlock
             {
-                Text = L10n.T(group.Key),
+                Text = L10n.T("status.group.pending"),
                 Style = (Style)FindResource("DiagSectionTitle"),
-                Margin = new Thickness(0, nextRow == 0 && attention.Count == 0 ? 0 : 16, 0, 8)
+                Margin = new Thickness(0, attention.Count == 0 ? 0 : 8, 0, 3)
             };
             Grid.SetRow(header, nextRow++);
             Grid.SetColumnSpan(header, 3);
             CompactGrid.Children.Add(header);
-            for (var i = 0; i < group.Items.Count; i++)
+            for (var i = 0; i < pending.Count; i++)
             {
                 if (i % 3 == 0)
                     CompactGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var element = CompactItem(group.Items[i]);
+                var element = CompactItem(pending[i]);
                 Grid.SetRow(element, nextRow + i / 3);
                 Grid.SetColumn(element, i % 3);
+                if (pending.Count == 1) Grid.SetColumnSpan(element, 3);
                 CompactGrid.Children.Add(element);
             }
-            nextRow += (group.Items.Count + 2) / 3;
         }
 
         AttentionHeader.Visibility = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AttentionBox.Visibility = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         AutomationProperties.SetName(AttentionList, L10n.T("status.group.attention"));
-        AutomationProperties.SetName(CompactGrid,
-            string.Join(", ", groups.Where(g => g.Items.Count > 0).Select(g => L10n.T(g.Key))));
+        AutomationProperties.SetName(CompactGrid, L10n.T("status.group.pending"));
     }
 
     private FrameworkElement CompactItem(StatusRowData item)
     {
-        var root = new Grid { Margin = new Thickness(0, 0, 18, 11) };
+        var root = new Grid { Margin = new Thickness(0, 0, 14, 4) };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -185,7 +213,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             detail.Inlines.Add(new Run(summary));
         if (item.ShowTestAction)
         {
-            detail.Inlines.Add(new LineBreak());
+            detail.Inlines.Add(new Run("  "));
             var run = new Run(L10n.T("status.testnow"));
             run.SetResourceReference(Run.ForegroundProperty, "AccentTextBrush");
             var link = new Hyperlink(run);

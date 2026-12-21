@@ -42,16 +42,18 @@ public partial class MainWindow : Window
         var storedProfile = ProfileStore.Load(_config);
         _profile = storedProfile ?? UserProfile.Balcao;
         RedesignHeader.CurrentProfile = _profile;
-        RedesignHeader.ShowProfileSwitch = _profile != UserProfile.Particular;
+        RedesignHeader.ShowProfileSwitch = true;
         RedesignHeader.SettingsRequested += (_, _) =>
         {
             if (_busy) return;
             var tab = RedesignNav.CurrentTab;
             // O perfil gravado nas Definições é aplicado no próprio
             // Config_Click — vale para todos os caminhos que abrem o diálogo.
-            Config_Click(ConfigButton, new RoutedEventArgs());
-            UpdateHomeFooter();
-            RestoreTab(tab);
+            OpenSettingsThen(() =>
+            {
+                UpdateHomeFooter();
+                RestoreTab(tab);
+            });
         };
         RedesignHeader.ProfileRequested += (_, profile) => { if (!_busy) ApplyProfile(profile); };
         RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
@@ -136,8 +138,7 @@ public partial class MainWindow : Window
         };
         InstallScreen.ShopRequested += (_, _) =>
         {
-            Config_Click(ConfigButton, new RoutedEventArgs());
-            ShowInstall();
+            OpenSettingsThen(ShowInstall);
         };
         InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
         FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);
@@ -178,7 +179,7 @@ public partial class MainWindow : Window
         var tab = RedesignNav.CurrentTab;
         _profile = profile;
         RedesignHeader.CurrentProfile = profile;
-        RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
+        RedesignHeader.ShowProfileSwitch = true;
         ProfileStore.Save(_config, profile);
         RefreshResults();
         RestoreTab(tab);
@@ -226,7 +227,7 @@ public partial class MainWindow : Window
         ProfileStore.Save(_config, profile);
         _profile = profile;
         RedesignHeader.CurrentProfile = profile;
-        RedesignHeader.ShowProfileSwitch = profile != UserProfile.Particular;
+        RedesignHeader.ShowProfileSwitch = true;
         RedesignShell.IsEnabled = true;
         _firstRunOpen = false;
         FirstRunScreen.Visibility = Visibility.Collapsed;

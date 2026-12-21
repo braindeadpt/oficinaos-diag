@@ -21,7 +21,7 @@ public sealed class L10nAndThemesTests
     private static readonly Regex TerminalSlashChrome = new(@"(?<![:/])//", RegexOptions.Compiled);
     private static readonly HashSet<string> Acronyms = new(StringComparer.Ordinal)
     {
-        "ADB", "AI", "ANR", "ANRs", "API", "APK", "CPU", "DFU", "EDL", "GDPR", "GPS", "GPU",
+        "ADB", "AI", "ANR", "ANRs", "API", "APK", "CPU", "CTT", "DFU", "EDL", "GDPR", "GPS", "GPU",
         "HTML", "HTTPS", "HTTP", "IA", "IMEI", "IMSI", "IP", "IVA", "JSON", "LAN", "LCD", "LLM",
         "MAC", "MB", "MDM", "MMS", "NFC", "NIF", "OEM", "OLED", "OS", "OTP", "PC", "PDF", "QR", "RAM",
         "OD", "RGPD", "ROM", "SIM", "SMS", "SoC", "SSD", "SSL", "TCP", "TLS", "TV", "UI", "URL", "USB", "VAT",
@@ -81,6 +81,8 @@ public sealed class L10nAndThemesTests
             Assert.DoesNotMatch(TerminalSlashChrome, value);
             var caps = UppercaseWord.Matches(value)
                 .Select(m => m.Value)
+                // Comando SMS literal da Coruja, idêntico em todos os idiomas.
+                .Where(w => !(key == "install.family.offline" && w == "ONDE"))
                 .Where(w => w.Length >= 2 && w.ToUpperInvariant() == w)
                 .Where(w => !Acronyms.Contains(w) && w != new string(w[0], w.Length))
                 .ToList();

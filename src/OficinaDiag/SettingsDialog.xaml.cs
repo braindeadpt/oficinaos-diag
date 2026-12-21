@@ -21,6 +21,10 @@ public partial class SettingsDialog : Window
     private readonly CancellationTokenSource _cts = new();
     private bool _closing;
     private bool _saving;
+    private bool _embedded;
+    private Window? _panelOwner;
+    private bool _accepted;
+    internal event Action<bool>? PanelClosed;
 
     public SettingsDialog(DiagConfig config, ScanHistory? history = null)
     {
@@ -58,15 +62,31 @@ public partial class SettingsDialog : Window
             .OfType<ComboBoxItem>()
             .FirstOrDefault(i => i.Tag?.ToString() == config.HistoryRetentionDays.ToString())
             ?? RetentionBox.Items[1];
+        CancelBtn.IsCancel = true;
         ClearHistoryBtn.Visibility = history is null ? Visibility.Collapsed : Visibility.Visible;
 
 
     }
 
+    internal FrameworkElement TakePanelContent(Window owner)
+    {
+        if (Content is not FrameworkElement panel)
+            throw new InvalidOperationException("Conteúdo das definições indisponível.");
+        Content = null;
+        panel.Resources.MergedDictionaries.Add(Resources);
+        _panelOwner = owner;
+        CancelBtn.IsCancel = false;
+        _embedded = true;
+        return panel;
+    }
+
+    private Window DialogOwner => _embedded ? _panelOwner! : this;
+
     private void ApplyStrings()
     {
         Title = L10n.T("set.title");
         HeaderText.Text = L10n.T("set.title");
+        AutomationProperties.SetName(CloseSettingsBtn, L10n.T("ux6.close"));
         LangSection.Text = L10n.T("set.section.lang");
         ThemeSection.Text = L10n.T("set.section.theme");
         ProfileSection.Text = L10n.T("set.section.profile");
@@ -138,11 +158,11 @@ public partial class SettingsDialog : Window
     private void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
         if (_history is null) return;
-        if (MessageBox.Show(this, L10n.T("set.hist.confirm"), Title,
+        if (MessageBox.Show(DialogOwner, L10n.T("set.hist.confirm"), Title,
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
         _history.ClearAll();
-        MessageBox.Show(this, L10n.T("set.hist.cleared"), Title,
+        MessageBox.Show(DialogOwner, L10n.T("set.hist.cleared"), Title,
             MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
@@ -160,7 +180,7 @@ public partial class SettingsDialog : Window
             {
                 AdvancedSection.IsExpanded = true;
                 CloudBox.Focus();
-                MessageBox.Show(this, L10n.T("set.err.url"),
+                MessageBox.Show(DialogOwner, L10n.T("set.err.url"),
                     Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -171,7 +191,7 @@ public partial class SettingsDialog : Window
             {
                 AdvancedSection.IsExpanded = true;
                 CloudBox.Focus();
-                MessageBox.Show(this, L10n.T("set.warn.http"), Title,
+                MessageBox.Show(DialogOwner, L10n.T("set.warn.http"), Title,
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -185,7 +205,7 @@ public partial class SettingsDialog : Window
         // total sobre a loja.
         if (!string.IsNullOrEmpty(pasted) && !IntakeRules.IsPairingCode(pasted))
         {
-            MessageBox.Show(this, L10n.T("set.token.codeonly"), Title,
+            MessageBox.Show(DialogOwner, L10n.T("set.token.codeonly"), Title,
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -206,10 +226,10 @@ public partial class SettingsDialog : Window
                 var (ok, t, s, err) = await cloud.RedeemPairingAsync(pasted, _cts.Token);
                 // Fechado (X/Esc) enquanto o pedido corria: não tocar na
                 // janela nem em _config — DialogResult aqui crashava a UI.
-                if (_closing || !IsLoaded) return;
+                if (_closing || (!_embedded && !IsLoaded)) return;
                 if (!ok)
                 {
-                    MessageBox.Show(this, err, Title,
+                    MessageBox.Show(DialogOwner, err, Title,
                         MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -220,7 +240,7 @@ public partial class SettingsDialog : Window
             finally
             {
                 _saving = false;
-                if (!_closing && IsLoaded) SaveBtn.IsEnabled = true;
+                if (!_closing && (_embedded || IsLoaded)) SaveBtn.IsEnabled = true;
             }
         }
 
@@ -246,30 +266,53 @@ public partial class SettingsDialog : Window
         // DialogResult = true a janela já não é dona de um MessageBox (o
         // utilizador via-o sem contexto, ou nem o via).
         if (shop is not null)
-            MessageBox.Show(this, L10n.F("set.paired", shop), Title,
+            MessageBox.Show(DialogOwner, L10n.F("set.paired", shop), Title,
                 MessageBoxButton.OK, MessageBoxImage.Information);
 
-        _closing = true; // o preview já é o estado final — OnClosing não repõe nada
-        DialogResult = true;
+        Finish(true);
     }
 
-    protected override void OnClosing(CancelEventArgs e)
+    private void CloseSettings_Click(object sender, RoutedEventArgs e) => Finish(false);
+
+    internal void CancelPanel() => Finish(false);
+
+    private void Finish(bool accepted)
     {
+        if (_closing) return;
+        _accepted = accepted;
+        if (!_embedded)
+        {
+            DialogResult = accepted;
+            return;
+        }
+        Cleanup();
+        try { PanelClosed?.Invoke(accepted); }
+        finally { Close(); }
+    }
+
+    private void Cleanup()
+    {
+        if (_closing) return;
         _closing = true;
         _cts.Cancel();
         ThemeManager.Changed -= ApplyStrings;
-        // fechar sem guardar (cancelar, Esc, X) repõe o preview
-        if (DialogResult != true)
+        if (!_accepted)
         {
             L10n.Set(_origLang);
             ThemeManager.Apply(_origTheme);
         }
+        _cts.Dispose();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        _accepted = DialogResult == true || _accepted;
+        Cleanup();
         base.OnClosing(e);
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _cts.Dispose();
         base.OnClosed(e);
     }
 }

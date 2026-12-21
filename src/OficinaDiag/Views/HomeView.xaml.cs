@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using OficinaDiag.Presentation;
 
 namespace OficinaDiag.Views;
@@ -44,6 +46,7 @@ public partial class HomeView : UserControl
 
     private void ApplyResponsiveLayout()
     {
+        if (_scanSnapshot is not null) PhoneViewport.Height = ActualHeight < 600 ? 320 : 380;
         var narrow = ActualWidth > 0 && ActualWidth < 880;
         ContentLayout.ColumnDefinitions.Clear();
         ContentLayout.RowDefinitions.Clear();
@@ -214,7 +217,7 @@ public partial class HomeView : UserControl
         var scan = _scanSnapshot;
         PreviewPhone.ShowConnection(_operationRunning || scan is not null,
             scan?.DeviceName ?? _deviceLabel ?? L10n.T("home.phone.placeholder"),
-            scan?.Percent ?? _operationPercent);
+            scan is null ? _operationPercent : scan.Percent);
         ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning && _scanSnapshot is null
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -255,6 +258,8 @@ public partial class HomeView : UserControl
     public void ShowScanProgress(ScanProgressSnapshot snapshot)
     {
         _scanSnapshot = snapshot;
+        PlatformTabs.Visibility = Visibility.Collapsed;
+        PhoneViewport.Height = ActualHeight < 600 ? 320 : 380;
         TitleText.Visibility = Visibility.Collapsed;
         SubtitleText.Visibility = Visibility.Collapsed;
         ScanButton.Visibility = Visibility.Collapsed;
@@ -283,6 +288,11 @@ public partial class HomeView : UserControl
     public void HideScanProgress()
     {
         _scanSnapshot = null;
+        ReadingProgress.IsIndeterminate = false;
+        ScanStepListPanel.Children.Clear();
+        _paintedSteps = null;
+        PhoneViewport.Height = 380;
+        PlatformTabs.Visibility = Visibility.Visible;
         ScanPanel.Visibility = Visibility.Collapsed;
         TitleText.Visibility = Visibility.Visible;
         SubtitleText.Visibility = Visibility.Visible;
@@ -305,52 +315,84 @@ public partial class HomeView : UserControl
     private static string ScanMegaBytes(long bytes) =>
         (bytes / 1024.0 / 1024.0).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
 
-    private static System.Windows.Media.Brush ScanBrush(string key) =>
-        (System.Windows.Media.Brush)Application.Current.FindResource(key);
+    private (string Text, ScanStepVisualState State)[]? _paintedSteps;
+
+    private void PaintSteps(ScanProgressSnapshot snapshot)
+    {
+        var rows = snapshot.Steps.Select(step =>
+        {
+            var name = L10n.T(step.LabelKey);
+            return (Text: name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..], step.State);
+        }).ToArray();
+        // O relógio atualiza a cada segundo. Manter as linhas evita reiniciar
+        // a animação do passo ativo e não volta a anunciar a lista inteira.
+        if (_paintedSteps is not null && rows.SequenceEqual(_paintedSteps)) return;
+        _paintedSteps = rows;
+        ScanStepListPanel.Children.Clear();
+        foreach (var (name, state) in rows)
+        {
+            var active = state == ScanStepVisualState.Running;
+            var (path, brush) = state switch
+            {
+                ScanStepVisualState.Done => ("M3,9 L7,13 L15,4", "SuccessTextBrush"),
+                ScanStepVisualState.Running => ("M9,2 A7,7 0 1 1 2,9", "AccentTextBrush"),
+                ScanStepVisualState.Skipped => ("M3,9 H15", "DimBrush"),
+                ScanStepVisualState.Error => ("M9,2 A7,7 0 1 1 8.99,2 M9,5.5 V9.5 M9,12.5 V12.6", "FailBrush"),
+                _ => ("M9,3 A6,6 0 1 1 8.99,3", "FaintBrush")
+            };
+            var icon = new System.Windows.Shapes.Path
+            {
+                Width = 18, Height = 18, Data = Geometry.Parse(path),
+                StrokeThickness = state == ScanStepVisualState.Pending ? 1.3 : 2,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0), RenderTransformOrigin = new Point(.5, .5)
+            };
+            icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, brush);
+            if (active && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+            {
+                var rotation = new RotateTransform();
+                icon.RenderTransform = rotation;
+                rotation.BeginAnimation(RotateTransform.AngleProperty,
+                    new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever });
+            }
+            var row = new DockPanel { MinHeight = 29 };
+            row.Children.Add(icon);
+            var label = new TextBlock
+            {
+                Text = name, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, FontSize = 14,
+                FontWeight = active || state == ScanStepVisualState.Error ? FontWeights.SemiBold : FontWeights.Normal
+            };
+            label.SetResourceReference(TextBlock.ForegroundProperty, active ? "AccentTextBrush"
+                : state == ScanStepVisualState.Pending ? "DimBrush" : "FgBrush");
+            row.Children.Add(label);
+            ScanStepListPanel.Children.Add(row);
+        }
+    }
 
     private void PaintScanProgress(ScanProgressSnapshot snapshot)
     {
-        ScanTitleText.Text = L10n.F("scan.reading.title", snapshot.DeviceName);
+        ScanTitleText.Text = L10n.F("ux6.reading", snapshot.DeviceName);
+        ReadingProgress.IsIndeterminate = snapshot.Percent is null && snapshot.Error is null
+            && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+        ReadingProgress.Value = snapshot.Percent ?? 0;
+        AutomationProperties.SetName(ReadingProgress, ScanTitleText.Text);
         ScanSubtitleText.Text = L10n.T("scan.reading.subtitle");
         ScanElapsedText.Text = L10n.F("scan.elapsed", ScanDuration(snapshot.Elapsed));
-        ScanEstimateText.Text = L10n.F("scan.estimate", ScanDuration(snapshot.EstimatedTotal));
+        ScanEstimateText.Text = L10n.F("ux6.duration", ScanDuration(snapshot.EstimatedTotal));
         ScanRetryButton.Content = L10n.T("scan.retry");
         ScanErrorSkipButton.Content = L10n.T("scan.skip");
         ScanSkipButton.Content = L10n.T("scan.skip");
         ScanErrorTitle.Text = L10n.T("scan.error.title");
         PaintDevice();
 
-        ScanStepListPanel.Children.Clear();
-        foreach (var step in snapshot.Steps)
+        PaintSteps(snapshot);
+        if (snapshot.StillWorking && snapshot.Error is null)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
-            var (mark, brush, weight) = step.State switch
-            {
-                ScanStepVisualState.Done => ("✓", "SuccessTextBrush", FontWeights.Normal),
-                ScanStepVisualState.Running => ("●", "AccentTextBrush", FontWeights.SemiBold),
-                ScanStepVisualState.Skipped => ("↷", "WarnBrush", FontWeights.Normal),
-                ScanStepVisualState.Error => ("!", "WarnBrush", FontWeights.SemiBold),
-                _ => ("○", "DimBrush", FontWeights.Normal),
-            };
-            row.Children.Add(new TextBlock
-            {
-                Text = mark,
-                Width = 24,
-                FontSize = 14,
-                Foreground = ScanBrush(brush),
-            });
-            row.Children.Add(new TextBlock
-            {
-                Text = L10n.T(step.LabelKey),
-                FontSize = 14,
-                FontWeight = weight,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = ScanBrush(step.State == ScanStepVisualState.Pending ? "DimBrush" : "FgBrush"),
-            });
-            ScanStepListPanel.Children.Add(row);
+            ScanSubphaseText.Text = L10n.T("ux6.still");
+            ScanBytesText.Text = "";
         }
-
-        if (snapshot.SubphaseKey is { } subphase)
+        else if (snapshot.SubphaseKey is { } subphase)
         {
             if (subphase == "receiving" && snapshot.BytesReceived is { } received)
             {
@@ -372,6 +414,8 @@ public partial class HomeView : UserControl
             ScanBytesText.Text = "";
         }
 
+        ScanSubphaseText.Visibility = string.IsNullOrEmpty(ScanSubphaseText.Text) ? Visibility.Collapsed : Visibility.Visible;
+        ScanBytesText.Visibility = string.IsNullOrEmpty(ScanBytesText.Text) ? Visibility.Collapsed : Visibility.Visible;
         if (snapshot.Error is { } error)
         {
             var key = "scan.error." + error;

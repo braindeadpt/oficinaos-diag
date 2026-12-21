@@ -8,7 +8,7 @@
     <Window.Resources>
         <Style x:Key="SettingsLabel" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
-            <Setter Property="Margin" Value="0,10,0,3"/>
+            <Setter Property="Margin" Value="0,5,0,3"/>
             <!-- sem isto o rótulo do código de emparelhamento saía cortado à
                  direita nesta largura fixa (visto nas capturas) -->
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -16,109 +16,148 @@
         <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsLabel}"/>
         <Style TargetType="TextBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
-            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinHeight" Value="32"/>
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
         </Style>
         <Style TargetType="PasswordBox">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
-            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinHeight" Value="32"/>
             <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
+        </Style>
+        <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource DiagSectionTitle}">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Margin" Value="0,10,0,3"/>
         </Style>
         <Style TargetType="RadioButton">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
-            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
-            <Setter Property="MinHeight" Value="40"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Margin" Value="0,2,0,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource BodyDimBrush}"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Segment" Background="Transparent" CornerRadius="6" Padding="2">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Segment" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Segment" Property="Background" Value="{DynamicResource PanelBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="Button" BasedOn="{StaticResource TermButton}"/>
     </Window.Resources>
-    <!-- Ações ancoradas em baixo, fora do scroll (padrão do checklist):
-         num 1366×768 a 125% os campos rolam e Guardar/Cancelar nunca sai. -->
-    <DockPanel>
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
-                    HorizontalAlignment="Right" Margin="20,10,20,16">
-            <Button x:Name="SaveBtn" Style="{DynamicResource TermStageButton}" Tag="ativo" IsDefault="True" Click="Save_Click"/>
-            <Button x:Name="CancelBtn" IsCancel="True"/>
-        </StackPanel>
-
-        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="20,20,20,0">
-        <TextBlock x:Name="HeaderText" FontFamily="{DynamicResource TitleFont}" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource FgBrush}"
-                   Margin="0,0,0,4"/>
-
-        <!-- Secções com título em maiúscula inicial e escolhas em listas
-             pendentes — as colunas de botões de rádio ocupavam o ecrã todo
-             e liam-se como ações, não como a escolha única que são. -->
-        <TextBlock x:Name="LangSection" Style="{DynamicResource DiagSectionTitle}"/>
-        <ComboBox x:Name="LangBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Left"
-                  MinWidth="220" SelectionChanged="LangBox_Changed">
-            <ComboBoxItem Tag="pt" Content="Português"/>
-            <ComboBoxItem Tag="en" Content="English"/>
-            <ComboBoxItem Tag="es" Content="Español"/>
-            <ComboBoxItem Tag="fr" Content="Français"/>
-        </ComboBox>
-
-        <TextBlock x:Name="ThemeSection" Style="{DynamicResource DiagSectionTitle}"/>
-        <ComboBox x:Name="ThemeBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Left"
-                  MinWidth="220" SelectionChanged="ThemeBox_Changed">
-            <ComboBoxItem Tag="system"/>
-            <ComboBoxItem Tag="claro"/>
-            <ComboBoxItem Tag="escuro"/>
-        </ComboBox>
-
-        <TextBlock x:Name="ProfileSection" Style="{DynamicResource DiagSectionTitle}"/>
-        <RadioButton x:Name="ProfileParticular" GroupName="Perfil"/>
-        <RadioButton x:Name="ProfileBalcao" GroupName="Perfil"/>
-        <RadioButton x:Name="ProfileTecnico" GroupName="Perfil"/>
-
-        <TextBlock x:Name="ShopSection" Style="{DynamicResource DiagSectionTitle}"/>
-        <TextBlock x:Name="AttendantLabel"/>
-        <TextBox x:Name="AttendantBox" MaxLength="80"/>
-
-        <TextBlock x:Name="TokenLabel"/>
-        <PasswordBox x:Name="TokenBox" MaxLength="200"/>
-        <TextBlock x:Name="TokenHint" FontSize="12" Margin="0,2,0,0"/>
-
-        <Expander x:Name="AdvancedSection" Margin="0,16,0,0" Foreground="{DynamicResource FgBrush}">
-            <Expander.HeaderTemplate>
-                <DataTemplate><TextBlock Text="{Binding}" Style="{DynamicResource DiagSectionTitle}" Margin="0"/></DataTemplate>
-            </Expander.HeaderTemplate>
-            <StackPanel>
-                <TextBlock x:Name="CloudLabel"/>
-                <TextBox x:Name="CloudBox" MaxLength="300"/>
+    <DockPanel Background="{DynamicResource BgBrush}" KeyboardNavigation.TabNavigation="Cycle">
+        <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="18,6,12,6">
+            <DockPanel>
+                <Button x:Name="CloseSettingsBtn" DockPanel.Dock="Right" Width="36" Height="36" MinHeight="0"
+                        Padding="0" Margin="0" BorderThickness="0" Background="Transparent" Click="CloseSettings_Click">
+                    <Path Data="M 1,1 L 13,13 M 13,1 L 1,13" Stroke="{DynamicResource FgBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Button>
+                <TextBlock x:Name="HeaderText" Margin="0" VerticalAlignment="Center" FontFamily="{DynamicResource TitleFont}"
+                           FontSize="20" FontWeight="Bold" Foreground="{DynamicResource FgBrush}"/>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource PanelBrush}" Padding="18,8"
+                BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
+            <UniformGrid Columns="2">
+                <Button x:Name="CancelBtn" Margin="0,0,5,0" Click="CloseSettings_Click"/>
+                <Button x:Name="SaveBtn" Margin="5,0,0,0" Style="{DynamicResource TermStageButton}" Tag="ativo" IsDefault="True" Click="Save_Click"/>
+            </UniformGrid>
+        </Border>
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="18,0,18,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock x:Name="LangSection" Style="{StaticResource Section}" Margin="0,10,0,4"/>
+                    <ComboBox x:Name="LangBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Stretch"
+                              MinWidth="0" MinHeight="34" SelectionChanged="LangBox_Changed">
+                        <ComboBoxItem Tag="pt" Content="Português"/>
+                        <ComboBoxItem Tag="en" Content="English"/>
+                        <ComboBoxItem Tag="es" Content="Español"/>
+                        <ComboBoxItem Tag="fr" Content="Français"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock x:Name="ThemeSection" Style="{StaticResource Section}" Margin="0,10,0,4"/>
+                    <ComboBox x:Name="ThemeBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Stretch"
+                              MinWidth="0" MinHeight="34" SelectionChanged="ThemeBox_Changed">
+                        <ComboBoxItem Tag="system"/>
+                        <ComboBoxItem Tag="claro"/>
+                        <ComboBoxItem Tag="escuro"/>
+                    </ComboBox>
+                </StackPanel>
+                </Grid>
+                <TextBlock x:Name="ProfileSection" Style="{StaticResource Section}"/>
+                <Border Background="{DynamicResource SubtleBrush}" Padding="3" CornerRadius="8">
+                    <UniformGrid Columns="3">
+                        <RadioButton x:Name="ProfileParticular" GroupName="Perfil"/>
+                        <RadioButton x:Name="ProfileBalcao" GroupName="Perfil"/>
+                        <RadioButton x:Name="ProfileTecnico" GroupName="Perfil"/>
+                    </UniformGrid>
+                </Border>
+                <TextBlock x:Name="ShopSection" Style="{StaticResource Section}"/>
+                <TextBlock x:Name="AttendantLabel" Margin="0,1,0,3"/>
+                <TextBox x:Name="AttendantBox" MaxLength="80"/>
+                <TextBlock x:Name="TokenLabel"/>
+                <PasswordBox x:Name="TokenBox" MaxLength="200"/>
+                <TextBlock x:Name="TokenHint" FontSize="12" Margin="0,3,0,0"/>
+                <Expander x:Name="AdvancedSection" Margin="0,7,0,0" Foreground="{DynamicResource FgBrush}">
+                    <Expander.HeaderTemplate>
+                        <DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Section}" Margin="0"/></DataTemplate>
+                    </Expander.HeaderTemplate>
+                    <StackPanel>
+                        <TextBlock x:Name="CloudLabel"/>
+                        <TextBox x:Name="CloudBox" MaxLength="300"/>
+                    </StackPanel>
+                </Expander>
+                <DockPanel Margin="0,6,0,3">
+                    <Button x:Name="ClearHistoryBtn" DockPanel.Dock="Right" MinHeight="25" Padding="4,2" FontSize="12"
+                            Foreground="{DynamicResource AccentTextBrush}" Background="Transparent" BorderThickness="0"
+                            Margin="0" Click="ClearHistory_Click"/>
+                    <TextBlock x:Name="HistSection" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel>
+                    <ComboBox x:Name="RetentionBox" DockPanel.Dock="Right" Style="{DynamicResource TermCombo}" MinHeight="32" MinWidth="118">
+                        <ComboBoxItem Tag="30"/>
+                        <ComboBoxItem Tag="90"/>
+                        <ComboBoxItem Tag="0"/>
+                    </ComboBox>
+                    <TextBlock x:Name="RetentionLabel" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                </DockPanel>
+                <TextBlock x:Name="RetentionHint" FontSize="12" Margin="0,4,0,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsLabel}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedItem.Tag, ElementName=RetentionBox}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
-        </Expander>
-        <TextBlock x:Name="HistSection" Style="{DynamicResource DiagSectionTitle}"/>
-        <TextBlock x:Name="RetentionLabel"/>
-        <ComboBox x:Name="RetentionBox" Style="{DynamicResource TermCombo}" HorizontalAlignment="Left">
-            <ComboBoxItem Tag="30"/>
-            <ComboBoxItem Tag="90"/>
-            <ComboBoxItem Tag="0"/>
-        </ComboBox>
-        <TextBlock x:Name="RetentionHint" FontSize="12" Margin="0,4,0,0">
-            <TextBlock.Style>
-                <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsLabel}">
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedItem.Tag, ElementName=RetentionBox}" Value="0">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </TextBlock.Style>
-        </TextBlock>
-        <Button x:Name="ClearHistoryBtn" HorizontalAlignment="Left" Margin="0,10,0,0"
-                Click="ClearHistory_Click"/>
-
-        </StackPanel>
         </ScrollViewer>
     </DockPanel>
 </Window>

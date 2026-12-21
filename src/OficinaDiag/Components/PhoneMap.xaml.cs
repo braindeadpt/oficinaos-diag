@@ -79,7 +79,7 @@ public partial class PhoneMap : UserControl
         var animate = IsVisible && _reading && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
         ScanLine.Visibility = animate ? Visibility.Visible : Visibility.Collapsed;
         if (animate)
-            Sweep.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, 343, TimeSpan.FromSeconds(1.2))
+            Sweep.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(112, 343, TimeSpan.FromSeconds(1.2))
             {
                 AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }

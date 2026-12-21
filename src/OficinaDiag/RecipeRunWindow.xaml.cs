@@ -22,6 +22,13 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
     private readonly UserProfile _profile;
     private readonly Func<string, Task<bool>>? _supportSender;
     private bool _forceClose;
+    private bool _closed;
+    internal void ReleaseUnusedOrFinished()
+    {
+        if (_closed) return;
+        _forceClose = true;
+        Close();
+    }
 
     /// <summary>
     /// A janela constrói o próprio ViewModel — é ela que implementa os diálogos
@@ -41,6 +48,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         InitializeComponent();
         _auditDir = Path.GetDirectoryName(journal.FilePath) ?? ".";
         _profile = profile;
+        _isCoruja = recipe.Product == "coruja";
         _supportSender = supportSender;
         _vm = new RecipeRunViewModel(recipe, engine, journal, baseRequest, this, presetInputs, execFactory,
             previousMaintenance, profile);
@@ -52,7 +60,9 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         _vm.PropertyChanged += Vm_PropertyChanged;
         Closed += (_, _) =>
         {
+            _closed = true;
             L10n.Changed -= ApplyStrings;
+            ReleaseCorujaWizard();
             _vm.PropertyChanged -= Vm_PropertyChanged;
         };
 
@@ -82,6 +92,82 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
     }
 
     private bool _confirmandoFecho;
+    private TaskCompletionSource<bool>? _embeddedCompletion;
+    private FrameworkElement? _embeddedHost;
+    private Func<bool>? _embeddedTargetValid;
+    internal void RestoreEmbedded(Action<FrameworkElement> show) => show(_embeddedHost ?? throw new InvalidOperationException());
+
+    /// <summary>Apresenta a árvore existente no separador sem abrir uma janela.</summary>
+    internal Task ShowEmbeddedAsync(Action<FrameworkElement> show, Func<bool>? targetValid = null)
+    {
+        if (_embeddedCompletion is not null) throw new InvalidOperationException("Fluxo já apresentado.");
+        _embeddedTargetValid = targetValid;
+        _embeddedCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var content = Content as FrameworkElement ?? throw new InvalidOperationException("Conteúdo em falta.");
+        Content = null;
+        var host = new System.Windows.Controls.ContentControl
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Content = content,
+        };
+        foreach (System.Collections.DictionaryEntry entry in Resources)
+            host.Resources[entry.Key] = entry.Value;
+        host.DataContext = _vm;
+        _embeddedHost = host;
+        InitializeCorujaWizard();
+        host.PreviewKeyDown += EmbeddedKeyDown;
+        show(host);
+        _ = InitializeEmbeddedAsync();
+        return _embeddedCompletion.Task;
+    }
+
+    private async void EmbeddedKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            if (_vm.PendingConfirmation is not null) _vm.ResolveConfirmation(false);
+            else await RequestEmbeddedCloseAsync();
+        }
+        else if (e.Key == System.Windows.Input.Key.Enter && e.OriginalSource is TextBox { AcceptsReturn: false }
+                 && PrimaryBtn.IsEnabled && PrimaryBtn.Visibility == Visibility.Visible
+                 && _vm.PendingConfirmation is null)
+        {
+            e.Handled = true;
+            PrimaryBtn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+    }
+
+    private async Task InitializeEmbeddedAsync()
+    {
+        await _vm.InitializeAsync();
+        if (!_corujaWizard) return;
+        _corujaReady = true;
+        if (_corujaClosePending) { FinishOrClose(); return; }
+        if (_vm.State == RecipeRunViewState.ResumeOffer) SetCorujaPhase(4);
+        UpdateCorujaVisibility();
+        UpdateButtons();
+    }
+
+    private void FinishOrClose()
+    {
+        if (_embeddedCompletion is null) { Close(); return; }
+        var completion = _embeddedCompletion;
+        if (completion.Task.IsCompleted) return;
+        _forceClose = true;
+        if (_embeddedHost is not null) _embeddedHost.PreviewKeyDown -= EmbeddedKeyDown;
+        Close();
+        completion.TrySetResult(true);
+    }
+
+    internal async Task RequestEmbeddedCloseAsync()
+    {
+        if (_embeddedCompletion is null || _embeddedCompletion.Task.IsCompleted) return;
+        if (_corujaWizard && (!_corujaReady || _corujaAdvancing)) { _corujaClosePending = true; return; }
+        var running = _vm.State == RecipeRunViewState.Running;
+        if (await _vm.ConfirmCloseAsync() && !running) FinishOrClose();
+    }
 
     /// <summary>Fora do evento Closing (o Yield garante-o) pergunta-se ao operador;
     /// o Close depois do Sim já encontra a janela fora do estado «a fechar».</summary>
@@ -94,7 +180,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             if (await _vm.ConfirmCloseAsync())
             {
                 _forceClose = true;
-                Close();
+                FinishOrClose();
             }
         }
         finally
@@ -115,6 +201,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
     private void ApplyStrings()
     {
         Title = _vm.Title;
+        if (_corujaWizard) { ApplyCorujaStrings(); SetCorujaPhase(_corujaPhase); }
         LogBtn.Content = L10n.Btn("recipe.viewlog");
         CancelBtn.Content = L10n.Btn("recipe.confirm.no");
         ConfirmNoBtn.Content = L10n.Btn("recipe.confirm.no");
@@ -128,6 +215,12 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             or nameof(RecipeRunViewModel.CanRetryFailure) or nameof(RecipeRunViewModel.HasEndError)
             or nameof(RecipeRunViewModel.StopText))
             UpdateButtons();
+        if (_corujaWizard && e.PropertyName == nameof(RecipeRunViewModel.FamilySetupCode)) UpdateCorujaButtons();
+        if (_corujaWizard && e.PropertyName == nameof(RecipeRunViewModel.State))
+        {
+            if (_vm.State == RecipeRunViewState.ResumeOffer) SetCorujaPhase(4);
+            UpdateCorujaVisibility();
+        }
         if (e.PropertyName == nameof(RecipeRunViewModel.PendingConfirmation))
             UpdateConfirmOverlay();
     }
@@ -179,6 +272,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
                 Set(CancelBtn, true, "recipe.close");
                 break;
         }
+        UpdateCorujaButtons();
     }
 
     private void UpdateConfirmOverlay()
@@ -196,6 +290,13 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
 
     private async void Primary_Click(object sender, RoutedEventArgs e)
     {
+        if (_embeddedTargetValid is not null && !_embeddedTargetValid() && _vm.State != RecipeRunViewState.Running)
+        {
+            FinishOrClose();
+            return;
+        }
+        if (_corujaWizard && _vm.State == RecipeRunViewState.Plan && (_corujaPhase != 4 || !_corujaPlanReady)) return;
+        if (await AdvanceCorujaAsync()) return;
         PrimaryBtn.IsEnabled = false;
         try
         {
@@ -215,7 +316,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
                     break;
                 case RecipeRunViewState.End:
                     _forceClose = true;
-                    Close();
+                    FinishOrClose();
                     break;
             }
         }
@@ -241,16 +342,23 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
 
     private async void Cancel_Click(object sender, RoutedEventArgs e)
     {
+        if (_corujaWizard && (!_corujaReady || _corujaAdvancing)) { _corujaClosePending = true; return; }
         // Em Inputs/Plano cancelar fecha direto; na retoma o «Fechar» também.
         if (await _vm.ConfirmCloseAsync())
         {
             _forceClose = true;
-            Close();
+            FinishOrClose();
         }
     }
 
     private void ConfirmYes_Click(object sender, RoutedEventArgs e) => _vm.ResolveConfirmation(true);
     private void ConfirmNo_Click(object sender, RoutedEventArgs e) => _vm.ResolveConfirmation(false);
+
+    private void SensitivePassword_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is PasswordBox { Tag: RecipeInputRow row } box && box.Password != row.TextValue)
+            box.Password = row.TextValue;
+    }
 
     private void SensitivePassword_Changed(object sender, RoutedEventArgs e)
     {
@@ -266,20 +374,37 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             row.SelectedOptions.Add(item);
     }
 
-    private void Log_Click(object sender, RoutedEventArgs e)
+    private async void Log_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new RecipeLogDialog(_vm.BuildReadableLog(), _auditDir, _profile == UserProfile.Tecnico)
-        { Owner = this };
-        dialog.ShowDialog();
+        await ShowLogAsync();
     }
 
+    private async Task ShowLogAsync()
+    {
+        var dialog = new RecipeLogDialog(_vm.BuildReadableLog(), _auditDir, _profile == UserProfile.Tecnico);
+        if (_embeddedCompletion is not null && Application.Current.MainWindow is MainWindow main)
+        {
+            var previous = main.CorujaCloseRequest;
+            var shown = dialog.ShowEmbeddedAsync(main.InstallScreen.ShowFlow, out var dismiss);
+            main.CorujaCloseRequest = () => { dismiss(); return Task.CompletedTask; };
+            try { await shown; }
+            finally
+            {
+                main.CorujaCloseRequest = previous;
+                RestoreEmbedded(main.InstallScreen.ShowFlow);
+            }
+            return;
+        }
+        dialog.Owner = this;
+        dialog.ShowDialog();
+    }
     private void Retry_Click(object sender, RoutedEventArgs e)
     {
         // A reserva da Cloud desta execução já não serve — quem hospeda a
         // janela lê RetryRequested depois do fecho e recomeça o fluxo inteiro.
         _vm.RequestRetry();
         _forceClose = true;
-        Close();
+        FinishOrClose();
     }
 
     private async void Support_Click(object sender, RoutedEventArgs e)
@@ -301,22 +426,26 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
 
     // ── IRecipeRunUi ────────────────────────────────────────────────────
 
-    public Task<bool> ConfirmStopWhileRunningAsync(bool beforePointOfNoReturn)
+    public async Task<bool> ConfirmStopWhileRunningAsync(bool beforePointOfNoReturn)
     {
         var text = L10n.T("recipe.close.running");
         if (beforePointOfNoReturn)
             text += "\n" + L10n.T("recipe.end.cancelled");
+        if (_embeddedCompletion is not null && Application.Current.MainWindow is MainWindow main)
+        {
+            var confirmed = await main.ConfirmCorujaAsync(L10n.T("recipe.close.title"), text);
+            RestoreEmbedded(main.InstallScreen.ShowFlow);
+            return confirmed;
+        }
         var answer = MessageBox.Show(this, text, L10n.T("recipe.close.title"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        return Task.FromResult(answer == MessageBoxResult.Yes);
+        return answer == MessageBoxResult.Yes;
     }
 
-    public void OpenAuditLog()
+    public async void OpenAuditLog()
     {
         // O «Ver registo» abre o registo legível dentro da app; a pasta só se
         // oferece ao Técnico, no próprio diálogo.
-        var dialog = new RecipeLogDialog(_vm.BuildReadableLog(), _auditDir, _profile == UserProfile.Tecnico)
-        { Owner = this };
-        dialog.ShowDialog();
+        await ShowLogAsync();
     }
 }

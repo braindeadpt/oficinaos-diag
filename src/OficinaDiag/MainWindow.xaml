@@ -388,5 +388,16 @@
 
         <!-- primeira utilização (ecrã 8): cobre os dois shells até haver perfil -->
         <views:FirstRunView x:Name="FirstRunScreen" Visibility="Collapsed"/>
+        <Grid x:Name="ScanConsentOverlay" Panel.ZIndex="35" Visibility="Collapsed" Background="{DynamicResource OverlayBrush}">
+            <Border MaxWidth="520" Background="{DynamicResource BgBrush}" CornerRadius="12" VerticalAlignment="Center"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="20">
+                <ContentControl x:Name="ScanConsentHost" HorizontalContentAlignment="Stretch" KeyboardNavigation.TabNavigation="Cycle"/>
+            </Border>
+        </Grid>
+        <Grid x:Name="SettingsOverlay" Panel.ZIndex="40" Visibility="Collapsed" ClipToBounds="True">
+            <Border Background="{DynamicResource OverlayBrush}" MouseLeftButtonDown="SettingsBackdrop_Click"/>
+            <ContentControl x:Name="SettingsHost" Width="360" HorizontalAlignment="Right"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        </Grid>
     </Grid>
 </Window>

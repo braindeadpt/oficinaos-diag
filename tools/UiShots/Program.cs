@@ -790,8 +790,10 @@ internal static partial class Program
     {
         var app = Application.Current;
         if (app is null) return [];
-        List<ScanConsentDialog> Ler() => app.Windows.OfType<ScanConsentDialog>()
-            .Where(w => w.IsVisible).ToList();
+        List<ScanConsentDialog> Ler() => app.Windows.OfType<MainWindow>()
+            .Select(w => typeof(MainWindow).GetField("_scanConsentPanel",
+                BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(w))
+            .OfType<ScanConsentDialog>().ToList();
         return app.Dispatcher.CheckAccess() ? Ler() : app.Dispatcher.Invoke(Ler);
     }
 
@@ -802,24 +804,21 @@ internal static partial class Program
         if (app is null) return false;
         return app.Dispatcher.Invoke(() =>
         {
-            if (!dialogo.IsVisible) return false;
+            if (!ConsentimentosDeScan().Contains(dialogo)) return false;
             return dialogo.FindName("NoButton") is Button botao && Clicar(botao);
         });
     }
 
     private static bool ConsentimentoFechado(ScanConsentDialog dialogo, int timeoutMs)
     {
-        var app = Application.Current;
-        if (app is null) return true;
         var fim = Environment.TickCount64 + timeoutMs;
         while (Environment.TickCount64 < fim)
         {
-            if (!app.Dispatcher.Invoke(() => dialogo.IsVisible)) return true;
-            Thread.Sleep(50);
+            if (!ConsentimentosDeScan().Contains(dialogo)) return true;
+            Thread.Sleep(30);
         }
-        return !app.Dispatcher.Invoke(() => dialogo.IsVisible);
+        return !ConsentimentosDeScan().Contains(dialogo);
     }
-
     /// <summary>
     /// Responde «Não» a prompts de scan enquanto conta quantos chegam a estar
     /// abertos ao mesmo tempo. Se houver dois empilhados, fecha-os para a prova
@@ -852,7 +851,7 @@ internal static partial class Program
             {
                 // Fallback de limpeza: o clique falhar já regista a exceção no
                 // log da prova; aqui só se evita um modal órfão a prender o run.
-                Application.Current?.Dispatcher.Invoke(() => dialogo.Close());
+                Application.Current?.Dispatcher.Invoke(() => (dialogo.FindName("NoButton") as Button)?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
                 fechou = ConsentimentoFechado(dialogo, 1000);
             }
             if (clicou && fechou) respondidos++;
@@ -1034,7 +1033,7 @@ internal static partial class Program
             new ScanProgressStep("security", "scan.step.security", ScanStepVisualState.Done),
             new ScanProgressStep("battery", "scan.step.battery", ScanStepVisualState.Done),
             new ScanProgressStep("hardware", "scan.step.hardware", ScanStepVisualState.Done),
-            new ScanProgressStep("logs", "scan.step.logs", ScanStepVisualState.Done),
+            new ScanProgressStep("logs", "ux6.logs", ScanStepVisualState.Done),
             new ScanProgressStep("bugreport", "scan.step.bugreport.simple",
                 erro ? ScanStepVisualState.Error : ScanStepVisualState.Running),
         };

@@ -1,118 +1,77 @@
 <UserControl x:Class="OficinaDiag.Views.InstallView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid x:Name="LayoutRoot" MaxWidth="1060" Margin="28,20" SizeChanged="LayoutRoot_SizeChanged">
-            <!-- figura: exemplo do ecrã inicial com a Coruja -->
-            <StackPanel x:Name="FigurePanel" VerticalAlignment="Top">
-                <Border Width="230" Height="470" CornerRadius="42" Padding="10"
-                        Background="{DynamicResource TechBgBrush}">
-                    <Border CornerRadius="33" Background="{DynamicResource CorujaSampleBgBrush}" Padding="14,34,14,14">
-                        <Grid x:Name="SampleGrid">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="*"/>
-                                <RowDefinition Height="*"/>
-                            </Grid.RowDefinitions>
-                            <Border x:Name="SampleCall1" Grid.Row="0" Grid.Column="0" Margin="5"
-                                    CornerRadius="8" Background="{DynamicResource CorujaSampleCallBrush}" Padding="3,9"
-                                    VerticalAlignment="Stretch"/>
-                            <Border x:Name="SampleCall2" Grid.Row="0" Grid.Column="1" Margin="5"
-                                    CornerRadius="8" Background="{DynamicResource CorujaSampleGreenBrush}" Padding="3,9"
-                                    VerticalAlignment="Stretch"/>
-                            <Border x:Name="SamplePhotos" Grid.Row="1" Grid.Column="0" Margin="5"
-                                    CornerRadius="8" Background="{DynamicResource CorujaSampleTileBrush}" BorderBrush="{DynamicResource CorujaSampleTileLineBrush}"
-                                    BorderThickness="2" Padding="3,9"/>
-                            <Border x:Name="SampleMessages" Grid.Row="1" Grid.Column="1" Margin="5"
-                                    CornerRadius="8" Background="{DynamicResource CorujaSampleTileBrush}" BorderBrush="{DynamicResource CorujaSampleTileLineBrush}"
-                                    BorderThickness="2" Padding="3,9"/>
-                            <Border x:Name="SampleHelp" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
-                                    Margin="5" CornerRadius="8" Background="{DynamicResource CorujaSampleHelpBrush}" Padding="3,9"/>
-                        </Grid>
-                    </Border>
-                </Border>
-                <TextBlock x:Name="SampleCaption" Margin="0,10,0,0" FontSize="12" MaxWidth="230"
-                           TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center"
-                           Foreground="{DynamicResource DimBrush}"/>
-            </StackPanel>
-
-            <!-- coluna principal: o cartão da Coruja tal como na maqueta -->
-            <StackPanel x:Name="MainPanel" Grid.Column="2">
-                <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
-                           FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-                <TextBlock x:Name="SubText" Margin="0,8,0,0" FontSize="15" LineHeight="22"
-                           Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
-
-                <StackPanel x:Name="BulletsPanel" Margin="0,16,0,0"/>
-                <TextBlock x:Name="CompatCloudLine" Margin="0,2,0,0" FontSize="13" LineHeight="19"
-                           Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"
-                           Visibility="Collapsed"/>
-
-                <Border Margin="0,16,0,0" Padding="16" CornerRadius="8"
-                        Background="{DynamicResource PanelBrush}"
-                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
-                    <StackPanel>
-                        <WrapPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="PriceLabel" Style="{DynamicResource DiagSectionTitle}" Margin="0"/>
-                            <!-- TODO preço: o campo de trial/entitlement da Cloud não existe
-                                 no Diag; enquanto não existir mostra-se sempre a promoção. -->
-                            <TextBlock x:Name="PromoText" Margin="10,1,0,0" FontSize="13" FontWeight="Bold"
-                                       Foreground="{DynamicResource SuccessTextBrush}"/>
-                        </WrapPanel>
-                        <TextBlock x:Name="ReinstallsText" Margin="0,8,0,0" FontSize="13" LineHeight="19"
-                                   Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-                        <WrapPanel Margin="0,12,0,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="VoucherLabel" VerticalAlignment="Center"
-                                       FontSize="13" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource FgBrush}"/>
-                            <TextBlock x:Name="VoucherNote" VerticalAlignment="Center" Margin="6,0,10,0"
-                                       FontSize="12" Foreground="{DynamicResource DimBrush}"/>
-                            <TextBox x:Name="VoucherBox" Width="170" Height="34" VerticalContentAlignment="Center"
-                                     FontFamily="{DynamicResource MonoFont}" FontSize="13"
-                                     Background="{DynamicResource BgBrush}"
-                                     Foreground="{DynamicResource FgBrush}"
-                                     BorderBrush="{DynamicResource FaintBrush}" Padding="8,4"
-                                     TextChanged="Voucher_Changed"/>
-                        </WrapPanel>
-                        <TextBlock x:Name="VoucherError" Margin="0,6,0,0" FontSize="12"
-                                   Foreground="{DynamicResource FailBrush}" TextWrapping="Wrap"
-                                   Visibility="Collapsed"/>
-                    </StackPanel>
-                </Border>
-
-                <StackPanel Margin="0,16,0,0">
-                    <Button x:Name="ShopButton" Style="{DynamicResource TermButton}" HorizontalAlignment="Left" Padding="14,8" Click="Shop_Click"/>
-                    <Border x:Name="ResetWarning" Margin="0,12,0,0" Padding="16" CornerRadius="8"
-                            BorderBrush="{DynamicResource WarningTextBrush}" BorderThickness="1">
-                        <TextBlock x:Name="ResetWarningText" Foreground="{DynamicResource WarningTextBrush}"
-                                   FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    </Border>
+    <Grid>
+        <Grid x:Name="Presentation" Margin="24,14" MaxWidth="1080">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="26*" MaxWidth="290"/>
+                <ColumnDefinition Width="32"/>
+                <ColumnDefinition Width="74*"/>
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="FigurePanel">
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Image x:Name="RealScreen" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                       MaxHeight="550" HorizontalAlignment="Center"/>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+                    <Button x:Name="PreviousImage" Style="{DynamicResource TermButton}" MinHeight="34" Padding="13,6" Margin="0" Click="Previous_Click">
+                        <Path Data="M7,1 L1,7 7,13" Stroke="{DynamicResource FgBrush}" StrokeThickness="1.7" StrokeLineJoin="Round"/>
+                    </Button>
+                    <TextBlock x:Name="ImagePosition" FontSize="13" VerticalAlignment="Center" Margin="16,0" Foreground="{DynamicResource BodyDimBrush}"/>
+                    <Button x:Name="NextImage" Style="{DynamicResource TermButton}" MinHeight="34" Padding="13,6" Margin="0" Click="NextImage_Click">
+                        <Path Data="M1,1 L7,7 1,13" Stroke="{DynamicResource FgBrush}" StrokeThickness="1.7" StrokeLineJoin="Round"/>
+                    </Button>
                 </StackPanel>
-                <Grid Margin="0,12,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="InstallButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
-                            Padding="24,11" FontSize="15" FontWeight="Bold" Click="Install_Click"/>
-                    <TextBlock x:Name="InstallHint" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,4"
-                               FontSize="13" LineHeight="19" Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-                </Grid>
-                <TextBlock x:Name="InstallResult" Margin="0,8,0,0" FontSize="13" FontWeight="SemiBold"
-                           Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap"
-                           Visibility="Collapsed"/>
-
-                <Border Margin="0,16,0,0" Padding="0,14,0,0"
-                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
-                    <WrapPanel x:Name="StepsPanel"/>
-                </Border>
-
-                <!-- cartão TV Bela — apresentação e deteção da box; a instalação é fase própria -->
-                <Expander x:Name="TvExpander" Margin="0,16,0,8" Foreground="{DynamicResource FgBrush}">
+            </Grid>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="Landing" VerticalAlignment="Center" Margin="0,0,4,0">
+                    <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="29" FontWeight="Bold"
+                               TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
+                    <TextBlock x:Name="SubText" FontSize="15" LineHeight="21" Margin="0,6,0,10"
+                               TextWrapping="Wrap" Foreground="{DynamicResource BodyDimBrush}"/>
+                    <WrapPanel Margin="0,0,0,9">
+                        <Button x:Name="UserFeatures" Style="{DynamicResource TermButton}" Foreground="{DynamicResource AccentTextBrush}"
+                                Padding="13,6" MinHeight="36" Click="Features_Click"/>
+                        <Button x:Name="FamilyFeatures" Style="{DynamicResource TermButton}" Foreground="{DynamicResource AccentTextBrush}"
+                                Padding="13,6" MinHeight="36" Click="Features_Click"/>
+                    </WrapPanel>
+                    <StackPanel x:Name="BulletsPanel"/>
+                    <TextBlock x:Name="CompatCloudLine" FontSize="13" Margin="0,0,0,6" TextWrapping="Wrap"
+                               Foreground="{DynamicResource BodyDimBrush}" Visibility="Collapsed"/>
+                    <Border Background="{DynamicResource PanelBrush}" Padding="14,10" BorderBrush="{DynamicResource LineBrush}"
+                            CornerRadius="8" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock x:Name="PriceLabel" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,6"
+                                       Foreground="{DynamicResource FgBrush}" FontWeight="SemiBold"/>
+                            <WrapPanel>
+                                <TextBlock x:Name="VoucherLabel" VerticalAlignment="Center" Margin="0,0,12,0"
+                                           FontSize="13" Foreground="{DynamicResource FgBrush}"/>
+                                <TextBox x:Name="VoucherBox" Width="156" Height="36" VerticalContentAlignment="Center"
+                                         FontFamily="{DynamicResource MonoFont}" Background="{DynamicResource BgBrush}"
+                                         Foreground="{DynamicResource FgBrush}" CaretBrush="{DynamicResource FgBrush}"
+                                         BorderBrush="{DynamicResource LineBrush}" Padding="8,4" TextChanged="Voucher_Changed"/>
+                                <Button x:Name="ApplyVoucherButton" Style="{DynamicResource TermButton}" Click="ApplyVoucher_Click"
+                                        Margin="8,0,0,0" Padding="14,5" MinHeight="36"/>
+                            </WrapPanel>
+                            <TextBlock x:Name="VoucherError" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource WarningTextBrush}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </Border>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button x:Name="ShopButton" Style="{DynamicResource TermButton}" Padding="16,8" Click="Shop_Click"/>
+                        <Button x:Name="InstallButton" Style="{DynamicResource TermStageButton}" Tag="ativo" Padding="20,9"
+                                FontWeight="Bold" Click="Install_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="InstallResult" Margin="0,4,0,0" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap"
+                               Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                    <Border Margin="0,10,0,0" Padding="0,9,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
+                        <StackPanel>
+                            <TextBlock x:Name="UndoHeading" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource FgBrush}"/>
+                            <TextBlock x:Name="UndoText" FontSize="13" Margin="0,2,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource BodyDimBrush}"/>
+                        </StackPanel>
+                    </Border>
+                <Expander x:Name="TvExpander" Margin="0,8,0,4" Foreground="{DynamicResource FgBrush}">
                 <Expander.HeaderTemplate>
                     <DataTemplate><TextBlock Text="{Binding}" Style="{DynamicResource DiagSectionTitle}" Margin="0"/></DataTemplate>
                 </Expander.HeaderTemplate>
@@ -137,7 +96,20 @@
                     </StackPanel>
                 </Border>
                 </Expander>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+            <DockPanel x:Name="Features" Grid.Column="2" Background="{DynamicResource BgBrush}" Visibility="Collapsed">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <Button x:Name="FeaturesBack" DockPanel.Dock="Right" Style="{DynamicResource TermButton}" Click="FeaturesBack_Click"/>
+                    <TextBlock x:Name="FeaturesTitle" FontSize="24" FontFamily="{DynamicResource TitleFont}" FontWeight="Bold"
+                               Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </DockPanel>
+                <ScrollViewer x:Name="FeaturesScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="FeatureLines"/>
+                </ScrollViewer>
+            </DockPanel>
         </Grid>
-    </ScrollViewer>
+        <ContentControl x:Name="FlowHost" Visibility="Collapsed" MaxWidth="1020"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+    </Grid>
 </UserControl>

@@ -127,10 +127,68 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Config_Click(object sender, RoutedEventArgs e)
+    private void Config_Click(object sender, RoutedEventArgs e) => OpenSettings();
+
+    private SettingsDialog? _settingsPanel;
+    private System.Windows.IInputElement? _settingsPreviousFocus;
+
+    internal void OpenSettings() => ShowSettings(null);
+    private void OpenSettingsThen(Action afterClose) => ShowSettings(afterClose);
+    private void ShowSettings(Action? afterClose)
     {
-        var dlg = new SettingsDialog(_config, _history) { Owner = this };
-        if (dlg.ShowDialog() != true) return;
+        if (_settingsPanel is not null) return;
+        _settingsPreviousFocus = System.Windows.Input.Keyboard.FocusedElement;
+        var dlg = new SettingsDialog(_config, _history);
+        _settingsPanel = dlg;
+        SettingsHost.Content = dlg.TakePanelContent(this);
+        var ownerClosed = false;
+        void OwnerClosed(object? sender, EventArgs e)
+        {
+            ownerClosed = true;
+            dlg.CancelPanel();
+        }
+        Closed += OwnerClosed;
+        dlg.PanelClosed += accepted =>
+        {
+            Closed -= OwnerClosed;
+            SettingsHost.Content = null;
+            SettingsOverlay.Visibility = Visibility.Collapsed;
+            _settingsPanel = null;
+            if (!ownerClosed && _settingsPreviousFocus is System.Windows.IInputElement focus)
+                System.Windows.Input.Keyboard.Focus(focus);
+            _settingsPreviousFocus = null;
+            if (accepted) ApplySettings();
+            if (!ownerClosed) afterClose?.Invoke();
+        };
+        SettingsOverlay.Visibility = Visibility.Visible;
+        System.Windows.Input.KeyboardNavigation.SetTabNavigation(SettingsHost,
+            System.Windows.Input.KeyboardNavigationMode.Cycle);
+        System.Windows.Input.KeyboardNavigation.SetControlTabNavigation(SettingsHost,
+            System.Windows.Input.KeyboardNavigationMode.Cycle);
+        if (IsActive && System.Windows.Input.InputManager.Current.MostRecentInputDevice is System.Windows.Input.MouseDevice
+            && System.Windows.SystemParameters.ClientAreaAnimation && !System.Windows.SystemParameters.HighContrast)
+        {
+            var transform = new System.Windows.Media.TranslateTransform(24, 0);
+            SettingsHost.RenderTransform = transform;
+            transform.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(24, 0, TimeSpan.FromMilliseconds(200))
+                {
+                    EasingFunction = new System.Windows.Media.Animation.CubicEase
+                    { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
+                });
+        }
+        else SettingsHost.RenderTransform = System.Windows.Media.Transform.Identity;
+        SettingsHost.MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
+    }
+
+    private void SettingsBackdrop_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _settingsPanel?.CancelPanel();
+        e.Handled = true;
+    }
+
+    private void ApplySettings()
+    {
         _config.Save();
         // Retenção nova aplica-se já: o histórico relido esconde o que passou
         // do limite, sem esperar pelo próximo scan.

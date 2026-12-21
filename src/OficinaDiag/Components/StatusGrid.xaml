@@ -5,7 +5,9 @@
         <TextBlock x:Name="AttentionHeader" Style="{DynamicResource DiagSectionTitle}" Margin="0,0,0,8"/>
         <Border x:Name="AttentionBox" Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8">
-            <StackPanel x:Name="AttentionList"/>
+            <ScrollViewer MaxHeight="158" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="AttentionList"/>
+            </ScrollViewer>
         </Border>
         <Grid x:Name="CompactGrid">
             <Grid.ColumnDefinitions>
@@ -14,5 +16,17 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
         </Grid>
+        <WrapPanel Margin="0,4,0,0">
+            <Button x:Name="PassedToggle" Style="{DynamicResource TermButton}" Padding="10,4" MinHeight="34" Click="Passed_Click">
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="M1,7 L5,11 L13,2" Stroke="{DynamicResource SuccessTextBrush}" StrokeThickness="2" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PassedSummary" Margin="8,0,12,0" Foreground="{DynamicResource FgBrush}"/>
+                    <TextBlock x:Name="PassedAction" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="MeasurementsToggle" Style="{DynamicResource TermButton}" Padding="10,4" MinHeight="34" Click="Measurements_Click"/>
+        </WrapPanel>
+        <UniformGrid x:Name="PassedItems" Columns="3" Margin="0,8,0,0" Visibility="Collapsed"/>
+        <UniformGrid x:Name="MeasurementItems" Columns="3" Margin="0,8,0,0" Visibility="Collapsed"/>
     </StackPanel>
 </UserControl>

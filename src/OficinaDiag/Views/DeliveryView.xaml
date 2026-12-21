@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid x:Name="LayoutRoot" MaxWidth="1160" Margin="28,20" SizeChanged="LayoutRoot_SizeChanged">
+        <Grid x:Name="LayoutRoot" MaxWidth="1160" Margin="22,14" SizeChanged="LayoutRoot_SizeChanged">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="MainColumn" Width="*"/>
                 <ColumnDefinition x:Name="GapColumn" Width="28"/>
@@ -19,9 +19,9 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Border Width="58" Height="58" CornerRadius="14" Background="{DynamicResource AccentSoftBrush}">
+                    <Border Width="48" Height="48" CornerRadius="14" Background="{DynamicResource AccentSoftBrush}">
                         <TextBlock Text="↔" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                   FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
                     </Border>
                     <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
@@ -31,7 +31,7 @@
                     </StackPanel>
                 </Grid>
 
-                <Border Margin="0,16,0,0" CornerRadius="8" Padding="0"
+                <Border Margin="0,12,0,0" CornerRadius="8" Padding="0"
                         Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                     <StackPanel>
@@ -51,7 +51,7 @@
                     </StackPanel>
                 </Border>
 
-                <WrapPanel Margin="0,16,0,8" VerticalAlignment="Center">
+                <WrapPanel Margin="0,10,0,4" VerticalAlignment="Center">
                     <Button x:Name="DeliverButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
                             Padding="22,10" FontWeight="Bold" Click="Deliver_Click"/>
                     <TextBlock x:Name="DeliverHint" VerticalAlignment="Center" Margin="10,0,0,4"

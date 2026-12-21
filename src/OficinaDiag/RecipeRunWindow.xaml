@@ -23,10 +23,11 @@
         <DockPanel x:Name="MainDock">
             <!-- cabeçalho: título, aparelho com serial mascarado, duração -->
             <StackPanel DockPanel.Dock="Top">
+                <UniformGrid x:Name="CorujaSteps" Columns="4" Visibility="Collapsed" Margin="0,0,0,18"/>
                 <TextBlock Text="{Binding Title}" FontSize="15" Foreground="{DynamicResource FgBrush}"/>
                 <TextBlock Text="{Binding DeviceLine}" FontFamily="{DynamicResource MonoFont}" FontSize="12"/>
-                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding EstimatedLine}" Margin="0,2,0,6"/>
+                <TextBlock x:Name="RecipeSummary" Text="{Binding Summary}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="EstimatedLineText" Text="{Binding EstimatedLine}" Margin="0,2,0,6"/>
                 <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource FailBrush}"
                            TextWrapping="Wrap" Margin="0,2,0,4"
                            Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}"/>
@@ -35,6 +36,7 @@
             <!-- botões por estado — o code-behind dá-lhes texto e visibilidade -->
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
                         Margin="0,14,0,0">
+                <Button x:Name="CorujaBackBtn" Click="CorujaBack_Click" Margin="0,0,10,0" Visibility="Collapsed"/>
                 <Button x:Name="LogBtn" Click="Log_Click" Margin="0,0,10,0"/>
                 <Button x:Name="SupportBtn" Click="Support_Click" Margin="0,0,10,0"/>
                 <Button x:Name="RetryBtn" Click="Retry_Click" Margin="0,0,10,0"/>
@@ -48,8 +50,16 @@
                 <StackPanel>
                     <!-- inputs -->
                     <StackPanel x:Name="InputsPanel" Visibility="{Binding IsInputs, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding InputsHint}" TextWrapping="Wrap"/>
-                        <ItemsControl ItemsSource="{Binding InputRows}" Margin="0,6,0,0">
+                        <StackPanel x:Name="CorujaIntro" Visibility="Collapsed" Margin="0,14,0,0">
+                            <TextBlock x:Name="CorujaIntroTitle" FontSize="24" FontFamily="{DynamicResource TitleFont}"
+                                       FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="CorujaIntroBody" FontSize="15" LineHeight="22" TextWrapping="Wrap" Margin="0,8,0,12"/>
+                            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="16,12">
+                                <TextBlock x:Name="CorujaIntroHint" FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock x:Name="InputsHintText" Text="{Binding InputsHint}" TextWrapping="Wrap"/>
+                        <ItemsControl x:Name="RecipeInputs" ItemsSource="{Binding InputRows}" Margin="0,6,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Margin="0,3,0,3">
@@ -61,7 +71,7 @@
                                                      Visibility="{Binding IsNotSensitive, Converter={StaticResource BoolToVis}}"
                                                      Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource FgBrush}"
                                                      BorderBrush="{DynamicResource LineBrush}" CaretBrush="{DynamicResource FgBrush}"/>
-                                            <PasswordBox Tag="{Binding}" PasswordChanged="SensitivePassword_Changed"
+                                            <PasswordBox Tag="{Binding}" Loaded="SensitivePassword_Loaded" PasswordChanged="SensitivePassword_Changed"
                                                          Visibility="{Binding IsSensitive, Converter={StaticResource BoolToVis}}"
                                                          Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource FgBrush}"
                                                          BorderBrush="{DynamicResource LineBrush}" CaretBrush="{DynamicResource FgBrush}"/>
@@ -87,7 +97,8 @@
                         <!-- ligação à Coruja Família: um único código em vez de
                              URL/chave/identificador — os campos manuais ficam
                              só no perfil Técnico (nem chegam a esta janela) -->
-                        <StackPanel Visibility="{Binding UsesFamilySetupCode, Converter={StaticResource BoolToVis}}"
+                        <TextBlock x:Name="CorujaOffline" FontSize="14" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,12,0,0"/>
+                        <StackPanel x:Name="FamilyCodePanel" Visibility="{Binding UsesFamilySetupCode, Converter={StaticResource BoolToVis}}"
                                     Margin="0,6,0,3">
                             <TextBlock Text="{Binding FamilySetupCodeLabel}" Margin="0"/>
                             <TextBox Text="{Binding FamilySetupCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -142,7 +153,12 @@
                     </Border>
 
                     <!-- pré-verificações + passos: plano, a correr e fim partilham a lista -->
-                    <StackPanel Visibility="{Binding ShowSteps, Converter={StaticResource BoolToVis}}">
+                    <TextBlock x:Name="CorujaPlan" FontSize="16" LineHeight="24" FontWeight="SemiBold" Margin="0,12" Padding="18"
+                               Foreground="{DynamicResource WarningTextBrush}" Background="{DynamicResource WarnSoftBrush}"
+                               TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <TextBlock x:Name="CorujaProgress" FontSize="16" FontWeight="SemiBold" Margin="0,12" TextWrapping="Wrap"
+                               Foreground="{DynamicResource FgBrush}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                    <StackPanel x:Name="StepsDetail" Visibility="{Binding ShowSteps, Converter={StaticResource BoolToVis}}">
                         <ItemsControl ItemsSource="{Binding PrecheckRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>

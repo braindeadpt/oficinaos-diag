@@ -5,7 +5,10 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
         FontFamily="{DynamicResource UiFont}">
-    <DockPanel Margin="22">
+    <DockPanel Margin="18,12">
+        <DockPanel.Resources>
+            <BooleanToVisibilityConverter x:Key="FailedVisibility"/>
+        </DockPanel.Resources>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="DoneButton" IsDefault="True" Style="{DynamicResource TermStageButton}" Tag="ativo"
                     Padding="24,10" Click="Done_Click"/>
@@ -16,9 +19,14 @@
                 <TextBlock x:Name="IntroText" Margin="0,8,0,14" FontSize="13" LineHeight="20" TextWrapping="Wrap"
                            Foreground="{DynamicResource BodyDimBrush}"/>
                 <ItemsControl x:Name="ProofItems">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Margin="0,0,0,12" Padding="14,12" CornerRadius="8"
+                            <Border Margin="0,0,8,8" Padding="12,9" CornerRadius="8"
                                     Background="{DynamicResource PanelBrush}"
                                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                                 <StackPanel>
@@ -37,13 +45,12 @@
                                                      IsChecked="{Binding Untested, Mode=TwoWay}" Margin="0,0,0,4"
                                                      Foreground="{DynamicResource FgBrush}"/>
                                     </WrapPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
-                                                IsEnabled="{Binding Failed}">
+                                    <DockPanel Margin="0,4,0,0" Visibility="{Binding Failed, Converter={StaticResource FailedVisibility}}">
                                         <TextBlock Text="{Binding MotiveLabel}" VerticalAlignment="Center" Margin="0,0,8,0"
                                                    FontSize="12" Foreground="{DynamicResource DimBrush}"/>
                                         <ComboBox ItemsSource="{Binding MotiveTexts}" SelectedIndex="{Binding MotiveIndex, Mode=TwoWay}"
-                                                  Width="310" Style="{DynamicResource TermCombo}"/>
-                                    </StackPanel>
+                                                  Style="{DynamicResource TermCombo}"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

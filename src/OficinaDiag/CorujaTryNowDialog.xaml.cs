@@ -51,8 +51,28 @@ public sealed partial class CorujaTryNowDialog : Window
         return result;
     }
 
+    private TaskCompletionSource<bool>? _embeddedCompletion;
+    internal void DismissEmbedded()
+    {
+        if (_embeddedCompletion?.TrySetResult(false) == true) Close();
+    }
+
+    internal Task<bool> ShowEmbeddedAsync(Action<FrameworkElement> show)
+    {
+        _embeddedCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var content = Content as FrameworkElement ?? throw new InvalidOperationException();
+        Content = null;
+        var host = new System.Windows.Controls.ContentControl { Content = content };
+        foreach (System.Collections.DictionaryEntry entry in Resources)
+            host.Resources[entry.Key] = entry.Value;
+        try { show(host); }
+        catch { Close(); throw; }
+        return _embeddedCompletion.Task;
+    }
+
     private void Done_Click(object sender, RoutedEventArgs e)
     {
+        if (_embeddedCompletion is not null) { if (_embeddedCompletion.TrySetResult(true)) Close(); return; }
         DialogResult = true;
         Close();
     }

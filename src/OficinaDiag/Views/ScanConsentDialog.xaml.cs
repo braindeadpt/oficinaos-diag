@@ -11,6 +11,8 @@ namespace OficinaDiag.Views;
 public partial class ScanConsentDialog : Window
 {
     private readonly UserProfile _profile;
+    private bool _embedded, _finished;
+    internal event Action<bool>? PanelClosed;
 
     public ScanConsentDialog(UserProfile profile)
     {
@@ -18,7 +20,7 @@ public partial class ScanConsentDialog : Window
         InitializeComponent();
         ApplyStrings();
         L10n.Changed += ApplyStrings;
-        Closed += (_, _) => L10n.Changed -= ApplyStrings;
+        Closed += (_, _) => Release();
     }
 
     private void ApplyStrings()
@@ -35,7 +37,35 @@ public partial class ScanConsentDialog : Window
         AutomationProperties.SetName(NoButton, NoButton.Content?.ToString() ?? "");
     }
 
-    private void Yes_Click(object sender, RoutedEventArgs e) => DialogResult = true;
+    internal FrameworkElement TakePanelContent()
+    {
+        if (Content is not FrameworkElement panel)
+            throw new InvalidOperationException("Conteúdo indisponível.");
+        Content = null;
+        panel.Resources.MergedDictionaries.Add(Resources);
+        _embedded = true;
+        return panel;
+    }
 
-    private void No_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void Release() => L10n.Changed -= ApplyStrings;
+
+    internal void CancelPanel() => Finish(false);
+
+    private void Finish(bool accepted)
+    {
+        if (_finished) return;
+        _finished = true;
+        if (!_embedded)
+        {
+            DialogResult = accepted;
+            return;
+        }
+        Release();
+        try { PanelClosed?.Invoke(accepted); }
+        finally { Close(); }
+    }
+
+    private void Yes_Click(object sender, RoutedEventArgs e) => Finish(true);
+
+    private void No_Click(object sender, RoutedEventArgs e) => Finish(false);
 }
