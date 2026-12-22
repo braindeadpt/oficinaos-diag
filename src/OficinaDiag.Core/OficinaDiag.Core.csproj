@@ -50,4 +50,9 @@
     <EmbeddedResource Include="Recipes\Embedded\*.json" />
   </ItemGroup>
 
+  <!-- traduções embutidas por língua (pt/en/es/fr): carregadas uma vez em memória por L10n -->
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\*.json" />
+  </ItemGroup>
+
 </Project>
