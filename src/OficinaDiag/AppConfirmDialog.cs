@@ -33,6 +33,7 @@ public sealed class AppConfirmDialog : Window
         else
         {
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Topmost = true;
         }
 
         SetResourceReference(BackgroundProperty, "BgBrush");

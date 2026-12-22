@@ -73,7 +73,7 @@ public partial class MainWindow : Window
             var escala = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
             if (!(escala > 0)) escala = 1.0;
             var dpi = 96 * escala;
-            var areas = MonitorRects()
+            var areas = WindowMonitorHelper.EnumerateMonitorRects()
                 .Select(r => new AreaEcra(
                     WindowFit.ParaDip(r.Left, dpi),
                     WindowFit.ParaDip(r.Top, dpi),
