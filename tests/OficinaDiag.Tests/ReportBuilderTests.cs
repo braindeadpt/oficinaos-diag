@@ -14,6 +14,10 @@ public class ReportBuilderTests
         Device = new DeviceIdentity { Brand = "Samsung", Model = "SM-G991B", Os = "Android", OsVersion = "14", Serial = "R5X" },
     };
 
+    // HtmlEncode codifica acentos como entidades numéricas — os asserts de
+    // conteúdo comparam o texto descodificado; o selo verifica o HTML cru.
+    private static string Dec(string html) => System.Net.WebUtility.HtmlDecode(html);
+
     [Fact]
     public void RelatorioClienteTraduzValoresENomeComercial()
     {
@@ -44,7 +48,7 @@ public class ReportBuilderTests
         Assert.DoesNotContain("<div class=\"photos\">", html);
         // As duas vistas do relatório dizem-no: tinham ciclos de fotos
         // duplicados e a contagem existia só numa.
-        Assert.Contains("1 foto(s) do levantamento não puderam ser incluídas", ReportBuilder.ToClientHtml(r));
+        Assert.Contains("1 foto(s) do levantamento não puderam ser incluídas", Dec(ReportBuilder.ToClientHtml(r)));
     }
 
     [Fact]
@@ -272,17 +276,21 @@ public class ReportBuilderTests
 
         var es = ReportBuilder.ToClientHtml(r, disclosure, comparison: null, lang: "es");
         Assert.Contains("<html lang=\"es\">", es);
-        Assert.Contains("Informe del equipo", es);
-        Assert.Contains("Qué revisamos", es);
-        Assert.Contains("Batería — salud", es);
+        // HtmlEncode codifica acentos como entidades (&#233;) — os asserts de
+        // conteúdo comparam o texto descodificado, o selo verifica o HTML cru.
+        var esTxt = Dec(es);
+        Assert.Contains("Informe del equipo", esTxt);
+        Assert.Contains("Qué revisamos", esTxt);
+        Assert.Contains("Batería — salud", esTxt);
         Assert.True(ReportIntegrity.Verificar(es).Ok);
 
         var fr = ReportBuilder.ToClientHtml(r, disclosure, comparison: null, lang: "fr");
         Assert.Contains("<html lang=\"fr\">", fr);
-        Assert.Contains("Rapport de l'appareil", fr);
-        Assert.Contains("Ce que nous avons vérifié", fr);
-        Assert.Contains("Batterie — état de santé", fr);
-        Assert.Contains("Problème", fr);
+        var frTxt = Dec(fr);
+        Assert.Contains("Rapport de l'appareil", frTxt);
+        Assert.Contains("Ce que nous avons vérifié", frTxt);
+        Assert.Contains("Batterie — état de santé", frTxt);
+        Assert.Contains("Problème", frTxt);
         Assert.True(ReportIntegrity.Verificar(fr).Ok);
     }
 
@@ -327,6 +335,10 @@ public class ReportBuilderMaintenanceTests
         Platform = "android",
         Device = new DeviceIdentity { Brand = "Samsung", Model = "SM-G991B", Os = "Android", OsVersion = "14", Serial = "R5X" },
     };
+
+    // HtmlEncode codifica acentos como entidades numéricas — os asserts de
+    // conteúdo comparam o texto descodificado; o selo verifica o HTML cru.
+    private static string Dec(string html) => System.Net.WebUtility.HtmlDecode(html);
 
     private static OficinaDiag.Maintenance.MaintenanceReport Cleanup() =>
         OficinaDiag.Maintenance.MaintenanceReport.Build(
@@ -380,7 +392,7 @@ public class ReportBuilderMaintenanceTests
     {
         var r = Sample();
         r.Maintenance = Cleanup();
-        var html = ReportBuilder.ToClientHtml(r);
+        var html = Dec(ReportBuilder.ToClientHtml(r));
         Assert.Contains("Manutenção realizada", html);
         Assert.Contains("Feito", html);
         Assert.Contains("Parcial", html);
@@ -390,7 +402,7 @@ public class ReportBuilderMaintenanceTests
     public void ToClientHtml_SemManutencao_NaoTemSecao()
     {
         var html = ReportBuilder.ToClientHtml(Sample());
-        Assert.DoesNotContain("Manutenção realizada", html);
+        Assert.DoesNotContain("Manutenção realizada", Dec(html));
     }
 
     [Fact]
