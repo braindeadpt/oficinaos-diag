@@ -23,7 +23,14 @@ public sealed class ClientPreviewDialog : Window
     private readonly CheckBox _photos = new() { Content = L10n.T("share.photos") };
     private readonly CheckBox _restricted = new() { Content = L10n.T("share.restricted") };
     private readonly CheckBox _includeComparison = new() { Content = L10n.T("share.comparison"), IsChecked = true };
-    private string? _lastTempPreviewPath;
+    private readonly TextBlock _openError = new()
+    {
+        FontSize = 12,
+        Margin = new Thickness(0, 6, 0, 0),
+        TextWrapping = TextWrapping.Wrap,
+        Visibility = Visibility.Collapsed,
+    };
+    private readonly List<string> _tempPreviewPaths = [];
 
     public string Html { get; private set; } = "";
 
@@ -60,6 +67,9 @@ public sealed class ClientPreviewDialog : Window
         };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
         options.Children.Add(hint);
+
+        _openError.SetResourceReference(TextBlock.ForegroundProperty, "FailBrush");
+        options.Children.Add(_openError);
 
         var checks = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };
         options.Children.Add(checks);
@@ -139,6 +149,7 @@ public sealed class ClientPreviewDialog : Window
 
         Content = root;
         Loaded += (_, _) => Refresh();
+        Closed += (_, _) => ScheduleTempCleanup();
     }
 
     private void Refresh()
@@ -160,19 +171,51 @@ public sealed class ClientPreviewDialog : Window
     private void OpenInBrowser()
     {
         if (string.IsNullOrEmpty(Html)) Refresh();
+        _openError.Visibility = Visibility.Collapsed;
+        _openError.Text = "";
         try
         {
-            var previous = _lastTempPreviewPath;
             var path = Path.Combine(Path.GetTempPath(), $"oficinadiag-preview-{Guid.NewGuid():N}.html");
             File.WriteAllText(path, Html);
-            _lastTempPreviewPath = path;
+            DeleteOldPreviews();
+            _tempPreviewPaths.Add(path);
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            if (previous is not null)
-            {
-                try { File.Delete(previous); } catch { }
-            }
         }
-        catch { /* ambiente sem associação .html — a pré-visualização nativa continua disponível */ }
+        catch (Exception ex)
+        {
+            Log.AppLog.Write($"ClientPreviewDialog.OpenInBrowser: {ex.Message}");
+            _openError.Text = L10n.F("log.err", ex.Message);
+            _openError.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void DeleteOldPreviews()
+    {
+        for (var i = _tempPreviewPaths.Count - 1; i >= 0; i--)
+        {
+            try
+            {
+                if (File.Exists(_tempPreviewPaths[i])) File.Delete(_tempPreviewPaths[i]);
+                _tempPreviewPaths.RemoveAt(i);
+            }
+            catch { /* navegador ainda a ler o ficheiro — tenta novamente ao fechar */ }
+        }
+    }
+
+    private void ScheduleTempCleanup()
+    {
+        if (_tempPreviewPaths.Count == 0) return;
+        var toDelete = _tempPreviewPaths.ToArray();
+        _tempPreviewPaths.Clear();
+        _ = Task.Run(async () =>
+        {
+            // Margem curta para o navegador acabar de carregar o ficheiro local antes de remover do %TEMP%.
+            await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            foreach (var p in toDelete)
+            {
+                try { if (File.Exists(p)) File.Delete(p); } catch { }
+            }
+        });
     }
 
     private void RenderPreview(ReportBuilder.ClientPreviewData data)

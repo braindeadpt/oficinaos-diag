@@ -1141,7 +1141,7 @@ public static class ReportBuilder
                     s = s.Replace(value!, redactedToken, StringComparison.OrdinalIgnoreCase);
             s = Redactor.RedactText(s, sensitive);
         }
-        return s;
+        return s ?? "";
     }
 
     private static List<KeyValuePair<string, CheckResult>> SelectClientChecks(DeviceReport r, ClientDisclosure disclosure) =>
