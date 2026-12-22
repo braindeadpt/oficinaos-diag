@@ -36,6 +36,32 @@ public sealed class L10nTests
             "chaves sem tradução: " + string.Join(", ", faltam));
     }
 
+    [Fact]
+    public void ChecklistPorZonasTemTodasAsChavesTraduzidasNasQuatroLinguas()
+    {
+        var chaves = Grading.ZoneChecklist.Items
+            .SelectMany(item => new[] { item.TitleKey, item.HintKey })
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+
+        var anterior = L10n.Current;
+        var faltam = new List<string>();
+        try
+        {
+            foreach (var idioma in new[] { "pt", "en", "es", "fr" })
+            {
+                L10n.Set(idioma);
+                foreach (var chave in chaves)
+                    if (L10n.T(chave) == chave) faltam.Add($"{idioma}:{chave}");
+            }
+        }
+        finally { L10n.Set(anterior); }
+
+        Assert.True(faltam.Count == 0,
+            "chaves do checklist por zonas sem tradução: " + string.Join(", ", faltam));
+    }
+
     /// <summary>
     /// Decisão do dono: o Diag trata a pessoa por «você». Os imperativos de
     /// «tu» são fáceis de reintroduzir porque vários coincidem com a 3ª pessoa

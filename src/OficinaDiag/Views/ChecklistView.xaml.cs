@@ -20,6 +20,9 @@ public sealed partial class ChecklistView : UserControl
     {
         public required ZoneChecklistItem Item { get; init; }
         public required Border Root { get; init; }
+        public required TextBlock Title { get; init; }
+        public required TextBlock Hint { get; init; }
+        public required bool FirstInSection { get; init; }
         public required Button Good { get; init; }
         public required Button Defect { get; init; }
         public required Button NotSeen { get; init; }
@@ -27,6 +30,8 @@ public sealed partial class ChecklistView : UserControl
     }
 
     private readonly List<Row> _rows = [];
+    private TextBlock? _exteriorHeader;
+    private TextBlock? _interiorHeader;
     private readonly Dictionary<string, int> _state = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _notes = new(StringComparer.OrdinalIgnoreCase);
     private DeviceReport? _report;
@@ -121,6 +126,8 @@ public sealed partial class ChecklistView : UserControl
         PhotoButton.Content = L10n.T("chk.zone.photo");
         SaveButton.Content = L10n.T("chk.zone.save");
         ShortcutsText.Text = L10n.T("chk.zone.shortcuts");
+        if (_exteriorHeader is not null) _exteriorHeader.Text = L10n.T("chk.zone.sec.exterior");
+        if (_interiorHeader is not null) _interiorHeader.Text = L10n.T("chk.zone.sec.interior");
         SaleBox.Content = new TextBlock
         {
             Text = L10n.T("chk.zone.sale"),
@@ -139,20 +146,49 @@ public sealed partial class ChecklistView : UserControl
     {
         ZonesPanel.Children.Clear();
         _rows.Clear();
-        foreach (var item in ZoneChecklist.Items)
+        _exteriorHeader = AddSectionHeader(first: true);
+        AddSectionRows(ZoneChecklist.ExteriorItems);
+        _interiorHeader = AddSectionHeader(first: false);
+        AddSectionRows(ZoneChecklist.InteriorItems);
+    }
+
+    private TextBlock AddSectionHeader(bool first)
+    {
+        var label = new TextBlock
         {
-            var row = BuildRow(item, ZonesPanel.Children.Count > 0);
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+        };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
+        var header = new Border
+        {
+            Padding = new Thickness(14, 8, 14, 8),
+            BorderThickness = new Thickness(0, first ? 0 : 1, 0, 1),
+            CornerRadius = first ? new CornerRadius(7, 7, 0, 0) : new CornerRadius(0),
+            Child = label,
+        };
+        header.SetResourceReference(Border.BackgroundProperty, "SubtleBrush");
+        header.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        ZonesPanel.Children.Add(header);
+        return label;
+    }
+
+    private void AddSectionRows(ZoneChecklistItem[] items)
+    {
+        for (var i = 0; i < items.Length; i++)
+        {
+            var row = BuildRow(items[i], firstInSection: i == 0);
             ZonesPanel.Children.Add(row.Root);
             _rows.Add(row);
         }
     }
 
-    private Row BuildRow(ZoneChecklistItem item, bool separator)
+    private Row BuildRow(ZoneChecklistItem item, bool firstInSection)
     {
         var root = new Border
         {
             Padding = new Thickness(14, 10, 14, 10),
-            BorderThickness = new Thickness(0, separator ? 1 : 0, 0, 0),
+            BorderThickness = new Thickness(0, firstInSection ? 0 : 1, 0, 0),
             Cursor = Cursors.Hand,
         };
         root.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
@@ -203,6 +239,9 @@ public sealed partial class ChecklistView : UserControl
         {
             Item = item,
             Root = root,
+            Title = title,
+            Hint = hint,
+            FirstInSection = firstInSection,
             Good = good,
             Defect = defect,
             NotSeen = notSeen,
@@ -230,9 +269,8 @@ public sealed partial class ChecklistView : UserControl
 
     private void UpdateRowText(Row row)
     {
-        if (row.Root.Child is not Grid grid || grid.Children[0] is not StackPanel labels) return;
-        ((TextBlock)labels.Children[0]).Text = L10n.T(row.Item.TitleKey);
-        ((TextBlock)labels.Children[1]).Text = L10n.T(row.Item.HintKey);
+        row.Title.Text = L10n.T(row.Item.TitleKey);
+        row.Hint.Text = L10n.T(row.Item.HintKey);
         row.Good.Content = L10n.T("chk.ok");
         row.Defect.Content = L10n.T("chk.fail");
         row.NotSeen.Content = L10n.T("chk.na");
@@ -300,14 +338,18 @@ public sealed partial class ChecklistView : UserControl
     private void PaintRow(Row row)
     {
         var state = _state.GetValueOrDefault(row.Item.Key);
+        var criticalDefect = row.Item.Weight >= 2 && state == ChecklistMarks.Defect;
         PaintMark(row.Good, state == ChecklistMarks.Good, "PassBrush");
-        PaintMark(row.Defect, state == ChecklistMarks.Defect, "WarnBrush");
+        PaintMark(row.Defect, state == ChecklistMarks.Defect,
+            row.Item.Weight >= 2 ? "FailBrush" : "WarnBrush");
         PaintNeutral(row.NotSeen, state == ChecklistMarks.NotSeen);
         PaintNeutral(row.NotApplicable, state == ChecklistMarks.NotApplicable);
+        row.Hint.SetResourceReference(TextBlock.ForegroundProperty,
+            criticalDefect ? "FailBrush" : "DimBrush");
 
         var selected = _rows.IndexOf(row) == _selectedIndex;
         row.Root.BorderThickness = new Thickness(selected ? 3 : 0,
-            _rows.IndexOf(row) == 0 ? 0 : 1, 0, 0);
+            row.FirstInSection ? 0 : 1, 0, 0);
         row.Root.BorderBrush = selected
             ? (Brush)FindResource("AccentTextBrush")
             : (Brush)FindResource("LineBrush");
@@ -366,7 +408,7 @@ public sealed partial class ChecklistView : UserControl
         }
         var grade = GradeCalculator.Aspect(marks);
         AspectGradeText.Text = L10n.F("chk.zone.aspect", grade.Letter);
-        var missing = ZoneChecklist.Items.Length - ZoneChecklist.EvaluatedCount(_state);
+        var missing = ZoneChecklist.ExteriorItems.Length - ZoneChecklist.EvaluatedExteriorCount(_state);
         var note = _rows.Select(r => r.Item.Key)
             .Where(k => _state.GetValueOrDefault(k) == ChecklistMarks.Defect)
             .Select(k => _notes.TryGetValue(k, out var n) ? n.Trim() : "")
@@ -374,6 +416,10 @@ public sealed partial class ChecklistView : UserControl
         AspectDetailText.Text = note ?? (missing > 0
             ? L10n.F("chk.zone.aspect.missing", missing)
             : L10n.T("chk.zone.aspect.done"));
+        var hasCriticalDefect = _rows.Any(r =>
+            r.Item.Weight >= 2 && _state.GetValueOrDefault(r.Item.Key) == ChecklistMarks.Defect);
+        CriticalAlertText.Text = hasCriticalDefect ? L10n.T("chk.zone.liquid.alert") : "";
+        CriticalAlertText.Visibility = hasCriticalDefect ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RefreshMarkers()

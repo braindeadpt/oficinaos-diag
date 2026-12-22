@@ -116,10 +116,34 @@ public sealed class DGUXFoundationTests
     [Fact]
     public void ChecklistPorZonasTemSeteZonasExterioresUnicas()
     {
-        Assert.Equal(7, ZoneChecklist.Items.Length);
-        Assert.Equal(7, ZoneChecklist.Items.Select(i => i.Zone).Distinct().Count());
+        Assert.Equal(7, ZoneChecklist.ExteriorItems.Length);
+        Assert.Equal(7, ZoneChecklist.ExteriorItems.Select(i => i.Zone).Distinct().Count());
         Assert.Equal(ZoneMap.AspectZones.OrderBy(z => z),
-            ZoneChecklist.Items.Select(i => i.Zone).OrderBy(z => z));
+            ZoneChecklist.ExteriorItems.Select(i => i.Zone).OrderBy(z => z));
+    }
+
+    [Fact]
+    public void ChecklistPorZonasCobreTodosOsDozeItensDoGraderComMesmoPeso()
+    {
+        Assert.Equal(Grader.ChecklistItems.Length, ZoneChecklist.Items.Length);
+        Assert.Equal(ZoneChecklist.ExteriorItems.Length + ZoneChecklist.InteriorItems.Length,
+            ZoneChecklist.Items.Length);
+        Assert.All(ZoneChecklist.ExteriorItems, item => Assert.True(item.IsExterior));
+        Assert.All(ZoneChecklist.InteriorItems, item =>
+        {
+            Assert.False(item.IsExterior);
+            Assert.Equal(DeviceZone.Interior, item.Zone);
+        });
+
+        var graderWeights = Grader.ChecklistItems.ToDictionary(i => i.Key, i => i.Weight, StringComparer.Ordinal);
+        var zoneWeights = ZoneChecklist.Items.ToDictionary(i => i.Key, i => i.Weight, StringComparer.Ordinal);
+        Assert.Equal(graderWeights.Count, zoneWeights.Count);
+        foreach (var (key, weight) in graderWeights)
+        {
+            Assert.True(zoneWeights.TryGetValue(key, out var zoneWeight), $"falta item no redesenho: {key}");
+            Assert.Equal(weight, zoneWeight);
+            Assert.Equal(ZoneMap.ForTest(key), ZoneChecklist.Items.Single(i => i.Key == key).Zone);
+        }
     }
 
     [Fact]
