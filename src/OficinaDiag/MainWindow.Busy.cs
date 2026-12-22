@@ -37,8 +37,7 @@ public partial class MainWindow
         // ecrãs — sobretudo Estado → «Repetir diagnóstico» — a barra partilhada
         // é a única prova de vida; sem ela um bugreport consentido parecia
         // congelar a janela durante minutos.
-        var homeHandlesOperation = RedesignShell.Visibility == Visibility.Visible
-            && HomeScreen.Visibility == Visibility.Visible;
+        var homeHandlesOperation = HomeScreen.Visibility == Visibility.Visible;
         BusyBar.Visibility = homeHandlesOperation ? Visibility.Collapsed : Visibility.Visible;
         HomeScreen.SetOperation(true, text);
         Workspace.IsEnabled = HomeScreen.Visibility == Visibility.Visible;
@@ -82,7 +81,7 @@ public partial class MainWindow
         _opCts = null;
         _busy = false;
         Workspace.IsEnabled = true;
-        RedesignNav.IsEnabled = true;
+        RedesignNav.IsEnabled = !HasInteractive;
         DeviceSelector.IsEnabled = true;
 
         SelectDevice(_current, announce: false);
@@ -168,7 +167,6 @@ public partial class MainWindow
     private IEnumerable<Button> BusyBlockedButtons()
     {
         yield return ScanButton;
-        yield return RescanButton;
         yield return TestButton;
         yield return BenchButton;
         yield return PerfButton;
@@ -178,12 +176,6 @@ public partial class MainWindow
         yield return ChecklistButton;
         yield return ServiceButton;
         yield return CompareButton;
-        yield return LabelButton;
-        yield return ClientButton;
-        yield return ExportButton;
-        yield return SendButton;
-        yield return AiButton;
         yield return MaintenanceAiButton;
-        yield return InsuranceButton;
     }
 }

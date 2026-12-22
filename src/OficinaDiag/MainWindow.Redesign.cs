@@ -63,6 +63,7 @@ public partial class MainWindow : Window
             if (tab == "estado") { ShowRedesign(); return; }
             if (tab == "resolver") { ShowResolver(); return; }
             if (tab == "instalar") { ShowInstall(); return; }
+            if (tab == "bancada") { ShowWorkbench(); return; }
             else if (tab == "entregar") ShowDelivery();
         };
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
@@ -90,13 +91,13 @@ public partial class MainWindow : Window
             else if (next == "inspect") ShowZoneChecklist();
             else if (next == "rescan") StartReading();
             else if (next == "client") ShowCustomerMode();
-            else Client_Click(ClientButton, new RoutedEventArgs());
+            else Client_Click(this, new RoutedEventArgs());
         };
-        StateScreen.RepairRequested += (_, _) => Send_Click(SendButton, new RoutedEventArgs());
-        StateScreen.SaveRequested += (_, _) => Export_Click(ExportButton, new RoutedEventArgs());
+        StateScreen.RepairRequested += (_, _) => Send_Click(this, new RoutedEventArgs());
+        StateScreen.SaveRequested += (_, _) => Export_Click(this, new RoutedEventArgs());
         StateScreen.RescanRequested += (_, _) => RescanFromState();
-        StateScreen.WorkbenchRequested += (_, _) => ShowLegacyStage(PipelineStage.Diagnosticar);
-        StateScreen.AiRequested += (_, _) => Ai_Click(AiButton, new RoutedEventArgs());
+        StateScreen.WorkbenchRequested += (_, _) => ShowWorkbench();
+        StateScreen.AiRequested += (_, _) => Ai_Click(this, new RoutedEventArgs());
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
         {
@@ -125,9 +126,9 @@ public partial class MainWindow : Window
         DeliveryScreen.NextDeviceRequested += (_, _) => EndSession();
         DeliveryScreen.DeliverRequested += (_, _) => MarkDelivered();
         DeliveryScreen.QrRequested += (_, _) => ShowReportQr();
-        DeliveryScreen.ExportRequested += (_, _) => Client_Click(ClientButton, new RoutedEventArgs());
-        DeliveryScreen.LabelRequested += (_, _) => Label_Click(LabelButton, new RoutedEventArgs());
-        DeliveryScreen.InsuranceRequested += (_, _) => Insurance_Click(InsuranceButton, new RoutedEventArgs());
+        DeliveryScreen.ExportRequested += (_, _) => Client_Click(this, new RoutedEventArgs());
+        DeliveryScreen.LabelRequested += (_, _) => Label_Click(this, new RoutedEventArgs());
+        DeliveryScreen.InsuranceRequested += (_, _) => Insurance_Click(this, new RoutedEventArgs());
         StateScreen.LogRefreshRequested += (_, _) => StateScreen.SetLogText(Console.Text);
         StateScreen.TestRequested += (_, item) =>
         {
@@ -242,19 +243,19 @@ public partial class MainWindow : Window
     private void ShowInstall()
     {
         _zoneChecklistOpen = false;
-        RedesignShell.Visibility = Visibility.Visible;
-        LegacyShell.Visibility = Visibility.Collapsed;
         StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
         ChecklistScreen.Visibility = Visibility.Collapsed;
         ResolverScreen.Visibility = Visibility.Collapsed;
         DeliveryScreen.Visibility = Visibility.Collapsed;
+        WorkbenchScreen.Visibility = Visibility.Collapsed;
         InstallScreen.Visibility = Visibility.Visible;
         var installPlan = InstallPlanner.Build(_report);
         InstallScreen.SetPlan(installPlan);
         InstallScreen.SetAccess(_config.GetShopToken() is not null);
         _ = UpdateCorujaCompatAsync(installPlan);
+        RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
         RedesignNav.DeviceName = _report is not null ? DeviceStatePresenter.Build(_report).DeviceName : "";
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "instalar";
@@ -304,8 +305,7 @@ public partial class MainWindow : Window
     private void ShowRedesign()
     {
         _zoneChecklistOpen = false;
-        RedesignShell.Visibility = Visibility.Visible;
-        LegacyShell.Visibility = Visibility.Collapsed;
+        WorkbenchScreen.Visibility = Visibility.Collapsed;
         StopTelemetry();
         UpdateRedesignReport();
     }
@@ -321,8 +321,6 @@ public partial class MainWindow : Window
         }
         if (!EnsureChecklistReport() || _report is null) return;
         _zoneChecklistOpen = true;
-        RedesignShell.Visibility = Visibility.Visible;
-        LegacyShell.Visibility = Visibility.Collapsed;
         StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
@@ -330,8 +328,10 @@ public partial class MainWindow : Window
         ResolverScreen.Visibility = Visibility.Collapsed;
         DeliveryScreen.Visibility = Visibility.Collapsed;
         InstallScreen.Visibility = Visibility.Collapsed;
+        WorkbenchScreen.Visibility = Visibility.Collapsed;
         var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
         ChecklistScreen.SetReport(_report, family);
+        RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
         RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
         RedesignNav.DeviceStatus = L10n.T("chk.title");
         RedesignNav.CurrentTab = "estado";
@@ -350,8 +350,6 @@ public partial class MainWindow : Window
     private void ShowResolver()
     {
         _zoneChecklistOpen = false;
-        RedesignShell.Visibility = Visibility.Visible;
-        LegacyShell.Visibility = Visibility.Collapsed;
         StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
@@ -359,10 +357,12 @@ public partial class MainWindow : Window
         ResolverScreen.Visibility = Visibility.Visible;
         DeliveryScreen.Visibility = Visibility.Collapsed;
         InstallScreen.Visibility = Visibility.Collapsed;
+        WorkbenchScreen.Visibility = Visibility.Collapsed;
         var canApply = CanUseDevice && _current?.Kind == DeviceKind.Android;
         ResolverScreen.SetContext(_statePresentation, _report);
         ResolverScreen.SetPlan(ResolutionPlanner.Build(_report),
             _profile == UserProfile.Tecnico, canApply, _report is not null);
+        RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();
@@ -374,8 +374,6 @@ public partial class MainWindow : Window
     private void ShowDelivery()
     {
         _zoneChecklistOpen = false;
-        RedesignShell.Visibility = Visibility.Visible;
-        LegacyShell.Visibility = Visibility.Collapsed;
         StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
@@ -383,6 +381,8 @@ public partial class MainWindow : Window
         ResolverScreen.Visibility = Visibility.Collapsed;
         DeliveryScreen.Visibility = Visibility.Visible;
         InstallScreen.Visibility = Visibility.Collapsed;
+        WorkbenchScreen.Visibility = Visibility.Collapsed;
+        RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
 
         DeviceReport? previous = null;
         if (_report?.Device.Serial is { Length: > 0 } serial)
@@ -451,13 +451,36 @@ public partial class MainWindow : Window
         });
     }
 
-    private void ShowLegacyStage(PipelineStage stage, string? redesignTab = null)
+    /// <summary>Abre a Bancada Técnica integrada dentro do shell do redesenho.</summary>
+    private void ShowWorkbench(bool focusCompare = false)
     {
-        if (redesignTab is not null) RedesignNav.CurrentTab = redesignTab;
-        SelectStage(stage);
-        RedesignShell.Visibility = Visibility.Collapsed;
-        LegacyShell.Visibility = Visibility.Visible;
+        _zoneChecklistOpen = false;
+        HomeScreen.Visibility = Visibility.Collapsed;
+        StateScreen.Visibility = Visibility.Collapsed;
+        ChecklistScreen.Visibility = Visibility.Collapsed;
+        ResolverScreen.Visibility = Visibility.Collapsed;
+        DeliveryScreen.Visibility = Visibility.Collapsed;
+        InstallScreen.Visibility = Visibility.Collapsed;
+        WorkbenchScreen.Visibility = Visibility.Visible;
+        RedesignNav.SetPersonal(_profile == UserProfile.Particular);
+        RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
+        if (_report is not null)
+            RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
+        RedesignNav.DeviceStatus = ConnectedText();
+        RedesignNav.CurrentTab = "bancada";
+        RedesignNav.Visibility = Visibility.Visible;
+        SyncStageVisibility();
         SyncTelemetry();
+        if (focusCompare) CompareCard.BringIntoView();
+        else WorkbenchScreen.ScrollToTop();
+    }
+
+    private void WorkbenchBack_Click(object sender, RoutedEventArgs e)
+    {
+        ShowRedesign();
+        // Um aparelho ligado enquanto a bancada estava aberta não teve o
+        // diagnóstico automático agendado — reavalia-se ao regressar.
+        if (_current is not null) MaybeQueueAutoScan(_current);
     }
 
     /// <summary>Mostra Início até haver relatório; depois mostra o Estado do relatório atual.</summary>
@@ -465,6 +488,7 @@ public partial class MainWindow : Window
     {
         UpdateSessionBar();
         RedesignNav.SetPersonal(_profile == UserProfile.Particular);
+        RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
         RedesignHeader.ShowClientAvailable = _report is not null && _profile != UserProfile.Particular;
         if (_report is null)
         {
@@ -476,6 +500,7 @@ public partial class MainWindow : Window
             ResolverScreen.Visibility = Visibility.Collapsed;
             DeliveryScreen.Visibility = Visibility.Collapsed;
             InstallScreen.Visibility = Visibility.Collapsed;
+            WorkbenchScreen.Visibility = Visibility.Collapsed;
             RedesignNav.Visibility = Visibility.Collapsed;
             return;
         }
@@ -485,6 +510,7 @@ public partial class MainWindow : Window
             HomeScreen.Visibility = Visibility.Collapsed;
             StateScreen.Visibility = Visibility.Collapsed;
             ChecklistScreen.Visibility = Visibility.Visible;
+            WorkbenchScreen.Visibility = Visibility.Collapsed;
             RedesignNav.DeviceStatus = L10n.T("chk.title");
             RedesignNav.CurrentTab = "estado";
             RedesignNav.Visibility = Visibility.Visible;
@@ -495,6 +521,7 @@ public partial class MainWindow : Window
         ResolverScreen.Visibility = Visibility.Collapsed;
         DeliveryScreen.Visibility = Visibility.Collapsed;
         InstallScreen.Visibility = Visibility.Collapsed;
+        WorkbenchScreen.Visibility = Visibility.Collapsed;
         _statePresentation = DeviceStatePresenter.Build(_report);
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
         var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
@@ -577,7 +604,7 @@ public partial class MainWindow : Window
         // O Início promete — e a maqueta depende — que ligar o cabo chega.
         // Uma tentativa por ligação física evita ciclar scans se o técnico
         // recusar o consentimento do bugreport ou se a recolha falhar.
-        if (!_autoScanAoLigar || RedesignShell.Visibility != Visibility.Visible || EntradaEmCurso) return;
+        if (!_autoScanAoLigar || WorkbenchScreen.Visibility == Visibility.Visible || HasInteractive || EntradaEmCurso) return;
         if (device.State != "ready" || _busy || _scanConsentOpen) return;
         if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
         // A tentativa só se consome dentro do callback, com as guardas todas
@@ -587,7 +614,7 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             if (IsLoaded && _current?.Id == device.Id && !_busy && !_scanConsentOpen
-                && RedesignShell.Visibility == Visibility.Visible && !EntradaEmCurso
+                && WorkbenchScreen.Visibility != Visibility.Visible && !HasInteractive && !EntradaEmCurso
                 && _autoScanAttempted.Add(device.Id))
                 Scan_Click(ScanButton, new RoutedEventArgs());
         }, DispatcherPriority.Background);

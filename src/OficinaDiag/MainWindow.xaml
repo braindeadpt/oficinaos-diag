@@ -13,323 +13,9 @@
     </Window.Resources>
 
     <Grid>
-        <Grid x:Name="LegacyShell" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- header -->
-            <Border Grid.Row="0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
-                    Background="{DynamicResource HeaderBgBrush}" Padding="16,10">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="HeaderTitle" FontFamily="{DynamicResource TitleFont}" FontSize="17"
-                               FontWeight="Bold" Foreground="{DynamicResource HeaderFgBrush}"/>
-                    <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="20,0,0,0"
-                               FontFamily="{DynamicResource UiFont}" FontSize="12"
-                               Foreground="{DynamicResource HeaderDimBrush}"/>
-                    <!-- dois telemóveis na bancada: escolhe qual está ativo -->
-                    <ComboBox x:Name="DeviceSelector" VerticalAlignment="Center"
-                              Margin="16,0,0,0" Visibility="Collapsed"
-                              Style="{DynamicResource TermCombo}"
-                              ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
-                              SelectionChanged="DeviceSelector_Changed">
-                        <!-- rótulo longo não estica o header: corta com reticências -->
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Label}" MaxWidth="210"
-                                           TextTrimming="CharacterEllipsis"
-                                           FontFamily="{DynamicResource UiFont}" FontSize="12"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <!-- instrumento vivo: corrente/tensão/temp/carga enquanto há dispositivo -->
-                    <TextBlock x:Name="TelemetryText" VerticalAlignment="Center" Margin="20,0,0,0"
-                               FontFamily="{DynamicResource MonoFont}" FontSize="12"
-                               Foreground="{DynamicResource HeaderDimBrush}" Text=""/>
-                </StackPanel>
-            </Border>
-
-            <!-- barra de etapas: o pipeline da bancada — o modo do aparelho decide quais aparecem -->
-            <Border Grid.Row="1" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
-                    Background="{DynamicResource HeaderBgBrush}" Padding="16,4">
-                <StackPanel Orientation="Horizontal">
-                    <Button x:Name="StageDiagButton" Style="{DynamicResource TermStageButton}"
-                                  Click="StageDiag_Click"/>
-                    <Button x:Name="StageRepararButton" Style="{DynamicResource TermStageButton}"
-                                  Click="StageReparar_Click" Margin="8,0,0,0"/>
-                    <Button x:Name="StageVerificarButton" Style="{DynamicResource TermStageButton}"
-                                  Click="StageVerificar_Click" Margin="8,0,0,0"/>
-                    <Button x:Name="StageEntregarButton" Style="{DynamicResource TermStageButton}"
-                                  Click="StageEntregar_Click" Margin="8,0,0,0"/>
-                    <TextBlock x:Name="StageModeHint" VerticalAlignment="Center" Margin="20,0,0,0"
-                               FontFamily="{DynamicResource UiFont}" FontSize="11"
-                               Foreground="{DynamicResource FaintBrush}" Text=""/>
-                </StackPanel>
-            </Border>
-
-            <!-- conteúdo da etapa ativa -->
-            <Grid Grid.Row="2">
-                <!-- ① DIAGNOSTICAR — console + resultados (tudo read-only) -->
-                <Grid x:Name="StageDiagContent">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="320"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- console -->
-                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Margin="0">
-                        <!-- TextWrapping: linhas longas do log ficavam cortadas à
-                             direita, sem forma de ler o fim -->
-                        <TextBox x:Name="Console" IsReadOnly="True" AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 HorizontalScrollBarVisibility="Disabled"
-                                 VerticalScrollBarVisibility="Auto"
-                                 Background="{DynamicResource PanelBrush}" BorderThickness="0"
-                                 Foreground="{DynamicResource FgBrush}" CaretBrush="{DynamicResource FgBrush}"
-                                 FontFamily="{DynamicResource MonoFont}" FontSize="12.5" Padding="14,10"
-                                 Text="" />
-                    </Border>
-
-                    <!-- results -->
-                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="14">
-                            <Border x:Name="EmptyState" Visibility="Visible" Margin="0,0,0,10"
-                                    Background="{DynamicResource PanelBrush}"
-                                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="12">
-                                <StackPanel>
-                                    <TextBlock x:Name="EmptyTitle" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="15" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource FgBrush}" Margin="0,0,0,4"/>
-                                    <TextBlock x:Name="EmptyDesc" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource DimBrush}" Margin="0,0,0,8"/>
-                                    <TextBlock x:Name="EmptyStep1" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource TextBrush}" Margin="0,0,0,3"/>
-                                    <TextBlock x:Name="EmptyStep2" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource TextBrush}" Margin="0,0,0,3"/>
-                                    <TextBlock x:Name="EmptyStep3" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource TextBrush}"/>
-                                </StackPanel>
-                            </Border>
-                            <TextBlock x:Name="ResultsHeader" FontFamily="{DynamicResource UiFont}"
-                                       Foreground="{DynamicResource DimBrush}" FontSize="11"
-                                       Margin="0,0,0,8"/>
-                            <!-- health score 0–100 — vitrine, ao lado do grau A–D -->
-                            <TextBlock x:Name="HealthText" FontFamily="{DynamicResource UiFont}"
-                                       FontSize="12" Margin="0,0,0,8"
-                                       Foreground="{DynamicResource DimBrush}"
-                                       Visibility="Collapsed"/>
-                            <ItemsControl x:Name="ResultsList" FontFamily="{DynamicResource MonoFont}" FontSize="12">
-                                <ItemsControl.GroupStyle>
-                                    <GroupStyle>
-                                        <GroupStyle.HeaderTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Name}"
-                                                           FontFamily="{DynamicResource UiFont}"
-                                                           FontSize="12" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource DimBrush}"
-                                                           Margin="0,10,0,3"/>
-                                            </DataTemplate>
-                                        </GroupStyle.HeaderTemplate>
-                                    </GroupStyle>
-                                </ItemsControl.GroupStyle>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,2">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="92"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <Border BorderBrush="{Binding Status, Converter={StaticResource StatusBrush}}"
-                                                    BorderThickness="1" Padding="4,0" Margin="0,0,6,0"
-                                                    VerticalAlignment="Center" HorizontalAlignment="Left">
-                                                <TextBlock Text="{Binding StatusLabel}"
-                                                           Foreground="{Binding Status, Converter={StaticResource StatusBrush}}"
-                                                           FontSize="11"/>
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap">
-                                                <Run Text="{Binding Key}"/><Run Text="  "/>
-                                                <Run Text="{Binding Display}" Foreground="{DynamicResource DimBrush}"/>
-                                            </TextBlock>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-
-                <!-- painel embutido da sessão interativa (Bench/Perf) — cobre o console enquanto corre -->
-                <Border x:Name="InteractiveHost" Background="{DynamicResource BgBrush}"
-                        Visibility="Collapsed">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="14,6">
-                            <StackPanel Orientation="Horizontal">
-                                <Button x:Name="InteractiveBackButton" Style="{DynamicResource TermButton}"
-                                        Click="InteractiveBack_Click"/>
-                            </StackPanel>
-                        </Border>
-                        <ContentPresenter x:Name="InteractiveContent" Grid.Row="1"/>
-                    </Grid>
-                </Border>
-
-                <!-- ② REPARAR — tudo o que escreve no aparelho -->
-                <ScrollViewer x:Name="StageRepararContent" Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16">
-                        <TextBlock x:Name="RepararTitle" FontFamily="{DynamicResource UiFont}"
-                                   FontSize="15" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource FgBrush}" Margin="0,0,0,6"/>
-                        <TextBlock x:Name="RepararDesc" FontFamily="{DynamicResource UiFont}"
-                                   FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource DimBrush}" Margin="0,0,0,12"/>
-                        <Border x:Name="RepararFirmwareHint" Padding="12" Margin="0,0,0,12"
-                                Background="{DynamicResource PanelBrush}"
-                                BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1"
-                                Visibility="Collapsed">
-                            <TextBlock x:Name="RepararFirmwareText" FontFamily="{DynamicResource UiFont}"
-                                       FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource WarnBrush}"/>
-                        </Border>
-                        <Border x:Name="RepararActionsCard" Padding="12"
-                                Background="{DynamicResource PanelBrush}"
-                                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock x:Name="RepararActionsText" FontFamily="{DynamicResource UiFont}"
-                                           FontSize="12" TextWrapping="Wrap"
-                                           Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
-                                <WrapPanel>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="MaintenanceButton"
-                                            Click="Maintenance_Click" IsEnabled="False"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="AppsButton"
-                                            Click="Apps_Click" IsEnabled="False" Visibility="Collapsed"
-                                            Margin="8,0,0,0"/>
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- ③ VERIFICAR — re-scan pós-reparação + compare antes/depois -->
-                <ScrollViewer x:Name="StageVerificarContent" Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16">
-                        <TextBlock x:Name="VerificarTitle" FontFamily="{DynamicResource UiFont}"
-                                   FontSize="15" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource FgBrush}" Margin="0,0,0,6"/>
-                        <TextBlock x:Name="VerificarDesc" FontFamily="{DynamicResource UiFont}"
-                                   FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource DimBrush}" Margin="0,0,0,12"/>
-                        <WrapPanel Margin="0,0,0,4">
-                            <Button Style="{DynamicResource TermButton}" x:Name="RescanButton"
-                                    Click="Scan_Click" FontWeight="Bold"/>
-                            <Button Style="{DynamicResource TermButton}" x:Name="CompareButton"
-                                    Click="Compare_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                        </WrapPanel>
-                        <!-- o motivo de um compare que não abre aparece aqui —
-                             ir só para a consola da etapa ① era invisível daqui -->
-                        <TextBlock x:Name="VerificarStatus" FontFamily="{DynamicResource UiFont}"
-                                   FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource WarnBrush}" Margin="0,0,0,8" Text=""/>
-                        <ContentPresenter x:Name="CompareHost"/>
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- ④ ENTREGAR — relatório, etiqueta, envio cliente/Cloud -->
-                <ScrollViewer x:Name="StageEntregarContent" Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="16">
-                        <TextBlock x:Name="EntregarTitle" FontFamily="{DynamicResource UiFont}"
-                                   FontSize="15" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource FgBrush}" Margin="0,0,0,6"/>
-                        <TextBlock x:Name="EntregarDesc" FontFamily="{DynamicResource UiFont}"
-                                   FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource DimBrush}" Margin="0,0,0,12"/>
-                        <WrapPanel>
-                            <Button Style="{DynamicResource TermButton}" x:Name="ExportButton"
-                                    Click="Export_Click" IsEnabled="False"/>
-                            <Button Style="{DynamicResource TermButton}" x:Name="SendButton"
-                                    Click="Send_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                            <Button Style="{DynamicResource TermButton}" x:Name="AiButton"
-                                    Click="Ai_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                            <Button Style="{DynamicResource TermButton}" x:Name="MaintenanceAiButton"
-                                    Click="MaintenanceAi_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                            <Button Style="{DynamicResource TermButton}" x:Name="LabelButton"
-                                    Click="Label_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                            <Button Style="{DynamicResource TermButton}" x:Name="ClientButton"
-                                    Click="Client_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                            <Button Style="{DynamicResource TermButton}" x:Name="InsuranceButton"
-                                    Click="Insurance_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </ScrollViewer>
-            </Grid>
-
-            <!-- actions -->
-            <Border Grid.Row="3" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,10">
-                <StackPanel>
-                    <!-- WrapPanel: os grupos que não couberem passam para baixo em vez de cortar -->
-                    <WrapPanel>
-                        <Border x:Name="ActionsDiag" Padding="10,6" Margin="0,0,10,4"
-                                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" VerticalAlignment="Top">
-                            <StackPanel>
-                                <TextBlock x:Name="GroupDeviceText" FontFamily="{DynamicResource UiFont}"
-                                           FontSize="10" FontWeight="Bold"
-                                           Foreground="{DynamicResource DimBrush}" Margin="0,0,0,4"/>
-                                <WrapPanel>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="ScanButton"
-                                            Click="Scan_Click" FontWeight="Bold"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="TestButton"
-                                            Click="Test_Click" IsEnabled="False"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="BenchButton"
-                                            Click="Bench_Click" IsEnabled="False"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="PerfButton"
-                                            Click="Perf_Click" IsEnabled="False"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="MirrorButton"
-                                            Click="Mirror_Click" IsEnabled="False"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="ChecklistButton"
-                                            Click="Checklist_Click"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="ServiceButton"
-                                            Click="Service_Click"/>
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
-                        <Border Padding="10,6" Margin="0,0,10,4"
-                                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" VerticalAlignment="Top">
-                            <StackPanel>
-                                <TextBlock x:Name="GroupSystemText" FontFamily="{DynamicResource UiFont}"
-                                           FontSize="10" FontWeight="Bold"
-                                           Foreground="{DynamicResource DimBrush}" Margin="0,0,0,4"/>
-                                <WrapPanel>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="LogButton"
-                                            Click="LogSend_Click"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="ConfigButton"
-                                            Click="Config_Click"/>
-                                    <Button Style="{DynamicResource TermButton}" x:Name="UpdateButton"
-                                            Click="Update_Click" Visibility="Collapsed"
-                                            Foreground="{DynamicResource WarnBrush}"
-                                            BorderBrush="{DynamicResource WarnBrush}"/>
-                                </WrapPanel>
-                            </StackPanel>
-                        </Border>
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-        </Grid>
-
-        <!-- shell do redesenho DG-UX: Início/Estado ficam por cima do pipeline
-             legado, que continua intacto para as ações técnicas ainda não
-             redesenhadas (DG-UX3/4). -->
+        <!-- Shell único do redesenho DG-UX: Início, Estado, Checklist, Resolver,
+             Entregar, Instalar, Bancada técnica (perfil Técnico) e sessões
+             interativas (SCAN+ / Perfil) vivem todos no mesmo enquadramento. -->
         <Grid x:Name="RedesignShell">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -349,20 +35,255 @@
                     </DockPanel>
                 </Border>
                 <Grid x:Name="Workspace">
-                <views:HomeView x:Name="HomeScreen"/>
-                <views:StateView x:Name="StateScreen" Visibility="Collapsed"/>
-                <views:ChecklistView x:Name="ChecklistScreen" Visibility="Collapsed"/>
-                <views:ResolverView x:Name="ResolverScreen" Visibility="Collapsed"/>
-                <views:DeliveryView x:Name="DeliveryScreen" Visibility="Collapsed"/>
-                <views:InstallView x:Name="InstallScreen" Visibility="Collapsed"/>
+                    <views:HomeView x:Name="HomeScreen"/>
+                    <views:StateView x:Name="StateScreen" Visibility="Collapsed"/>
+                    <views:ChecklistView x:Name="ChecklistScreen" Visibility="Collapsed"/>
+                    <views:ResolverView x:Name="ResolverScreen" Visibility="Collapsed"/>
+                    <views:DeliveryView x:Name="DeliveryScreen" Visibility="Collapsed"/>
+                    <views:InstallView x:Name="InstallScreen" Visibility="Collapsed"/>
+
+                    <!-- Bancada técnica integrada no shell do redesenho (perfil Técnico):
+                         SCAN+, Perfil, Gestor de Apps, Espelho scrcpy, Templates de Serviço,
+                         Manutenção, Comparar, telemetria viva e consola/resultados brutos. -->
+                    <ScrollViewer x:Name="WorkbenchScreen" Visibility="Collapsed"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="20,16" MaxWidth="1160">
+                            <!-- Barra superior da bancada: contexto USB, seletor, telemetria viva e regresso -->
+                            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="UpdateButton" Style="{DynamicResource TermButton}"
+                                                Click="Update_Click" Visibility="Collapsed" Margin="0,0,8,0"
+                                                Foreground="{DynamicResource WarnBrush}"
+                                                BorderBrush="{DynamicResource WarnBrush}"/>
+                                        <Button x:Name="WorkbenchBackButton" Style="{DynamicResource TermButton}"
+                                                Click="WorkbenchBack_Click"/>
+                                    </StackPanel>
+                                    <WrapPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="WorkbenchTitle" FontFamily="{DynamicResource TitleFont}"
+                                                   FontSize="18" FontWeight="Bold" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource FgBrush}" Margin="0,0,16,0"/>
+                                        <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,14,0"
+                                                   FontFamily="{DynamicResource UiFont}" FontSize="12.5"
+                                                   Foreground="{DynamicResource DimBrush}"/>
+                                        <!-- dois telemóveis na bancada: escolhe qual está ativo -->
+                                        <ComboBox x:Name="DeviceSelector" VerticalAlignment="Center"
+                                                  Margin="0,0,14,0" Visibility="Collapsed"
+                                                  Style="{DynamicResource TermCombo}"
+                                                  ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
+                                                  SelectionChanged="DeviceSelector_Changed">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Label}" MaxWidth="210"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               FontFamily="{DynamicResource UiFont}" FontSize="12"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <!-- instrumento vivo: corrente/tensão/temp/carga enquanto a bancada está aberta -->
+                                        <TextBlock x:Name="TelemetryText" VerticalAlignment="Center"
+                                                   FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                   Foreground="{DynamicResource AccentTextBrush}" Text=""/>
+                                    </WrapPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Aviso de modo firmware (BROM/EDL/Odin/DFU/Fastboot/Recovery) -->
+                            <Border x:Name="RepararFirmwareHint" Padding="12" Margin="0,0,0,12" CornerRadius="8"
+                                    Background="{DynamicResource WarnSoftBrush}"
+                                    BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1"
+                                    Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock x:Name="StageModeHint" FontFamily="{DynamicResource UiFont}"
+                                               FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource WarnBrush}" Margin="0,0,0,4" Text=""/>
+                                    <TextBlock x:Name="RepararFirmwareText" FontFamily="{DynamicResource UiFont}"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource FgBrush}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Secção 1: Ferramentas de bancada (SCAN+, Perfil, Espelho, Apps, Serviço, Checklist) -->
+                            <Border x:Name="WorkbenchToolsCard" Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock x:Name="GroupDeviceText" FontFamily="{DynamicResource UiFont}"
+                                               FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource DimBrush}" Margin="0,0,0,8"/>
+                                    <WrapPanel>
+                                        <Button Style="{DynamicResource TermStageButton}" Tag="ativo" x:Name="ScanButton"
+                                                Click="Scan_Click" FontWeight="Bold" Margin="0,0,8,6"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="TestButton"
+                                                Click="Test_Click" IsEnabled="False" Margin="0,0,8,6"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="BenchButton"
+                                                Click="Bench_Click" IsEnabled="False" Margin="0,0,8,6"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="PerfButton"
+                                                Click="Perf_Click" IsEnabled="False" Margin="0,0,8,6"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="MirrorButton"
+                                                Click="Mirror_Click" IsEnabled="False" Margin="0,0,8,6"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="AppsButton"
+                                                Click="Apps_Click" IsEnabled="False" Visibility="Collapsed" Margin="0,0,8,6"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="ServiceButton"
+                                                Click="Service_Click" Margin="0,0,8,6"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="ChecklistButton"
+                                                Click="Checklist_Click" Margin="0,0,8,6"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Secção 2: Manutenção e reparação -->
+                            <Border x:Name="RepararActionsCard" Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock x:Name="RepararActionsText" FontFamily="{DynamicResource UiFont}"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource DimBrush}" Margin="0,0,0,8"/>
+                                    <WrapPanel>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="MaintenanceButton"
+                                                Click="Maintenance_Click" IsEnabled="False" Margin="0,0,8,4"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="MaintenanceAiButton"
+                                                Click="MaintenanceAi_Click" IsEnabled="False" Margin="0,0,8,4"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Secção 3: Comparação antes e depois -->
+                            <Border x:Name="CompareCard" Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock x:Name="VerificarTitle" FontFamily="{DynamicResource UiFont}"
+                                               FontSize="13.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource FgBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="VerificarDesc" FontFamily="{DynamicResource UiFont}"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource DimBrush}" Margin="0,0,0,8"/>
+                                    <WrapPanel Margin="0,0,0,4">
+                                        <Button Style="{DynamicResource TermButton}" x:Name="CompareButton"
+                                                Click="Compare_Click" IsEnabled="False"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="VerificarStatus" FontFamily="{DynamicResource UiFont}"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource WarnBrush}" Margin="0,4,0,6" Text=""/>
+                                    <ContentPresenter x:Name="CompareHost"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Secção 4: Consola técnica e grelha completa de resultados -->
+                            <Border Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="14,12">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Style="{DynamicResource TermButton}" x:Name="LogButton"
+                                                    Click="LogSend_Click" Margin="0,0,8,0"/>
+                                            <Button Style="{DynamicResource TermButton}" x:Name="ConfigButton"
+                                                    Click="Config_Click"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="WorkbenchConsoleTitle" VerticalAlignment="Center"
+                                                   FontFamily="{DynamicResource UiFont}" FontSize="13.5"
+                                                   FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}"/>
+                                    </DockPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="340"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6">
+                                            <TextBox x:Name="Console" IsReadOnly="True" AcceptsReturn="True"
+                                                     TextWrapping="Wrap" MinHeight="240" MaxHeight="420"
+                                                     HorizontalScrollBarVisibility="Disabled"
+                                                     VerticalScrollBarVisibility="Auto"
+                                                     Background="{DynamicResource SubtleBrush}" BorderThickness="0"
+                                                     Foreground="{DynamicResource FgBrush}" CaretBrush="{DynamicResource FgBrush}"
+                                                     FontFamily="{DynamicResource MonoFont}" FontSize="12" Padding="10,8"
+                                                     Text=""/>
+                                        </Border>
+                                        <Border Grid.Column="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                                CornerRadius="6" Padding="10,8" MaxHeight="420">
+                                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                                <StackPanel>
+                                                    <TextBlock x:Name="ResultsHeader" FontFamily="{DynamicResource UiFont}"
+                                                               Foreground="{DynamicResource DimBrush}" FontSize="11"
+                                                               Margin="0,0,0,6"/>
+                                                    <TextBlock x:Name="HealthText" FontFamily="{DynamicResource UiFont}"
+                                                               FontSize="12" Margin="0,0,0,8"
+                                                               Foreground="{DynamicResource DimBrush}"
+                                                               Visibility="Collapsed"/>
+                                                    <ItemsControl x:Name="ResultsList" FontFamily="{DynamicResource MonoFont}" FontSize="11.5">
+                                                        <ItemsControl.GroupStyle>
+                                                            <GroupStyle>
+                                                                <GroupStyle.HeaderTemplate>
+                                                                    <DataTemplate>
+                                                                        <TextBlock Text="{Binding Name}"
+                                                                                   FontFamily="{DynamicResource UiFont}"
+                                                                                   FontSize="12" FontWeight="SemiBold"
+                                                                                   Foreground="{DynamicResource DimBrush}"
+                                                                                   Margin="0,8,0,3"/>
+                                                                    </DataTemplate>
+                                                                </GroupStyle.HeaderTemplate>
+                                                            </GroupStyle>
+                                                        </ItemsControl.GroupStyle>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,2">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="86"/>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Border BorderBrush="{Binding Status, Converter={StaticResource StatusBrush}}"
+                                                                            BorderThickness="1" Padding="4,0" Margin="0,0,6,0"
+                                                                            VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                                        <TextBlock Text="{Binding StatusLabel}"
+                                                                                   Foreground="{Binding Status, Converter={StaticResource StatusBrush}}"
+                                                                                   FontSize="10.5"/>
+                                                                    </Border>
+                                                                    <TextBlock Grid.Column="1" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap">
+                                                                        <Run Text="{Binding Key}"/><Run Text="  "/>
+                                                                        <Run Text="{Binding Display}" Foreground="{DynamicResource DimBrush}"/>
+                                                                    </TextBlock>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </ScrollViewer>
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Painel embutido da sessão interativa (SCAN+ / Perfil) — corre dentro do RedesignShell -->
+                    <Border x:Name="InteractiveHost" Background="{DynamicResource BgBrush}"
+                            Visibility="Collapsed">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+                                    Background="{DynamicResource HeaderBgBrush}" Padding="16,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="InteractiveBackButton" Style="{DynamicResource TermButton}"
+                                            Click="InteractiveBack_Click"/>
+                                </StackPanel>
+                            </Border>
+                            <ContentPresenter x:Name="InteractiveContent" Grid.Row="1"/>
+                        </Grid>
+                    </Border>
                 </Grid>
             </DockPanel>
         </Grid>
 
-        <!-- operação viva — uma só barra para os dois shells. No Início o
-             rodapé próprio continua a mostrar o scan; nos restantes ecrãs do
-             redesenho esta barra impede o silêncio de minutos durante um
-             «Repetir diagnóstico» com bugreport. -->
+        <!-- operação viva — no Início o rodapé próprio mostra o scan; nos
+             restantes ecrãs esta barra impede silêncio durante scans longos. -->
         <Border x:Name="BusyBar" Visibility="Collapsed" Panel.ZIndex="8"
                 VerticalAlignment="Bottom" Margin="16,0,16,10"
                 Background="{DynamicResource PanelBrush}"
@@ -386,7 +307,7 @@
             </Grid>
         </Border>
 
-        <!-- primeira utilização (ecrã 8): cobre os dois shells até haver perfil -->
+        <!-- primeira utilização (ecrã 8): cobre o shell até haver perfil -->
         <views:FirstRunView x:Name="FirstRunScreen" Visibility="Collapsed"/>
         <Grid x:Name="ScanConsentOverlay" Panel.ZIndex="35" Visibility="Collapsed" Background="{DynamicResource OverlayBrush}">
             <Border MaxWidth="520" Background="{DynamicResource BgBrush}" CornerRadius="12" VerticalAlignment="Center"

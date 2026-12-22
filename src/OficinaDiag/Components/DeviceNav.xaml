@@ -61,6 +61,10 @@
                 <Border Width="1" Height="18" Margin="6,0" VerticalAlignment="Center" Background="{DynamicResource LineBrush}"/>
                 <Button x:Name="InstalarButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Instalar_Click"/>
+                <Border x:Name="BancadaSeparator" Width="1" Height="18" Margin="6,0" VerticalAlignment="Center"
+                        Background="{DynamicResource LineBrush}" Visibility="Collapsed"/>
+                <Button x:Name="BancadaButton" Style="{StaticResource NavTabButton}" Margin="0"
+                        Visibility="Collapsed" Click="Bancada_Click"/>
             </WrapPanel>
         </Grid>
     </Border>

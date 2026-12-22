@@ -165,7 +165,6 @@ public partial class MainWindow : Window
             AppsButton.Visibility = Visibility.Collapsed;
             MaintenanceButton.IsEnabled = false;
             ScanButton.IsEnabled = !busy; // permite tentar mesmo sem evento
-            RescanButton.IsEnabled = ScanButton.IsEnabled;
             SyncStageVisibility();
             SyncRedesignConnection();
             return;
@@ -176,7 +175,6 @@ public partial class MainWindow : Window
         // scan, teste no ecrã nem bancada de potência — o resto continua vivo.
         var ready = d.State == "ready";
         ScanButton.IsEnabled = ready && !busy;
-        RescanButton.IsEnabled = ScanButton.IsEnabled;
         TestButton.IsEnabled = ready && !busy;
         BenchButton.IsEnabled = ready && !busy;
         // O perfil de desempenho serve Android e iOS — métricas que a
@@ -212,13 +210,12 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// A telemetria do cabeçalho só existe na bancada clássica (LegacyShell).
-    /// Quando o shell redesenhado está ativo não há motivo para fazer polling
-    /// USB de 4 em 4 s para um controlo oculto.
+    /// A telemetria viva só corre enquanto a Bancada Técnica está aberta.
+    /// Nos restantes ecrãs não faz polling USB de 4 em 4 s para um controlo oculto.
     /// </summary>
     private void SyncTelemetry()
     {
-        if (LegacyShell.Visibility == Visibility.Visible && _current is { State: "ready" } d)
+        if (WorkbenchScreen.Visibility == Visibility.Visible && _current is { State: "ready" } d)
         {
             if (_telemetryCts is null || !DeviceIds.Same(_telemetryDeviceId, d.Id))
                 StartTelemetry(d);
