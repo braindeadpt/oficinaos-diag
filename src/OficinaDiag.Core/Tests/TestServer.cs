@@ -134,9 +134,7 @@ public sealed class TestServer : IDisposable
         return VirtualHints.Any(text.Contains);
     }
 
-    // Interno para o teste da decisão de bind — a prova de que a app real
-    // continua a escolher a LAN faz-se sem abrir socket nenhum.
-    internal static IPAddress? ResolveLanAddress() =>
+    private static IPAddress? ResolveLanAddress() =>
         PickBestLanIp(NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up
                 && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
