@@ -446,8 +446,7 @@ public partial class MainWindow : Window
         // momento de dispatcher para aterrar antes do processo sair.
         if (_interactive is IInteractiveSession sessao)
         {
-            if (MessageBox.Show(this, L10n.T("interactive.confirm.exit"),
-                    Title, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (!AppConfirmDialog.Confirm(this, L10n.T("interactive.confirm.exit"), Title, warning: true))
             {
                 e.Cancel = true;
                 return;

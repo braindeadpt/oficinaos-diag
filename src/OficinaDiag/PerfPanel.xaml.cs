@@ -307,10 +307,9 @@ public sealed partial class PerfPanel : UserControl, IInteractiveSession
 
     public void RequestClose()
     {
-        if (_sessaoACorrer && MessageBox.Show(
+        if (_sessaoACorrer && !AppConfirmDialog.Confirm(
                 Application.Current.MainWindow, L10n.T("perf.confirm.abort"),
-                L10n.T("perf.title"),
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                L10n.T("perf.title"), warning: true))
             return;
         _cts?.Cancel();
         CloseRequested?.Invoke(this, EventArgs.Empty);

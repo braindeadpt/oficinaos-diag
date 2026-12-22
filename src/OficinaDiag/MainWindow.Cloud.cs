@@ -269,9 +269,7 @@ public partial class MainWindow : Window
         var report = _report;
         // Aviso de privacidade: crash logs (~40KB com paths e usernames) vão
         // para o LLM via cloud — o técnico confirma antes de enviar.
-        if (MessageBox.Show(this, L10n.T("dlg.ai.privacy"),
-                L10n.T("dlg.ai.token.title"),
-                MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
+        if (!AppConfirmDialog.Confirm(this, L10n.T("dlg.ai.privacy"), L10n.T("dlg.ai.token.title")))
             return;
         var token = _config.GetShopToken();
         _aiBusy = true;
