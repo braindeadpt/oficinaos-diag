@@ -3640,6 +3640,86 @@ internal static partial class Program
             finally { Fechar(dialogo); }
         }
 
+        // 6. AppConfirmDialog: Enter/Escape em Confirm(warning: false/true) e YesNoCancel
+        (T Resultado, bool FechouPorTecla) ResponderAppConfirmPorTecla<T>(Func<T> abrir, Key tecla)
+        {
+            var fechouPorFallback = false;
+            using var cts = new CancellationTokenSource();
+            var ui = Dispatcher.CurrentDispatcher;
+            var tarefa = Task.Run(async () =>
+            {
+                try
+                {
+                    var prazo = Environment.TickCount64 + 8_000;
+                    while (!cts.IsCancellationRequested && Environment.TickCount64 < prazo)
+                    {
+                        var dlg = await ui.InvokeAsync(() =>
+                            Application.Current.Windows.OfType<AppConfirmDialog>()
+                                .FirstOrDefault(w => w.IsLoaded && w.IsVisible));
+                        if (dlg is not null)
+                        {
+                            await ui.InvokeAsync(() =>
+                            {
+                                SetForegroundWindow(new WindowInteropHelper(dlg).Handle);
+                                dlg.Activate();
+                            }, DispatcherPriority.Input);
+                            await Task.Delay(120, cts.Token);
+                            Tecla(tecla);
+                            var prazoFecho = Environment.TickCount64 + 3_000;
+                            while (!cts.IsCancellationRequested && Environment.TickCount64 < prazoFecho)
+                            {
+                                var aberto = await ui.InvokeAsync(() => dlg.IsVisible);
+                                if (!aberto) return;
+                                await Task.Delay(50, cts.Token);
+                            }
+                            if (!cts.IsCancellationRequested)
+                            {
+                                fechouPorFallback = true;
+                                await ui.InvokeAsync(() => { if (dlg.IsVisible) dlg.Close(); });
+                            }
+                            return;
+                        }
+                        await Task.Delay(40, cts.Token);
+                    }
+                }
+                catch (OperationCanceledException) { }
+            });
+            T resultado;
+            try { resultado = abrir(); }
+            finally
+            {
+                cts.Cancel();
+                try { tarefa.Wait(1_000); } catch { }
+            }
+            return (resultado, !fechouPorFallback);
+        }
+
+        Marcar("clique: AppConfirmDialog Enter/Escape");
+        var (confirmNormalEnter, confirmNormalEnterOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.Confirm(null, "Confirmar ação normal?", "Teste", warning: false), Key.Enter);
+        Verificar("clique: AppConfirmDialog Confirm normal com Enter devolve Sim",
+            confirmNormalEnterOk && confirmNormalEnter);
+
+        var (confirmWarnEnter, confirmWarnEnterOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.Confirm(null, "Confirmar aviso destrutivo?", "Teste", warning: true), Key.Enter);
+        Verificar("clique: AppConfirmDialog Confirm com warning e Enter devolve Não",
+            confirmWarnEnterOk && !confirmWarnEnter);
+
+        var (confirmWarnEsc, confirmWarnEscOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.Confirm(null, "Confirmar aviso destrutivo?", "Teste", warning: true), Key.Escape);
+        Verificar("clique: AppConfirmDialog Confirm com warning e Escape devolve Não",
+            confirmWarnEscOk && !confirmWarnEsc);
+
+        var (yncEnter, yncEnterOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.YesNoCancel(null, "Sair da inspeção?", "Teste", warning: true), Key.Enter);
+        Verificar("clique: AppConfirmDialog YesNoCancel com Enter devolve Cancelar",
+            yncEnterOk && yncEnter == MessageBoxResult.Cancel);
+
+        var (yncEsc, yncEscOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.YesNoCancel(null, "Sair da inspeção?", "Teste", warning: true), Key.Escape);
+        Verificar("clique: AppConfirmDialog YesNoCancel com Escape devolve Cancelar",
+            yncEscOk && yncEsc == MessageBoxResult.Cancel);
+
         ThemeManager.Apply(ThemeManager.Claro);
     }
 

@@ -81,32 +81,37 @@ public sealed class AppConfirmDialog : Window
         DockPanel.SetDock(buttonBar, Dock.Bottom);
         root.Children.Add(buttonBar);
 
+        Button defaultButton;
         if (buttons == MessageBoxButton.OK)
         {
             _result = MessageBoxResult.OK;
-            var close = MakeButton(L10n.T("btn.close"), MessageBoxResult.OK, primary: true, isCancel: true);
+            var close = MakeButton(L10n.T("btn.close"), MessageBoxResult.OK, primary: true, isDefault: true, isCancel: true);
             buttonBar.Children.Add(close);
+            defaultButton = close;
         }
         else if (buttons == MessageBoxButton.YesNo)
         {
             _result = MessageBoxResult.No;
-            var no = MakeButton(L10n.T("btn.no"), MessageBoxResult.No, primary: false, isCancel: true);
+            var defaultNo = warning;
+            var no = MakeButton(L10n.T("btn.no"), MessageBoxResult.No, primary: defaultNo, isDefault: defaultNo, isCancel: true);
             no.Margin = new Thickness(0, 0, 8, 0);
-            var yes = MakeButton(L10n.T("btn.yes"), MessageBoxResult.Yes, primary: true, isCancel: false);
+            var yes = MakeButton(L10n.T("btn.yes"), MessageBoxResult.Yes, primary: !defaultNo, isDefault: !defaultNo, isCancel: false);
             buttonBar.Children.Add(no);
             buttonBar.Children.Add(yes);
+            defaultButton = defaultNo ? no : yes;
         }
         else
         {
             _result = MessageBoxResult.Cancel;
-            var cancel = MakeButton(L10n.T("btn.cancel"), MessageBoxResult.Cancel, primary: false, isCancel: true);
+            var cancel = MakeButton(L10n.T("btn.cancel"), MessageBoxResult.Cancel, primary: true, isDefault: true, isCancel: true);
             cancel.Margin = new Thickness(0, 0, 8, 0);
-            var no = MakeButton(L10n.T("btn.no"), MessageBoxResult.No, primary: false, isCancel: false);
+            var no = MakeButton(L10n.T("btn.no"), MessageBoxResult.No, primary: false, isDefault: false, isCancel: false);
             no.Margin = new Thickness(0, 0, 8, 0);
-            var yes = MakeButton(L10n.T("btn.yes"), MessageBoxResult.Yes, primary: true, isCancel: false);
+            var yes = MakeButton(L10n.T("btn.yes"), MessageBoxResult.Yes, primary: false, isDefault: false, isCancel: false);
             buttonBar.Children.Add(cancel);
             buttonBar.Children.Add(no);
             buttonBar.Children.Add(yes);
+            defaultButton = cancel;
         }
 
         var bodyScroller = new ScrollViewer
@@ -127,6 +132,7 @@ public sealed class AppConfirmDialog : Window
         root.Children.Add(bodyScroller);
 
         Content = root;
+        Loaded += (_, _) => defaultButton.Focus();
         SourceInitialized += (_, _) =>
         {
             var (w, h) = WindowMonitorHelper.GetWorkAreaSize(this);
@@ -136,14 +142,14 @@ public sealed class AppConfirmDialog : Window
         };
     }
 
-    private Button MakeButton(string label, MessageBoxResult value, bool primary, bool isCancel)
+    private Button MakeButton(string label, MessageBoxResult value, bool primary, bool isDefault, bool isCancel)
     {
         var btn = new Button
         {
             Content = label,
             MinWidth = 92,
             Padding = new Thickness(14, 7, 14, 7),
-            IsDefault = primary,
+            IsDefault = isDefault,
             IsCancel = isCancel,
         };
         if (primary)
