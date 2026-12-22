@@ -1,4 +1,5 @@
 using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
 using OficinaDiag.Reports;
 using Xunit;
 
@@ -68,5 +69,35 @@ public class ClientDisclosureTests
         var html = ReportBuilder.ToClientHtml(report, new ReportBuilder.ClientDisclosure());
         Assert.DoesNotContain("person@example.com", html);
         Assert.DoesNotContain("SERIAL_PRIVATE_123", html);
+    }
+
+    [Fact]
+    public void ComparacaoAntesAgoraTambemRedigeIdentificadoresQuandoSerialDesligado()
+    {
+        var report = new DeviceReport();
+        report.Device.Serial = "SERIAL_PRIVATE_123";
+        var plan = new DeliveryPlan(
+            HasPrevious: true,
+            PreviousAt: new DateTimeOffset(2026, 4, 1, 10, 0, 0, TimeSpan.Zero),
+            CurrentAt: new DateTimeOffset(2026, 4, 2, 15, 30, 0, TimeSpan.Zero),
+            Rows:
+            [
+                new DeliveryRow(
+                    "delivery.row.battery",
+                    "SERIAL_PRIVATE_123",
+                    "cliente@example.com",
+                    Improved: true,
+                    Verdict: DeliveryVerdict.Verified,
+                    TestKey: "battery.capacity"),
+            ]);
+
+        var html = ReportBuilder.ToClientHtml(report, new ReportBuilder.ClientDisclosure(), plan, "pt");
+        var preview = ReportBuilder.BuildClientPreview(report, new ReportBuilder.ClientDisclosure(), plan, "pt");
+
+        Assert.DoesNotContain("SERIAL_PRIVATE_123", html);
+        Assert.DoesNotContain("cliente@example.com", html);
+        Assert.Single(preview.ComparisonRows);
+        Assert.DoesNotContain("SERIAL_PRIVATE_123", preview.ComparisonRows[0].Before);
+        Assert.DoesNotContain("cliente@example.com", preview.ComparisonRows[0].Now);
     }
 }

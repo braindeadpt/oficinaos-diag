@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
 using OficinaDiag.Reports;
 using Xunit;
 
@@ -12,6 +13,10 @@ public class ReportBuilderTests
         Platform = "android",
         Device = new DeviceIdentity { Brand = "Samsung", Model = "SM-G991B", Os = "Android", OsVersion = "14", Serial = "R5X" },
     };
+
+    // HtmlEncode codifica acentos como entidades numéricas — os asserts de
+    // conteúdo comparam o texto descodificado; o selo verifica o HTML cru.
+    private static string Dec(string html) => System.Net.WebUtility.HtmlDecode(html);
 
     [Fact]
     public void RelatorioClienteTraduzValoresENomeComercial()
@@ -43,7 +48,7 @@ public class ReportBuilderTests
         Assert.DoesNotContain("<div class=\"photos\">", html);
         // As duas vistas do relatório dizem-no: tinham ciclos de fotos
         // duplicados e a contagem existia só numa.
-        Assert.Contains("1 foto(s) do levantamento não puderam ser incluídas", ReportBuilder.ToClientHtml(r));
+        Assert.Contains("1 foto(s) do levantamento não puderam ser incluídas", Dec(ReportBuilder.ToClientHtml(r)));
     }
 
     [Fact]
@@ -249,6 +254,78 @@ public class ReportBuilderTests
         Assert.Equal("maintenance", doc.RootElement.GetProperty("purpose").GetString());
         Assert.Equal("sale", r.Purpose); // o override é só deste pedido à Cloud
     }
+
+    [Fact]
+    public void ToClientHtml_LocalizaEmEnEsFrEMantemSeloDeIntegridade()
+    {
+        var r = Sample();
+        r.Set("grade.overall", "info", "B", "Sem falhas críticas");
+        r.Set("battery.health", "fail", "dead");
+        r.Set("checklist.liquid", "pass", "ok");
+
+        var disclosure = new ReportBuilder.ClientDisclosure(Serial: true, Notes: false, Photos: false, Restricted: true);
+
+        var en = ReportBuilder.ToClientHtml(r, disclosure, comparison: null, lang: "en");
+        Assert.Contains("<html lang=\"en\">", en);
+        Assert.Contains("Device report", en);
+        Assert.Contains("What we checked", en);
+        Assert.Contains("Battery — health", en);
+        Assert.Contains("Physical inspection — liquid / moisture signs", en);
+        Assert.Contains("Issue", en);
+        Assert.True(ReportIntegrity.Verificar(en).Ok);
+
+        var es = ReportBuilder.ToClientHtml(r, disclosure, comparison: null, lang: "es");
+        Assert.Contains("<html lang=\"es\">", es);
+        // HtmlEncode codifica acentos como entidades (&#233;) — os asserts de
+        // conteúdo comparam o texto descodificado, o selo verifica o HTML cru.
+        var esTxt = Dec(es);
+        Assert.Contains("Informe del equipo", esTxt);
+        Assert.Contains("Qué revisamos", esTxt);
+        Assert.Contains("Batería — salud", esTxt);
+        Assert.True(ReportIntegrity.Verificar(es).Ok);
+
+        var fr = ReportBuilder.ToClientHtml(r, disclosure, comparison: null, lang: "fr");
+        Assert.Contains("<html lang=\"fr\">", fr);
+        var frTxt = Dec(fr);
+        Assert.Contains("Rapport de l'appareil", frTxt);
+        Assert.Contains("Ce que nous avons vérifié", frTxt);
+        Assert.Contains("Batterie — état de santé", frTxt);
+        Assert.Contains("Problème", frTxt);
+        Assert.True(ReportIntegrity.Verificar(fr).Ok);
+    }
+
+    [Fact]
+    public void ToClientHtml_ComComparacaoAntesAgora_IncluiTabelaEVeredicto()
+    {
+        var before = Sample();
+        before.CollectedAt = new DateTimeOffset(2026, 4, 1, 9, 30, 0, TimeSpan.Zero);
+        before.Set("battery.capacity", "fail", "68%");
+
+        var now = Sample();
+        now.CollectedAt = new DateTimeOffset(2026, 4, 2, 16, 15, 0, TimeSpan.Zero);
+        now.Set("battery.capacity", "pass", "100%");
+
+        var plan = DeliveryPlanner.Build(now, before);
+        var disclosure = new ReportBuilder.ClientDisclosure();
+
+        var htmlPt = ReportBuilder.ToClientHtml(now, disclosure, plan, lang: "pt");
+        Assert.Contains("Antes e agora", htmlPt);
+        Assert.Contains("68%", htmlPt);
+        Assert.Contains("100%", htmlPt);
+        Assert.Contains("Resultado verificado", htmlPt);
+        Assert.True(ReportIntegrity.Verificar(htmlPt).Ok);
+
+        var htmlEn = ReportBuilder.ToClientHtml(now, disclosure, plan, lang: "en");
+        Assert.Contains("Before and now", htmlEn);
+        Assert.Contains("Verified", htmlEn);
+        Assert.True(ReportIntegrity.Verificar(htmlEn).Ok);
+
+        var preview = ReportBuilder.BuildClientPreview(now, disclosure, plan, lang: "en");
+        Assert.Equal("Before and now", preview.ComparisonTitle);
+        Assert.NotEmpty(preview.ComparisonRows);
+        Assert.Contains(preview.ComparisonRows, row =>
+            row.Before == "68%" && row.Now == "100%" && row.VerdictLabel == "Verified");
+    }
 }
 
 public class ReportBuilderMaintenanceTests
@@ -258,6 +335,10 @@ public class ReportBuilderMaintenanceTests
         Platform = "android",
         Device = new DeviceIdentity { Brand = "Samsung", Model = "SM-G991B", Os = "Android", OsVersion = "14", Serial = "R5X" },
     };
+
+    // HtmlEncode codifica acentos como entidades numéricas — os asserts de
+    // conteúdo comparam o texto descodificado; o selo verifica o HTML cru.
+    private static string Dec(string html) => System.Net.WebUtility.HtmlDecode(html);
 
     private static OficinaDiag.Maintenance.MaintenanceReport Cleanup() =>
         OficinaDiag.Maintenance.MaintenanceReport.Build(
@@ -311,7 +392,7 @@ public class ReportBuilderMaintenanceTests
     {
         var r = Sample();
         r.Maintenance = Cleanup();
-        var html = ReportBuilder.ToClientHtml(r);
+        var html = Dec(ReportBuilder.ToClientHtml(r));
         Assert.Contains("Manutenção realizada", html);
         Assert.Contains("Feito", html);
         Assert.Contains("Parcial", html);
@@ -321,7 +402,7 @@ public class ReportBuilderMaintenanceTests
     public void ToClientHtml_SemManutencao_NaoTemSecao()
     {
         var html = ReportBuilder.ToClientHtml(Sample());
-        Assert.DoesNotContain("Manutenção realizada", html);
+        Assert.DoesNotContain("Manutenção realizada", Dec(html));
     }
 
     [Fact]
