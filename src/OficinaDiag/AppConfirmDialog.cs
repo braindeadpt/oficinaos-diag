@@ -8,9 +8,10 @@ namespace OficinaDiag;
 /// Diálogo de confirmação e aviso temático único (Claro/Escuro) — substitui
 /// <see cref="MessageBox.Show"/> nativo na app mantendo acessibilidade por
 /// teclado, contraste e enquadramento no monitor atual.
-/// Nota: os 4 avisos nativos intercetados por hooks Win32 (#32770) no harness
-/// UiShots/mutation-check (updater, falha repetida, token vazio e fecho da
-/// bancada) mantêm-se em MessageBox até migração dedicada do harness.
+/// Nota: os 5 avisos nativos intercetados por hooks Win32 (#32770) no harness
+/// UiShots/mutation-check (updater, falha repetida, token vazio, fecho da
+/// bancada e paragem de receita em curso) mantêm-se em MessageBox até migração
+/// dedicada do harness.
 /// </summary>
 public sealed class AppConfirmDialog : Window
 {

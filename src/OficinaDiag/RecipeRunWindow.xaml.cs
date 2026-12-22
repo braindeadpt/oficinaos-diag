@@ -475,7 +475,9 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             try { return await main.ConfirmCorujaAsync(L10n.T("recipe.close.title"), text); }
             finally { RestoreEmbedded(main.InstallScreen.ShowFlow); }
         }
-        return AppConfirmDialog.Confirm(this, text, L10n.T("recipe.close.title"), warning: true);
+        var answer = MessageBox.Show(this, text, L10n.T("recipe.close.title"),
+            MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        return answer == MessageBoxResult.Yes;
     }
 
     public async void OpenAuditLog()
