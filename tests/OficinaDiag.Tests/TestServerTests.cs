@@ -114,16 +114,27 @@ public sealed class TestServerTests
         // a decisão de bind já está tomada no construtor. O caminho do
         // loopback servido fica coberto por todos os outros testes, que
         // correm contra 127.0.0.1.
-        var lan = TestServer.ResolveLanAddress();
+        //
+        // A existência de LAN é averiguada com enumeração INDEPENDENTE —
+        // reutilizar o ResolveLanAddress do próprio TestServer tornava a
+        // prova tautológica (os dois lados partilhavam a mesma falha).
+        var temLan = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up
+                && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(u => u.Address)
+            .Where(ip => ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
+            .Any(ip => !(ip.GetAddressBytes()[0] == 169 && ip.GetAddressBytes()[1] == 254));
         using var server = new TestServer();
-        if (lan is null)
+        Assert.NotEqual(IPAddress.Any, server.BindAddress);
+        if (!temLan)
         {
             // Máquina sem LAN: o fallback honesto é loopback — o assert é vacuo aqui.
             Assert.True(server.IsLoopbackOnly);
             return;
         }
-        Assert.Equal(lan, server.BindAddress);
-        Assert.NotEqual(IPAddress.Any, server.BindAddress);
+        // O assert que interessa: com LAN disponível, o construtor real não
+        // pode cair em loopback — seria o iPhone/QR silenciosamente morto.
         Assert.False(server.IsLoopbackOnly);
     }
 
