@@ -31,14 +31,18 @@ if ((Get-Content $manifest -Raw) -match "REPLACE_") {
 # terceira cópia a divergir.
 $listFile = Join-Path $root "tools\package-files.txt"
 if (-not (Test-Path $listFile)) {
-    throw "tools\package-files.txt em falta — é a fonte do caminho do adb."
+    throw "tools\package-files.txt em falta — é a fonte dos caminhos de runtime."
 }
-$adbEntry = Get-Content $listFile | ForEach-Object { $_.Trim() } |
-    Where-Object { $_ -like "*/adb.exe" } | Select-Object -First 1
-if (-not $adbEntry) { throw "tools\package-files.txt não tem entrada adb.exe." }
-$adb = Join-Path $root ($adbEntry -replace '/', '\')
-if (-not (Test-Path $adb)) {
-    throw "platform-tools em falta — corre .\tools\fetch-tools.ps1 antes de empacotar para a Store."
+$toolEntries = Get-Content $listFile | ForEach-Object { $_.Trim() } |
+    Where-Object { $_ -and -not $_.StartsWith("#") -and $_ -like "tools/*" }
+if (-not $toolEntries) { throw "tools\package-files.txt não tem entradas em tools/." }
+$missingTools = @()
+foreach ($entry in $toolEntries) {
+    $full = Join-Path $root ($entry -replace '/', '\')
+    if (-not (Test-Path $full)) { $missingTools += $entry }
+}
+if ($missingTools.Count -gt 0) {
+    throw ("Ferramentas de runtime em falta (" + ($missingTools -join ", ") + ") — corre .\tools\fetch-tools.ps1 antes de empacotar para a Store.")
 }
 
 # --- 1. publish (self-contained single file + platform-tools alongside) -----

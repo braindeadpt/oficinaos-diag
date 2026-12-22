@@ -151,7 +151,7 @@ public sealed partial class CloudClient
         if (fila is not null && await fila.ProcurarAsync(shopCode, json, destino) is not null)
             return (false, L10n.T("cloud.send.queued"));
         var idempotencyKey = IntakeRules.NewIdempotencyKey();
-        var (ok, message, falhaDeRede) = await PostIntakeAsync(shopCode, json, idempotencyKey, destino: destinoUri);
+        var (ok, message, falhaDeRede, _) = await PostIntakeAsync(shopCode, json, idempotencyKey, destino: destinoUri);
         if (!ok && falhaDeRede && fila is not null)
         {
             // Sem rede: guarda-se o corpo já construído (com a chave) para
@@ -173,8 +173,21 @@ public sealed partial class CloudClient
         string shopCode, string json, string idempotencyKey, CancellationToken ct = default,
         Uri? destino = null)
     {
-        var (ok, message, _) = await PostIntakeAsync(shopCode, json, idempotencyKey, ct, destino);
+        var (ok, message, _, _) = await PostIntakeAsync(shopCode, json, idempotencyKey, ct, destino);
         return (ok, message);
+    }
+
+    /// <summary>
+    /// Variante para a <see cref="CloudOutbox"/>: distingue sucesso, falha
+    /// transitória (rede/timeout/408/429/5xx) e recusa definitiva (restantes 4xx)
+    /// para evitar que um envio rejeitado bloqueie a fila inteira.
+    /// </summary>
+    public async Task<OutboxDeliveryStatus> SendIntakeForOutboxAsync(
+        string shopCode, string json, string idempotencyKey, CancellationToken ct = default,
+        Uri? destino = null)
+    {
+        var (_, _, _, status) = await PostIntakeAsync(shopCode, json, idempotencyKey, ct, destino);
+        return status;
     }
 
     // Bodies de erro/sucesso da Cloud são pequenos — um servidor errado ou
@@ -203,7 +216,7 @@ public sealed partial class CloudClient
         return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
     }
 
-    private async Task<(bool ok, string message, bool falhaDeRede)> PostIntakeAsync(
+    private async Task<(bool ok, string message, bool falhaDeRede, OutboxDeliveryStatus status)> PostIntakeAsync(
         string shopCode, string json, string idempotencyKey, CancellationToken ct = default,
         Uri? destino = null)
     {
@@ -217,13 +230,16 @@ public sealed partial class CloudClient
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             }.WithIdempotencyKey(idempotencyKey), _fastAttempt, ct: ct);
             if (res.IsSuccessStatusCode)
-                return (true, L10n.T("cloud.send.ok"), false);
+                return (true, L10n.T("cloud.send.ok"), false, OutboxDeliveryStatus.Sent);
+            var code = (int)res.StatusCode;
             var body = await ReadBodyAsync(res, ct);
-            if ((int)res.StatusCode == 402)
-                return (false, L10n.T("cloud.send.nomodule"), false);
-            if ((int)res.StatusCode == 404)
-                return (false, L10n.T("cloud.send.badcode"), false);
-            return (false, L10n.F("cloud.status", (int)res.StatusCode, body), false);
+            if (code == 402)
+                return (false, L10n.T("cloud.send.nomodule"), false, OutboxDeliveryStatus.PermanentFailure);
+            if (code == 404)
+                return (false, L10n.T("cloud.send.badcode"), false, OutboxDeliveryStatus.PermanentFailure);
+            var transientHttp = code >= 500 || code is 408 or 429;
+            return (false, L10n.F("cloud.status", code, body), transientHttp,
+                transientHttp ? OutboxDeliveryStatus.RetryLater : OutboxDeliveryStatus.PermanentFailure);
         }
         // Fechar a app a meio não é falta de rede: não vai para a fila.
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -232,13 +248,16 @@ public sealed partial class CloudClient
         }
         catch (TaskCanceledException)
         {
-            return (false, L10n.T("cloud.timeout"), true);
+            return (false, L10n.T("cloud.timeout"), true, OutboxDeliveryStatus.RetryLater);
         }
         catch (HttpRequestException)
         {
-            return (false, L10n.T("cloud.offline"), true);
+            return (false, L10n.T("cloud.offline"), true, OutboxDeliveryStatus.RetryLater);
         }
-        catch (Exception ex) { return (false, ex.Message, false); }
+        // Exceção inesperada classifica-se como transitória: vai para a fila.
+        // Se for um erro permanente (bug de serialização), a quarentena nova
+        // apanha-o ao fim das tentativas — já não há perda silenciosa nem veneno.
+        catch (Exception ex) { return (false, ex.Message, true, OutboxDeliveryStatus.RetryLater); }
     }
 
     /// <summary>

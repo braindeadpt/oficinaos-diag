@@ -228,6 +228,21 @@ public sealed class WaStoreTests : IDisposable
         Assert.Equal(WaStoreVariant.Unknown, WaStore.Inspect(ro).Variant);
     }
 
+    [Fact]
+    public void OpenReadOnly_AceitaCaminhoComPontoEVirgula()
+    {
+        var path = Path.Combine(_dir, "chat;mode=readwrite.sqlite");
+        using (var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString()))
+        {
+            c.Open();
+            Exec(c, "CREATE TABLE t(x)");
+        }
+
+        using var ro = WaStore.OpenReadOnly(path);
+        ro.Open();
+        Assert.Equal(WaStoreVariant.Unknown, WaStore.Inspect(ro).Variant);
+    }
+
     // Esquema mínimo mas fiel: mesmas tabelas e nomes de coluna que a BD
     // real. Duas mensagens de texto (dia 1 e 2) + uma imagem.
     private static void BuildChatStorage(string path)

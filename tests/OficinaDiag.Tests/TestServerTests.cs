@@ -559,6 +559,7 @@ public sealed class TestServerTests
         Assert.DoesNotContain(token, server.SafeUrl);
         Assert.EndsWith("/", server.SafeUrl);
         Assert.StartsWith("http://", server.SafeUrl);
+        Assert.True(server.HasLoopbackListener);
     }
 
     private static async Task<HttpResponseMessage> httpPost(

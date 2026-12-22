@@ -5,6 +5,18 @@ using OficinaDiag.Security;
 namespace OficinaDiag.Cloud;
 
 /// <summary>
+/// Resultado de uma tentativa de envio da fila durável: distingue entrega
+/// confirmada, falha transitória (rede/timeout/5xx — pára e volta a tentar) e
+/// recusa definitiva (4xx — quarentena para não travar os envios válidos).
+/// </summary>
+public enum OutboxDeliveryStatus
+{
+    Sent,
+    RetryLater,
+    PermanentFailure,
+}
+
+/// <summary>
 /// Fila durável dos envios à loja. Sem rede no momento, o relatório não se
 /// perde: fica em disco com o corpo <em>já construído</em> e a chave de
 /// idempotência que ia no pedido, e sai quando a ligação voltar.
@@ -22,6 +34,9 @@ public sealed class CloudOutbox
     public delegate Task<(bool ok, string mensagem)> Enviador(
         string shopCode, string corpo, string chave, CancellationToken ct);
 
+    public delegate Task<OutboxDeliveryStatus> EnviadorDetalhado(
+        string shopCode, string corpo, string chave, CancellationToken ct);
+
     /// <summary>Depois disto o envio já não interessa — e são dados de cliente.</summary>
     public const int IdadeMaximaDias = 30;
 
@@ -29,17 +44,27 @@ public sealed class CloudOutbox
     public const int Maximo = 50;
 
     private readonly string _dir;
-    private readonly Enviador _enviar;
+    private readonly EnviadorDetalhado _enviar;
     private readonly Func<DateTimeOffset> _agora;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public CloudOutbox(string dir, Enviador enviar, Func<DateTimeOffset>? agora = null)
+        : this(dir, Adaptar(enviar), agora) { }
+
+    public CloudOutbox(string dir, EnviadorDetalhado enviar, Func<DateTimeOffset>? agora = null)
     {
         _dir = dir;
         _enviar = enviar;
         _agora = agora ?? (() => DateTimeOffset.UtcNow);
         MigrarExistentes();
     }
+
+    private static EnviadorDetalhado Adaptar(Enviador enviar) =>
+        async (shopCode, corpo, chave, ct) =>
+        {
+            var (ok, _) = await enviar(shopCode, corpo, chave, ct);
+            return ok ? OutboxDeliveryStatus.Sent : OutboxDeliveryStatus.RetryLater;
+        };
 
     /// <summary>Pasta por omissão: ao lado do config, na AppData do utilizador.</summary>
     public static string PastaPorDefeito => Path.Combine(
@@ -103,11 +128,20 @@ public sealed class CloudOutbox
 
     /// <summary>
     /// Tenta enviar o que está em fila, do mais antigo para o mais recente, e
-    /// devolve quantos saíram. Pára no primeiro que falhar: se a rede está em
-    /// baixo, insistir nos outros 49 só gasta tempo do técnico.
+    /// devolve quantos saíram. Pára no primeiro falhanço transitório (rede em
+    /// baixo), mas envia recusas definitivas (4xx) para quarentena para não
+    /// travarem o resto da fila.
     /// </summary>
-    public async Task<int> DrenarAsync(CancellationToken ct = default, string? cloudDestino = null,
-        Enviador? enviar = null)
+    public Task<int> DrenarAsync(CancellationToken ct = default, string? cloudDestino = null,
+        Enviador? enviar = null) =>
+        DrenarInternoAsync(ct, cloudDestino, enviar is null ? _enviar : Adaptar(enviar));
+
+    public Task<int> DrenarAsync(EnviadorDetalhado enviar, CancellationToken ct = default,
+        string? cloudDestino = null) =>
+        DrenarInternoAsync(ct, cloudDestino, enviar);
+
+    private async Task<int> DrenarInternoAsync(CancellationToken ct, string? cloudDestino,
+        EnviadorDetalhado enviar)
     {
         await _gate.WaitAsync(ct);
         try
@@ -135,18 +169,32 @@ public sealed class CloudOutbox
                     !string.Equals(envio.CloudDestino, cloudDestino, StringComparison.Ordinal))
                     continue;
 
-                bool ok;
-                try { (ok, _) = await (enviar ?? _enviar)(envio.ShopCode, envio.Corpo, envio.Chave, ct); }
-                catch (Exception) when (!ct.IsCancellationRequested) { ok = false; }
+                OutboxDeliveryStatus status;
+                try { status = await enviar(envio.ShopCode, envio.Corpo, envio.Chave, ct); }
+                catch (Exception) when (!ct.IsCancellationRequested) { status = OutboxDeliveryStatus.RetryLater; }
 
-                if (ok) { Apagar(ficheiro); enviados++; continue; }
+                if (status == OutboxDeliveryStatus.Sent) { Apagar(ficheiro); enviados++; continue; }
 
+                // Recusa definitiva (ex. 400/402/404): repetir não muda o desfecho —
+                // sai para quarentena para não bloquear os envios válidos atrás dele.
+                if (status == OutboxDeliveryStatus.PermanentFailure)
+                {
+                    Quarentena(ficheiro);
+                    continue;
+                }
+
+                var tmp = ficheiro + ".tmp";
                 try
                 {
-                    await File.WriteAllTextAsync(ficheiro,
+                    await File.WriteAllTextAsync(tmp,
                         SerializeProtected(envio with { Tentativas = envio.Tentativas + 1 }), ct);
+                    File.Move(tmp, ficheiro, true);
                 }
-                catch { /* sem escrita, fica como estava — não é motivo para perder o resto */ }
+                catch
+                {
+                    Apagar(tmp);
+                    /* sem escrita, fica como estava — não é motivo para perder o resto */
+                }
                 break;
             }
             return enviados;
@@ -222,6 +270,23 @@ public sealed class CloudOutbox
             var velhos = Directory.GetFiles(erro, "*.json")
                 .OrderByDescending(File.GetLastWriteTimeUtc).Skip(10);
             foreach (var v in velhos) Apagar(v);
+            // RGPD: mesmo dentro do teto, PII de clientes não fica em disco para
+            // sempre — expira com a mesma idade máxima da fila principal.
+            // A idade vem do nome (timestamp de criação do envio): a migração
+            // DPAPI reescreve os ficheiros e refrescaria o LastWriteTime,
+            // fazendo tudo parecer novo; sem timestamp no nome, cai para o
+            // LastWriteTime — melhor que nada para ficheiros postos à mão.
+            foreach (var f in Directory.GetFiles(erro, "*.json"))
+            {
+                var nome = Path.GetFileName(f);
+                var criado = nome.Length >= 17
+                    && DateTimeOffset.TryParseExact(nome[..17], "yyyyMMddHHmmssfff",
+                        CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var doNome)
+                    ? doNome
+                    : new DateTimeOffset(File.GetLastWriteTimeUtc(f), TimeSpan.Zero);
+                if (_agora() - criado > TimeSpan.FromDays(IdadeMaximaDias))
+                    Apagar(f);
+            }
         }
         catch { Apagar(ficheiro); }
     }

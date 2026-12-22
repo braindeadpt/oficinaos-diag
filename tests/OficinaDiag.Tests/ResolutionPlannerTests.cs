@@ -106,4 +106,48 @@ public sealed class ResolutionPlannerTests
         Assert.Equal("service.quote.screen", ResolutionPlanner.QuoteKey("screen"));
         Assert.True(DeviceReport.IsManualKey(ResolutionPlanner.QuoteKey("screen")));
     }
+
+    [Fact]
+    public void IosNaoPropoeAcoesAdbMasMantemOrcamentoDeHardware()
+    {
+        var report = new DeviceReport { Platform = "ios" };
+        report.Set("logs.thermal", "warn", "thermalmonitord");
+        report.Set("storage", "warn", "95% usado");
+        report.Set("battery.capacity", "fail", "62%");
+
+        var plan = ResolutionPlanner.Build(report);
+
+        Assert.Empty(plan.Software);
+        Assert.False(plan.HasTechnicianOnlySuggestion);
+        var hardware = Assert.Single(plan.Hardware);
+        Assert.Equal("battery", hardware.Key);
+    }
+
+    [Fact]
+    public void ConsumoDeBateriaNaoESuprimidoQuandoHaOutroProblemaDeSoftware()
+    {
+        var report = new DeviceReport { Platform = "android" };
+        report.Set("storage", "warn", "95% usado");
+        report.Set("perf.battery", "warn", "queda rápida");
+
+        var plan = ResolutionPlanner.Build(report);
+
+        Assert.Contains(plan.Software, f => f.Key == "storage");
+        Assert.Contains(plan.Software, f => f.Key == "battery-drain");
+    }
+
+    [Theory]
+    [InlineData("91% used", true)]
+    [InlineData("88%", true)]
+    [InlineData("90% livre", false)]
+    [InlineData("90% free", false)]
+    public void PercentagemDeArmazenamentoRespeitaUsadoVsLivre(string valor, bool esperado)
+    {
+        var report = new DeviceReport { Platform = "android" };
+        report.Set("storage", "info", valor);
+
+        var plan = ResolutionPlanner.Build(report);
+
+        Assert.Equal(esperado, plan.Software.Any(f => f.Key == "storage"));
+    }
 }

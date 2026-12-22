@@ -11,6 +11,7 @@ public sealed class ClientPreviewDialog : Window
 {
     private readonly DeviceReport _report;
     private readonly WebBrowser _browser = new();
+    private MemoryStream? _previewStream;
     private readonly CheckBox _serial = new() { Content = L10n.T("share.serial") };
     private readonly CheckBox _notes = new() { Content = L10n.T("share.notes") };
     private readonly CheckBox _photos = new() { Content = L10n.T("share.photos") };
@@ -60,6 +61,12 @@ public sealed class ClientPreviewDialog : Window
         root.Children.Add(_browser);
         Content = root;
         Loaded += (_, _) => Refresh();
+        Closed += (_, _) =>
+        {
+            _previewStream?.Dispose();
+            _previewStream = null;
+            _browser.Dispose();
+        };
     }
 
     private void Refresh()
@@ -68,6 +75,10 @@ public sealed class ClientPreviewDialog : Window
             _notes.IsChecked == true, _photos.IsChecked == true, _restricted.IsChecked == true));
         // Usa o mesmo documento completo que segue para o ficheiro ou QR.
         // O controlo consome o stream de forma assíncrona, sem ficheiro temporário.
-        _browser.NavigateToStream(new MemoryStream(Encoding.UTF8.GetBytes(Html), writable: false));
+        var previous = _previewStream;
+        var next = new MemoryStream(Encoding.UTF8.GetBytes(Html), writable: false);
+        _previewStream = next;
+        _browser.NavigateToStream(next);
+        previous?.Dispose();
     }
 }

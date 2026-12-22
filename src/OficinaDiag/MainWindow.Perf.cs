@@ -17,9 +17,15 @@ public partial class MainWindow : Window
     /// </summary>
     private async void Perf_Click(object sender, RoutedEventArgs e)
     {
-        if (_current is null)
+        if (_busy) return;
+        if (_current is null || _current.State != "ready")
         {
             Log(L10n.T("log.nodev.usb"));
+            return;
+        }
+        if (HasInteractive)
+        {
+            Log(L10n.T("log.interactive.busy"));
             return;
         }
         var d = _current;
@@ -31,14 +37,22 @@ public partial class MainWindow : Window
             return;
         }
 
+        StopPhoneTest();
         await _tunnel.ClearAsync(); // túnel da sessão anterior não fica pendurado
-        _testServer?.Dispose(); // sessão de teste/perfil anterior abandonada
+        if (_current is null || !DeviceIds.Same(_current.Id, d.Id) || _current.State != "ready")
+            return;
         var server = _testServer = new TestServer(TestSession.PerfProfile);
         if (!server.Start())
         {
             _testServer = null;
             server.Dispose();
             Log(L10n.F("log.test.fail", L10n.T("err.perf.htmlmissing")));
+            return;
+        }
+        if (server.IsLoopbackOnly && d.Kind == DeviceKind.Ios)
+        {
+            StopPhoneTest();
+            NotifyUser(L10n.T("ux.lan"));
             return;
         }
 
@@ -51,26 +65,23 @@ public partial class MainWindow : Window
         var pageStarted = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
         server.PerfStarted += () => pageStarted.TrySetResult();
-        // O ACK ao telemól só sai se o aparelho em teste continuar a ser o
+        // O ACK ao telemóvel só sai se o aparelho em teste continuar a ser o
         // ativo — trocar de telefone a meio não pode entregar stats de um
         // perfil que já não descreve o relatório.
-        server.AcceptResult = _ => _current?.Id == testedId;
+        server.AcceptResult = _ =>
+            ReferenceEquals(server, _testServer) && DeviceIds.Same(_current?.Id, testedId);
         server.ResultReceived += data => Dispatcher.InvokeAsync(() =>
         {
             try
             {
-                pageStats = PerfPageStats.FromJson(data);
+                if (ReferenceEquals(server, _testServer))
+                    pageStats = PerfPageStats.FromJson(data);
             }
             finally
             {
-                // O stress acabou — o túnel e a porta fecham como no teste
-                // de ecrã, mesmo que o payload seja inesperado.
-                _ = Task.Run(async () =>
-                {
-                    await _tunnel.ClearAsync();
-                    server.Dispose();
-                    if (ReferenceEquals(_testServer, server)) _testServer = null;
-                });
+                // O stress acabou — o túnel, o QR e a porta fecham na UI thread
+                // como no teste de ecrã, mesmo que o payload seja inesperado.
+                if (ReferenceEquals(_testServer, server)) StopPhoneTest();
             }
         });
 
@@ -129,7 +140,7 @@ public partial class MainWindow : Window
             {
                 var serial = d.Id.TrimEnd('!');
                 var loop = server.LoopbackUrl + suffix;
-                if (await RunDeviceAsync(serial, AdbCommands.ReverseAdd(server.Port)))
+                if (server.HasLoopbackListener && await RunDeviceAsync(serial, AdbCommands.ReverseAdd(server.Port)))
                 {
                     _tunnel.Mount(serial, server.Port);
                     await RunDeviceAsync(serial, AdbCommands.OpenUrl(loop));
@@ -143,9 +154,11 @@ public partial class MainWindow : Window
             }
             else
             {
-                var gen = new QRCodeGenerator();
-                var qr = gen.CreateQrCode(server.LanUrl + suffix, QRCodeGenerator.ECCLevel.M);
-                new QrWindow(qr).Show();
+                using var gen = new QRCodeGenerator();
+                using var qr = gen.CreateQrCode(server.LanUrl + suffix, QRCodeGenerator.ECCLevel.M);
+                _phoneQr?.Close();
+                _phoneQr = new QrWindow(qr) { Owner = this };
+                _phoneQr.Show();
                 Log(L10n.T("log.test.qr"));
             }
         }
@@ -154,7 +167,8 @@ public partial class MainWindow : Window
         // Quedas USB na janela do perfil — mesmo contador do SCAN+.
         var drops = new UsbDropCounter(d.Id);
         void OnDrop(DetectedDevice dd) => drops.OnDeviceDetached(dd.Id);
-        _detector!.Detached += OnDrop;
+        var detector = _detector;
+        if (detector is not null) detector.Detached += OnDrop;
         var win = new PerfPanel(d.Label, probe, OpenPerfPage,
             () => pageStats, pageStarted.Task, loadOn, loadOff,
             drops.Begin, drops.End, () => drops.Count);
@@ -162,7 +176,9 @@ public partial class MainWindow : Window
         {
             CloseInteractive();
             _busy = false;
-            _detector!.Detached -= OnDrop;
+            if (detector is not null) detector.Detached -= OnDrop;
+            if (ReferenceEquals(_testServer, server)) StopPhoneTest();
+            SyncReportButtons();
             var res = win.Result;
             if (!win.SavedAndDone || res is null) return;
             if (_report is not null && !DeviceIds.Same(_reportDeviceId, d.Id))

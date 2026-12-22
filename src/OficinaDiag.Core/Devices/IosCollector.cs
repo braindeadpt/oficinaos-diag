@@ -99,17 +99,20 @@ public sealed class IosCollector
                 "USB ocupado — outro scan deste iPhone está a correr; tente de novo em instantes");
             return busy;
         }
-        try { return await CollectLockedAsync(udid, ct); }
-        finally { gate.Release(); }
+        return await CollectLockedAsync(udid, gate, ct);
     }
 
-    private async Task<DeviceReport> CollectLockedAsync(string udid, CancellationToken ct)
+    private async Task<DeviceReport> CollectLockedAsync(string udid, SemaphoreSlim gate, CancellationToken ct)
     {
-        var r = new DeviceReport { Platform = "ios" };
-        r.Device.Serial = udid;
-
+        var gateHandedOff = false;
         var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var collect = Task.Run(() =>
+        try
+        {
+            var r = new DeviceReport { Platform = "ios" };
+            r.Device.Serial = udid;
+            var collectToken = cts.Token;
+
+            var collect = Task.Run(() =>
         {
             if (_idevice.idevice_new(out var device, udid) != iDeviceError.Success)
             {
@@ -229,34 +232,52 @@ public sealed class IosCollector
                 // Bateria a sério: ciclos + capacidade vs design vivem na
                 // IORegistry (AppleSmartBattery) — só acessível via
                 // diagnostics_relay, não pelo lockdownd.
-                if (!cts.IsCancellationRequested)
-                    CollectBatteryHealth(r, udid, cts.Token);
+                if (!collectToken.IsCancellationRequested)
+                    CollectBatteryHealth(r, udid, collectToken);
 
                 // MobileGestalt: part number, cor, região, ecrã — os dados que
                 // uma loja precisa para grading de usados.
-                if (!cts.IsCancellationRequested)
-                    CollectGestalt(r, udid, cts.Token);
+                if (!collectToken.IsCancellationRequested)
+                    CollectGestalt(r, udid, collectToken);
 
                 // Panic/crash logs do dispositivo — kernel panics apontam a
                 // componente de hardware a falhar; crashes de apps são info.
-                if (!cts.IsCancellationRequested)
-                    CollectCrashLogs(r, udid, cts.Token);
+                if (!collectToken.IsCancellationRequested)
+                    CollectCrashLogs(r, udid, collectToken);
             }
         });
 
-        // O handshake lockdownd pode bloquear para sempre quando outra app do
-        // Windows (Fotos/AutoPlay) tem o iPhone ocupado — timeout defensivo.
-        // O token ligado ao cancelamento do utilizador acorda o WhenAny antes.
-        var finished = await Task.WhenAny(collect, Task.Delay(TimeSpan.FromSeconds(30), cts.Token));
-        if (finished != collect && ct.IsCancellationRequested)
-        {
-            // A task órfã pode continuar viva: o CTS só é libertado quando ela terminar.
-            _ = collect.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
-            throw new OperationCanceledException(ct);
-        }
+        // O handshake lockdownd pode bloquear quando outra app do Windows
+        // (Fotos/AutoPlay) tem o iPhone ocupado, mas a recolha completa soma
+        // lockdownd + bateria (15 s) + gestalt (15 s) + crash logs (25 s):
+        // 75 s evita cortar recolhas válidas mantendo um teto defensivo.
+        var finished = await Task.WhenAny(collect, Task.Delay(TimeSpan.FromSeconds(75), cts.Token));
         if (finished != collect)
         {
             cts.Cancel(); // a task não morre na hora, mas salta as secções restantes
+            // A task órfã ainda segura o iPhone por USB: o CTS e o lock do
+            // UDID só são libertados quando ela terminar, evitando colisões
+            // com um novo scan ou com o ticker.
+            gateHandedOff = true;
+            // Se a chamada nativa bloquear para sempre (o cenário que o timeout
+            // protege), a task nunca termina — sem teto o UDID ficava trancado
+            // até reiniciar a app. Ao fim de 5 minutos liberta-se na mesma:
+            // uma colisão de scans é recuperável, um lockout permanente não.
+            _ = Task.Run(async () =>
+            {
+                var fim = await Task.WhenAny(collect, Task.Delay(TimeSpan.FromMinutes(5)));
+                if (fim == collect)
+                {
+                    _ = collect.Exception;
+                    cts.Dispose();
+                }
+                // No caminho do teto o CTS fica por libertar de propósito:
+                // a task órfã ainda pode registar cancelamentos nele.
+                gate.Release();
+            });
+
+            if (ct.IsCancellationRequested)
+                throw new OperationCanceledException(ct);
 
             // A task órfã pode estar a meio de CollectBatteryHealth/Gestalt e
             // continuar a chamar Set() no `r` original — devolvemos uma cópia
@@ -281,16 +302,16 @@ public sealed class IosCollector
                 detached.Results[kv.Key] = kv.Value;
             detached.Set("scan", "fail", null,
                 "Timeout — feche a janela de importação de fotos do Windows e tente de novo");
-            r = detached;
-            _ = collect.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
+            return detached;
         }
-        else
-        {
-            // Recolha concluída: o delay ainda estava armado — cancela-o e
-            // liberta já, não há task órfã a usar o token.
-            cts.Cancel();
-            cts.Dispose();
-        }
+
+        // Recolha concluída: o delay ainda estava armado — cancela-o já.
+        cts.Cancel();
+
+        // Se a abertura USB ou o emparelhamento já falharam, não faz sentido
+        // perder mais tempo no installation_proxy.
+        if (r.Results.TryGetValue("scan", out var scanStatus) && scanStatus.Status == "fail")
+            return r;
 
         // Inventário de apps via installation_proxy — "o que ocupa espaço"
         // no iPhone sem jailbreak (Fase D do Diag Pro). Corre DEPOIS do
@@ -304,6 +325,15 @@ public sealed class IosCollector
             r.Set(key, reading.Status, reading.Value, reading.Note);
 
         return r;
+        }
+        finally
+        {
+            if (!gateHandedOff)
+            {
+                cts.Dispose();
+                gate.Release();
+            }
+        }
     }
 
     /// <summary>

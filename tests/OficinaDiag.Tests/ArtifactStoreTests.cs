@@ -110,6 +110,46 @@ public sealed class ArtifactStoreTests
     }
 
     [Fact]
+    public async Task CacheCorrompida_EApagadaEDescarregadaDeNovo()
+    {
+        using var dir = new TempDir();
+        var bytes = FixtureBytes();
+        var handler = new FakeHandler(bytes);
+        using var store = new ArtifactStore(dir.FullName, handler);
+        var entry = Entry();
+
+        var path = await store.ResolveAsync(entry);
+        Assert.Equal(1, handler.Calls);
+
+        // Simula corrupção em disco na cache — a resolução seguinte tem de
+        // recuperar descarregando de novo em vez de ficar presa em hash-mismatch.
+        await File.WriteAllTextAsync(path, "ficheiro-corrompido");
+
+        var recovered = await store.ResolveAsync(entry);
+        Assert.Equal(path, recovered);
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(recovered));
+    }
+
+    [Fact]
+    public void ApkSigningBlockComTamanhoExcessivo_DevolveNullSemOverflow()
+    {
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.FullName, "oversized.apk");
+        // Footer válido de APK Sig Block 42 declarando int.MaxValue bytes + EOCD a apontar para ele.
+        var footer = new byte[24];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(footer, int.MaxValue);
+        "APK Sig Block 42"u8.CopyTo(footer.AsSpan(8));
+        var eocd = new byte[22];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(eocd.AsSpan(0, 4), 0x06054b50);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(eocd.AsSpan(16, 4), (uint)footer.Length);
+        byte[] payload = [.. footer, .. eocd];
+        File.WriteAllBytes(path, payload);
+
+        Assert.Null(ApkSigningBlockReader.TryReadFirstSignerCertificate(path));
+    }
+
+    [Fact]
     public async Task AndroidInstall_NoMotor_ResolveArtefactoPeloArtifactStore()
     {
         using var artifactDir = new TempDir();

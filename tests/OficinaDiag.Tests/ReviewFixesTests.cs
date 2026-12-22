@@ -106,4 +106,20 @@ public sealed class ReviewFixesTests
         Assert.Equal(logPequeno, IntakeRules.PrepareLogForUpload(logPequeno));
         Assert.Null(IntakeRules.PrepareLogForUpload(""));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-50)]
+    public void CorteDoLogComOrcamentoZeroOuNegativoDevolveNullSemExcecao(int maxChars)
+    {
+        Assert.Null(IntakeRules.PrepareLogForUpload("erro qualquer", maxChars));
+    }
+
+    [Fact]
+    public void CorteDoLogComOrcamentoMenorQueOMarcadorNaoRebenta()
+    {
+        var preparado = IntakeRules.PrepareLogForUpload("abcdefghijklmnopqrstuvwxyz", 5);
+        Assert.NotNull(preparado);
+        Assert.Equal("vwxyz", preparado);
+    }
 }

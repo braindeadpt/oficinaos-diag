@@ -170,6 +170,30 @@ public class CloudOutboxTests : IDisposable
     }
 
     [Fact]
+    public async Task QuarentenaExpiraPorIdadeMesmoDentroDoTeto()
+    {
+        // RGPD: PII de clientes não fica em disco para sempre — mesmo dentro
+        // do teto de 10, ficheiros de erro mais velhos que IdadeMaximaDias
+        // expiram na próxima quarentena.
+        var erro = Path.Combine(_dir, "erro");
+        Directory.CreateDirectory(erro);
+        var nomeAntigo = DateTime.UtcNow.AddDays(-(CloudOutbox.IdadeMaximaDias + 1))
+            .ToString("yyyyMMddHHmmssfff") + "-cccccccc.json";
+        var antigo = Path.Combine(erro, nomeAntigo);
+        await File.WriteAllTextAsync(antigo, "{ velho");
+        var nomeRecente = DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + "-dddddddd.json";
+        var recente = Path.Combine(erro, nomeRecente);
+        await File.WriteAllTextAsync(recente, "{ recente");
+        // Provoca uma quarentena nova para disparar a limpeza.
+        await File.WriteAllTextAsync(Path.Combine(_dir, "20200101000000000-eeeeeeee.json"), "{ corrompido");
+
+        await Fila(Sucesso).DrenarAsync();
+
+        Assert.False(File.Exists(antigo));
+        Assert.True(File.Exists(recente));
+    }
+
+    [Fact]
     public async Task ErroIlegivelNaoImpedeArranqueNemDrenagem()
     {
         // Regressão da review: a migração DPAPI enumerava `erro` fora de
@@ -273,11 +297,68 @@ public class CloudOutboxTests : IDisposable
         Assert.Contains("ana@exemplo.pt", envio.GetProperty("Corpo").GetString());
     }
 
+    [Fact]
+    public async Task RecusaDefinitivaVaiParaQuarentenaENaoTravaOsRestantes()
+    {
+        var gravar = Fila(Falha);
+        await gravar.GuardarAsync("BADCODE", "{\"a\":1}", "k-bad");
+        await Task.Delay(2);
+        await gravar.GuardarAsync("LOJA1", "{\"a\":2}", "k-ok");
+        Assert.Equal(2, gravar.Pendentes);
+
+        var entregues = new List<string>();
+        var fila = new CloudOutbox(_dir, (shop, _, chave, _) =>
+        {
+            if (shop == "BADCODE")
+                return Task.FromResult(OutboxDeliveryStatus.PermanentFailure);
+            entregues.Add(chave);
+            return Task.FromResult(OutboxDeliveryStatus.Sent);
+        });
+
+        var enviados = await fila.DrenarAsync();
+
+        Assert.Equal(1, enviados);
+        Assert.Equal("k-ok", Assert.Single(entregues));
+        Assert.Equal(0, fila.Pendentes);
+        Assert.True(Directory.Exists(Path.Combine(_dir, "erro")));
+        Assert.Single(Directory.GetFiles(Path.Combine(_dir, "erro"), "*.json"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, OutboxDeliveryStatus.PermanentFailure)]
+    [InlineData(HttpStatusCode.PaymentRequired, OutboxDeliveryStatus.PermanentFailure)]
+    [InlineData(HttpStatusCode.NotFound, OutboxDeliveryStatus.PermanentFailure)]
+    [InlineData(HttpStatusCode.TooManyRequests, OutboxDeliveryStatus.RetryLater)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, OutboxDeliveryStatus.RetryLater)]
+    [InlineData(HttpStatusCode.OK, OutboxDeliveryStatus.Sent)]
+    public async Task SendIntakeForOutboxAsyncClassificaCodigosHttp(
+        HttpStatusCode httpStatus, OutboxDeliveryStatus esperado)
+    {
+        var cloud = new CloudClient(
+            new DiagConfig { CloudUrl = "http://127.0.0.1:1" },
+            new HttpMessageInvoker(new HandlerComEstado(httpStatus)),
+            TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), _ => Task.CompletedTask);
+
+        var resultado = await cloud.SendIntakeForOutboxAsync("LOJA1", "{}", "chave-1");
+
+        Assert.Equal(esperado, resultado);
+    }
+
     /// <summary>Handler que falha como uma rede em baixo (antes de sair o pedido).</summary>
     private sealed class HandlerQueRebenta : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
             => throw new HttpRequestException("sem ligação");
+    }
+
+    private sealed class HandlerComEstado(HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent("{}"),
+            });
     }
 }
