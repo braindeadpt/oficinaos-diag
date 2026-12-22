@@ -52,7 +52,11 @@ internal static class WaStore
     internal const long CoreDataEpochOffset = 978_307_200;
 
     internal static SqliteConnection OpenReadOnly(string path) =>
-        new($"Data Source={path};Mode=ReadOnly");
+        new(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadOnly,
+        }.ToString());
 
     internal static WaStoreInfo Inspect(SqliteConnection db)
     {

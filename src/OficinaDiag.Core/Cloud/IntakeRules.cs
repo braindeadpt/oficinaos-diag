@@ -29,14 +29,20 @@ public static partial class IntakeRules
     /// </summary>
     public static string? PrepareLogForUpload(string? log, int maxChars = LogMaxChars)
     {
-        if (string.IsNullOrWhiteSpace(log)) return null;
+        if (string.IsNullOrWhiteSpace(log) || maxChars <= 0) return null;
         var marker = L10n.T("log.log.truncated") + "\n";
         if (log.Length <= maxChars) return log;
         var room = maxChars - marker.Length;
+        if (room <= 0)
+        {
+            var tailStart = log.Length - maxChars;
+            if (char.IsLowSurrogate(log[tailStart]) && tailStart + 1 < log.Length) tailStart++;
+            return log[tailStart..];
+        }
         var start = log.Length - room;
         // Não partir um par surrogate nem começar a meio de uma linha: salta
         // para depois do primeiro '\n', como o corte do próprio ficheiro.
-        if (char.IsLowSurrogate(log[start])) start++;
+        if (char.IsLowSurrogate(log[start]) && start + 1 < log.Length) start++;
         var nl = log.IndexOf('\n', start, Math.Min(4096, log.Length - start));
         if (nl >= 0) start = nl + 1;
         return marker + log[start..];

@@ -47,8 +47,20 @@ public sealed class ArtifactStore : IRecipeArtifactResolver, IDisposable
         ValidateEntry(entry);
         Directory.CreateDirectory(_root);
         var finalPath = Path.Combine(_root, entry.Id + "-" + entry.Sha256 + ".apk");
-        if (File.Exists(finalPath) && await VerifyFileAsync(finalPath, entry, ct).ConfigureAwait(false))
-            return finalPath;
+        if (File.Exists(finalPath))
+        {
+            try
+            {
+                if (await VerifyFileAsync(finalPath, entry, ct).ConfigureAwait(false))
+                    return finalPath;
+            }
+            catch (Exception ex) when (ex is ArtifactStoreException or IOException)
+            {
+                // Ficheiro em cache corrompido ou adulterado — remove e volta a
+                // descarregar em vez de envenenar a cache permanentemente.
+                try { File.Delete(finalPath); } catch { }
+            }
+        }
 
         var tmpPath = Path.Combine(_root, entry.Id + "-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
@@ -124,6 +136,9 @@ internal static class ApkSigningBlockReader
 {
     private const uint ApkSignatureSchemeV2Id = 0x7109871a;
     private const uint ApkSignatureSchemeV3Id = 0xf05368c0;
+    // Bloco de assinatura real ocupa KB — 16 MiB evita overflow em (int)(size + 8)
+    // e bloqueia alocações abusivas vindas de ficheiros malformados.
+    private const ulong MaxSigningBlockBytes = 16UL * 1024 * 1024;
     private static readonly byte[] Magic = "APK Sig Block 42"u8.ToArray();
 
     public static byte[]? TryReadFirstSignerCertificate(string path)
@@ -138,7 +153,7 @@ internal static class ApkSigningBlockReader
             var footer = ReadExact(stream, footerStart, 24);
             if (!footer.AsSpan(8).SequenceEqual(Magic)) return null;
             var size = BinaryPrimitives.ReadUInt64LittleEndian(footer.AsSpan(0, 8));
-            if (size < 8 || size > int.MaxValue) return null;
+            if (size < 24 || size > MaxSigningBlockBytes) return null;
             var totalSize = (long)size + 8;
             var blockStart = centralDirectoryOffset - totalSize;
             if (blockStart < 0) return null;
@@ -150,9 +165,8 @@ internal static class ApkSigningBlockReader
             while (pos + 12 <= entriesEnd)
             {
                 var entryLength = BinaryPrimitives.ReadUInt64LittleEndian(block.AsSpan(pos, 8));
-                if (entryLength < 4 || entryLength > int.MaxValue) return null;
+                if (entryLength < 4 || entryLength > (ulong)(entriesEnd - pos - 8)) return null;
                 var valueLength = (int)entryLength - 4;
-                if ((ulong)pos + 8 + entryLength > (ulong)entriesEnd) return null;
                 var id = BinaryPrimitives.ReadUInt32LittleEndian(block.AsSpan(pos + 8, 4));
                 if (id is ApkSignatureSchemeV2Id or ApkSignatureSchemeV3Id)
                 {

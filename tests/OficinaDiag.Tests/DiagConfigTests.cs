@@ -131,4 +131,27 @@ public class DiagConfigTests : IDisposable
     [InlineData("", false)]
     public void IsPairingCode_OnlyAcceptsCodeShape(string input, bool expected) =>
         Assert.Equal(expected, IntakeRules.IsPairingCode(input));
+
+    [Fact]
+    public void Load_PrefereAppDataQuandoPortableEhSoDeLeitura()
+    {
+        var appDataFile = Path.Combine(_dir, "appdata", "oficinaos-diag.config.json");
+        var anteriorAppData = DiagConfig.RedirectAppDataTo(appDataFile);
+        try
+        {
+            WriteConfig(new { CloudUrl = "https://cloud.oficinaos.app", AttendantName = "Antigo" });
+            File.SetAttributes(ConfigPath, File.GetAttributes(ConfigPath) | FileAttributes.ReadOnly);
+
+            new DiagConfig { AttendantName = "Novo" }.Save();
+
+            Assert.True(File.Exists(appDataFile));
+            Assert.Equal("Novo", DiagConfig.Load().AttendantName);
+        }
+        finally
+        {
+            if (File.Exists(ConfigPath))
+                File.SetAttributes(ConfigPath, FileAttributes.Normal);
+            DiagConfig.RedirectAppDataTo(anteriorAppData);
+        }
+    }
 }

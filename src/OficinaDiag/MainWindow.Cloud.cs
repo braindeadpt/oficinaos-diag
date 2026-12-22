@@ -95,6 +95,22 @@ public partial class MainWindow : Window
                 // é explícito, por isso é aqui — e só aqui — que volta a texto.
                 tail = OficinaDiag.Log.LogFile.DecodeText(tail);
             }
+            // Mascara identificadores pessoais/do aparelho antes de sair para o
+            // suporte: o registo local pode conter seriais, emails, telefones ou MACs.
+            var sensitive = new List<string?>
+            {
+                _current?.Id?.TrimEnd('!'),
+                _report?.Device.Serial,
+                _report?.Results.TryGetValue("identity.imei", out var imei) == true ? imei.Value : null,
+                _report?.Results.TryGetValue("identity.iccid", out var iccid) == true ? iccid.Value : null,
+                _report?.Results.TryGetValue("device.wifi", out var wifi) == true ? wifi.Value : null,
+                _report?.Results.TryGetValue("device.bluetooth", out var bt) == true ? bt.Value : null,
+            };
+            if (!string.IsNullOrEmpty(tail))
+                tail = Security.Redactor.RedactText(tail, sensitive) ?? "";
+            var safeContext = string.IsNullOrWhiteSpace(extraContext)
+                ? null
+                : Security.Redactor.RedactText(extraContext, sensitive);
             // A Cloud recusa logs vazios ou acima de 200k — corta para a
             // cauda (com marcador) ou devolve null quando não há nada.
             // O contexto do erro (a mensagem que o operador quis enviar) fica
@@ -103,20 +119,28 @@ public partial class MainWindow : Window
             // grande empurrava-o para fora da cauda (e o corte interno do
             // CloudClient, que guarda a cauda, voltaria a apagá-lo) — o suporte
             // recebia o log sem a razão do envio, a parte que interessa.
-            var cabeca = string.IsNullOrWhiteSpace(extraContext)
+            var cabeca = string.IsNullOrWhiteSpace(safeContext)
                 ? ""
-                : extraContext + "\n\n—— registo da app ——\n";
+                : safeContext + "\n\n—— registo da app ——\n";
+            if (cabeca.Length > Cloud.IntakeRules.LogMaxChars)
+                cabeca = cabeca[..Cloud.IntakeRules.LogMaxChars];
             var preparado = Cloud.IntakeRules.PrepareLogForUpload(
                 tail, Cloud.IntakeRules.LogMaxChars - cabeca.Length);
             if (preparado is not null && cabeca.Length > 0)
                 preparado = cabeca + preparado;
             if (preparado is null && cabeca.Length > 0)
-                preparado = extraContext;
+                preparado = safeContext!.Length > Cloud.IntakeRules.LogMaxChars
+                    ? safeContext[..Cloud.IntakeRules.LogMaxChars]
+                    : safeContext;
             if (preparado is null) { Log(L10n.T("log.log.none")); return false; }
             var hint = _report is not null
                 ? $"{_report.Platform} {_report.Device.Brand} {_report.Device.Model} {_report.Device.Os} {_report.Device.OsVersion}".Trim()
                 : _current?.Label;
-            var (ok, msg) = await _cloud.SendLogAsync(preparado, _report?.ToolVersion ?? "0.1.0", hint);
+            var appVersion = _report?.ToolVersion
+                ?? (System.Reflection.Assembly.GetEntryAssembly()
+                    ?? System.Reflection.Assembly.GetExecutingAssembly()).GetName().Version?.ToString(3)
+                ?? "0.0.0";
+            var (ok, msg) = await _cloud.SendLogAsync(preparado, appVersion, hint);
             Log(ok ? $"{msg}" : L10n.F("log.log.fail", msg));
             return ok;
         }
@@ -334,16 +358,17 @@ public partial class MainWindow : Window
     /// </summary>
     private Cloud.CloudOutbox Fila => _outbox ??= new Cloud.CloudOutbox(
         Cloud.CloudOutbox.PastaPorDefeito,
-        (code, corpo, chave, ct) => _cloud.SendIntakePayloadAsync(code, corpo, chave, ct));
+        (code, corpo, chave, ct) => _cloud.SendIntakeForOutboxAsync(code, corpo, chave, ct));
 
     private async Task DrenarFilaAsync()
     {
         try
         {
             var destino = _cloud.BaseUri;
-            var enviados = await Fila.DrenarAsync(cloudDestino: destino.AbsoluteUri,
-                enviar: (code, corpo, chave, ct) =>
-                    _cloud.SendIntakePayloadAsync(code, corpo, chave, ct, destino));
+            var enviados = await Fila.DrenarAsync(
+                (code, corpo, chave, ct) =>
+                    _cloud.SendIntakeForOutboxAsync(code, corpo, chave, ct, destino),
+                cloudDestino: destino.AbsoluteUri);
             if (enviados > 0) NotifyUser(L10n.F("log.outbox.enviados", enviados));
         }
         catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); }

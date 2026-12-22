@@ -499,7 +499,7 @@ public partial class MainWindow : Window
         _testServer?.Dispose();
         _reportShareServer?.Dispose();
         _detector?.Dispose();
-        _telemetryCts?.Cancel();
+        StopTelemetry();
         GuardarCaixaJanela();
         base.OnClosing(e);
     }

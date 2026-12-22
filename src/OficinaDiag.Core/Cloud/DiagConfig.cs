@@ -37,10 +37,19 @@ public sealed class DiagConfig
         _root = dir;
         return anterior;
     }
-    private static readonly string AppDataPath =
+    private static string _appDataPath =
         System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "OficinaDiag", "oficinaos-diag.config.json");
+
+    private static string AppDataPath => _appDataPath;
+
+    internal static string RedirectAppDataTo(string path)
+    {
+        var anterior = _appDataPath;
+        _appDataPath = path;
+        return anterior;
+    }
 
     public const string DefaultCloudUrl = "https://cloud.oficinaos.app";
 
@@ -150,7 +159,10 @@ public sealed class DiagConfig
 
     public static DiagConfig Load()
     {
-        foreach (var path in new[] { PortablePath, AppDataPath })
+        var paths = File.Exists(PortablePath) && File.Exists(AppDataPath) && !CanWritePortable()
+            ? new[] { AppDataPath, PortablePath }
+            : new[] { PortablePath, AppDataPath };
+        foreach (var path in paths)
         {
             try
             {
@@ -184,8 +196,26 @@ public sealed class DiagConfig
     public void Save()
     {
         var json = JsonSerializer.Serialize(this);
-        if (!TryWriteAtomic(PortablePath, json))
+        if (IsReadOnlyFile(PortablePath) || !TryWriteAtomic(PortablePath, json))
             try { TryWriteAtomic(AppDataPath, json); } catch { /* sem disco gravável */ }
+    }
+
+    private static bool IsReadOnlyFile(string path)
+    {
+        try { return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0; }
+        catch { return false; }
+    }
+
+    private static bool CanWritePortable()
+    {
+        if (IsReadOnlyFile(PortablePath)) return false;
+        try
+        {
+            var probe = System.IO.Path.Combine(_root, $".write-probe-{Guid.NewGuid():N}.tmp");
+            using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
+            return true;
+        }
+        catch { return false; }
     }
 
     /// <summary>tmp+rename — um crash a meio da escrita não deixa JSON truncado.</summary>

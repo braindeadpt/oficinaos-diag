@@ -24,7 +24,7 @@ public partial class InstallView : UserControl
     {
         InitializeComponent();
         ApplyStrings();
-        Loaded += (_, _) => { L10n.Changed += ApplyStrings; ApplyStrings(); };
+        Loaded += (_, _) => { L10n.Changed -= ApplyStrings; L10n.Changed += ApplyStrings; ApplyStrings(); };
         Unloaded += (_, _) => L10n.Changed -= ApplyStrings;
     }
 

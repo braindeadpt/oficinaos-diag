@@ -26,7 +26,7 @@ public enum TestSession { DeviceTest, PerfProfile, StaticPage }
 /// </summary>
 public sealed class TestServer : IDisposable
 {
-    private readonly TcpListener _listener;
+    private TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly string _token = Guid.NewGuid().ToString("N")[..12];
     private Task? _loop;
@@ -82,6 +82,12 @@ public sealed class TestServer : IDisposable
     /// avisa que o QR não vai abrir no telemóvel.
     /// </summary>
     public bool IsLoopbackOnly => _bindAddress.Equals(IPAddress.Loopback);
+
+    /// <summary>
+    /// True quando existe um listener ativo em 127.0.0.1 no mesmo porto —
+    /// pré-condição para abrir o túnel <c>adb reverse</c> em Android.
+    /// </summary>
+    public bool HasLoopbackListener => IsLoopbackOnly || _loopbackListener is not null;
 
     /// <summary>Endereço do bind real do socket — nunca Any: prova de que a porta não está aberta noutras NICs.</summary>
     internal IPAddress BindAddress =>
@@ -278,21 +284,28 @@ public sealed class TestServer : IDisposable
         if (_session == TestSession.StaticPage && string.IsNullOrWhiteSpace(_staticPage))
             return false;
         _listener.Start();
-        // Loopback noutro listener, mesmo porto: TcpListener já ligado não
-        // aceita novo bind, por isso reserva-se um porto e tenta-se o 127.0.0.1
-        // (umas tentativas para a corrida benigna de porto tomado entretanto).
-        // Se falhar, a LAN continua a servir o QR — só o túnel USB fica fora.
+        // Loopback noutro listener, mesmo porto: se o porto escolhido na LAN já
+        // estiver ocupado em 127.0.0.1, pede-se um novo porto efémero em vez de
+        // insistir no mesmo. Se continuar a falhar, a LAN mantém o QR e
+        // HasLoopbackListener = false evita montar um `adb reverse` para o vazio.
         if (!_bindAddress.Equals(IPAddress.Loopback))
         {
-            for (var attempt = 0; attempt < 5 && _loopbackListener is null; attempt++)
+            for (var attempt = 0; attempt < 5; attempt++)
             {
                 try
                 {
                     var l = new TcpListener(IPAddress.Loopback, Port);
                     l.Start();
                     _loopbackListener = l;
+                    break;
                 }
-                catch (SocketException) { /* porto tomado — tenta de novo */ }
+                catch (SocketException)
+                {
+                    if (attempt == 4) break;
+                    try { _listener.Stop(); } catch { }
+                    _listener = new TcpListener(_bindAddress, 0);
+                    _listener.Start();
+                }
             }
         }
         _loop = Task.Run(LoopAsync);

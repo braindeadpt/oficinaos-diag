@@ -102,7 +102,7 @@ public partial class MainWindow : Window
                 // também destranca o teste de microfone no browser.
                 var serial = testedId.TrimEnd('!');
                 var loop = server.LoopbackUrl;
-                if (await RunDeviceAsync(serial, AdbCommands.ReverseAdd(server.Port)))
+                if (server.HasLoopbackListener && await RunDeviceAsync(serial, AdbCommands.ReverseAdd(server.Port)))
                 {
                     _tunnel.Mount(serial, server.Port);
                     if (!ReferenceEquals(server, _testServer) || _current?.Id != testedId)
@@ -134,8 +134,8 @@ public partial class MainWindow : Window
             else
             {
                 // iPhone: QR para o cliente ler com a câmara
-                var gen = new QRCodeGenerator();
-                var qr = gen.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
+                using var gen = new QRCodeGenerator();
+                using var qr = gen.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
                 _phoneQr = new QrWindow(qr) { Owner = this };
                 _phoneQr.Show();
                 Log(L10n.T("log.test.qr"));
@@ -148,9 +148,15 @@ public partial class MainWindow : Window
     /// <summary>SCAN+ — sessão guiada de potência na janela bancada.</summary>
     private void Bench_Click(object sender, RoutedEventArgs e)
     {
-        if (_current is null)
+        if (_busy) return;
+        if (_current is null || _current.State != "ready")
         {
             Log(L10n.T("log.nodev.usb"));
+            return;
+        }
+        if (HasInteractive)
+        {
+            Log(L10n.T("log.interactive.busy"));
             return;
         }
         var d = _current;
@@ -194,7 +200,8 @@ public partial class MainWindow : Window
         // do fim do teste não são do relatório.
         var drops = new UsbDropCounter(d.Id);
         void OnDrop(DetectedDevice dd) => drops.OnDeviceDetached(dd.Id);
-        _detector!.Detached += OnDrop;
+        var detector = _detector;
+        if (detector is not null) detector.Detached += OnDrop;
         // A bancada é um painel embutido na etapa ①, não uma janela solta —
         // o resultado aterra na sessão do aparelho quando o técnico grava.
         var bench = new BenchPanel(d.Label, probe, loadOn, loadOff,
@@ -203,7 +210,8 @@ public partial class MainWindow : Window
         {
             CloseInteractive();
             _busy = false;
-            _detector!.Detached -= OnDrop;
+            if (detector is not null) detector.Detached -= OnDrop;
+            SyncReportButtons();
             var res = bench.Result;
             if (!bench.SavedAndDone || res is null) return;
             if (_report is not null && !DeviceIds.Same(_reportDeviceId, d.Id))

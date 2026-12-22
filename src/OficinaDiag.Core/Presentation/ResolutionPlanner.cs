@@ -88,37 +88,43 @@ public static class ResolutionPlanner
         bool Bad(params string[] keys) => keys.Any(k => Status(k) is "warn" or "fail");
 
         var software = new List<ResolverFinding>();
-        if (Bad("perf.thermal", "power.thermal", "logs.thermal", "logs.panics", "perf.throttle"))
+        // As ações de software correm a receita ADB de manutenção (Android-only):
+        // num iPhone não faz sentido propor passos que o Resolver nunca pode aplicar.
+        var supportsSoftwareMaintenance = !report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase);
+        if (supportsSoftwareMaintenance)
         {
-            software.Add(new ResolverFinding(
-                "thermal",
-                "resolver.thermal.title",
-                "resolver.thermal.summary",
-                [CloseApps, Saver]));
-        }
-        if (Bad("storage", "storage.wear") || PercentLow(report))
-        {
-            software.Add(new ResolverFinding(
-                "storage",
-                "resolver.storage.title",
-                "resolver.storage.summary",
-                [Trim, CloseApps]));
-        }
-        if (Bad("perf.battery", "power.resistance") && software.Count == 0)
-        {
-            software.Add(new ResolverFinding(
-                "battery-drain",
-                "resolver.battery.title",
-                "resolver.battery.summary",
-                [CloseApps, Saver]));
-        }
-        if (software.Count > 0)
-        {
-            ResolverActionPlan[] extra = software[0].Key == "storage" ? [Animations, ClearCaches] : [ClearCaches];
-            software[0] = software[0] with
+            if (Bad("perf.thermal", "power.thermal", "logs.thermal", "logs.panics", "perf.throttle"))
             {
-                Actions = [..software[0].Actions, ..extra],
-            };
+                software.Add(new ResolverFinding(
+                    "thermal",
+                    "resolver.thermal.title",
+                    "resolver.thermal.summary",
+                    [CloseApps, Saver]));
+            }
+            if (Bad("storage", "storage.wear") || PercentLow(report))
+            {
+                software.Add(new ResolverFinding(
+                    "storage",
+                    "resolver.storage.title",
+                    "resolver.storage.summary",
+                    [Trim, CloseApps]));
+            }
+            if (Bad("perf.battery", "power.resistance"))
+            {
+                software.Add(new ResolverFinding(
+                    "battery-drain",
+                    "resolver.battery.title",
+                    "resolver.battery.summary",
+                    [CloseApps, Saver]));
+            }
+            if (software.Count > 0)
+            {
+                ResolverActionPlan[] extra = software[0].Key == "storage" ? [Animations, ClearCaches] : [ClearCaches];
+                software[0] = software[0] with
+                {
+                    Actions = [..software[0].Actions, ..extra],
+                };
+            }
         }
 
         var hardware = new List<ResolverHardwareFinding>();
@@ -159,7 +165,12 @@ public static class ResolutionPlanner
     {
         if (!report.Results.TryGetValue("storage", out var check) || check.Value is null) return false;
         var text = check.Value;
-        if (!text.Contains("usado", StringComparison.OrdinalIgnoreCase)) return false;
+        // Aceita «97% usado» e variantes localizadas/sem rótulo, mas não
+        // confunde percentagem de espaço livre («90% livre/free») com usado.
+        if (text.Contains("livre", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("free", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("libre", StringComparison.OrdinalIgnoreCase))
+            return false;
         var pct = text.IndexOf('%');
         if (pct <= 0) return false;
         var start = pct - 1;

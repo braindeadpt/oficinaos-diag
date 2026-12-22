@@ -244,6 +244,7 @@ public partial class MainWindow : Window
         _zoneChecklistOpen = false;
         RedesignShell.Visibility = Visibility.Visible;
         LegacyShell.Visibility = Visibility.Collapsed;
+        StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
         ChecklistScreen.Visibility = Visibility.Collapsed;
@@ -305,6 +306,7 @@ public partial class MainWindow : Window
         _zoneChecklistOpen = false;
         RedesignShell.Visibility = Visibility.Visible;
         LegacyShell.Visibility = Visibility.Collapsed;
+        StopTelemetry();
         UpdateRedesignReport();
     }
 
@@ -321,6 +323,7 @@ public partial class MainWindow : Window
         _zoneChecklistOpen = true;
         RedesignShell.Visibility = Visibility.Visible;
         LegacyShell.Visibility = Visibility.Collapsed;
+        StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
         ChecklistScreen.Visibility = Visibility.Visible;
@@ -349,6 +352,7 @@ public partial class MainWindow : Window
         _zoneChecklistOpen = false;
         RedesignShell.Visibility = Visibility.Visible;
         LegacyShell.Visibility = Visibility.Collapsed;
+        StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
         ChecklistScreen.Visibility = Visibility.Collapsed;
@@ -372,6 +376,7 @@ public partial class MainWindow : Window
         _zoneChecklistOpen = false;
         RedesignShell.Visibility = Visibility.Visible;
         LegacyShell.Visibility = Visibility.Collapsed;
+        StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
         ChecklistScreen.Visibility = Visibility.Collapsed;
@@ -452,6 +457,7 @@ public partial class MainWindow : Window
         SelectStage(stage);
         RedesignShell.Visibility = Visibility.Collapsed;
         LegacyShell.Visibility = Visibility.Visible;
+        SyncTelemetry();
     }
 
     /// <summary>Mostra Início até haver relatório; depois mostra o Estado do relatório atual.</summary>

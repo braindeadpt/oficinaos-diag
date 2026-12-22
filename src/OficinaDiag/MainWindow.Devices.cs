@@ -150,8 +150,7 @@ public partial class MainWindow : Window
         if (d is null)
         {
             StatusText.Text = L10n.T("status.watching");
-            TelemetryText.Text = "";
-            _telemetryCts?.Cancel();
+            StopTelemetry();
             TestButton.IsEnabled = false;
             BenchButton.IsEnabled = false;
             PerfButton.IsEnabled = false;
@@ -184,22 +183,54 @@ public partial class MainWindow : Window
         // Limpeza/otimização é Android-only (comandos pm/am/settings) e precisa
         // do sistema completo — recovery/sideload não a têm.
         MaintenanceButton.IsEnabled = ready && !busy && d.Kind == DeviceKind.Android;
-        if (ready) StartTelemetry(d);
-        else { _telemetryCts?.Cancel(); TelemetryText.Text = ""; }
+        SyncTelemetry();
         SyncStageVisibility();
         SyncRedesignConnection();
         MaybeQueueAutoScan(d);
     }
 
+    private string? _telemetryDeviceId;
+
+    private void StopTelemetry()
+    {
+        var cts = _telemetryCts;
+        _telemetryCts = null;
+        _telemetryDeviceId = null;
+        if (cts is not null)
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+        TelemetryText.Text = "";
+    }
+
     /// <summary>
-    /// Poll de telemetria a cada 4s enquanto o dispositivo está ligado —
+    /// A telemetria do cabeçalho só existe na bancada clássica (LegacyShell).
+    /// Quando o shell redesenhado está ativo não há motivo para fazer polling
+    /// USB de 4 em 4 s para um controlo oculto.
+    /// </summary>
+    private void SyncTelemetry()
+    {
+        if (LegacyShell.Visibility == Visibility.Visible && _current is { State: "ready" } d)
+        {
+            if (_telemetryCts is null || !DeviceIds.Same(_telemetryDeviceId, d.Id))
+                StartTelemetry(d);
+        }
+        else
+        {
+            StopTelemetry();
+        }
+    }
+
+    /// <summary>
+    /// Poll de telemetria a cada 4s enquanto o dispositivo está ligado na bancada —
     /// pausa durante scan/testes para não colidir com as leituras do coletor.
     /// </summary>
     private void StartTelemetry(DetectedDevice d)
     {
-        var old = _telemetryCts;
-        old?.Cancel();
+        StopTelemetry();
         var cts = _telemetryCts = new CancellationTokenSource();
+        _telemetryDeviceId = d.Id;
         // Token (não o source) é seguro de tocar depois de Dispose — evita
         // ObjectDisposedException na volta do loop quando o source morre.
         var token = cts.Token;
@@ -216,21 +247,28 @@ public partial class MainWindow : Window
                             var t = d.Kind == DeviceKind.Android
                                 ? await new AndroidCollector(_adbPath).ProbeAsync(d.Id.TrimEnd('!'))
                                 : await new IosCollector().ProbeAsync(d.Id);
+                            if (token.IsCancellationRequested) break;
                             var text = FormatTelemetry(t);
-                            Dispatcher.Invoke(() => TelemetryText.Text = text);
+                            await Dispatcher.InvokeAsync(() =>
+                            {
+                                if (!token.IsCancellationRequested) TelemetryText.Text = text;
+                            });
                         }
                     }
                     catch (Exception ex)
                     {
                         // Log() escreve na UI — chamado da thread de fundo
                         // lançava outra exceção e matava o ciclo de leitura.
-                        try { Dispatcher.Invoke(() => Log(L10n.F("log.err", ex.Message))); }
+                        try
+                        {
+                            await Dispatcher.InvokeAsync(() => Log(L10n.F("log.err", ex.Message)));
+                        }
                         catch { /* janela a fechar — perder uma linha de log é benigno */ }
                     }
                     try { await Task.Delay(4000, token); } catch { return; }
                 }
             }
-            finally { old?.Dispose(); }
+            finally { cts.Dispose(); }
         });
     }
 
