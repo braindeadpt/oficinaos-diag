@@ -80,8 +80,15 @@ public partial class MainWindow : Window
         if (existing is not null) _devices[_devices.IndexOf(existing)] = d; // label/estado atualiza
         else _devices.Add(d);
         SyncSelector();
-        // Um segundo telemóvel ligado não rouba a bancada de quem lá está.
+        // Um segundo telemóvel ligado não rouba a bancada de quem lá está —
+        // mas roubar a uma bancada MORTA não é roubar: uma entrada fantasma
+        // do adb (qualquer processo numa porta de emulador vira
+        // `emulator-NNNN offline`) que chegue primeiro não pode condenar o
+        // telemóvel real que aparece a seguir, senão o operador fica a olhar
+        // para um «Android (offline)» que não é o aparelho dele e o scan
+        // automático nunca arranca. A regra vive no DevicePick.
         if (_current is null || _current.Id == d.Id) SelectDevice(d, announce: false);
+        else if (DevicePick.ShouldTakeBench(_current, d)) SelectDevice(d, announce: true);
         UpdateSessionBar();
     }
 
