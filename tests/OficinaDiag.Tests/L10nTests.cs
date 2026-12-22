@@ -71,16 +71,21 @@ public sealed class L10nTests
             var caminho = Repo.Path("src", "OficinaDiag.Core", "Localization", $"{lang}.json");
             Assert.True(File.Exists(caminho), $"ficheiro de tradução em falta: {caminho}");
 
-            using var doc = JsonDocument.Parse(File.ReadAllText(caminho));
-            Assert.Equal(JsonValueKind.Object, doc.RootElement.ValueKind);
+            var bytes = File.ReadAllBytes(caminho);
+            var reader = new Utf8JsonReader(bytes);
+            Assert.True(reader.Read());
+            Assert.Equal(JsonTokenType.StartObject, reader.TokenType);
 
             var vistas = new HashSet<string>(StringComparer.Ordinal);
             var duplicadas = new List<string>();
-            foreach (var prop in doc.RootElement.EnumerateObject())
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                Assert.Equal(JsonValueKind.String, prop.Value.ValueKind);
-                if (!vistas.Add(prop.Name))
-                    duplicadas.Add(prop.Name);
+                Assert.Equal(JsonTokenType.PropertyName, reader.TokenType);
+                var chave = reader.GetString()!;
+                if (!vistas.Add(chave))
+                    duplicadas.Add(chave);
+                Assert.True(reader.Read());
+                Assert.Equal(JsonTokenType.String, reader.TokenType);
             }
             Assert.NotEmpty(vistas);
             Assert.Empty(duplicadas);
