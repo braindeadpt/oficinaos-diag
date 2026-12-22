@@ -75,7 +75,8 @@ public sealed class ChecklistMarksTests
         marcas["checklist.sim_tray"] = 4;
         marcas["checklist.frame"] = 3;
 
-        Assert.Equal(6, ZoneChecklist.EvaluatedCount(marcas));
+        Assert.Equal(ZoneChecklist.Items.Length - 1, ZoneChecklist.EvaluatedCount(marcas));
+        Assert.Equal(ZoneChecklist.ExteriorItems.Length - 1, ZoneChecklist.EvaluatedExteriorCount(marcas));
     }
 
     [Fact]
@@ -100,6 +101,60 @@ public sealed class ChecklistMarksTests
         Assert.Equal("info", relatorio.Results["checklist.sim_tray"].Status);
         Assert.Equal("não se aplica", relatorio.Results["checklist.sim_tray"].Value);
         Assert.Equal("risco leve, canto superior esquerdo", relatorio.ChecklistNotes["checklist.frame"]);
+    }
+
+    [Fact]
+    public void AplicarZonasGravaOsCincoItensFuncionaisELiquidoImpoeTetoD()
+    {
+        var relatorio = new Devices.DeviceReport { Platform = "android" };
+        relatorio.Set("scan", "pass", "completo");
+        relatorio.Set("battery.capacity", "pass", "92%");
+        relatorio.Set("test.touch", "pass", "ok");
+
+        var marcas = new Dictionary<string, int>
+        {
+            ["checklist.liquid"] = ChecklistMarks.Defect,
+            ["checklist.biometrics"] = ChecklistMarks.Good,
+            ["checklist.speaker"] = ChecklistMarks.Good,
+            ["checklist.earpiece"] = ChecklistMarks.NotApplicable,
+            ["checklist.mic"] = ChecklistMarks.Good,
+        };
+        var notas = new Dictionary<string, string>
+        {
+            ["checklist.liquid"] = "oxidação visível na gaveta SIM",
+        };
+
+        var aplicadas = ChecklistMarks.ApplyZones(relatorio, marcas, notas, item => item.Key);
+
+        Assert.Equal(5, aplicadas);
+        Assert.Equal("fail", relatorio.Results["checklist.liquid"].Status);
+        Assert.Equal("oxidação visível na gaveta SIM", relatorio.ChecklistNotes["checklist.liquid"]);
+        Assert.Equal("pass", relatorio.Results["checklist.biometrics"].Status);
+        Assert.Equal("pass", relatorio.Results["checklist.speaker"].Status);
+        Assert.Equal("info", relatorio.Results["checklist.earpiece"].Status);
+        Assert.Equal("pass", relatorio.Results["checklist.mic"].Status);
+        Assert.Equal("D", Grader.Compute(relatorio).Grade);
+    }
+
+    [Fact]
+    public void DefeitoInteriorNaoAlteraGrauDeAspetoExterior()
+    {
+        var marcas = ZoneChecklist.ExteriorItems.ToDictionary(i => i.Key, _ => ChecklistMarks.Good);
+        marcas["checklist.liquid"] = ChecklistMarks.Defect;
+
+        Assert.Equal(7, ZoneChecklist.EvaluatedExteriorCount(marcas));
+        Assert.Equal(8, ZoneChecklist.EvaluatedCount(marcas));
+
+        var aspectMarks = ZoneChecklist.Items
+            .Where(item => marcas.TryGetValue(item.Key, out var state) && state is 1 or 2 or 4)
+            .Select(item => new AspectMark(
+                item.Zone,
+                marcas[item.Key] == ChecklistMarks.Defect ? AspectInspectionState.Defect : AspectInspectionState.Good,
+                (AspectDefectSeverity)item.Weight));
+
+        var aspect = GradeCalculator.Aspect(aspectMarks);
+        Assert.Equal("A", aspect.Letter);
+        Assert.False(aspect.Provisional);
     }
 
     [Fact]

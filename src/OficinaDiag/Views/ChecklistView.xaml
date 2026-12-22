@@ -31,7 +31,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="ProgressText" FontSize="14" FontWeight="SemiBold"
                            Foreground="{DynamicResource FgBrush}" VerticalAlignment="Center"/>
-                <ProgressBar x:Name="ProgressBar" Grid.Column="1" Minimum="0" Maximum="7" Height="8"
+                <ProgressBar x:Name="ProgressBar" Grid.Column="1" Minimum="0" Maximum="12" Height="8"
                              Margin="24,0" VerticalAlignment="Center"/>
                 <Button x:Name="MarkRestButton" Grid.Column="2" BorderThickness="0" Background="Transparent"
                         Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" Cursor="Hand"
@@ -68,6 +68,9 @@
                                    Foreground="{DynamicResource FgBrush}"/>
                         <TextBlock x:Name="AspectDetailText" Margin="0,5,0,0" FontSize="13"
                                    TextWrapping="Wrap" Foreground="{DynamicResource DimBrush}"/>
+                        <TextBlock x:Name="CriticalAlertText" Margin="0,8,0,0" FontSize="12.5"
+                                   FontWeight="SemiBold" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource FailBrush}" Visibility="Collapsed"/>
                     </StackPanel>
                 </Border>
             </StackPanel>
