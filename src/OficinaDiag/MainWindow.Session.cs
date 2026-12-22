@@ -112,6 +112,7 @@ public partial class MainWindow
         if (tab == "resolver") ShowResolver();
         else if (tab == "instalar") ShowInstall();
         else if (tab == "entregar") ShowDelivery();
+        else if (tab == "bancada" && _profile == UserProfile.Tecnico) ShowWorkbench();
     }
 
     private void CloseCustomerView()
@@ -139,7 +140,6 @@ public partial class MainWindow
         StopPhoneTest();
         InstallScreen.ClearSession();
         VerificarStatus.Text = "";
-        EmptyState.Visibility = Visibility.Visible;
         HealthText.Text = "";
         HealthText.Visibility = Visibility.Collapsed;
         RedesignNav.DeviceName = "";
@@ -211,7 +211,7 @@ public partial class MainWindow
                 _reference = initial;
                 NotifyUser(L10n.T("ux.reference"));
             }, MatchesReport && _report.Device.Serial is { Length: > 0 });
-            Add(L10n.T("ux.export"), () => Export_Click(ExportButton, e));
+            Add(L10n.T("ux.export"), () => Export_Click(this, e));
             if (_customerView is not null) Add(L10n.T("ux.customer.close"), CloseCustomerView);
         }
         if (_profile != UserProfile.Particular)
@@ -234,7 +234,7 @@ public partial class MainWindow
             Tool(LogButton, true);
             Add(L10n.T("ux.workbench"), () =>
             {
-                if (LeaveInspection()) ShowLegacyStage(PipelineStage.Diagnosticar);
+                if (LeaveInspection()) ShowWorkbench();
             }, target);
         }
         if (UpdateButton.Visibility == Visibility.Visible) Tool(UpdateButton, true);

@@ -516,26 +516,6 @@ internal static partial class Program
                 Path.Combine(destino, $"bench-{tema}.png"), 920, 620);
             CapturasComponentes(destino, tema);
             CapturasEcrasXx(destino, tema, relatorio, entregaAtual, areaPrincipal, historicoDgux3);
-            // as quatro etapas do pipeline: captura da MainWindow em cada uma
-            foreach (var (botao, nome) in new[]
-            {
-                ("StageRepararButton", "reparar"),
-                ("StageVerificarButton", "verificar"),
-                ("StageEntregarButton", "entregar"),
-            })
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{nome}-{tema}.png"), 1280, 800,
-                areaEcra: areaPrincipal,
-                ajustar: w =>
-                {
-                    // RaiseEvent não move o foco — um clique de rato moveria.
-                    // Sem o Focus() a captura mostrava o vídeo inverso do foco
-                    // no botão errado (o ① fica focado no arranque da janela).
-                    if (w.FindName(botao) is ButtonBase tb)
-                    {
-                        tb.Focus();
-                        tb.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    }
-                });
         }
 
         historicoDgux3.ClearAll();
@@ -1797,10 +1777,10 @@ internal static partial class Program
     }
 
     /// <summary>
-    /// O redesenho escondia o pipeline técnico inteiro atrás de um acidente:
-    /// só um Comparar aberto é que revelava o shell antigo. Em modo técnico o
-    /// Estado tem de dar entrada explícita — e a etapa ① tem de trazer de
-    /// volta, senão o técnico ficava preso no modo avançado.
+    /// A bancada técnica vive agora integrada no shell do redesenho (LegacyShell
+    /// aposentada): em modo Balcão fica escondida; em modo Técnico o botão do
+    /// Estado abre a Bancada dentro do mesmo shell com SCAN+, Perfil, Espelho,
+    /// Apps, Serviços, Manutenção e Comparar, e o botão Voltar regressa ao Estado.
     /// </summary>
     private static void ProvarBancadaTecnica()
     {
@@ -1828,40 +1808,41 @@ internal static partial class Program
         {
             var estado = janela.FindName("StateScreen") as StateView;
             var botao = estado?.FindName("WorkbenchButton") as Button;
-            var legacy = janela.FindName("LegacyShell") as FrameworkElement;
+            var bancada = janela.FindName("WorkbenchScreen") as FrameworkElement;
             var redesign = janela.FindName("RedesignShell") as FrameworkElement;
-            var reparar = janela.FindName("StageRepararContent") as FrameworkElement;
-            var etapaReparar = janela.FindName("StageRepararButton") as Button;
-            var voltar = janela.FindName("StageDiagButton") as Button;
+            var manutencao = janela.FindName("RepararActionsCard") as FrameworkElement;
+            var comparar = janela.FindName("CompareCard") as FrameworkElement;
+            var voltar = janela.FindName("WorkbenchBackButton") as Button;
             Verificar("bancada: controlos de entrada e navegação existem",
-                botao is not null && legacy is not null && redesign is not null
-                && reparar is not null && voltar is not null);
-            Verificar("bancada: a etapa reparar existe", etapaReparar is not null);
-            if (botao is null || legacy is null || redesign is null || reparar is null
-                || etapaReparar is null || voltar is null) return;
+                botao is not null && bancada is not null && redesign is not null
+                && manutencao is not null && comparar is not null && voltar is not null
+                && janela.FindName("LegacyShell") is null);
+            if (botao is null || bancada is null || redesign is null || manutencao is null
+                || comparar is null || voltar is null) return;
 
             Verificar("bancada: modo técnico mostra a entrada explícita",
                 botao.Visibility == Visibility.Visible);
             Verificar("bancada: a entrada aceita o clique", Clicar(botao));
             Respirar();
-            Verificar("bancada: o clique abre o pipeline técnico",
-                legacy.Visibility == Visibility.Visible && redesign.Visibility == Visibility.Collapsed);
-            Verificar("bancada: as ações técnicas da etapa existem",
+            Verificar("bancada: o clique abre a bancada técnica dentro do redesenho",
+                bancada.Visibility == Visibility.Visible && redesign.Visibility == Visibility.Visible);
+            Verificar("bancada: as ações técnicas da bancada existem",
                 janela.FindName("TestButton") is Button
                 && janela.FindName("BenchButton") is Button
                 && janela.FindName("PerfButton") is Button
                 && janela.FindName("MirrorButton") is Button
-                && janela.FindName("ServiceButton") is Button);
+                && janela.FindName("AppsButton") is Button
+                && janela.FindName("ServiceButton") is Button
+                && janela.FindName("MaintenanceButton") is Button
+                && janela.FindName("CompareButton") is Button);
+            Verificar("bancada: secção de comparação fica visível na bancada",
+                comparar.Visibility == Visibility.Visible);
 
-            Verificar("bancada: a etapa reparar aceita navegação", Clicar(etapaReparar));
+            Verificar("bancada: o botão voltar devolve o ecrã Estado", Clicar(voltar));
             Respirar();
-            Verificar("bancada: reparações/manutenção ficam visíveis",
-                reparar.Visibility == Visibility.Visible);
-
-            Verificar("bancada: a etapa diagnóstico devolve o redesenho", Clicar(voltar));
-            Respirar();
-            Verificar("bancada: o regresso não deixa o técnico preso no modo avançado",
-                redesign.Visibility == Visibility.Visible && legacy.Visibility == Visibility.Collapsed);
+            Verificar("bancada: o regresso mantém o redesenho e fecha a bancada",
+                redesign.Visibility == Visibility.Visible && bancada.Visibility == Visibility.Collapsed
+                && estado?.Visibility == Visibility.Visible);
         }
         finally { Fechar(janela); }
     }

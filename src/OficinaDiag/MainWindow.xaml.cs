@@ -253,8 +253,9 @@ public partial class MainWindow : Window
     /// <summary>Reaplica todos os textos da janela — corre no arranque e ao trocar de idioma.</summary>
     private void ApplyStrings()
     {
-        var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
-        HeaderTitle.Text = $"OficinaOS Diag v{ver}";
+        WorkbenchTitle.Text = L10n.T("workbench.title");
+        WorkbenchConsoleTitle.Text = L10n.T("workbench.section.console");
+        WorkbenchBackButton.Content = L10n.Btn("btn.back");
         StatusText.Text = _current is { } d ? StatusFor(d) : L10n.T("status.watching");
         ResultsHeader.Text = L10n.Section("results.header");
         ScanButton.Content = L10n.Btn("btn.scan");
@@ -267,44 +268,22 @@ public partial class MainWindow : Window
         MaintenanceButton.Content = L10n.Btn("btn.maint");
         MirrorButton.Content = L10n.Btn("btn.mirror");
         CompareButton.Content = L10n.Btn("btn.compare");
-        LabelButton.Content = L10n.Btn("btn.label");
-        ClientButton.Content = L10n.Btn("btn.client");
-        ExportButton.Content = L10n.Btn("btn.export");
-        SendButton.Content = L10n.Btn("btn.send");
-        AiButton.Content = L10n.Btn("btn.ai");
         MaintenanceAiButton.Content = L10n.Btn("btn.ai.maint");
-        InsuranceButton.Content = L10n.Btn("btn.insurance");
         LogButton.Content = L10n.Btn("btn.log");
         ConfigButton.Content = L10n.Btn("btn.settings");
         GroupDeviceText.Text = L10n.T("group.device");
-        GroupSystemText.Text = L10n.T("group.system");
-        StageDiagButton.Content = L10n.T("stage.diag");
-        StageRepararButton.Content = L10n.T("stage.reparar");
-        StageVerificarButton.Content = L10n.T("stage.verificar");
-        StageEntregarButton.Content = L10n.T("stage.entregar");
-        RepararTitle.Text = L10n.T("reparar.title");
-        RepararDesc.Text = L10n.T("reparar.desc");
         RepararFirmwareText.Text = L10n.T("reparar.firmware");
         RepararActionsText.Text = L10n.T("reparar.actions");
         VerificarTitle.Text = L10n.T("verificar.title");
         VerificarDesc.Text = L10n.T("verificar.desc");
-        EntregarTitle.Text = L10n.T("entregar.title");
-        EntregarDesc.Text = L10n.T("entregar.desc");
-        RescanButton.Content = L10n.Btn("btn.rescan");
         InteractiveBackButton.Content = L10n.Btn("btn.back");
-        EmptyTitle.Text = L10n.T("empty.title");
-        EmptyDesc.Text = L10n.T("empty.desc");
-        EmptyStep1.Text = L10n.T("empty.step1");
-        EmptyStep2.Text = L10n.T("empty.step2");
-        EmptyStep3.Text = L10n.T("empty.step3");
         BusyCancelButton.Content = L10n.Btn("busy.cancel");
         foreach (var botao in new Button[]
         {
             ScanButton, BenchButton, PerfButton, TestButton, AppsButton, ChecklistButton,
-            ServiceButton, MaintenanceButton, MirrorButton, CompareButton, LabelButton,
-            ClientButton, ExportButton, SendButton, AiButton, MaintenanceAiButton,
-            InsuranceButton, LogButton, ConfigButton, BusyCancelButton, RescanButton,
-            InteractiveBackButton,
+            ServiceButton, MaintenanceButton, MirrorButton, CompareButton,
+            MaintenanceAiButton, LogButton, ConfigButton, BusyCancelButton,
+            WorkbenchBackButton, InteractiveBackButton,
         })
             AutomationProperties.SetName(botao, botao.Content?.ToString() ?? "");
         AutomationProperties.SetName(ResultsList, ResultsHeader.Text);
@@ -394,15 +373,10 @@ public partial class MainWindow : Window
         // não pode reativar botões a meio da operação.
         if (_busy) return;
         // Um relatório criado só para receber o teste no ecrã ainda não tem
-        // medições — não pode acordar exportação/envio antes do telemóvel responder.
+        // medições — não pode acordar comparação/IA antes do telemóvel responder.
         var hasReport = _report is not null
             && (_report.Results.Count > 0 || _report.HasManualData());
-        ExportButton.IsEnabled = hasReport;
-        SendButton.IsEnabled = hasReport && !_sendBusy;
-        InsuranceButton.IsEnabled = hasReport;
         CompareButton.IsEnabled = hasReport;
-        LabelButton.IsEnabled = hasReport;
-        ClientButton.IsEnabled = hasReport;
         UpdateAiButtons();
     }
 

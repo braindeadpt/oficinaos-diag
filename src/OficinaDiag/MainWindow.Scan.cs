@@ -412,15 +412,13 @@ public partial class MainWindow : Window
             return;
         }
         VerificarStatus.Text = "";
-        // O compare é um painel da etapa ③ — a prova antes/depois fica na
-        // sessão, não numa janela descartável.
+        // O compare fica inline na secção de comparação da Bancada Técnica dentro do redesenho.
         CompareHost.Content = new ComparePanel(_report, previous);
-        if (_stage != PipelineStage.Verificar) ShowLegacyStage(PipelineStage.Verificar);
+        ShowWorkbench(focusCompare: true);
     }
 
     private void RefreshResults()
     {
-        EmptyState.Visibility = _report is null ? Visibility.Visible : Visibility.Collapsed;
         UpdateHomeFooter();
         UpdateRedesignReport();
         if (_report is null) return;

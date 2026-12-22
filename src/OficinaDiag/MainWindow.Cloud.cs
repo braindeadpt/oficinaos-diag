@@ -31,7 +31,6 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(sending, _report)) return;
         NotifyUser(L10n.F("log.send.start", dlg.ShopCode));
         _sendBusy = true;
-        SendButton.IsEnabled = false; // double-submit criava pedidos duplicados na loja
         // Sincroniza nos dois sentidos: um envio explícito como "reparação"
         // limpa o "sale" que o checklist possa ter deixado.
         _report.Purpose = dlg.Purpose == "sale" ? "sale" : null;
@@ -261,7 +260,6 @@ public partial class MainWindow : Window
     private void UpdateAiButtons()
     {
         var can = _report is not null && !_aiBusy;
-        AiButton.IsEnabled = can;
         MaintenanceAiButton.IsEnabled = can;
     }
 
@@ -277,8 +275,7 @@ public partial class MainWindow : Window
             return;
         var token = _config.GetShopToken();
         _aiBusy = true;
-        AiButton.IsEnabled = false; // relatório IA é pago — sem double-submit
-        MaintenanceAiButton.IsEnabled = false;
+        MaintenanceAiButton.IsEnabled = false; // relatório IA é pago — sem double-submit
         try
         {
             string lang;

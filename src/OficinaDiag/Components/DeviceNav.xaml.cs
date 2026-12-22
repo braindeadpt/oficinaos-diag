@@ -54,10 +54,19 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         ((DeviceNav)d).UpdateContent();
 
     private bool _personal;
+    private bool _technician;
+
     public void SetPersonal(bool personal)
     {
         if (_personal == personal) return;
         _personal = personal;
+        UpdateContent();
+    }
+
+    public void SetTechnician(bool technician)
+    {
+        if (_technician == technician) return;
+        _technician = technician;
         UpdateContent();
     }
 
@@ -70,14 +79,21 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         InstalarButton.Content = L10n.T("nav.instalar");
         var reportTab = L10n.T(_personal ? "ux.personal.report" : "nav.entregar");
         EntregarButton.Content = reportTab;
+        var bancadaTab = L10n.T("nav.bancada");
+        BancadaButton.Content = bancadaTab;
+        var showBancada = _technician || CurrentTab == "bancada";
+        BancadaSeparator.Visibility = showBancada ? Visibility.Visible : Visibility.Collapsed;
+        BancadaButton.Visibility = showBancada ? Visibility.Visible : Visibility.Collapsed;
         PaintTab(EstadoButton, CurrentTab == "estado");
         PaintTab(ResolverButton, CurrentTab == "resolver");
         PaintTab(InstalarButton, CurrentTab == "instalar");
         PaintTab(EntregarButton, CurrentTab == "entregar");
+        PaintTab(BancadaButton, CurrentTab == "bancada");
         AutomationProperties.SetName(EstadoButton, L10n.T("nav.estado"));
         AutomationProperties.SetName(ResolverButton, L10n.T("nav.resolver"));
         AutomationProperties.SetName(InstalarButton, L10n.T("nav.instalar"));
         AutomationProperties.SetName(EntregarButton, reportTab);
+        AutomationProperties.SetName(BancadaButton, bancadaTab);
     }
 
     private void PaintTab(System.Windows.Controls.Button button, bool active)
@@ -92,4 +108,5 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
     private void Resolver_Click(object sender, RoutedEventArgs e) => TabRequested?.Invoke(this, "resolver");
     private void Instalar_Click(object sender, RoutedEventArgs e) => TabRequested?.Invoke(this, "instalar");
     private void Entregar_Click(object sender, RoutedEventArgs e) => TabRequested?.Invoke(this, "entregar");
+    private void Bancada_Click(object sender, RoutedEventArgs e) => TabRequested?.Invoke(this, "bancada");
 }
