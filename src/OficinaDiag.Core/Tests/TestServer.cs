@@ -209,17 +209,58 @@ public sealed class TestServer : IDisposable
     private readonly string _resultRoute;
     private readonly Func<Dictionary<string, JsonElement>, bool> _shapeOk;
     private readonly string? _staticPage;
+    private readonly string _language;
+    private readonly string _theme;
 
     /// <summary>Marca da página onde o módulo de decisões é injetado.</summary>
     private const string DecisionsTag = "<script src=\"decisions.js\"></script>";
+
+    private static readonly System.Text.RegularExpressions.Regex HtmlOpenTag = new(
+        "<html\\b[^>]*>",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Troca o pedido do módulo pelo próprio módulo, inline.</summary>
     internal static string InlineDecisions(string page, string decisions) =>
         page.Replace(DecisionsTag, $"<script>\n{decisions}\n</script>");
 
+    /// <summary>Normaliza o idioma da página on-device para pt/en/es/fr (omisso ou pseudo-locale cai em pt).</summary>
+    internal static string NormalizeLanguage(string? language)
+    {
+        var raw = (language ?? "").Trim().ToLowerInvariant();
+        if (raw.StartsWith("en", StringComparison.Ordinal)) return "en";
+        if (raw.StartsWith("es", StringComparison.Ordinal)) return "es";
+        if (raw.StartsWith("fr", StringComparison.Ordinal)) return "fr";
+        return "pt";
+    }
+
+    /// <summary>Normaliza o tema visual da página on-device para claro ou escuro.</summary>
+    internal static string NormalizeTheme(string? theme) => (theme ?? "").Trim().ToLowerInvariant() switch
+    {
+        "claro" or "light" => "claro",
+        _ => "escuro",
+    };
+
+    /// <summary>
+    /// Injeta idioma e tema na tag &lt;html&gt; da página servida ao telemóvel,
+    /// sem alterar a estrutura dos scripts (mantém compatibilidade com jsdom).
+    /// </summary>
+    internal static string ApplyPageOptions(string page, string? language, string? theme)
+    {
+        var lang = NormalizeLanguage(language);
+        var htmlLang = lang == "pt" ? "pt-PT" : lang;
+        var resolvedTheme = NormalizeTheme(theme);
+        return HtmlOpenTag.Replace(page,
+            $"<html lang=\"{htmlLang}\" data-lang=\"{lang}\" data-theme=\"{resolvedTheme}\">", 1);
+    }
+
     /// <summary>Returns false se a página ou as decisões não estiverem junto ao exe.</summary>
-    public TestServer(TestSession session = TestSession.DeviceTest, string? staticPage = null)
-        : this(false, session, staticPage)
+    public TestServer(
+        TestSession session = TestSession.DeviceTest,
+        string? staticPage = null,
+        string? language = null,
+        string? theme = null)
+        : this(false, session, staticPage, language, theme)
     {
     }
 
@@ -233,10 +274,17 @@ public sealed class TestServer : IDisposable
     /// ninguém o ligar por engano na app real (que ficava sem o caminho do
     /// QR/Wi-Fi do iPhone sem aviso).
     /// </summary>
-    internal TestServer(bool bindLoopback, TestSession session = TestSession.DeviceTest, string? staticPage = null)
+    internal TestServer(
+        bool bindLoopback,
+        TestSession session = TestSession.DeviceTest,
+        string? staticPage = null,
+        string? language = null,
+        string? theme = null)
     {
         _session = session;
         _staticPage = staticPage;
+        _language = NormalizeLanguage(language ?? L10n.Current);
+        _theme = NormalizeTheme(theme);
         // A página de perfil é autocontida (sem módulo de decisões) — o
         // shape mínimo e a rota de resultado são os do modo perf. O modo
         // StaticPage serve HTML já gerado (relatório do cliente) e não tem
@@ -314,12 +362,12 @@ public sealed class TestServer : IDisposable
     {
         // As decisões entram na página servida: um único pedido, e a página
         // não depende de resolver um caminho relativo (que muda quando o
-        // browser corta a barra final do token). A página de perfil é
-        // autocontida — vai tal qual está em disco.
+        // browser corta a barra final do token). O idioma e o tema ativos da
+        // app entram no <html> para alinhar o visual e os textos no telemóvel.
         var page = _staticPage;
         if (page is null)
         {
-            var pageText = File.ReadAllText(_pagePath);
+            var pageText = ApplyPageOptions(File.ReadAllText(_pagePath), _language, _theme);
             page = _decisionsPath is { } dp
                 ? InlineDecisions(pageText, File.ReadAllText(dp))
                 : pageText;

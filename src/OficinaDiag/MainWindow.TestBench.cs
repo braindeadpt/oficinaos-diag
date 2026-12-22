@@ -35,7 +35,8 @@ public partial class MainWindow : Window
             StopPhoneTest();
             await _tunnel.ClearAsync(); // túnel da sessão anterior não fica pendurado
             _testServer?.Dispose(); // sessão anterior abandonada — liberta a porta
-            var server = _testServer = new TestServer();
+            var server = _testServer = new TestServer(
+                language: L10n.Current, theme: ThemeManager.Current);
             if (_current?.Id != testedId || _current.State != "ready") { StopPhoneTest(); return; }
             if (!server.Start())
             {

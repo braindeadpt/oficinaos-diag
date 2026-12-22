@@ -41,7 +41,8 @@ public partial class MainWindow : Window
         await _tunnel.ClearAsync(); // túnel da sessão anterior não fica pendurado
         if (_current is null || !DeviceIds.Same(_current.Id, d.Id) || _current.State != "ready")
             return;
-        var server = _testServer = new TestServer(TestSession.PerfProfile);
+        var server = _testServer = new TestServer(
+            TestSession.PerfProfile, language: L10n.Current, theme: ThemeManager.Current);
         if (!server.Start())
         {
             _testServer = null;
