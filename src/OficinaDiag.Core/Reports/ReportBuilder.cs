@@ -8,6 +8,7 @@ using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using OficinaDiag.Devices;
 using OficinaDiag.Maintenance;
+using OficinaDiag.Presentation;
 using OficinaDiag.Security;
 using OficinaDiag.Templates;
 
@@ -328,33 +329,27 @@ public static class ReportBuilder
     /// A mesma limpeza na vista cliente — sem chaves técnicas, com estados
     /// em linguagem simples. Só aparece quando houve manutenção neste relatório.
     /// </summary>
-    private static void AppendClientMaintenance(StringBuilder sb, DeviceReport r, Func<string?, string> e)
+    private static void AppendClientMaintenance(StringBuilder sb, DeviceReport r, ClientStrings cs, Func<string?, string> e)
     {
         var m = r.Maintenance;
         if (m is null || (m.Actions.Count == 0 && m.Deltas.Count == 0)) return;
 
-        sb.AppendLine("<h2>Manutenção realizada</h2>");
+        sb.AppendLine($"<h2>{e(cs.MaintenanceTitle)}</h2>");
         if (m.Actions.Count > 0)
         {
-            sb.AppendLine("<table><tr><th>Ação</th><th>Estado</th></tr>");
+            sb.AppendLine($"<table><tr><th>{e(cs.ColAction)}</th><th>{e(cs.ColStatus)}</th></tr>");
             foreach (var a in m.Actions)
             {
-                var (cls, txt) = a.Status switch
-                {
-                    "ok" => ("ok", "Feito"),
-                    "partial" => ("attention", "Parcial"),
-                    "fail" => ("problem", "Não foi possível"),
-                    _ => ("unknown", "Não aplicado"),
-                };
+                var (cls, txt) = ClientMaintenanceStatus(a.Status, cs);
                 var detail = string.IsNullOrWhiteSpace(a.Detail) ? "" : $" — {a.Detail}";
                 sb.AppendLine($"<tr><td>{e(a.LabelPt)}{e(detail)}</td>" +
-                    $"<td class=\"{cls}\">{txt}</td></tr>");
+                    $"<td class=\"{cls}\">{e(txt)}</td></tr>");
             }
             sb.AppendLine("</table>");
         }
         if (m.Deltas.Count > 0)
         {
-            sb.AppendLine("<table><tr><th>Medição</th><th>Antes</th><th>Depois</th><th>Variação</th></tr>");
+            sb.AppendLine($"<table><tr><th>{e(cs.ColMetric)}</th><th>{e(cs.ColBefore)}</th><th>{e(cs.ColAfter)}</th><th>{e(cs.ColDelta)}</th></tr>");
             foreach (var d in m.Deltas)
             {
                 var (cls, arrow) = DeltaStyle(d);
@@ -366,6 +361,14 @@ public static class ReportBuilder
             sb.AppendLine("</table>");
         }
     }
+
+    private static (string CssClass, string Label) ClientMaintenanceStatus(string status, ClientStrings cs) => status switch
+    {
+        "ok" => ("ok", cs.MaintDone),
+        "partial" => ("attention", cs.MaintPartial),
+        "fail" => ("problem", cs.MaintFailed),
+        _ => ("unknown", cs.MaintSkipped),
+    };
 
     public static string ToHtml(DeviceReport r, string? theme = null)
     {
@@ -623,24 +626,495 @@ public static class ReportBuilder
         _ => key,
     };
 
-    /// <summary>Estado legível para o cliente — sem jargão.</summary>
-    private static string ClientStatus(string status) => status switch
+    private sealed record ClientStrings(
+        string HtmlLang,
+        string Title,
+        string SerialPrefix,
+        string InspectedPrefix,
+        string GradePrefix,
+        string PartsLabel,
+        string HealthLabel,
+        string ComparisonTitle,
+        string ColCheck,
+        string ColBefore,
+        string ColNow,
+        string ColStatus,
+        string ChecksTitle,
+        string ColResult,
+        string ColObservation,
+        string MaintenanceTitle,
+        string ColAction,
+        string ColMetric,
+        string ColAfter,
+        string ColDelta,
+        string MaintDone,
+        string MaintPartial,
+        string MaintFailed,
+        string MaintSkipped,
+        string NotesTitle,
+        string PhotosTitle,
+        string UnreadablePhotosFormat,
+        string RedactedToken,
+        string Footer,
+        string StatusOk,
+        string StatusWarn,
+        string StatusFail,
+        string StatusSkipped,
+        string StatusUnavailable,
+        string StatusInfo,
+        string VerdictVerified,
+        string VerdictImproved,
+        string VerdictPersistent,
+        string VerdictWorsened,
+        string VerdictRetestNeeded,
+        string VerdictNoComparison,
+        string VerdictUnchanged);
+
+    private static string NormalizeClientLang(string? lang)
     {
-        "pass" => "OK",
-        "warn" => "Atenção",
-        "fail" => "Problema",
-        "skipped" => "Não verificado",
-        "unavailable" => "Não aplicável",
-        _ => "Info",
+        var raw = (lang ?? L10n.Current).Trim().ToLowerInvariant();
+        if (raw.StartsWith("en", StringComparison.Ordinal)) return "en";
+        if (raw.StartsWith("es", StringComparison.Ordinal)) return "es";
+        if (raw.StartsWith("fr", StringComparison.Ordinal)) return "fr";
+        return "pt";
+    }
+
+    private static ClientStrings ClientStringsFor(string lang) => lang switch
+    {
+        "en" => new(
+            HtmlLang: "en",
+            Title: "Device report",
+            SerialPrefix: "S/N",
+            InspectedPrefix: "inspected",
+            GradePrefix: "Grade",
+            PartsLabel: "Likely repair parts:",
+            HealthLabel: "Device health:",
+            ComparisonTitle: "Before and now",
+            ColCheck: "Check",
+            ColBefore: "Before",
+            ColNow: "Now",
+            ColStatus: "Status",
+            ChecksTitle: "What we checked",
+            ColResult: "Result",
+            ColObservation: "Observation",
+            MaintenanceTitle: "Maintenance performed",
+            ColAction: "Action",
+            ColMetric: "Measurement",
+            ColAfter: "After",
+            ColDelta: "Change",
+            MaintDone: "Done",
+            MaintPartial: "Partial",
+            MaintFailed: "Failed",
+            MaintSkipped: "Not applied",
+            NotesTitle: "Technician notes",
+            PhotosTitle: "Photos",
+            UnreadablePhotosFormat: "{0} photo(s) from the inspection could not be included — the file was not readable.",
+            RedactedToken: "[omitted]",
+            Footer: "Inspection performed with OficinaOS Diag on the date shown. This document describes the observed condition of the device — it does not replace a warranty or official certification.",
+            StatusOk: "OK",
+            StatusWarn: "Attention",
+            StatusFail: "Issue",
+            StatusSkipped: "Not checked",
+            StatusUnavailable: "Not applicable",
+            StatusInfo: "Info",
+            VerdictVerified: "Verified",
+            VerdictImproved: "Partial improvement",
+            VerdictPersistent: "Issue persists",
+            VerdictWorsened: "Worsened",
+            VerdictRetestNeeded: "Retest needed",
+            VerdictNoComparison: "No comparison",
+            VerdictUnchanged: "Unchanged"),
+        "es" => new(
+            HtmlLang: "es",
+            Title: "Informe del equipo",
+            SerialPrefix: "n.º serie",
+            InspectedPrefix: "inspeccionado",
+            GradePrefix: "Grado",
+            PartsLabel: "Piezas probables de reparación:",
+            HealthLabel: "Salud del equipo:",
+            ComparisonTitle: "Antes y ahora",
+            ColCheck: "Verificación",
+            ColBefore: "Antes",
+            ColNow: "Ahora",
+            ColStatus: "Estado",
+            ChecksTitle: "Qué revisamos",
+            ColResult: "Resultado",
+            ColObservation: "Observación",
+            MaintenanceTitle: "Mantenimiento realizado",
+            ColAction: "Acción",
+            ColMetric: "Medición",
+            ColAfter: "Después",
+            ColDelta: "Variación",
+            MaintDone: "Hecho",
+            MaintPartial: "Parcial",
+            MaintFailed: "No fue posible",
+            MaintSkipped: "No aplicado",
+            NotesTitle: "Notas del técnico",
+            PhotosTitle: "Fotos",
+            UnreadablePhotosFormat: "{0} foto(s) de la inspección no pudieron incluirse — el archivo no era legible.",
+            RedactedToken: "[omitido]",
+            Footer: "Inspección realizada con OficinaOS Diag en la fecha indicada. Este documento describe el estado observado del equipo — no sustituye garantía ni certificación oficial.",
+            StatusOk: "OK",
+            StatusWarn: "Atención",
+            StatusFail: "Problema",
+            StatusSkipped: "No verificado",
+            StatusUnavailable: "No aplicable",
+            StatusInfo: "Info",
+            VerdictVerified: "Resultado verificado",
+            VerdictImproved: "Mejora parcial",
+            VerdictPersistent: "El fallo persiste",
+            VerdictWorsened: "Empeoramiento",
+            VerdictRetestNeeded: "Falta repetir la prueba",
+            VerdictNoComparison: "Sin comparación",
+            VerdictUnchanged: "Sin cambios"),
+        "fr" => new(
+            HtmlLang: "fr",
+            Title: "Rapport de l'appareil",
+            SerialPrefix: "n° série",
+            InspectedPrefix: "inspecté le",
+            GradePrefix: "Note",
+            PartsLabel: "Pièces probables à remplacer :",
+            HealthLabel: "Santé de l'appareil :",
+            ComparisonTitle: "Avant et maintenant",
+            ColCheck: "Vérification",
+            ColBefore: "Avant",
+            ColNow: "Maintenant",
+            ColStatus: "État",
+            ChecksTitle: "Ce que nous avons vérifié",
+            ColResult: "Résultat",
+            ColObservation: "Observation",
+            MaintenanceTitle: "Maintenance effectuée",
+            ColAction: "Action",
+            ColMetric: "Mesure",
+            ColAfter: "Après",
+            ColDelta: "Variation",
+            MaintDone: "Effectué",
+            MaintPartial: "Partiel",
+            MaintFailed: "Échec",
+            MaintSkipped: "Non appliqué",
+            NotesTitle: "Notes du technicien",
+            PhotosTitle: "Photos",
+            UnreadablePhotosFormat: "{0} photo(s) de l'inspection n'ont pas pu être incluses — le fichier était illisible.",
+            RedactedToken: "[omis]",
+            Footer: "Inspection réalisée avec OficinaOS Diag à la date indiquée. Ce document décrit l'état observé de l'appareil — il ne remplace ni une garantie ni une certification officielle.",
+            StatusOk: "OK",
+            StatusWarn: "Attention",
+            StatusFail: "Problème",
+            StatusSkipped: "Non vérifié",
+            StatusUnavailable: "Sans objet",
+            StatusInfo: "Info",
+            VerdictVerified: "Résultat vérifié",
+            VerdictImproved: "Amélioration partielle",
+            VerdictPersistent: "Le défaut persiste",
+            VerdictWorsened: "Aggravation",
+            VerdictRetestNeeded: "Test à répéter",
+            VerdictNoComparison: "Sans comparaison",
+            VerdictUnchanged: "Inchangé"),
+        _ => new(
+            HtmlLang: "pt-PT",
+            Title: "Relatório do equipamento",
+            SerialPrefix: "s/n",
+            InspectedPrefix: "inspecionado",
+            GradePrefix: "Grau",
+            PartsLabel: "Peças prováveis para reparação:",
+            HealthLabel: "Saúde do aparelho:",
+            ComparisonTitle: "Antes e agora",
+            ColCheck: "Verificação",
+            ColBefore: "Anterior",
+            ColNow: "Agora",
+            ColStatus: "Estado",
+            ChecksTitle: "O que verificámos",
+            ColResult: "Resultado",
+            ColObservation: "Observação",
+            MaintenanceTitle: "Manutenção realizada",
+            ColAction: "Ação",
+            ColMetric: "Medição",
+            ColAfter: "Depois",
+            ColDelta: "Variação",
+            MaintDone: "Feito",
+            MaintPartial: "Parcial",
+            MaintFailed: "Não foi possível",
+            MaintSkipped: "Não aplicado",
+            NotesTitle: "Notas do técnico",
+            PhotosTitle: "Fotos",
+            UnreadablePhotosFormat: "{0} foto(s) do levantamento não puderam ser incluídas — o ficheiro não estava legível.",
+            RedactedToken: "[omitido]",
+            Footer: "Inspeção realizada por OficinaOS Diag na data indicada. Este documento descreve o estado observado do equipamento — não substitui garantia nem certificação oficial.",
+            StatusOk: "OK",
+            StatusWarn: "Atenção",
+            StatusFail: "Problema",
+            StatusSkipped: "Não verificado",
+            StatusUnavailable: "Não aplicável",
+            StatusInfo: "Info",
+            VerdictVerified: "Resultado verificado",
+            VerdictImproved: "Melhoria parcial",
+            VerdictPersistent: "A falha mantém-se",
+            VerdictWorsened: "Agravamento",
+            VerdictRetestNeeded: "Falta repetir o teste",
+            VerdictNoComparison: "Sem comparação",
+            VerdictUnchanged: "Sem alteração"),
     };
+
+    /// <summary>Estado legível para o cliente — sem jargão, localizado.</summary>
+    private static string ClientStatus(string status, ClientStrings cs) => status switch
+    {
+        "pass" => cs.StatusOk,
+        "warn" => cs.StatusWarn,
+        "fail" => cs.StatusFail,
+        "skipped" => cs.StatusSkipped,
+        "unavailable" => cs.StatusUnavailable,
+        _ => cs.StatusInfo,
+    };
+
+    private static string ClientStatusKind(string status) => status switch
+    {
+        "pass" => "ok",
+        "warn" => "attention",
+        "fail" => "problem",
+        _ => "unknown",
+    };
+
+    private static (string Label, string Kind) ComparisonVerdict(DeliveryVerdict verdict, ClientStrings cs) => verdict switch
+    {
+        DeliveryVerdict.Verified => (cs.VerdictVerified, "ok"),
+        DeliveryVerdict.Improved => (cs.VerdictImproved, "ok"),
+        DeliveryVerdict.Persistent => (cs.VerdictPersistent, "attention"),
+        DeliveryVerdict.RetestNeeded => (cs.VerdictRetestNeeded, "attention"),
+        DeliveryVerdict.Worsened => (cs.VerdictWorsened, "problem"),
+        DeliveryVerdict.NoComparison => (cs.VerdictNoComparison, "unknown"),
+        _ => (cs.VerdictUnchanged, "unknown"),
+    };
+
+    private static string ComparisonRowLabel(DeliveryRow row, string lang)
+    {
+        if (row.TestKey is not null)
+            return ClientFriendlyLabel(row.TestKey, lang);
+        return (row.LabelKey, lang) switch
+        {
+            ("delivery.row.screen", "en") => "Screen",
+            ("delivery.row.screen", "es") => "Pantalla",
+            ("delivery.row.screen", "fr") => "Écran",
+            ("delivery.row.screen", _) => "Ecrã",
+            ("delivery.row.temperature", "en") => "Temperature",
+            ("delivery.row.temperature", "es") => "Temperatura",
+            ("delivery.row.temperature", "fr") => "Température",
+            ("delivery.row.temperature", _) => "Temperatura",
+            ("delivery.row.battery", "en") => "Battery",
+            ("delivery.row.battery", "es") => "Batería",
+            ("delivery.row.battery", "fr") => "Batterie",
+            ("delivery.row.battery", _) => "Bateria",
+            ("delivery.row.tests", "en") => "Tests",
+            ("delivery.row.tests", "es") => "Pruebas",
+            ("delivery.row.tests", "fr") => "Tests",
+            ("delivery.row.tests", _) => "Testes",
+            _ => L10n.T(row.LabelKey),
+        };
+    }
+
+    /// <summary>Rótulo localizado da verificação para o relatório entregue ao cliente.</summary>
+    private static string ClientFriendlyLabel(string key, string lang)
+    {
+        if (lang == "pt") return FriendlyLabel(key);
+        return (key, lang) switch
+        {
+            ("battery.capacity", "en") => "Battery — capacity",
+            ("battery.capacity", "es") => "Batería — capacidad",
+            ("battery.capacity", "fr") => "Batterie — capacité",
+            ("battery.capacity_learned", "en") => "Battery — estimated capacity",
+            ("battery.capacity_learned", "es") => "Batería — capacidad estimada",
+            ("battery.capacity_learned", "fr") => "Batterie — capacité estimée",
+            ("battery.cycles", "en") => "Battery — cycles",
+            ("battery.cycles", "es") => "Batería — ciclos",
+            ("battery.cycles", "fr") => "Batterie — cycles",
+            ("battery.health", "en") => "Battery — health",
+            ("battery.health", "es") => "Batería — salud",
+            ("battery.health", "fr") => "Batterie — état de santé",
+            ("battery.level", "en") => "Battery — charge level",
+            ("battery.level", "es") => "Batería — nivel de carga",
+            ("battery.level", "fr") => "Batterie — niveau",
+            ("battery.temp" or "battery.temperature", "en") => "Battery — temperature",
+            ("battery.temp" or "battery.temperature", "es") => "Batería — temperatura",
+            ("battery.temp" or "battery.temperature", "fr") => "Batterie — température",
+            ("battery.voltage", "en") => "Battery — voltage",
+            ("battery.voltage", "es") => "Batería — voltaje",
+            ("battery.voltage", "fr") => "Batterie — tension",
+            ("display" or "screen.specs", "en") => "Screen",
+            ("display" or "screen.specs", "es") => "Pantalla",
+            ("display" or "screen.specs", "fr") => "Écran",
+            ("display.resolution", "en") => "Screen — resolution",
+            ("display.resolution", "es") => "Pantalla — resolución",
+            ("display.resolution", "fr") => "Écran — résolution",
+            ("display.refresh", "en") => "Screen — refresh rate",
+            ("display.refresh", "es") => "Pantalla — tasa de refresco",
+            ("display.refresh", "fr") => "Écran — taux de rafraîchissement",
+            ("storage" or "storage.total", "en") => "Storage",
+            ("storage" or "storage.total", "es") => "Almacenamiento",
+            ("storage" or "storage.total", "fr") => "Stockage",
+            ("storage.free", "en") => "Storage — free space",
+            ("storage.free", "es") => "Almacenamiento — espacio libre",
+            ("storage.free", "fr") => "Stockage — espace libre",
+            ("cpu.arch", "en") => "Processor architecture",
+            ("cpu.arch", "es") => "Arquitectura del procesador",
+            ("cpu.arch", "fr") => "Architecture du processeur",
+            ("memory", "en") => "Memory",
+            ("memory", "es") => "Memoria",
+            ("memory", "fr") => "Mémoire",
+            ("os.version", "en") => "Operating system version",
+            ("os.version", "es") => "Versión del sistema operativo",
+            ("os.version", "fr") => "Version du système",
+            ("test.screen", "en") => "Screen — visual check",
+            ("test.screen", "es") => "Pantalla — prueba visual",
+            ("test.screen", "fr") => "Écran — test visuel",
+            ("test.touch", "en") => "Touch — functional test",
+            ("test.touch", "es") => "Táctil — prueba funcional",
+            ("test.touch", "fr") => "Tactile — test fonctionnel",
+            ("test.edges", "en") => "Touch — screen edges",
+            ("test.edges", "es") => "Táctil — bordes de pantalla",
+            ("test.edges", "fr") => "Tactile — bords de l'écran",
+            ("test.touchrate", "en") => "Touch — sampling rate",
+            ("test.touchrate", "es") => "Táctil — tasa de muestreo",
+            ("test.touchrate", "fr") => "Tactile — fréquence d'échantillonnage",
+            ("test.camera_front", "en") => "Front camera — on-device test",
+            ("test.camera_front", "es") => "Cámara frontal — prueba en equipo",
+            ("test.camera_front", "fr") => "Caméra frontale — test sur l'appareil",
+            ("test.camera_back", "en") => "Rear camera — on-device test",
+            ("test.camera_back", "es") => "Cámara trasera — prueba en equipo",
+            ("test.camera_back", "fr") => "Caméra arrière — test sur l'appareil",
+            ("test.gpu", "en") => "GPU — WebGL stress",
+            ("test.gpu", "es") => "GPU — estrés WebGL",
+            ("test.gpu", "fr") => "GPU — stress WebGL",
+            ("test.gps", "en") => "Location — geolocation (GPS/Wi-Fi)",
+            ("test.gps", "es") => "Ubicación — geolocalización (GPS/Wi-Fi)",
+            ("test.gps", "fr") => "Localisation — géolocalisation (GPS/Wi-Fi)",
+            ("test.brightness", "en") => "Brightness — display API",
+            ("test.brightness", "es") => "Brillo — API de pantalla",
+            ("test.brightness", "fr") => "Luminosité — API d'écran",
+            ("sensor.accel", "en") => "Accelerometer",
+            ("sensor.accel", "es") => "Acelerómetro",
+            ("sensor.accel", "fr") => "Accéléromètre",
+            ("sensor.gyro", "en") => "Gyroscope",
+            ("sensor.gyro", "es") => "Giroscopio",
+            ("sensor.gyro", "fr") => "Gyroscope",
+            ("sensor.light", "en") => "Ambient light sensor",
+            ("sensor.light", "es") => "Sensor de luz ambiental",
+            ("sensor.light", "fr") => "Capteur de lumière ambiante",
+            ("sensor.multitouch", "en") => "Multi-touch",
+            ("sensor.multitouch", "es") => "Multitáctil",
+            ("sensor.multitouch", "fr") => "Multi-tactile",
+            ("sensor.orient", "en") => "Orientation sensor",
+            ("sensor.orient", "es") => "Sensor de orientación",
+            ("sensor.orient", "fr") => "Capteur d'orientation",
+            ("sensor.vibrate", "en") => "Vibration motor",
+            ("sensor.vibrate", "es") => "Motor de vibración",
+            ("sensor.vibrate", "fr") => "Moteur de vibration",
+            ("sensor.speaker", "en") => "Loudspeaker",
+            ("sensor.speaker", "es") => "Altavoz",
+            ("sensor.speaker", "fr") => "Haut-parleur",
+            ("sensor.earpiece", "en") => "Earpiece",
+            ("sensor.earpiece", "es") => "Auricular",
+            ("sensor.earpiece", "fr") => "Écouteur",
+            ("sensor.mic", "en") => "Microphone",
+            ("sensor.mic", "es") => "Micrófono",
+            ("sensor.mic", "fr") => "Microphone",
+            ("checklist.screen_visual", "en") => "Physical inspection — screen",
+            ("checklist.screen_visual", "es") => "Inspección física — pantalla",
+            ("checklist.screen_visual", "fr") => "Inspection physique — écran",
+            ("checklist.frame", "en") => "Physical inspection — frame / body",
+            ("checklist.frame", "es") => "Inspección física — marco / chasis",
+            ("checklist.frame", "fr") => "Inspection physique — cadre / châssis",
+            ("checklist.backglass", "en") => "Physical inspection — back glass",
+            ("checklist.backglass", "es") => "Inspección física — cristal trasero",
+            ("checklist.backglass", "fr") => "Inspection physique — vitre arrière",
+            ("checklist.buttons", "en") => "Physical inspection — buttons",
+            ("checklist.buttons", "es") => "Inspección física — botones",
+            ("checklist.buttons", "fr") => "Inspection physique — boutons",
+            ("checklist.sim_tray", "en") => "Physical inspection — SIM tray",
+            ("checklist.sim_tray", "es") => "Inspección física — bandeja SIM",
+            ("checklist.sim_tray", "fr") => "Inspection physique — tiroir SIM",
+            ("checklist.charge_port", "en") => "Physical inspection — charging port",
+            ("checklist.charge_port", "es") => "Inspección física — puerto de carga",
+            ("checklist.charge_port", "fr") => "Inspection physique — port de charge",
+            ("checklist.cameras", "en") => "Physical inspection — cameras",
+            ("checklist.cameras", "es") => "Inspección física — cámaras",
+            ("checklist.cameras", "fr") => "Inspection physique — caméras",
+            ("checklist.liquid", "en") => "Physical inspection — liquid / moisture signs",
+            ("checklist.liquid", "es") => "Inspección física — signos de líquido / humedad",
+            ("checklist.liquid", "fr") => "Inspection physique — traces de liquide / humidité",
+            ("checklist.biometrics", "en") => "Physical inspection — biometrics",
+            ("checklist.biometrics", "es") => "Inspección física — biometría",
+            ("checklist.biometrics", "fr") => "Inspection physique — biométrie",
+            ("checklist.speaker", "en") => "Physical inspection — loudspeaker",
+            ("checklist.speaker", "es") => "Inspección física — altavoz",
+            ("checklist.speaker", "fr") => "Inspection physique — haut-parleur",
+            ("checklist.earpiece", "en") => "Physical inspection — earpiece",
+            ("checklist.earpiece", "es") => "Inspección física — auricular",
+            ("checklist.earpiece", "fr") => "Inspection physique — écouteur",
+            ("checklist.mic", "en") => "Physical inspection — microphone",
+            ("checklist.mic", "es") => "Inspección física — micrófono",
+            ("checklist.mic", "fr") => "Inspection physique — microphone",
+            ("power.charge", "en") => "Charging",
+            ("power.charge", "es") => "Carga",
+            ("power.charge", "fr") => "Charge",
+            ("power.thermal", "en") => "Heating — cell vs SoC",
+            ("power.thermal", "es") => "Calentamiento — celda vs SoC",
+            ("power.thermal", "fr") => "Chauffe — cellule vs SoC",
+            ("perf.thermal", "en") => "Temperature under stress",
+            ("perf.thermal", "es") => "Temperatura bajo estrés",
+            ("perf.thermal", "fr") => "Température sous stress",
+            ("usb.stability", "en") => "USB connection — stability",
+            ("usb.stability", "es") => "Conexión USB — estabilidad",
+            ("usb.stability", "fr") => "Connexion USB — stabilité",
+            _ => FriendlyLabel(key),
+        };
+    }
 
     /// <summary>
     /// Vista cliente do mesmo relatório — tema claro, grau e veredicto em
-    /// destaque, checklist físico e fotos. Sem chaves técnicas nem logs:
-    /// é o papel que sai com o cliente, não a grelha da bancada.
+    /// destaque, comparação Antes vs Agora, checklist físico e fotos.
+    /// Sem chaves técnicas nem logs: é o papel que sai com o cliente.
     /// </summary>
     public sealed record ClientDisclosure(bool Serial = false, bool Notes = false,
         bool Photos = false, bool Restricted = false);
+
+    /// <summary>Linha filtrada e redigida para a pré-visualização nativa do relatório do cliente.</summary>
+    public sealed record ClientPreviewCheck(string Label, string StatusLabel, string StatusKind, string Observation);
+
+    /// <summary>Linha da comparação Antes vs Agora já localizada e redigida.</summary>
+    public sealed record ClientPreviewComparisonRow(string Label, string Before, string Now, string VerdictLabel, string StatusKind);
+
+    /// <summary>Ação de manutenção resumida para a pré-visualização nativa.</summary>
+    public sealed record ClientPreviewMaintenanceAction(string Label, string StatusLabel, string StatusKind);
+
+    /// <summary>Delta de manutenção resumido para a pré-visualização nativa.</summary>
+    public sealed record ClientPreviewMaintenanceDelta(string Label, string Before, string After, string Delta, string StatusKind);
+
+    /// <summary>Modelo estruturado do relatório do cliente — partilhado entre a pré-visualização WPF e o HTML.</summary>
+    public sealed record ClientPreviewData(
+        string Title,
+        string Model,
+        string? Serial,
+        string MetaLine,
+        string? GradeLetter,
+        string? GradeLabel,
+        string? GradeVerdict,
+        string? PartsLabel,
+        string? PartsValue,
+        string? HealthLabel,
+        string? HealthValue,
+        string? ComparisonTitle,
+        string? ComparisonSubtitle,
+        IReadOnlyList<ClientPreviewComparisonRow> ComparisonRows,
+        string ChecksTitle,
+        IReadOnlyList<ClientPreviewCheck> Checks,
+        string? MaintenanceTitle,
+        IReadOnlyList<ClientPreviewMaintenanceAction> MaintenanceActions,
+        IReadOnlyList<ClientPreviewMaintenanceDelta> MaintenanceDeltas,
+        string? NotesTitle,
+        string? Notes,
+        int ReadablePhotos,
+        int UnreadablePhotos,
+        string? UnreadablePhotosMessage,
+        string Footer);
 
     // Only measurements intended for customer delivery are included by default.
     private static bool IsPublicClientCheck(string key) =>
@@ -657,35 +1131,192 @@ public static class ReportBuilder
         or "sensor.accel" or "sensor.gyro" or "sensor.light" or "sensor.multitouch"
         or "sensor.orient" or "sensor.vibrate" or "sensor.speaker" or "sensor.earpiece" or "sensor.mic";
 
-    public static string ToClientHtml(DeviceReport r) =>
-        ToClientHtml(r, new ClientDisclosure(true, true, true, true));
-
-    public static string ToClientHtml(DeviceReport r, ClientDisclosure disclosure)
+    private static string SanitizeClientText(string? s, ClientDisclosure disclosure, string?[] sensitive, string redactedToken)
     {
-        var sensitive = CloudSensitiveValues(r).ToArray();
-        string e(string? s)
+        if (s is null) return "";
+        if (!disclosure.Restricted || !disclosure.Serial)
         {
-            if (!disclosure.Restricted || !disclosure.Serial)
-            {
-                if (!disclosure.Serial && s is not null)
-                    foreach (var value in sensitive.Where(v => !string.IsNullOrWhiteSpace(v) && v!.Length >= 3))
-                        s = s.Replace(value!, "[omitido]", StringComparison.OrdinalIgnoreCase);
-                s = Redactor.RedactText(s, sensitive);
-            }
-            return System.Net.WebUtility.HtmlEncode(s ?? "");
+            if (!disclosure.Serial)
+                foreach (var value in sensitive.Where(v => !string.IsNullOrWhiteSpace(v) && v!.Length >= 3))
+                    s = s.Replace(value!, redactedToken, StringComparison.OrdinalIgnoreCase);
+            s = Redactor.RedactText(s, sensitive);
         }
+        return s;
+    }
+
+    private static List<KeyValuePair<string, CheckResult>> SelectClientChecks(DeviceReport r, ClientDisclosure disclosure) =>
+        r.Results
+            .Where(kv => (disclosure.Restricted || IsPublicClientCheck(kv.Key) || IsClientStatusOnly(kv.Key))
+                      && !kv.Key.StartsWith("logs.", StringComparison.Ordinal)
+                      && !kv.Key.StartsWith("grade.", StringComparison.Ordinal)
+                      && !kv.Key.StartsWith("suggest.", StringComparison.Ordinal)
+                      && !kv.Key.StartsWith("health.", StringComparison.Ordinal)
+                      && kv.Key is not "identity.fingerprint" and not "security.selinux"
+                             and not "security.build" and not "security.crypto"
+                             and not "identity.iccid" and not "identity.partno"
+                             and not "identity.regmodel" and not "identity.region"
+                             // meta-dado do atendimento — os itens tpl.* já
+                             // aparecem com os rótulos do serviço
+                             and not "service.template")
+            .OrderBy(kv => kv.Key)
+            .ToList();
+
+    /// <summary>Constrói a representação estruturada e redigida do relatório do cliente (usada pela pré-visualização WPF).</summary>
+    public static ClientPreviewData BuildClientPreview(
+        DeviceReport r,
+        ClientDisclosure disclosure,
+        DeliveryPlan? comparison = null,
+        string? lang = null)
+    {
+        var resolvedLang = NormalizeClientLang(lang);
+        var cs = ClientStringsFor(resolvedLang);
+        var sensitive = CloudSensitiveValues(r).ToArray();
+        string clean(string? s) => SanitizeClientText(s, disclosure, sensitive, cs.RedactedToken);
+
+        var model = clean(DeviceNames.Full(r.Device));
+        var serial = disclosure.Serial && !string.IsNullOrWhiteSpace(r.Device.Serial) ? r.Device.Serial : null;
+        var metaLine = $"{model} — {(serial is not null ? $"{cs.SerialPrefix} {serial} — " : "")}{cs.InspectedPrefix} {r.CollectedAt:dd-MM-yyyy HH:mm}";
+
+        var grade = r.Results.TryGetValue("grade.overall", out var g) ? g : null;
+        var parts = disclosure.Restricted && r.Results.TryGetValue("suggest.parts", out var p) && !string.IsNullOrWhiteSpace(p.Value)
+            ? clean(p.Value) : null;
+        string? healthValue = null;
+        if (r.Results.TryGetValue("health.score", out var health) && health.Status != "skipped")
+        {
+            var hv = clean(health.Value);
+            healthValue = disclosure.Restricted && !string.IsNullOrWhiteSpace(health.Detail)
+                ? $"{hv} — {clean(health.Detail)}"
+                : hv;
+        }
+
+        var comparisonRows = new List<ClientPreviewComparisonRow>();
+        string? comparisonSubtitle = null;
+        if (comparison is { HasPrevious: true, Rows.Count: > 0 })
+        {
+            comparisonSubtitle = comparison.PreviousAt is { } prevAt
+                ? $"{prevAt:dd-MM-yyyy HH:mm} → {comparison.CurrentAt:dd-MM-yyyy HH:mm}"
+                : null;
+            foreach (var row in comparison.Rows)
+            {
+                var (verdictLabel, verdictKind) = ComparisonVerdict(row.Verdict, cs);
+                comparisonRows.Add(new ClientPreviewComparisonRow(
+                    ComparisonRowLabel(row, resolvedLang),
+                    clean(row.Before),
+                    clean(row.Now),
+                    verdictLabel,
+                    verdictKind));
+            }
+        }
+
+        var checks = new List<ClientPreviewCheck>();
+        foreach (var (key, c) in SelectClientChecks(r, disclosure))
+        {
+            var obs = !disclosure.Restricted && IsClientStatusOnly(key) ? "" :
+                string.Join("; ", new[]
+                {
+                    DeviceValueText.Simple(key, c.Value),
+                    disclosure.Restricted ? DeviceValueText.Detail(key, c.Detail) : null,
+                }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            checks.Add(new ClientPreviewCheck(
+                clean(ClientFriendlyLabel(key, resolvedLang)),
+                ClientStatus(c.Status, cs),
+                ClientStatusKind(c.Status),
+                clean(obs)));
+        }
+
+        var maintActions = new List<ClientPreviewMaintenanceAction>();
+        var maintDeltas = new List<ClientPreviewMaintenanceDelta>();
+        if (disclosure.Restricted && r.Maintenance is { } m)
+        {
+            foreach (var a in m.Actions)
+            {
+                var (kind, txt) = ClientMaintenanceStatus(a.Status, cs);
+                var detail = string.IsNullOrWhiteSpace(a.Detail) ? "" : $" — {a.Detail}";
+                maintActions.Add(new ClientPreviewMaintenanceAction(clean(a.LabelPt + detail), txt, kind));
+            }
+            foreach (var d in m.Deltas)
+            {
+                var (cls, arrow) = DeltaStyle(d);
+                var kind = cls switch { "pass" => "ok", "fail" => "problem", _ => "unknown" };
+                maintDeltas.Add(new ClientPreviewMaintenanceDelta(
+                    clean(d.LabelPt),
+                    clean(d.Before ?? "—"),
+                    clean(d.After ?? "—"),
+                    $"{arrow} {clean(d.Delta ?? "—")}".Trim(),
+                    kind));
+            }
+        }
+
+        var readablePhotos = 0;
+        var unreadablePhotos = 0;
+        if (disclosure.Photos)
+        {
+            foreach (var path in r.PhotoPaths)
+            {
+                if (File.Exists(path)) readablePhotos++;
+                else unreadablePhotos++;
+            }
+        }
+
+        return new ClientPreviewData(
+            Title: cs.Title,
+            Model: model,
+            Serial: serial,
+            MetaLine: metaLine,
+            GradeLetter: grade?.Value,
+            GradeLabel: grade is not null ? $"{cs.GradePrefix} {clean(grade.Value)}" : null,
+            GradeVerdict: grade is not null && disclosure.Restricted && !string.IsNullOrWhiteSpace(grade.Detail)
+                ? clean(grade.Detail) : null,
+            PartsLabel: parts is not null ? cs.PartsLabel : null,
+            PartsValue: parts,
+            HealthLabel: healthValue is not null ? cs.HealthLabel : null,
+            HealthValue: healthValue,
+            ComparisonTitle: comparisonRows.Count > 0 ? cs.ComparisonTitle : null,
+            ComparisonSubtitle: comparisonSubtitle,
+            ComparisonRows: comparisonRows,
+            ChecksTitle: cs.ChecksTitle,
+            Checks: checks,
+            MaintenanceTitle: maintActions.Count > 0 || maintDeltas.Count > 0 ? cs.MaintenanceTitle : null,
+            MaintenanceActions: maintActions,
+            MaintenanceDeltas: maintDeltas,
+            NotesTitle: disclosure.Notes && !string.IsNullOrWhiteSpace(r.Notes) ? cs.NotesTitle : null,
+            Notes: disclosure.Notes && !string.IsNullOrWhiteSpace(r.Notes) ? clean(r.Notes) : null,
+            ReadablePhotos: readablePhotos,
+            UnreadablePhotos: unreadablePhotos,
+            UnreadablePhotosMessage: unreadablePhotos > 0
+                ? string.Format(CultureInfo.InvariantCulture, cs.UnreadablePhotosFormat, unreadablePhotos)
+                : null,
+            Footer: cs.Footer);
+    }
+
+    public static string ToClientHtml(DeviceReport r) =>
+        ToClientHtml(r, new ClientDisclosure(true, true, true, true), comparison: null, lang: null);
+
+    public static string ToClientHtml(
+        DeviceReport r,
+        ClientDisclosure disclosure,
+        DeliveryPlan? comparison = null,
+        string? lang = null)
+    {
+        var resolvedLang = NormalizeClientLang(lang);
+        var cs = ClientStringsFor(resolvedLang);
+        var sensitive = CloudSensitiveValues(r).ToArray();
+        string e(string? s) =>
+            System.Net.WebUtility.HtmlEncode(SanitizeClientText(s, disclosure, sensitive, cs.RedactedToken));
+
         var model = DeviceNames.Full(r.Device);
         var grade = r.Results.TryGetValue("grade.overall", out var g) ? g : null;
         var parts = r.Results.TryGetValue("suggest.parts", out var p) ? p.Value : null;
 
         var sb = new StringBuilder();
+        sb.AppendLine($"<!DOCTYPE html><html lang=\"{cs.HtmlLang}\"><head><meta charset=\"utf-8\">");
+        sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        sb.AppendLine($"<title>{System.Net.WebUtility.HtmlEncode(cs.Title)}</title><style>");
         sb.AppendLine("""
-        <!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Relatório do equipamento</title><style>
         body{font-family:'Segoe UI',Arial,sans-serif;color:#1a1a1a;max-width:720px;margin:2em auto;padding:0 1.5em}
         h1{font-size:1.3em;border-bottom:2px solid #1a1a1a;padding-bottom:.4em}
-        .meta{color:#555;font-size:.85em;margin-bottom:1.5em}
+        .meta,.compare-meta{color:#555;font-size:.85em;margin-bottom:1.5em}
+        .compare-meta{margin:-.2em 0 .7em}
         .grade{border:2px solid #1a1a1a;padding:1em 1.2em;margin-bottom:1.5em}
         .grade .letter{font-size:2.4em;font-weight:bold}
         .grade .verdict{font-size:1em;margin-top:.4em}
@@ -708,86 +1339,89 @@ public static class ReportBuilder
         </style></head><body>
         """);
 
-        sb.AppendLine("<h1>Relatório do equipamento</h1>");
+        sb.AppendLine($"<h1>{System.Net.WebUtility.HtmlEncode(cs.Title)}</h1>");
         sb.AppendLine($"<div class=\"meta\">{e(model)} — " +
-            $"{(disclosure.Serial ? $"s/n {System.Net.WebUtility.HtmlEncode(r.Device.Serial)} — " : "")}inspecionado {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
+            $"{(disclosure.Serial ? $"{System.Net.WebUtility.HtmlEncode(cs.SerialPrefix)} {System.Net.WebUtility.HtmlEncode(r.Device.Serial)} — " : "")}{System.Net.WebUtility.HtmlEncode(cs.InspectedPrefix)} {r.CollectedAt:dd-MM-yyyy HH:mm}</div>");
 
         if (grade is not null)
         {
             var cls = $"grade-{SafeCssToken(grade.Value, "d")}";
-            sb.AppendLine($"<div class=\"grade {cls}\"><span class=\"letter\">Grau {e(grade.Value)}</span>" +
+            sb.AppendLine($"<div class=\"grade {cls}\"><span class=\"letter\">{System.Net.WebUtility.HtmlEncode(cs.GradePrefix)} {e(grade.Value)}</span>" +
                 $"<div class=\"verdict\">{e(disclosure.Restricted ? grade.Detail : null)}</div></div>");
         }
 
         if (disclosure.Restricted && parts is not null)
-            sb.AppendLine($"<p><b>Peças prováveis para reparação:</b> {e(parts)}</p>");
+            sb.AppendLine($"<p><b>{System.Net.WebUtility.HtmlEncode(cs.PartsLabel)}</b> {e(parts)}</p>");
 
         // Saúde do aparelho — o número de vitrine vai proeminente; as linhas
         // health.* ficam fora da tabela (são derivadas, não verificações).
         if (r.Results.TryGetValue("health.score", out var health) && health.Status != "skipped")
-            sb.AppendLine($"<p><b>Saúde do aparelho:</b> {e(health.Value)}{(disclosure.Restricted ? " — " + e(health.Detail) : "")}</p>");
+            sb.AppendLine($"<p><b>{System.Net.WebUtility.HtmlEncode(cs.HealthLabel)}</b> {e(health.Value)}{(disclosure.Restricted ? " — " + e(health.Detail) : "")}</p>");
+
+        // Comparação Antes vs Agora (DeliveryPlanner) — mostra o progresso de reparação.
+        if (comparison is { HasPrevious: true, Rows.Count: > 0 })
+        {
+            sb.AppendLine($"<h2>{System.Net.WebUtility.HtmlEncode(cs.ComparisonTitle)}</h2>");
+            if (comparison.PreviousAt is { } prevAt)
+                sb.AppendLine($"<p class=\"compare-meta\">{prevAt:dd-MM-yyyy HH:mm} → {comparison.CurrentAt:dd-MM-yyyy HH:mm}</p>");
+            sb.AppendLine($"<table><tr><th>{System.Net.WebUtility.HtmlEncode(cs.ColCheck)}</th>" +
+                $"<th>{System.Net.WebUtility.HtmlEncode(cs.ColBefore)}</th>" +
+                $"<th>{System.Net.WebUtility.HtmlEncode(cs.ColNow)}</th>" +
+                $"<th>{System.Net.WebUtility.HtmlEncode(cs.ColStatus)}</th></tr>");
+            foreach (var row in comparison.Rows)
+            {
+                var (verdictLabel, verdictCls) = ComparisonVerdict(row.Verdict, cs);
+                sb.AppendLine($"<tr><td>{e(ComparisonRowLabel(row, resolvedLang))}</td>" +
+                    $"<td>{e(row.Before)}</td><td>{e(row.Now)}</td>" +
+                    $"<td class=\"{verdictCls}\">{System.Net.WebUtility.HtmlEncode(verdictLabel)}</td></tr>");
+            }
+            sb.AppendLine("</table>");
+        }
 
         // Verificações relevantes para o cliente — agrupadas por estado.
-        var shown = r.Results
-            .Where(kv => (disclosure.Restricted || IsPublicClientCheck(kv.Key) || IsClientStatusOnly(kv.Key))
-                      && !kv.Key.StartsWith("logs.", StringComparison.Ordinal)
-                      && !kv.Key.StartsWith("grade.", StringComparison.Ordinal)
-                      && !kv.Key.StartsWith("suggest.", StringComparison.Ordinal)
-                      && !kv.Key.StartsWith("health.", StringComparison.Ordinal)
-                      && kv.Key is not "identity.fingerprint" and not "security.selinux"
-                             and not "security.build" and not "security.crypto"
-                             and not "identity.iccid" and not "identity.partno"
-                             and not "identity.regmodel" and not "identity.region"
-                             // meta-dado do atendimento — os itens tpl.* já
-                             // aparecem com os rótulos do serviço
-                             and not "service.template")
-            .OrderBy(kv => kv.Key)
-            .ToList();
+        var shown = SelectClientChecks(r, disclosure);
         if (shown.Count > 0)
         {
-            sb.AppendLine("<h2>O que verificámos</h2>" +
-                "<table><tr><th>Verificação</th><th>Resultado</th><th>Observação</th></tr>");
+            sb.AppendLine($"<h2>{System.Net.WebUtility.HtmlEncode(cs.ChecksTitle)}</h2>" +
+                $"<table><tr><th>{System.Net.WebUtility.HtmlEncode(cs.ColCheck)}</th>" +
+                $"<th>{System.Net.WebUtility.HtmlEncode(cs.ColResult)}</th>" +
+                $"<th>{System.Net.WebUtility.HtmlEncode(cs.ColObservation)}</th></tr>");
             foreach (var (key, c) in shown)
             {
-                var cls = c.Status switch
-                {
-                    "pass" => "ok",
-                    "warn" => "attention",
-                    "fail" => "problem",
-                    _ => "unknown",
-                };
+                var cls = ClientStatusKind(c.Status);
                 var obs = !disclosure.Restricted && IsClientStatusOnly(key) ? "" :
                     string.Join("; ", new[]
                     {
                         DeviceValueText.Simple(key, c.Value),
                         disclosure.Restricted ? DeviceValueText.Detail(key, c.Detail) : null,
                     }.Where(s => !string.IsNullOrWhiteSpace(s)));
-                sb.AppendLine($"<tr><td>{e(FriendlyLabel(key))}</td>" +
-                    $"<td class=\"{cls}\">{ClientStatus(c.Status)}</td><td>{e(obs)}</td></tr>");
+                sb.AppendLine($"<tr><td>{e(ClientFriendlyLabel(key, resolvedLang))}</td>" +
+                    $"<td class=\"{cls}\">{System.Net.WebUtility.HtmlEncode(ClientStatus(c.Status, cs))}</td><td>{e(obs)}</td></tr>");
             }
             sb.AppendLine("</table>");
         }
 
-        if (disclosure.Restricted) AppendClientMaintenance(sb, r, e);
+        if (disclosure.Restricted) AppendClientMaintenance(sb, r, cs, e);
 
         if (disclosure.Notes && !string.IsNullOrWhiteSpace(r.Notes))
-            sb.AppendLine($"<h2>Notas do técnico</h2><p>{e(r.Notes)}</p>");
+            sb.AppendLine($"<h2>{System.Net.WebUtility.HtmlEncode(cs.NotesTitle)}</h2><p>{e(r.Notes)}</p>");
 
         if (disclosure.Photos && r.PhotoPaths.Count > 0)
         {
             var (imgs, ilegiveis) = FotosEmbutidas(r);
             if (imgs.Length > 0)
-                sb.AppendLine($"<h2>Fotos</h2><div class=\"photos\">{imgs}</div>");
+                sb.AppendLine($"<h2>{System.Net.WebUtility.HtmlEncode(cs.PhotosTitle)}</h2><div class=\"photos\">{imgs}</div>");
             // Uma foto em falta também conta: `continue` calava-a, e num
             // relatório de seguradora a prova que desaparece sem rasto é pior
             // do que a prova ausente.
             if (ilegiveis > 0)
-                sb.AppendLine($"<p class=\"note\">{ilegiveis} foto(s) do levantamento não puderam ser incluídas — o ficheiro não estava legível.</p>");
+            {
+                var msg = string.Format(CultureInfo.InvariantCulture, cs.UnreadablePhotosFormat, ilegiveis);
+                sb.AppendLine($"<p class=\"note\">{System.Net.WebUtility.HtmlEncode(msg)}</p>");
+            }
         }
 
-        sb.AppendLine("<div class=\"footer\">Inspeção realizada por OficinaOS Diag na data indicada. " +
-            "Este documento descreve o estado observado do equipamento — não substitui garantia " +
-            "nem certificação oficial.</div></body></html>");
+        sb.AppendLine($"<div class=\"footer\">{System.Net.WebUtility.HtmlEncode(cs.Footer)}</div></body></html>");
         return ReportIntegrity.Marcar(sb.ToString());
     }
 

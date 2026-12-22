@@ -33,11 +33,19 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log(L10n.F("log.err", ex.Message)); }
     }
 
+    /// <summary>Constrói a comparação Antes vs Agora se existir um scan anterior deste aparelho.</summary>
+    private Presentation.DeliveryPlan? CurrentDeliveryComparison()
+    {
+        if (_report is null) return null;
+        var previous = PreviousReportFor(_report);
+        return previous is null ? null : Presentation.DeliveryPlanner.Build(_report, previous);
+    }
+
     /// <summary>Vista cliente — linguagem simples, grau em destaque, sem chaves técnicas.</summary>
     private void Client_Click(object sender, RoutedEventArgs e)
     {
         if (_report is null) return;
-        var preview = new ClientPreviewDialog(_report, false) { Owner = this };
+        var preview = new ClientPreviewDialog(_report, false, CurrentDeliveryComparison()) { Owner = this };
         if (preview.ShowDialog() != true) return;
         var dlg = new SaveFileDialog
         {
@@ -62,7 +70,7 @@ public partial class MainWindow : Window
     private void ShowReportQr()
     {
         if (_report is null) return;
-        var preview = new ClientPreviewDialog(_report, true) { Owner = this };
+        var preview = new ClientPreviewDialog(_report, true, CurrentDeliveryComparison()) { Owner = this };
         if (preview.ShowDialog() != true) return;
         try
         {

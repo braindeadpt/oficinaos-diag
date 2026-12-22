@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
 using OficinaDiag.Reports;
 using Xunit;
 
@@ -248,6 +249,74 @@ public class ReportBuilderTests
         using var doc = JsonDocument.Parse(ReportBuilder.ToCloudJson(r, "pt", "maintenance"));
         Assert.Equal("maintenance", doc.RootElement.GetProperty("purpose").GetString());
         Assert.Equal("sale", r.Purpose); // o override é só deste pedido à Cloud
+    }
+
+    [Fact]
+    public void ToClientHtml_LocalizaEmEnEsFrEMantemSeloDeIntegridade()
+    {
+        var r = Sample();
+        r.Set("grade.overall", "info", "B", "Sem falhas críticas");
+        r.Set("battery.health", "fail", "dead");
+        r.Set("checklist.liquid", "pass", "ok");
+
+        var disclosure = new ReportBuilder.ClientDisclosure(Serial: true, Notes: false, Photos: false, Restricted: true);
+
+        var en = ReportBuilder.ToClientHtml(r, disclosure, comparison: null, lang: "en");
+        Assert.Contains("<html lang=\"en\">", en);
+        Assert.Contains("Device report", en);
+        Assert.Contains("What we checked", en);
+        Assert.Contains("Battery — health", en);
+        Assert.Contains("Physical inspection — liquid / moisture signs", en);
+        Assert.Contains("Issue", en);
+        Assert.True(ReportIntegrity.Verificar(en).Ok);
+
+        var es = ReportBuilder.ToClientHtml(r, disclosure, comparison: null, lang: "es");
+        Assert.Contains("<html lang=\"es\">", es);
+        Assert.Contains("Informe del equipo", es);
+        Assert.Contains("Qué revisamos", es);
+        Assert.Contains("Batería — salud", es);
+        Assert.True(ReportIntegrity.Verificar(es).Ok);
+
+        var fr = ReportBuilder.ToClientHtml(r, disclosure, comparison: null, lang: "fr");
+        Assert.Contains("<html lang=\"fr\">", fr);
+        Assert.Contains("Rapport de l'appareil", fr);
+        Assert.Contains("Ce que nous avons vérifié", fr);
+        Assert.Contains("Batterie — état de santé", fr);
+        Assert.Contains("Problème", fr);
+        Assert.True(ReportIntegrity.Verificar(fr).Ok);
+    }
+
+    [Fact]
+    public void ToClientHtml_ComComparacaoAntesAgora_IncluiTabelaEVeredicto()
+    {
+        var before = Sample();
+        before.CollectedAt = new DateTimeOffset(2026, 4, 1, 9, 30, 0, TimeSpan.Zero);
+        before.Set("battery.capacity", "fail", "68%");
+
+        var now = Sample();
+        now.CollectedAt = new DateTimeOffset(2026, 4, 2, 16, 15, 0, TimeSpan.Zero);
+        now.Set("battery.capacity", "pass", "100%");
+
+        var plan = DeliveryPlanner.Build(now, before);
+        var disclosure = new ReportBuilder.ClientDisclosure();
+
+        var htmlPt = ReportBuilder.ToClientHtml(now, disclosure, plan, lang: "pt");
+        Assert.Contains("Antes e agora", htmlPt);
+        Assert.Contains("68%", htmlPt);
+        Assert.Contains("100%", htmlPt);
+        Assert.Contains("Resultado verificado", htmlPt);
+        Assert.True(ReportIntegrity.Verificar(htmlPt).Ok);
+
+        var htmlEn = ReportBuilder.ToClientHtml(now, disclosure, plan, lang: "en");
+        Assert.Contains("Before and now", htmlEn);
+        Assert.Contains("Verified", htmlEn);
+        Assert.True(ReportIntegrity.Verificar(htmlEn).Ok);
+
+        var preview = ReportBuilder.BuildClientPreview(now, disclosure, plan, lang: "en");
+        Assert.Equal("Before and now", preview.ComparisonTitle);
+        Assert.NotEmpty(preview.ComparisonRows);
+        Assert.Contains(preview.ComparisonRows, row =>
+            row.Before == "68%" && row.Now == "100%" && row.VerdictLabel == "Verified");
     }
 }
 

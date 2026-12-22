@@ -384,14 +384,7 @@ public partial class MainWindow : Window
         DeliveryScreen.Visibility = Visibility.Visible;
         InstallScreen.Visibility = Visibility.Collapsed;
 
-        DeviceReport? previous = null;
-        if (_report?.Device.Serial is { Length: > 0 } serial)
-        {
-            previous = _reference is not null && _reference.Device.Serial == serial &&
-                _reference.CollectedAt < _report.CollectedAt ? _reference : _history.ForSerial(serial)
-                .Where(p => p.CollectedAt < _report.CollectedAt)
-                .LastOrDefault();
-        }
+        var previous = _report is null ? null : PreviousReportFor(_report);
         DeliveryScreen.SetPlan(_report is null
             ? new DeliveryPlan(false, null, DateTimeOffset.Now, [])
             : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular);
@@ -400,6 +393,18 @@ public partial class MainWindow : Window
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "entregar";
         RedesignNav.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Resolve o scan anterior mais recente do mesmo número de série para comparação Antes vs Agora.</summary>
+    private DeviceReport? PreviousReportFor(DeviceReport current)
+    {
+        if (current.Device.Serial is not { Length: > 0 } serial) return null;
+        return _reference is not null && _reference.Device.Serial == serial
+            && _reference.CollectedAt < current.CollectedAt
+            ? _reference
+            : _history.ForSerial(serial)
+                .Where(p => p.CollectedAt < current.CollectedAt)
+                .LastOrDefault();
     }
 
     /// <summary>Registo local e auditável da entrega — não finge fechar a ficha da loja.</summary>
