@@ -1,27 +1,60 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-PT" data-lang="pt" data-theme="escuro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>OficinaOS — perfil de desempenho</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monospace}
+  :root{
+    color-scheme:dark;
+    --bg:#0c1528;
+    --hud-bg:rgba(20,33,59,.84);
+    --fg:#e8eef8;
+    --dim:#a3b1c8;
+    --line:rgba(138,176,255,.28);
+    --accent:#8ab0ff;
+  }
+  html[data-theme="claro"]{
+    color-scheme:light;
+    --bg:#f3f6fb;
+    --hud-bg:rgba(255,255,255,.88);
+    --fg:#0e1b33;
+    --dim:#4e5d75;
+    --line:rgba(31,86,214,.22);
+    --accent:#1f56d6;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    margin:0;height:100%;overflow:hidden;
+    background:#000;color:var(--fg);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
   #wrap{position:fixed;inset:0;display:flex;flex-direction:column}
   #stage{flex:1;position:relative;min-height:0}
   canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-  #hud{position:absolute;top:0;left:0;right:0;padding:14px 16px;color:#0f0;
-       font-size:14px;text-align:center;text-shadow:0 0 6px #0f0;pointer-events:none}
-  #hud small{opacity:.75}
-  #stat{position:absolute;bottom:0;left:0;right:0;padding:10px 16px;color:#0f0;
-        font-size:13px;text-align:center;pointer-events:none}
+  #hud,#stat{
+    position:absolute;left:12px;right:12px;margin:0 auto;max-width:440px;
+    background:var(--hud-bg);border:1px solid var(--line);border-radius:12px;
+    color:var(--fg);text-align:center;pointer-events:none;
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  }
+  #hud{
+    top:max(12px,env(safe-area-inset-top));padding:12px 16px;
+    font-size:15px;font-weight:700;line-height:1.35;
+  }
+  #hud small{display:block;margin-top:3px;font-weight:500;font-size:13px;color:var(--dim)}
+  #stat{
+    bottom:max(12px,env(safe-area-inset-bottom));padding:10px 14px;
+    font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;
+  }
 </style>
 </head>
 <body>
 <div id="wrap">
   <div id="stage">
     <canvas id="cv"></canvas>
-    <div id="hud">PERFIL DE DESEMPENHO<br><small>não uses o aparelho — mantém o ecrã ligado</small></div>
-    <div id="stat">a preparar…</div>
+    <div id="hud"><span id="hudTitle">Perfil de desempenho</span><small id="hudSub">Não utilize o aparelho — mantenha o ecrã ligado</small></div>
+    <div id="stat">A preparar…</div>
   </div>
 </div>
 <script>
@@ -40,13 +73,84 @@
 (function () {
   'use strict';
 
+  var I18N = {
+    pt: {
+      pageTitle: 'OficinaOS — perfil de desempenho',
+      hudTitle: 'Perfil de desempenho',
+      hudSub: 'Não utilize o aparelho — mantenha o ecrã ligado',
+      preparing: 'A preparar…',
+      runningStart: function (s) { return 'Stress a correr — ' + s + ' s, mantenha o ecrã ligado'; },
+      runningFps: function (fps, left) { return 'Stress a correr — ' + fps + ' fps, faltam ' + left + ' s'; },
+      sending: function (tries) { return tries === 1 ? 'A enviar o resultado ao PC…' : 'A enviar o resultado ao PC… (' + tries + ')'; },
+      delivered: 'Stress completo — resultado entregue. Pode voltar ao PC.',
+      failed: 'Não foi possível entregar — abra novamente a página no PC.',
+      doneSending: 'Stress completo — a enviar…',
+      noEngine: 'Sem motor de stress — resultado enviado.'
+    },
+    en: {
+      pageTitle: 'OficinaOS — performance profile',
+      hudTitle: 'Performance profile',
+      hudSub: 'Do not use the phone — keep the screen awake',
+      preparing: 'Preparing…',
+      runningStart: function (s) { return 'Stress running — ' + s + ' s, keep the screen awake'; },
+      runningFps: function (fps, left) { return 'Stress running — ' + fps + ' fps, ' + left + ' s left'; },
+      sending: function (tries) { return tries === 1 ? 'Sending result to PC…' : 'Sending result to PC… (' + tries + ')'; },
+      delivered: 'Stress complete — result delivered. You can return to the PC.',
+      failed: 'Could not deliver — reopen the page from the PC.',
+      doneSending: 'Stress complete — sending…',
+      noEngine: 'No stress engine available — result sent.'
+    },
+    es: {
+      pageTitle: 'OficinaOS — perfil de rendimiento',
+      hudTitle: 'Perfil de rendimiento',
+      hudSub: 'No utilice el teléfono — mantenga la pantalla encendida',
+      preparing: 'Preparando…',
+      runningStart: function (s) { return 'Estrés en curso — ' + s + ' s, mantenga la pantalla encendida'; },
+      runningFps: function (fps, left) { return 'Estrés en curso — ' + fps + ' fps, faltan ' + left + ' s'; },
+      sending: function (tries) { return tries === 1 ? 'Enviando resultado al PC…' : 'Enviando resultado al PC… (' + tries + ')'; },
+      delivered: 'Estrés completo — resultado entregado. Puede volver al PC.',
+      failed: 'No se pudo entregar — vuelva a abrir la página desde el PC.',
+      doneSending: 'Estrés completo — enviando…',
+      noEngine: 'Sin motor de estrés — resultado enviado.'
+    },
+    fr: {
+      pageTitle: 'OficinaOS — profil de performance',
+      hudTitle: 'Profil de performance',
+      hudSub: 'N\'utilisez pas le téléphone — gardez l\'écran allumé',
+      preparing: 'Préparation…',
+      runningStart: function (s) { return 'Stress en cours — ' + s + ' s, gardez l\'écran allumé'; },
+      runningFps: function (fps, left) { return 'Stress en cours — ' + fps + ' fps, ' + left + ' s restantes'; },
+      sending: function (tries) { return tries === 1 ? 'Envoi du résultat au PC…' : 'Envoi du résultat au PC… (' + tries + ')'; },
+      delivered: 'Stress terminé — résultat envoyé. Vous pouvez revenir sur le PC.',
+      failed: 'Échec de l\'envoi — rouvrez la page depuis le PC.',
+      doneSending: 'Stress terminé — envoi…',
+      noEngine: 'Aucun moteur de stress — résultat envoyé.'
+    }
+  };
+
   var q = new URLSearchParams(location.search);
+  var rawLang = (q.get('lang') || document.documentElement.dataset.lang || document.documentElement.lang || 'pt').toLowerCase();
+  var lang = rawLang.indexOf('en') === 0 ? 'en' : rawLang.indexOf('es') === 0 ? 'es' : rawLang.indexOf('fr') === 0 ? 'fr' : 'pt';
+  var rawTheme = (q.get('theme') || document.documentElement.dataset.theme || 'escuro').toLowerCase();
+  var theme = (rawTheme === 'claro' || rawTheme === 'light') ? 'claro' : 'escuro';
+  document.documentElement.lang = lang === 'pt' ? 'pt-PT' : lang;
+  document.documentElement.dataset.lang = lang;
+  document.documentElement.dataset.theme = theme;
+  var T = I18N[lang];
+
+  document.title = T.pageTitle;
+  var hudTitle = document.getElementById('hudTitle');
+  var hudSub = document.getElementById('hudSub');
+  if (hudTitle) hudTitle.textContent = T.hudTitle;
+  if (hudSub) hudSub.textContent = T.hudSub;
+
   var secs = parseInt(q.get('secs') || '300', 10);
   if (!isFinite(secs)) secs = 300;
   secs = Math.max(30, Math.min(900, secs)); // 30 s–15 min — fora disto é URL adulterada
 
   var canvas = document.getElementById('cv');
   var stat = document.getElementById('stat');
+  stat.textContent = T.preparing;
 
   var engine = 'none';
   var gl = null, gl2 = false, ctx2d = null;
@@ -121,6 +225,35 @@
     }
   }
 
+  /* ── Wake Lock best-effort com re-aquisição ao voltar de background ── */
+  var wakeLock = null;
+  function requestWakeLock() {
+    if (finished || wakeLock) return;
+    try {
+      if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        navigator.wakeLock.request('screen').then(function (lock) {
+          if (finished) {
+            if (lock && typeof lock.release === 'function') {
+              try { var p = lock.release(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+            }
+            return;
+          }
+          wakeLock = lock;
+          if (lock && typeof lock.addEventListener === 'function') {
+            lock.addEventListener('release', function () { wakeLock = null; });
+          }
+        }).catch(function () {});
+      }
+    } catch (e) { /* sem wakeLock — o host segura o ecrã no Android */ }
+  }
+  function releaseWakeLock() {
+    var lock = wakeLock;
+    wakeLock = null;
+    if (lock && typeof lock.release === 'function') {
+      try { var p = lock.release(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+    }
+  }
+
   /* ── medição ─────────────────────────────────────────────────────── */
   var frames = 0, winFrames = 0, winStart = 0, t0 = 0;
   var fpsMin = null;
@@ -147,10 +280,13 @@
     if (document.hidden) {
       if (hiddenAt < 0) hiddenAt = performance.now();
       winFrames = 0; winStart = -1;
-    } else if (hiddenAt >= 0) {
-      hiddenMs += performance.now() - hiddenAt;
-      hiddenAt = -1;
-      winFrames = 0; winStart = performance.now();
+    } else {
+      if (hiddenAt >= 0) {
+        hiddenMs += performance.now() - hiddenAt;
+        hiddenAt = -1;
+        winFrames = 0; winStart = performance.now();
+      }
+      if (!finished) requestWakeLock();
     }
   }
   document.addEventListener('visibilitychange', syncVisibility);
@@ -167,7 +303,7 @@
     // Feedback vivo para o técnico — 5–10 min de stress precisam de sinal.
     // Os segundos que faltam são de stress ATIVO, não de relógio.
     var left = Math.max(0, Math.ceil(secs - activeMs(now) / 1000));
-    stat.textContent = 'stress a correr — ' + Math.round(f) + ' fps, faltam ' + left + 's';
+    stat.textContent = T.runningFps(Math.round(f), left);
   }
 
   /* Entrega com retry — mesmo padrão do device-test: o PC pode estar a
@@ -177,20 +313,19 @@
     var tries = 0;
     var send = function () {
       tries++;
-      stat.textContent = tries === 1 ? 'a enviar o resultado ao PC…'
-        : 'a enviar o resultado ao PC… (' + tries + ')';
+      stat.textContent = T.sending(tries);
       fetch('perf-result', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body })
         .then(function (r) {
           if (r.ok) {
-            stat.textContent = 'stress completo — resultado entregue, podes voltar ao PC';
+            stat.textContent = T.delivered;
             return;
           }
           if (tries < DELIVERY.maxTries) setTimeout(send, DELIVERY.delayMs);
-          else stat.textContent = 'NÃO consegui entregar — volta a abrir a página no PC';
+          else stat.textContent = T.failed;
         })
         .catch(function () {
           if (tries < DELIVERY.maxTries) setTimeout(send, DELIVERY.delayMs);
-          else stat.textContent = 'NÃO consegui entregar — volta a abrir a página no PC';
+          else stat.textContent = T.failed;
         });
     };
     send();
@@ -199,6 +334,7 @@
   function finish() {
     if (finished) return;
     finished = true;
+    releaseWakeLock();
     var now = performance.now();
     windowFps(now); // fecha a última janela parcial
     // perfSecs são segundos ATIVOS de stress — o ecrã oculto não conta.
@@ -214,7 +350,7 @@
       perfFpsMin: fpsMin === null ? null : Math.round(fpsMin * 10) / 10,
       perfContextLost: lost
     });
-    stat.textContent = 'stress completo — a enviar…';
+    stat.textContent = T.doneSending;
     post(payload);
   }
 
@@ -248,17 +384,11 @@
     hiddenMs = 0;
     hiddenAt = document.hidden ? performance.now() : -1;
     if (hiddenAt >= 0) winStart = -1;
-    /* Ecrã acordado enquanto a página estiver visível — o host também faz
-       stayon via adb, mas o wakeLock cobre iOS/Wi-Fi. Best-effort: sem
-       secure context a API não existe e o stress corre na mesma. */
-    try {
-      if (navigator.wakeLock && navigator.wakeLock.request)
-        navigator.wakeLock.request('screen').catch(function () {});
-    } catch (e) { /* sem wakeLock — o host segura o ecrã no Android */ }
+    requestWakeLock();
     /* Sinal de alinhamento: o host começa a amostrar AGORA. Sem ele as
        medições térmicas/corrente podiam ser de um telemóvel em idle. */
     fetch('perf-started').catch(function () {});
-    stat.textContent = 'stress a correr — ' + secs + 's, mantém o ecrã ligado';
+    stat.textContent = T.runningStart(secs);
     requestAnimationFrame(frame);
     /* Failsafe por watchdog: termina quando o tempo ATIVO chega ao fim
        ou quando o relógio passa do teto — cobre RAF estrangulado por
@@ -294,7 +424,7 @@
       perfEngine: 'none', perfFrames: 0, perfSecs: ran0, perfHiddenSecs: 0,
       perfFpsAvg: 0, perfFpsMin: null, perfContextLost: false
     }));
-    stat.textContent = 'sem motor de stress — resultado enviado';
+    stat.textContent = T.noEngine;
     return;
   }
 

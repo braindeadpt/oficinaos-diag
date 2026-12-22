@@ -1,71 +1,153 @@
 <!DOCTYPE html>
-<html lang="pt-PT">
+<html lang="pt-PT" data-lang="pt" data-theme="escuro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OficinaOS — teste de ecrã, toque e sensores</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monospace}
-  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#0f0;text-align:center;padding:12px}
-  #grid{position:fixed;inset:0;display:none;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(10,1fr)}
-  .cell{border:1px solid #033;background:#000}
-  .cell.edge{border-color:#033}
-  .cell.hit{background:#0f0}
-  .cell.edge.hit{background:#3af}
-  #gridUi{display:none;position:fixed;top:0;left:0;right:0;z-index:5;pointer-events:none;
-    font-size:13px;color:#0f0;text-align:center}
-  #gridUi .row{pointer-events:auto;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:rgba(0,0,0,.6)}
-  #gridNext{background:#020;border:1px solid #0f0;color:#0f0;font:inherit;font-size:12px;padding:8px 14px}
-  #mtouch{display:none;position:fixed;inset:0;background:#000;color:#0f0;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px}
-  #mtouch .count{font-size:64px;margin:20px 0}
-  #sensors{display:none;position:fixed;inset:0;background:#000;color:#0f0;flex-direction:column;padding:16px;overflow-y:auto}
-  #sensors h2{margin:0 0 10px;font-size:15px}
-  .srow{display:flex;justify-content:space-between;border-bottom:1px solid #033;padding:8px 2px;font-size:13px}
-  .srow .st{min-width:110px;text-align:right}
-  .ok{color:#3f3}.warn{color:#fd3}.no{color:#f55}
-  #sensors button,#mtouch button,#advanced button{background:#020;border:1px solid #0f0;color:#0f0;font:inherit;font-size:15px;padding:12px;margin:10px 0}
-  #sensors button:active,#mtouch button:active,#advanced button:active{background:#030}
-  #advanced{display:none;position:fixed;inset:0;background:#000;color:#0f0;flex-direction:column;padding:16px;overflow-y:auto}
-  #advanced h2{margin:0 0 10px;font-size:15px}
-  #advanced .srow{display:flex;justify-content:space-between;border-bottom:1px solid #033;padding:8px 2px;font-size:13px}
-  #advanced .st{min-width:110px;text-align:right}
-  #camStage{margin:8px 0}
-  #camVideo{width:100%;max-height:40vh;background:#111;border:1px solid #033;display:block}
-  #camStage button{margin:4px 8px 4px 0}
-  #done{display:none;position:fixed;inset:0;background:#000;color:#0f0;align-items:center;justify-content:center;text-align:center}
+  :root{
+    color-scheme:dark;
+    --bg:#0c1528;
+    --panel:#14213b;
+    --subtle:#1b2d55;
+    --fg:#e8eef8;
+    --dim:#a3b1c8;
+    --line:#26365a;
+    --faint:#3a4d77;
+    --accent:#1f56d6;
+    --accent-hover:#163f9e;
+    --accent-text:#8ab0ff;
+    --accent-soft:#1b2d55;
+    --on-accent:#ffffff;
+    --ok:#6fd8a6;
+    --warn:#f0a24a;
+    --warn-soft:#2e2412;
+    --no:#f06a70;
+    --focus:#7fa6ff;
+  }
+  html[data-theme="claro"]{
+    color-scheme:light;
+    --bg:#f3f6fb;
+    --panel:#ffffff;
+    --subtle:#edf2f9;
+    --fg:#0e1b33;
+    --dim:#4e5d75;
+    --line:#d5ddea;
+    --faint:#a9b8d0;
+    --accent:#1f56d6;
+    --accent-hover:#163f9e;
+    --accent-text:#1f56d6;
+    --accent-soft:#e6eeff;
+    --on-accent:#ffffff;
+    --ok:#11603f;
+    --warn:#a65a00;
+    --warn-soft:#fff4e5;
+    --no:#c0262d;
+    --focus:#2563eb;
+  }
   *{box-sizing:border-box}
-  #sensors,#advanced,#mtouch{font-family:system-ui,sans-serif;font-size:1rem;line-height:1.45;
-    padding: max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
-  #sensors h2,#advanced h2{font-size:1.25rem}
-  .srow,#advanced .srow{gap:12px;flex-wrap:wrap;font-size:1rem;padding:10px 0}
-  #sensors button,#mtouch button,#advanced button,#gridNext{min-height:48px;
-    font-family:system-ui,sans-serif;font-size:1rem;line-height:1.3;white-space:normal;
-    border-radius:6px;cursor:pointer}
-  #gridNext{padding:10px;max-width:65%}
-  #gridUi .row{gap:8px}
-  #grid{touch-action:none}
-  #mtouch{overflow-y:auto}
-  #stage{font:600 1.15rem/1.5 system-ui,sans-serif}
-  #stage.intro,#sensors,#advanced,#mtouch,#done{
-    background:#0c1629;color:#edf3ff;font-family:system-ui,sans-serif;line-height:1.45}
-  #stage.intro,#done{flex-direction:column;gap:14px;padding:24px;overflow:auto;cursor:pointer}
+  html,body{
+    margin:0;height:100%;overflow:hidden;
+    background:var(--bg);color:var(--fg);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    line-height:1.45;
+  }
+  /* Fases de ecrã (13 cores/cinzentos) e grelha de toque mantêm fundo preto
+     para expor píxeis mortos, burn-in e zonas mortas sem interferência de tema. */
+  #stage{
+    position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:#000;color:#fff;text-align:center;padding:16px;
+    font:600 1.15rem/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  #stage.intro,#done{
+    background:var(--bg);color:var(--fg);
+    flex-direction:column;gap:14px;padding:24px;overflow:auto;cursor:pointer;
+  }
   .intro strong,#doneTitle{font-size:clamp(23px,6vw,32px);line-height:1.2}
-  .intro small,#doneNote{max-width:28em;font-size:1rem;color:#c0cfe9}
-  .intro svg{width:72px;height:72px;color:#90b3ff}
-  #sensors h2,#advanced h2{margin:8px 0 12px;font-size:1.5rem}
-  #sensors p{margin:0 0 12px;color:#c0cfe9}
+  .intro small,#doneNote{max-width:30em;font-size:1rem;color:var(--dim)}
+  .intro svg{width:72px;height:72px;color:var(--accent-text)}
+  .intro span{
+    display:inline-flex;align-items:center;justify-content:center;
+    font:600 1rem/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    padding:13px 22px;min-height:48px;margin-top:10px;border-radius:10px;
+    background:var(--accent);color:var(--on-accent);border:1px solid var(--accent);
+  }
+  #grid{
+    position:fixed;inset:0;display:none;background:#000;touch-action:none;
+    grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(10,1fr);
+  }
+  .cell{border:1px solid #1e334a;background:#000}
+  .cell.edge{border-color:#2c4d73}
+  .cell.hit{background:#157a52}
+  .cell.edge.hit{background:#2563eb}
+  #gridUi{
+    display:none;position:fixed;top:0;left:0;right:0;z-index:5;pointer-events:none;
+    font-size:0.95rem;color:#e8eef8;text-align:center;
+  }
+  #gridUi .row{
+    pointer-events:auto;display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding:max(8px,env(safe-area-inset-top)) 12px 8px;
+    background:rgba(12,21,40,.84);border-bottom:1px solid rgba(138,176,255,.25);
+  }
+  #gridNext{
+    min-height:44px;padding:8px 14px;max-width:65%;border-radius:8px;cursor:pointer;
+    background:var(--accent);color:var(--on-accent);border:1px solid var(--accent);
+    font:600 0.9rem/1.25 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;white-space:normal;
+  }
+  #mtouch,#sensors,#advanced{
+    display:none;position:fixed;inset:0;background:var(--bg);color:var(--fg);
+    flex-direction:column;overflow-y:auto;font-size:1rem;line-height:1.45;
+    padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));
+  }
+  #mtouch{align-items:center;justify-content:center;text-align:center;gap:8px}
+  #mtouch small{color:var(--dim)}
+  #mtouch .count{
+    font-size:64px;margin:16px 0;color:var(--accent-text);
+    font-weight:700;font-variant-numeric:tabular-nums;
+  }
   #sensors>*,#advanced>*{flex-shrink:0}
-  #sensors .srow,#advanced .srow{border-color:#324563}
-  .srow .st{color:#c0cfe9}.srow .ok{color:#71e6bf}.srow .warn{color:#ffd17d}.srow .no{color:#ffaaa5}
-  #sensors button,#advanced button,#mtouch button,#done button,.intro span{
-    font:600 1rem/1.35 system-ui,sans-serif;padding:13px 16px;min-height:48px;
-    color:#e7efff;background:#182949;border:1px solid #476087;border-radius:10px}
-  #sensors #advBtn,#advanced #endBtn,#mtouch #mtNext,#done button,.intro span{
-    background:#2154d5;color:white;border:1px solid #6995ff;margin-top:16px}
-  button:focus-visible,#stage:focus-visible{outline:3px solid #97c4ff;outline-offset:-3px}
+  #sensors h2,#advanced h2{margin:6px 0 8px;font-size:1.5rem;line-height:1.25}
+  #sensors p,#advanced .lead{margin:0 0 12px;color:var(--dim)}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:4px 14px;margin:0 0 12px;
+  }
+  .notice{
+    background:var(--warn-soft);border:1px solid var(--warn);border-radius:10px;
+    padding:12px 14px;margin:0 0 12px;font-size:0.92rem;color:var(--fg);
+  }
+  .notice strong{display:block;margin-bottom:4px;color:var(--warn)}
+  .srow{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+    border-bottom:1px solid var(--line);padding:10px 0;font-size:1rem;
+  }
+  .card .srow:last-child{border-bottom:none}
+  .srow .st{min-width:110px;text-align:right;color:var(--dim);font-weight:600}
+  .srow .ok{color:var(--ok)}.srow .warn{color:var(--warn)}.srow .no{color:var(--no)}
+  .hint{font-size:0.88rem;color:var(--dim);margin:-4px 0 8px}
+  .ask{display:none;gap:8px;flex-wrap:wrap;margin:2px 0 10px}
+  #sensors button,#advanced button,#mtouch button,#done button{
+    min-height:48px;padding:12px 16px;margin:6px 0;border-radius:10px;cursor:pointer;
+    font:600 1rem/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;white-space:normal;
+    color:var(--fg);background:var(--panel);border:1px solid var(--faint);
+  }
+  #sensors .ask button,#advanced #camStage button{margin:4px 6px 4px 0}
+  #sensors #advBtn,#advanced #endBtn,#mtouch #mtNext,#done button{
+    background:var(--accent);color:var(--on-accent);border:1px solid var(--accent);margin-top:14px;
+  }
   #sensors button:active,#advanced button:active,#mtouch button:active,#done button:active{
-    background:#284b87}
-  #mtouch .count{color:#90b3ff;font-weight:700;font-variant-numeric:tabular-nums}
+    background:var(--accent-soft);
+  }
+  #sensors #advBtn:active,#advanced #endBtn:active,#mtouch #mtNext:active,#done button:active,#gridNext:active{
+    background:var(--accent-hover);
+  }
+  button:focus-visible,#stage:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+  #camStage{margin:8px 0}
+  #camVideo{
+    width:100%;max-height:40vh;background:#000;border:1px solid var(--line);
+    border-radius:10px;display:block;margin-bottom:8px;
+  }
+  #done{display:none;position:fixed;inset:0;align-items:center;justify-content:center;text-align:center}
   @media(prefers-reduced-motion:no-preference){
     button{transition:background-color .15s,transform .15s}
     button:active{transform:scale(.98)}
@@ -77,9 +159,9 @@
   <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
     <rect x="15" y="3" width="34" height="58" rx="8"/><path d="M27 10h10M28 54h8M6 32h17l5-9 7 18 5-9h18"/>
   </svg>
-  <strong>Teste do telemóvel</strong>
-  <small>Comece pelas 13 cores do ecrã. Depois, verifique o toque, o som e os sensores.</small>
-  <span>Toque para começar</span>
+  <strong id="introTitle">Teste do telemóvel</strong>
+  <small id="introDesc">Comece pelas 13 cores do ecrã. Depois, verifique o toque, o som e os sensores.</small>
+  <span id="introCta">Toque para começar</span>
 </div>
 <div id="grid"></div>
 <div id="gridUi"><div class="row">
@@ -87,38 +169,46 @@
   <button id="gridNext">Continuar com as zonas testadas</button>
 </div></div>
 <div id="mtouch">
-  <div>Coloque 5 dedos no ecrã<br><small>Teste de toque múltiplo</small></div>
+  <div><span id="mtPrompt">Coloque 5 dedos no ecrã</span><br><small id="mtSub">Teste de toque múltiplo</small></div>
   <div class="count" id="mtCount">0</div>
   <div id="mtLive">…</div>
   <button id="mtNext">Continuar</button>
 </div>
 <div id="sensors">
-  <h2>Sensores</h2>
-  <p>Abane e incline o telemóvel para verificar os sensores.</p>
-  <div class="srow"><span>Acelerómetro</span><span class="st" id="s-accel">…</span></div>
-  <div class="srow"><span>Giroscópio</span><span class="st" id="s-gyro">…</span></div>
-  <div class="srow"><span>Orientação (bússola)</span><span class="st" id="s-orient">…</span></div>
-  <div class="srow"><span>Luz ambiente</span><span class="st" id="s-light">…</span></div>
-  <div class="srow"><span>Multi-toque</span><span class="st" id="s-touch">…</span></div>
-  <div class="srow"><span>Bateria (API)</span><span class="st" id="s-batt">…</span></div>
+  <h2 id="sensorsTitle">Sensores</h2>
+  <p id="sensorsLead">Abane e incline o telemóvel para verificar os sensores.</p>
+  <div id="lanNoticeSensors" class="notice" style="display:none">
+    <strong id="lanNoticeSensorsTitle">Ligação Wi-Fi local (HTTP)</strong>
+    <span id="lanNoticeSensorsBody">No iPhone ou em Wi-Fi local sem HTTPS, o navegador bloqueia o microfone e alguns sensores por segurança. Esses itens ficam como ignorados (nunca como defeito) e podem ser confirmados no checklist físico no PC.</span>
+  </div>
+  <div class="card">
+    <div class="srow"><span id="lbl-accel">Acelerómetro</span><span class="st" id="s-accel">…</span></div>
+    <div class="srow"><span id="lbl-gyro">Giroscópio</span><span class="st" id="s-gyro">…</span></div>
+    <div class="srow"><span id="lbl-orient">Orientação (bússola)</span><span class="st" id="s-orient">…</span></div>
+    <div class="srow"><span id="lbl-light">Luz ambiente</span><span class="st" id="s-light">…</span></div>
+    <div class="srow"><span id="lbl-touch">Multi-toque</span><span class="st" id="s-touch">…</span></div>
+    <div class="srow"><span id="lbl-batt">Bateria (API)</span><span class="st" id="s-batt">…</span></div>
+  </div>
   <button id="spkBtn">Testar altifalante</button>
-  <div id="spkHint" style="font-size:.85em;opacity:.8">No iPhone, desative o modo silencioso e aumente o volume.</div>
-  <div id="spkAsk" style="display:none">
+  <div id="spkHint" class="hint">No iPhone, desative o modo silencioso e aumente o volume.</div>
+  <div id="spkAsk" class="ask">
     <button id="spkYes">SIM, ouvi</button>
     <button id="spkNo">NÃO ouvi</button>
     <button id="spkSkip">Não consegui testar</button>
   </div>
   <button id="earBtn">Testar auricular</button>
-  <div id="earAsk" style="display:none">
+  <div id="earAsk" class="ask">
     <button id="earYes">SIM, ouvi</button>
     <button id="earNo">NÃO ouvi</button>
     <button id="earSkip">Não consegui testar</button>
   </div>
-  <div class="srow"><span>Microfone</span><span class="st" id="s-mic">…</span></div>
-  <div id="micHint" style="font-size:.85em;opacity:.8">Fala, assobia ou bate palmas durante os 5 segundos de escuta.</div>
+  <div class="card">
+    <div class="srow"><span id="lbl-mic">Microfone</span><span class="st" id="s-mic">…</span></div>
+  </div>
+  <div id="micHint" class="hint">Fale, assobie ou bata palmas durante os 5 segundos de escuta.</div>
   <button id="micBtn" style="display:none">TESTAR MICROFONE</button>
   <button id="vibBtn">Testar vibração</button>
-  <div id="vibAsk" style="display:none">
+  <div id="vibAsk" class="ask">
     <button id="vibYes">SIM, vibrou</button>
     <button id="vibNo">NÃO vibrou</button>
     <button id="vibSkip">Não consegui testar</button>
@@ -127,10 +217,18 @@
   <button id="advBtn">Continuar para os testes avançados →</button>
 </div>
 <div id="advanced">
-  <h2>Testes avançados</h2>
-  <div class="srow"><span>Câmara frontal</span><span class="st" id="a-camf">…</span></div>
+  <h2 id="advTitle">Testes avançados</h2>
+  <div id="lanNoticeAdv" class="notice" style="display:none">
+    <strong id="lanNoticeAdvTitle">Câmaras limitadas em HTTP LAN</strong>
+    <span id="lanNoticeAdvBody">Em iPhone via código QR (HTTP local), o Safari exige HTTPS para aceder às câmaras. Estes testes ficam marcados como ignorados e não penalizam o diagnóstico — confirme as câmaras no checklist físico no PC.</span>
+  </div>
+  <div class="card">
+    <div class="srow"><span id="lbl-camf">Câmara frontal</span><span class="st" id="a-camf">…</span></div>
+  </div>
   <button id="camFBtn">Testar câmara frontal</button>
-  <div class="srow"><span>Câmara traseira</span><span class="st" id="a-camb">…</span></div>
+  <div class="card">
+    <div class="srow"><span id="lbl-camb">Câmara traseira</span><span class="st" id="a-camb">…</span></div>
+  </div>
   <button id="camBBtn">Testar câmara traseira</button>
   <div id="camStage" style="display:none">
     <video id="camVideo" autoplay playsinline muted></video>
@@ -140,11 +238,15 @@
       <button id="camRetry">REPETIR</button>
     </div>
   </div>
-  <div class="srow"><span>GPU — stress WebGL</span><span class="st" id="a-gpu">…</span></div>
-  <div class="srow"><span>Localização</span><span class="st" id="a-gps">…</span></div>
+  <div class="card">
+    <div class="srow"><span id="lbl-gpu">GPU — stress WebGL</span><span class="st" id="a-gpu">…</span></div>
+    <div class="srow"><span id="lbl-gps">Localização</span><span class="st" id="a-gps">…</span></div>
+  </div>
   <button id="gpsBtn">Testar localização</button>
-  <div class="srow"><span>Brilho do ecrã (API)</span><span class="st" id="a-bright">…</span></div>
-  <div class="srow"><span>Taxa de toque</span><span class="st" id="a-touchhz">…</span></div>
+  <div class="card">
+    <div class="srow"><span id="lbl-bright">Brilho do ecrã (API)</span><span class="st" id="a-bright">…</span></div>
+    <div class="srow"><span id="lbl-touchhz">Taxa de toque</span><span class="st" id="a-touchhz">…</span></div>
+  </div>
   <button id="endBtn">Enviar resultados ao PC</button>
 </div>
 <div id="done" role="status" aria-live="polite">
@@ -159,6 +261,349 @@
    conteúdo do módulo (InlineDecisions), por isso o telefone recebe um só
    ficheiro. */
 const D = window.DeviceTestDecisions;
+
+/* ── idioma e tema injetados pelo TestServer (ou ?lang=&theme=) ── */
+const I18N = {
+  pt: {
+    pageTitle: 'OficinaOS — teste de ecrã, toque e sensores',
+    introTitle: 'Teste do telemóvel',
+    introDesc: 'Comece pelas 13 cores do ecrã. Depois, verifique o toque, o som e os sensores.',
+    introCta: 'Toque para começar',
+    colorWord: 'Cor',
+    instGrey: 'Procure manchas ou imagens fantasma (burn-in). Toque para avançar.',
+    instSolid: 'Procure píxeis mortos. Toque para avançar.',
+    zonesUnit: 'zonas',
+    gridNext: 'Continuar com as zonas testadas',
+    mtPrompt: 'Coloque 5 dedos no ecrã',
+    mtSub: 'Teste de toque múltiplo',
+    mtNext: 'Continuar',
+    mtLive: n => n + ' dedo(s) agora',
+    mtResult: n => D.multiTouchLabel(n),
+    sensorsTitle: 'Sensores',
+    sensorsLead: 'Abane e incline o telemóvel para verificar os sensores.',
+    lanSensorsTitle: 'Ligação Wi-Fi local (HTTP)',
+    lanSensorsBody: 'No iPhone ou em Wi-Fi local sem HTTPS, o navegador bloqueia o microfone e alguns sensores por segurança. Esses itens ficam como ignorados (nunca como defeito) e podem ser confirmados no checklist físico no PC.',
+    lanAdvTitle: 'Câmaras limitadas em HTTP LAN',
+    lanAdvBody: 'Em iPhone via código QR (HTTP local), o Safari exige HTTPS para aceder às câmaras. Estes testes ficam marcados como ignorados e não penalizam o diagnóstico — confirme as câmaras no checklist físico no PC.',
+    lblAccel: 'Acelerómetro', lblGyro: 'Giroscópio', lblOrient: 'Orientação (bússola)',
+    lblLight: 'Luz ambiente', lblTouch: 'Multi-toque', lblBatt: 'Bateria (API)', lblMic: 'Microfone',
+    spkBtn: 'Testar altifalante',
+    spkHint: 'No iPhone, desative o modo silencioso e aumente o volume.',
+    spkYes: 'SIM, ouvi', spkNo: 'NÃO ouvi', skipBtn: 'Não consegui testar',
+    spkHeard: 'TOM OUVIDO ✓', spkNotHeard: 'NÃO ouvi o tom',
+    earBtn: 'Testar auricular', earHeard: 'TOM GRAVE OUVIDO ✓', earNotHeard: 'NÃO ouvi o tom grave',
+    audioUnavail: 'áudio não exposto',
+    micHint: 'Fale, assobie ou bata palmas durante os 5 segundos de escuta.',
+    micBtn: 'TESTAR MICROFONE', micListening: 'a ouvir…',
+    micOkSt: 'sinal ✓', micFailSt: 'sem sinal',
+    micOkBtn: 'MICROFONE OK ✓', micFailBtn: 'NÃO ouviu nada — repetir',
+    micBlockedBtn: 'MICROFONE BLOQUEADO', micNeedHttps: 'precisa de https ou 127.0.0.1',
+    vibBtn: 'Testar vibração', vibYes: 'SIM, vibrou', vibNo: 'NÃO vibrou',
+    vibOk: 'VIBROU ✓', vibFail: 'NÃO vibrou', vibUnavail: 'vibração não exposta',
+    permBtn: 'Permitir sensores no iPhone',
+    advBtn: 'Continuar para os testes avançados →',
+    repeatMap: { spk: 'Repetir teste de altifalante', ear: 'Repetir teste de auricular', vib: 'Repetir teste de vibração' },
+    advTitle: 'Testes avançados',
+    lblCamF: 'Câmara frontal', camFBtn: 'Testar câmara frontal',
+    lblCamB: 'Câmara traseira', camBBtn: 'Testar câmara traseira',
+    camOk: 'IMAGEM OK', camBad: 'SEM IMAGEM', camRetry: 'REPETIR',
+    lblGpu: 'GPU — stress WebGL', lblGps: 'Localização', gpsBtn: 'Testar localização',
+    lblBright: 'Brilho do ecrã (API)', lblTouchHz: 'Taxa de toque',
+    endBtn: 'Enviar resultados ao PC',
+    stOk: 'OK', stUnavail: 'não exposto', stNoData: 'sem leitura', stNoPerm: 'sem permissão',
+    stNotMeasured: 'não medido', stApiUnavail: 'API não exposta',
+    stNoCtx: 'contexto não criado', stRendering: 'a renderizar…',
+    stShaderFail: 'shader falhou', stLinkFail: 'link falhou', stFailed: 'falhou',
+    stNeedHttpsShort: 'precisa de https/127.0.0.1', stAskingPerm: 'a pedir permissão…',
+    stCamUnavail: 'câmara pedida indisponível', stConfirming: 'a confirmar…',
+    stNoPermDev: 'sem permissão/dispositivo', stImgOk: 'imagem confirmada', stImgBad: 'sem imagem',
+    stSearching: 'a procurar…', stNoSignal: 'sem sinal', stNoFix: 'sem fix', stErr: 'erro',
+    doneSendingTitle: 'A enviar resultados…', doneSendingNote: 'Mantenha esta página aberta.',
+    doneOkTitle: 'Resultados entregues', doneOkNote: 'Pode voltar ao PC.',
+    doneFailTitle: 'Entrega por confirmar', doneFailNote: 'Verifique a ligação ao PC e confirme que o teste continua aberto.',
+    retryBtn: 'Tentar enviar novamente'
+  },
+  en: {
+    pageTitle: 'OficinaOS — screen, touch and sensor test',
+    introTitle: 'Phone test',
+    introDesc: 'Start with the 13 screen colors. Then check touch, audio and sensors.',
+    introCta: 'Tap to start',
+    colorWord: 'Color',
+    instGrey: 'Look for smudges or burn-in ghosting. Tap to continue.',
+    instSolid: 'Look for dead pixels. Tap to continue.',
+    zonesUnit: 'zones',
+    gridNext: 'Continue with tested zones',
+    mtPrompt: 'Place 5 fingers on the screen',
+    mtSub: 'Multi-touch test',
+    mtNext: 'Continue',
+    mtLive: n => n + ' finger(s) now',
+    mtResult: n => n > 0 ? n + ' fingers' : 'not tested',
+    sensorsTitle: 'Sensors',
+    sensorsLead: 'Shake and tilt the phone to check the sensors.',
+    lanSensorsTitle: 'Local Wi-Fi connection (HTTP)',
+    lanSensorsBody: 'On iPhone or local HTTP Wi-Fi, the browser blocks the microphone and some sensors for security. Those items are marked as skipped (never a defect) and can be checked in the physical checklist on the PC.',
+    lanAdvTitle: 'Cameras restricted over HTTP LAN',
+    lanAdvBody: 'On iPhone via QR code (local HTTP), Safari requires HTTPS to access cameras. These checks stay marked as skipped and do not lower the grade — confirm the cameras in the physical checklist on the PC.',
+    lblAccel: 'Accelerometer', lblGyro: 'Gyroscope', lblOrient: 'Orientation (compass)',
+    lblLight: 'Ambient light', lblTouch: 'Multi-touch', lblBatt: 'Battery (API)', lblMic: 'Microphone',
+    spkBtn: 'Test loudspeaker',
+    spkHint: 'On iPhone, turn off silent mode and turn up the volume.',
+    spkYes: 'YES, heard it', spkNo: 'Did NOT hear it', skipBtn: 'Could not test',
+    spkHeard: 'TONE HEARD ✓', spkNotHeard: 'Did NOT hear tone',
+    earBtn: 'Test earpiece', earHeard: 'LOW TONE HEARD ✓', earNotHeard: 'Did NOT hear low tone',
+    audioUnavail: 'audio unavailable',
+    micHint: 'Speak, whistle or clap during the 5-second listening window.',
+    micBtn: 'TEST MICROPHONE', micListening: 'listening…',
+    micOkSt: 'signal ✓', micFailSt: 'no signal',
+    micOkBtn: 'MICROPHONE OK ✓', micFailBtn: 'Nothing heard — retry',
+    micBlockedBtn: 'MICROPHONE BLOCKED', micNeedHttps: 'requires https or 127.0.0.1',
+    vibBtn: 'Test vibration', vibYes: 'YES, vibrated', vibNo: 'Did NOT vibrate',
+    vibOk: 'VIBRATED ✓', vibFail: 'Did NOT vibrate', vibUnavail: 'vibration unavailable',
+    permBtn: 'Allow sensors on iPhone',
+    advBtn: 'Continue to advanced tests →',
+    repeatMap: { spk: 'Retry loudspeaker test', ear: 'Retry earpiece test', vib: 'Retry vibration test' },
+    advTitle: 'Advanced tests',
+    lblCamF: 'Front camera', camFBtn: 'Test front camera',
+    lblCamB: 'Rear camera', camBBtn: 'Test rear camera',
+    camOk: 'IMAGE OK', camBad: 'NO IMAGE', camRetry: 'RETRY',
+    lblGpu: 'GPU — WebGL stress', lblGps: 'Location', gpsBtn: 'Test location',
+    lblBright: 'Screen brightness (API)', lblTouchHz: 'Touch rate',
+    endBtn: 'Send results to PC',
+    stOk: 'OK', stUnavail: 'unavailable', stNoData: 'no reading', stNoPerm: 'no permission',
+    stNotMeasured: 'not measured', stApiUnavail: 'API unavailable',
+    stNoCtx: 'context not created', stRendering: 'rendering…',
+    stShaderFail: 'shader failed', stLinkFail: 'link failed', stFailed: 'failed',
+    stNeedHttpsShort: 'requires https/127.0.0.1', stAskingPerm: 'requesting permission…',
+    stCamUnavail: 'requested camera unavailable', stConfirming: 'confirming…',
+    stNoPermDev: 'no permission/device', stImgOk: 'image confirmed', stImgBad: 'no image',
+    stSearching: 'searching…', stNoSignal: 'no signal', stNoFix: 'no fix', stErr: 'error',
+    doneSendingTitle: 'Sending results…', doneSendingNote: 'Keep this page open.',
+    doneOkTitle: 'Results delivered', doneOkNote: 'You can return to the PC.',
+    doneFailTitle: 'Delivery unconfirmed', doneFailNote: 'Check the PC connection and make sure the test is still open.',
+    retryBtn: 'Try sending again'
+  },
+  es: {
+    pageTitle: 'OficinaOS — prueba de pantalla, toque y sensores',
+    introTitle: 'Prueba del teléfono',
+    introDesc: 'Empiece por los 13 colores de pantalla. Después, verifique el toque, el sonido y los sensores.',
+    introCta: 'Toque para empezar',
+    colorWord: 'Color',
+    instGrey: 'Busque manchas o quemado de pantalla (burn-in). Toque para avanzar.',
+    instSolid: 'Busque píxeles muertos. Toque para avanzar.',
+    zonesUnit: 'zonas',
+    gridNext: 'Continuar con las zonas probadas',
+    mtPrompt: 'Coloque 5 dedos en la pantalla',
+    mtSub: 'Prueba multitáctil',
+    mtNext: 'Continuar',
+    mtLive: n => n + ' dedo(s) ahora',
+    mtResult: n => n > 0 ? n + ' dedos' : 'no probado',
+    sensorsTitle: 'Sensores',
+    sensorsLead: 'Agite e incline el teléfono para verificar los sensores.',
+    lanSensorsTitle: 'Conexión Wi-Fi local (HTTP)',
+    lanSensorsBody: 'En iPhone o Wi-Fi local sin HTTPS, el navegador bloquea el micrófono y algunos sensores por seguridad. Quedan como omitidos (nunca como fallo) y pueden confirmarse en la inspección física del PC.',
+    lanAdvTitle: 'Cámaras limitadas en HTTP LAN',
+    lanAdvBody: 'En iPhone mediante código QR (HTTP local), Safari exige HTTPS para acceder a las cámaras. Estas pruebas quedan omitidas y no penalizan el diagnóstico — confirme las cámaras en la inspección física del PC.',
+    lblAccel: 'Acelerómetro', lblGyro: 'Giroscopio', lblOrient: 'Orientación (brújula)',
+    lblLight: 'Luz ambiental', lblTouch: 'Multitáctil', lblBatt: 'Batería (API)', lblMic: 'Micrófono',
+    spkBtn: 'Probar altavoz',
+    spkHint: 'En iPhone, desactive el modo silencio y suba el volumen.',
+    spkYes: 'SÍ, lo oí', spkNo: 'NO lo oí', skipBtn: 'No pude probarlo',
+    spkHeard: 'TONO OÍDO ✓', spkNotHeard: 'NO oí el tono',
+    earBtn: 'Probar auricular', earHeard: 'TONO GRAVE OÍDO ✓', earNotHeard: 'NO oí el tono grave',
+    audioUnavail: 'audio no disponible',
+    micHint: 'Hable, silbe o aplauda durante los 5 segundos de escucha.',
+    micBtn: 'PROBAR MICRÓFONO', micListening: 'escuchando…',
+    micOkSt: 'señal ✓', micFailSt: 'sin señal',
+    micOkBtn: 'MICRÓFONO OK ✓', micFailBtn: 'No se oyó nada — repetir',
+    micBlockedBtn: 'MICRÓFONO BLOQUEADO', micNeedHttps: 'requiere https o 127.0.0.1',
+    vibBtn: 'Probar vibración', vibYes: 'SÍ, vibró', vibNo: 'NO vibró',
+    vibOk: 'VIBRÓ ✓', vibFail: 'NO vibró', vibUnavail: 'vibración no disponible',
+    permBtn: 'Permitir sensores en iPhone',
+    advBtn: 'Continuar a las pruebas avanzadas →',
+    repeatMap: { spk: 'Repetir prueba de altavoz', ear: 'Repetir prueba de auricular', vib: 'Repetir prueba de vibración' },
+    advTitle: 'Pruebas avanzadas',
+    lblCamF: 'Cámara frontal', camFBtn: 'Probar cámara frontal',
+    lblCamB: 'Cámara trasera', camBBtn: 'Probar cámara trasera',
+    camOk: 'IMAGEN OK', camBad: 'SIN IMAGEN', camRetry: 'REPETIR',
+    lblGpu: 'GPU — estrés WebGL', lblGps: 'Ubicación', gpsBtn: 'Probar ubicación',
+    lblBright: 'Brillo de pantalla (API)', lblTouchHz: 'Tasa táctil',
+    endBtn: 'Enviar resultados al PC',
+    stOk: 'OK', stUnavail: 'no disponible', stNoData: 'sin lectura', stNoPerm: 'sin permiso',
+    stNotMeasured: 'no medido', stApiUnavail: 'API no disponible',
+    stNoCtx: 'contexto no creado', stRendering: 'renderizando…',
+    stShaderFail: 'error de shader', stLinkFail: 'error de enlace', stFailed: 'falló',
+    stNeedHttpsShort: 'requiere https/127.0.0.1', stAskingPerm: 'pidiendo permiso…',
+    stCamUnavail: 'cámara solicitada no disponible', stConfirming: 'confirmando…',
+    stNoPermDev: 'sin permiso/dispositivo', stImgOk: 'imagen confirmada', stImgBad: 'sin imagen',
+    stSearching: 'buscando…', stNoSignal: 'sin señal', stNoFix: 'sin posición', stErr: 'error',
+    doneSendingTitle: 'Enviando resultados…', doneSendingNote: 'Mantenga esta página abierta.',
+    doneOkTitle: 'Resultados entregados', doneOkNote: 'Puede volver al PC.',
+    doneFailTitle: 'Entrega sin confirmar', doneFailNote: 'Verifique la conexión con el PC y compruebe que la prueba sigue abierta.',
+    retryBtn: 'Intentar enviar de nuevo'
+  },
+  fr: {
+    pageTitle: 'OficinaOS — test écran, tactile et capteurs',
+    introTitle: 'Test du téléphone',
+    introDesc: 'Commencez par les 13 couleurs d\'écran. Vérifiez ensuite le tactile, le son et les capteurs.',
+    introCta: 'Touchez pour commencer',
+    colorWord: 'Couleur',
+    instGrey: 'Cherchez des taches ou images fantômes (burn-in). Touchez pour continuer.',
+    instSolid: 'Cherchez des pixels morts. Touchez pour continuer.',
+    zonesUnit: 'zones',
+    gridNext: 'Continuer avec les zones testées',
+    mtPrompt: 'Placez 5 doigts sur l\'écran',
+    mtSub: 'Test multi-tactile',
+    mtNext: 'Continuer',
+    mtLive: n => n + ' doigt(s) actif(s)',
+    mtResult: n => n > 0 ? n + ' doigts' : 'non testé',
+    sensorsTitle: 'Capteurs',
+    sensorsLead: 'Secouez et inclinez le téléphone pour vérifier les capteurs.',
+    lanSensorsTitle: 'Connexion Wi-Fi locale (HTTP)',
+    lanSensorsBody: 'Sur iPhone ou en Wi-Fi local sans HTTPS, le navigateur bloque le microphone et certains capteurs par sécurité. Ces éléments restent ignorés (jamais en panne) et peuvent être vérifiés dans la liste physique sur le PC.',
+    lanAdvTitle: 'Caméras limitées en HTTP LAN',
+    lanAdvBody: 'Sur iPhone via QR code (HTTP local), Safari exige HTTPS pour accéder aux caméras. Ces tests restent ignorés et ne pénalisent pas le diagnostic — confirmez les caméras dans la liste physique sur le PC.',
+    lblAccel: 'Accéléromètre', lblGyro: 'Gyroscope', lblOrient: 'Orientation (boussole)',
+    lblLight: 'Lumière ambiante', lblTouch: 'Multi-tactile', lblBatt: 'Batterie (API)', lblMic: 'Microphone',
+    spkBtn: 'Tester le haut-parleur',
+    spkHint: 'Sur iPhone, désactivez le mode silencieux et augmentez le volume.',
+    spkYes: 'OUI, entendu', spkNo: 'NON entendu', skipBtn: 'Impossible de tester',
+    spkHeard: 'SON ENTENDU ✓', spkNotHeard: 'Son NON entendu',
+    earBtn: 'Tester l\'écouteur', earHeard: 'SON GRAVE ENTENDU ✓', earNotHeard: 'Son grave NON entendu',
+    audioUnavail: 'audio indisponible',
+    micHint: 'Parlez, sifflez ou tapez des mains pendant les 5 secondes d\'écoute.',
+    micBtn: 'TESTER LE MICROPHONE', micListening: 'écoute…',
+    micOkSt: 'signal ✓', micFailSt: 'aucun signal',
+    micOkBtn: 'MICROPHONE OK ✓', micFailBtn: 'Rien entendu — réessayer',
+    micBlockedBtn: 'MICROPHONE BLOQUÉ', micNeedHttps: 'nécessite https ou 127.0.0.1',
+    vibBtn: 'Tester la vibration', vibYes: 'OUI, a vibré', vibNo: 'N\'a PAS vibré',
+    vibOk: 'A VIBRÉ ✓', vibFail: 'N\'a PAS vibré', vibUnavail: 'vibration indisponible',
+    permBtn: 'Autoriser les capteurs sur iPhone',
+    advBtn: 'Continuer vers les tests avancés →',
+    repeatMap: { spk: 'Retester le haut-parleur', ear: 'Retester l\'écouteur', vib: 'Retester la vibration' },
+    advTitle: 'Tests avancés',
+    lblCamF: 'Caméra frontale', camFBtn: 'Tester la caméra frontale',
+    lblCamB: 'Caméra arrière', camBBtn: 'Tester la caméra arrière',
+    camOk: 'IMAGE OK', camBad: 'AUCUNE IMAGE', camRetry: 'RÉESSAYER',
+    lblGpu: 'GPU — stress WebGL', lblGps: 'Localisation', gpsBtn: 'Tester la localisation',
+    lblBright: 'Luminosité d\'écran (API)', lblTouchHz: 'Fréquence tactile',
+    endBtn: 'Envoyer les résultats au PC',
+    stOk: 'OK', stUnavail: 'indisponible', stNoData: 'aucune lecture', stNoPerm: 'sans autorisation',
+    stNotMeasured: 'non mesuré', stApiUnavail: 'API indisponible',
+    stNoCtx: 'contexte non créé', stRendering: 'rendu…',
+    stShaderFail: 'échec shader', stLinkFail: 'échec lien', stFailed: 'échec',
+    stNeedHttpsShort: 'nécessite https/127.0.0.1', stAskingPerm: 'demande d\'autorisation…',
+    stCamUnavail: 'caméra demandée indisponible', stConfirming: 'confirmation…',
+    stNoPermDev: 'sans autorisation/appareil', stImgOk: 'image confirmée', stImgBad: 'aucune image',
+    stSearching: 'recherche…', stNoSignal: 'aucun signal', stNoFix: 'aucune position', stErr: 'erreur',
+    doneSendingTitle: 'Envoi des résultats…', doneSendingNote: 'Gardez cette page ouverte.',
+    doneOkTitle: 'Résultats envoyés', doneOkNote: 'Vous pouvez revenir sur le PC.',
+    doneFailTitle: 'Envoi non confirmé', doneFailNote: 'Vérifiez la connexion au PC et assurez-vous que le test est toujours ouvert.',
+    retryBtn: 'Réessayer l\'envoi'
+  }
+};
+
+const qs = new URLSearchParams(location.search);
+const rawLang = (qs.get('lang') || document.documentElement.dataset.lang || document.documentElement.lang || 'pt').toLowerCase();
+const lang = rawLang.startsWith('en') ? 'en' : rawLang.startsWith('es') ? 'es' : rawLang.startsWith('fr') ? 'fr' : 'pt';
+const rawTheme = (qs.get('theme') || document.documentElement.dataset.theme || 'escuro').toLowerCase();
+const theme = (rawTheme === 'claro' || rawTheme === 'light') ? 'claro' : 'escuro';
+document.documentElement.lang = lang === 'pt' ? 'pt-PT' : lang;
+document.documentElement.dataset.lang = lang;
+document.documentElement.dataset.theme = theme;
+const T = I18N[lang];
+
+function setText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+function applyI18n() {
+  document.title = T.pageTitle;
+  setText('introTitle', T.introTitle);
+  setText('introDesc', T.introDesc);
+  setText('introCta', T.introCta);
+  setText('gridCount', '0/' + D.GRID.total + ' ' + T.zonesUnit);
+  setText('gridNext', T.gridNext);
+  setText('mtPrompt', T.mtPrompt);
+  setText('mtSub', T.mtSub);
+  setText('mtNext', T.mtNext);
+  setText('sensorsTitle', T.sensorsTitle);
+  setText('sensorsLead', T.sensorsLead);
+  setText('lanNoticeSensorsTitle', T.lanSensorsTitle);
+  setText('lanNoticeSensorsBody', T.lanSensorsBody);
+  setText('lanNoticeAdvTitle', T.lanAdvTitle);
+  setText('lanNoticeAdvBody', T.lanAdvBody);
+  setText('lbl-accel', T.lblAccel);
+  setText('lbl-gyro', T.lblGyro);
+  setText('lbl-orient', T.lblOrient);
+  setText('lbl-light', T.lblLight);
+  setText('lbl-touch', T.lblTouch);
+  setText('lbl-batt', T.lblBatt);
+  setText('lbl-mic', T.lblMic);
+  setText('spkBtn', T.spkBtn);
+  setText('spkHint', T.spkHint);
+  setText('spkYes', T.spkYes);
+  setText('spkNo', T.spkNo);
+  setText('spkSkip', T.skipBtn);
+  setText('earBtn', T.earBtn);
+  setText('earYes', T.spkYes);
+  setText('earNo', T.spkNo);
+  setText('earSkip', T.skipBtn);
+  setText('micHint', T.micHint);
+  setText('micBtn', T.micBtn);
+  setText('vibBtn', T.vibBtn);
+  setText('vibYes', T.vibYes);
+  setText('vibNo', T.vibNo);
+  setText('vibSkip', T.skipBtn);
+  setText('permBtn', T.permBtn);
+  setText('advBtn', T.advBtn);
+  setText('advTitle', T.advTitle);
+  setText('lbl-camf', T.lblCamF);
+  setText('camFBtn', T.camFBtn);
+  setText('lbl-camb', T.lblCamB);
+  setText('camBBtn', T.camBBtn);
+  setText('camOk', T.camOk);
+  setText('camBad', T.camBad);
+  setText('camRetry', T.camRetry);
+  setText('lbl-gpu', T.lblGpu);
+  setText('lbl-gps', T.lblGps);
+  setText('gpsBtn', T.gpsBtn);
+  setText('lbl-bright', T.lblBright);
+  setText('lbl-touchhz', T.lblTouchHz);
+  setText('endBtn', T.endBtn);
+  setText('retryDelivery', T.retryBtn);
+}
+applyI18n();
+
+/* ── Wake Lock best-effort: evita que o ecrã adormeça a meio do teste ── */
+let wakeLock = null;
+let testDone = false;
+function requestWakeLock() {
+  if (testDone || wakeLock) return;
+  try {
+    if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+      navigator.wakeLock.request('screen').then(lock => {
+        if (testDone) {
+          if (lock && typeof lock.release === 'function') {
+            try { const p = lock.release(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+          }
+          return;
+        }
+        wakeLock = lock;
+        if (lock && typeof lock.addEventListener === 'function') {
+          lock.addEventListener('release', () => { wakeLock = null; });
+        }
+      }).catch(() => {});
+    }
+  } catch (e) { /* sem wakeLock em HTTP LAN — segue normalmente */ }
+}
+function releaseWakeLock() {
+  const lock = wakeLock;
+  wakeLock = null;
+  if (lock && typeof lock.release === 'function') {
+    try { const p = lock.release(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+}
+
 const stage = document.getElementById('stage');
 stage.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stage.click(); }
@@ -167,6 +612,10 @@ const grid = document.getElementById('grid');
 /* cores cheias (pixeis mortos) + cinzentos (burn-in / uniformidade) */
 const colors = D.COLORS;
 let step = -1;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !testDone && step >= 0) requestWakeLock();
+});
+
 /* Cores realmente vistas — o técnico pode terminar a meio e não é correcto
    reportar as 13 como vistas. */
 const seenColors = new Set();
@@ -261,6 +710,7 @@ function computeTouchHz() {
 
 /* ── fase 1: cores + cinzentos ── */
 stage.onclick = () => {
+  if (step < 0) requestWakeLock();
   stage.classList.remove('intro');
   step++;
   if (step < colors.length) {
@@ -268,10 +718,8 @@ stage.onclick = () => {
     stage.style.background = colors[step];
     const isGrey = D.isGrey(colors[step]);
     stage.style.color = D.stageInk(colors[step]);
-    const instruction = isGrey
-      ? 'Procure manchas ou imagens fantasma (burn-in). Toque para avançar.'
-      : 'Procure píxeis mortos. Toque para avançar.';
-    stage.textContent = `Cor ${step + 1}/${colors.length} — ${instruction}`;
+    const instruction = isGrey ? T.instGrey : T.instSolid;
+    stage.textContent = `${T.colorWord} ${step + 1}/${colors.length} — ${instruction}`;
   }
   else { stage.style.display='none'; startGrid(); }
 };
@@ -284,7 +732,6 @@ function startGrid(){
   const COLS=D.GRID.cols, ROWS=D.GRID.rows;
   for(let i=0;i<COLS*ROWS;i++){
     const c=document.createElement('div');
-    const col=i%COLS, row=Math.floor(i/COLS);
     const isEdge = D.isEdgeCell(i, COLS, ROWS);
     c.className='cell'+(isEdge?' edge':''); c.dataset.i=i;
     if(isEdge) c.dataset.edge='1';
@@ -297,7 +744,7 @@ function startGrid(){
     if(el && el.classList.contains('cell')){
       el.classList.add('hit'); hit.add(el.dataset.i);
       if(el.dataset.edge) edgeHit.add(el.dataset.i);
-      counter.textContent = hit.size+'/'+(COLS*ROWS)+' zonas';
+      counter.textContent = hit.size+'/'+(COLS*ROWS)+' '+T.zonesUnit;
     }
   };
   grid.addEventListener('touchstart',e=>{[...e.touches].forEach(mark)},{passive:true});
@@ -326,7 +773,7 @@ function startMultiTouch(touchHit, edgeHitCount){
   let maxSeen=0, live=0;
   const paint=()=>{
     document.getElementById('mtCount').textContent=maxSeen;
-    document.getElementById('mtLive').textContent = live>0 ? live+' dedo(s) agora' : '…';
+    document.getElementById('mtLive').textContent = live>0 ? T.mtLive(live) : '…';
   };
   const emControlo=e=>e.target && e.target.closest && e.target.closest('button');
   const onDown=e=>{
@@ -375,19 +822,21 @@ function probe(name, ctor){
   try{
     const s=new ctor(); let got=false;
     s.onreading=()=>{ if(!got){got=true; s.stop();
-      result.sensors[name]='ok'; setSt('s-'+name,'OK','ok'); }};
-    s.onerror=()=>{ result.sensors[name]='unavailable'; setSt('s-'+name,'não exposto','no'); };
+      result.sensors[name]='ok'; setSt('s-'+name,T.stOk,'ok'); }};
+    s.onerror=()=>{ result.sensors[name]='unavailable'; setSt('s-'+name,T.stUnavail,'no'); };
     s.start();
     setTimeout(()=>{ if(!got && !result.sensors[name]){ try{s.stop()}catch(e){}
-      result.sensors[name]='no-data'; setSt('s-'+name,'sem leitura','warn'); } }, 5000);
+      result.sensors[name]='no-data'; setSt('s-'+name,T.stNoData,'warn'); } }, 5000);
   }catch(e){
-    result.sensors[name]='unavailable'; setSt('s-'+name,'não exposto','no');
+    result.sensors[name]='unavailable'; setSt('s-'+name,T.stUnavail,'no');
   }
 }
 
 function startSensors(){
   const panel=document.getElementById('sensors');
   panel.style.display='flex';
+  const lanNotice = document.getElementById('lanNoticeSensors');
+  if (lanNotice) lanNotice.style.display = window.isSecureContext ? 'none' : 'block';
 
   // iOS 13+ — os eventos de movimento precisam de permissão por gesto.
   // Os 6 s contam a partir do gesto: armá-los aqui marcava "sem leitura" num
@@ -407,16 +856,16 @@ function startSensors(){
   window.addEventListener('devicemotion', e=>{
     if(motionSeen) return;
     if(e.acceleration && (e.acceleration.x!==null||e.acceleration.y!==null)){
-      motionSeen=true; result.sensors.accel='ok'; setSt('s-accel','OK','ok');
+      motionSeen=true; result.sensors.accel='ok'; setSt('s-accel',T.stOk,'ok');
     }
     if(e.rotationRate && (e.rotationRate.alpha!==null||e.rotationRate.beta!==null)){
-      if(result.sensors.gyro!=='ok'){ result.sensors.gyro='ok'; setSt('s-gyro','OK','ok'); }
+      if(result.sensors.gyro!=='ok'){ result.sensors.gyro='ok'; setSt('s-gyro',T.stOk,'ok'); }
     }
   });
   window.addEventListener('deviceorientation', e=>{
     if(orientSeen) return;
     if(e.alpha!==null||e.beta!==null||e.gamma!==null){
-      orientSeen=true; result.sensors.orient='ok'; setSt('s-orient','OK','ok');
+      orientSeen=true; result.sensors.orient='ok'; setSt('s-orient',T.stOk,'ok');
     }
   });
 
@@ -426,22 +875,20 @@ function startSensors(){
     probe('orient', typeof AbsoluteOrientationSensor!=='undefined'?AbsoluteOrientationSensor:RelativeOrientationSensor);
   }
   if(typeof AmbientLightSensor!=='undefined') probe('light',AmbientLightSensor);
-  else { result.sensors.light='unavailable'; setSt('s-light','não exposto','no'); }
-
-
+  else { result.sensors.light='unavailable'; setSt('s-light',T.stUnavail,'no'); }
 
   // Só o rótulo: o resultado vai no `multiTouch` do topo, que é o que o
   // TestResultMapper lê para `sensor.multitouch`. Um `sensors.multitouch`
   // aqui era dado morto que ninguém consumia.
   const mt = result.multiTouch;
-  setSt('s-touch', D.multiTouchLabel(mt), D.multiTouchStatus(mt)===D.SENSOR_OK?'ok':'warn');
+  setSt('s-touch', T.mtResult(mt), D.multiTouchStatus(mt)===D.SENSOR_OK?'ok':'warn');
 
   if(navigator.getBattery){
     navigator.getBattery().then(b=>{
       result.batteryApi={level:Math.round(b.level*100),charging:b.charging};
       setSt('s-batt',Math.round(b.level*100)+'%'+(b.charging?' ⚡':''),'ok');
-    }).catch(()=>{ setSt('s-batt','não exposto','no'); });
-  } else { setSt('s-batt','não exposto','no'); }
+    }).catch(()=>{ setSt('s-batt',T.stUnavail,'no'); });
+  } else { setSt('s-batt',T.stUnavail,'no'); }
 }
 
 /* altifalante — tom WebAudio + confirmação humana; auricular não tem
@@ -458,14 +905,14 @@ document.getElementById('spkBtn').onclick=async()=>{
     g.gain.setValueAtTime(0.3,audioCtx.currentTime);
     o.connect(g); g.connect(audioCtx.destination);
     o.start(); o.stop(audioCtx.currentTime+0.8);
-    document.getElementById('spkAsk').style.display='block';
+    document.getElementById('spkAsk').style.display='flex';
   }catch(e){
     result.speaker='unavailable';
-    document.getElementById('spkBtn').textContent='áudio não exposto';
+    document.getElementById('spkBtn').textContent=T.audioUnavail;
   }
 };
-document.getElementById('spkYes').onclick=()=>{ result.speaker='ok'; document.getElementById('spkAsk').style.display='none'; document.getElementById('spkBtn').textContent='TOM OUVIDO ✓'; };
-document.getElementById('spkNo').onclick=()=>{ result.speaker='fail'; document.getElementById('spkAsk').style.display='none'; document.getElementById('spkBtn').textContent='NÃO ouvi o tom'; };
+document.getElementById('spkYes').onclick=()=>{ result.speaker='ok'; document.getElementById('spkAsk').style.display='none'; document.getElementById('spkBtn').textContent=T.spkHeard; };
+document.getElementById('spkNo').onclick=()=>{ result.speaker='fail'; document.getElementById('spkAsk').style.display='none'; document.getElementById('spkBtn').textContent=T.spkNotHeard; };
 
 /* auricular: tom grave (320 Hz) a volume moderado apanha membrana a vibrar
    ou distorção que o 880 Hz do altifalante multimédia esconde */
@@ -478,14 +925,14 @@ document.getElementById('earBtn').onclick=async()=>{
     g.gain.setValueAtTime(0.22,audioCtx.currentTime);
     o.connect(g); g.connect(audioCtx.destination);
     o.start(); o.stop(audioCtx.currentTime+1.2);
-    document.getElementById('earAsk').style.display='block';
+    document.getElementById('earAsk').style.display='flex';
   }catch(e){
     result.sensors.earpiece='unavailable';
-    document.getElementById('earBtn').textContent='áudio não exposto';
+    document.getElementById('earBtn').textContent=T.audioUnavail;
   }
 };
-document.getElementById('earYes').onclick=()=>{ result.sensors.earpiece='ok'; document.getElementById('earAsk').style.display='none'; document.getElementById('earBtn').textContent='TOM GRAVE OUVIDO ✓'; };
-document.getElementById('earNo').onclick=()=>{ result.sensors.earpiece='fail'; document.getElementById('earAsk').style.display='none'; document.getElementById('earBtn').textContent='NÃO ouvi o tom grave'; };
+document.getElementById('earYes').onclick=()=>{ result.sensors.earpiece='ok'; document.getElementById('earAsk').style.display='none'; document.getElementById('earBtn').textContent=T.earHeard; };
+document.getElementById('earNo').onclick=()=>{ result.sensors.earpiece='fail'; document.getElementById('earAsk').style.display='none'; document.getElementById('earBtn').textContent=T.earNotHeard; };
 
 /* microfone: só em contexto seguro (https ou 127.0.0.1 via adb reverse).
    Mede o pico 5 s e liberta o stream logo no fim — nada fica a gravar. */
@@ -511,22 +958,22 @@ if(D.micAvailability(window)==='available'){
         try{ ctx.close(); }catch(e){}
         const ok = D.micStatusFromPeak(peak)===D.SENSOR_OK;
         result.sensors.mic=ok?'ok':'fail';
-        setSt('s-mic', ok?'sinal ✓':'sem sinal', ok?'ok':'no');
-        mb.textContent=ok?'MICROFONE OK ✓':'NÃO ouviu nada — repetir';
+        setSt('s-mic', ok?T.micOkSt:T.micFailSt, ok?'ok':'no');
+        mb.textContent=ok?T.micOkBtn:T.micFailBtn;
         if(!ok) mb.disabled=false;
       };
-      setSt('s-mic','a ouvir…','warn');
+      setSt('s-mic',T.micListening,'warn');
       tick();
     }catch(e){
       // Permissão recusada não é defeito de hardware.
       result.sensors.mic='skip';
-      setSt('s-mic','sem permissão','warn');
-      mb.textContent='MICROFONE BLOQUEADO';
+      setSt('s-mic',T.stNoPerm,'warn');
+      mb.textContent=T.micBlockedBtn;
     }
   };
 } else {
   result.sensors.mic='skip';
-  setSt('s-mic','precisa de https ou 127.0.0.1','warn');
+  setSt('s-mic',T.micNeedHttps,'warn');
 }
 
 function armSensorTimeouts(){
@@ -536,7 +983,7 @@ function armSensorTimeouts(){
     for(const name of D.armedSensorKeys(window.__motionDenied===true)){
       if(!result.sensors[name]){
         result.sensors[name]=D.sensorStatusAfterTimeout(result.sensors[name]);
-        setSt('s-'+name,'sem leitura','warn');
+        setSt('s-'+name,T.stNoData,'warn');
       }
     }
   }, D.SENSOR_TIMEOUT_MS);
@@ -553,19 +1000,19 @@ document.getElementById('permBtn').onclick=async()=>{
        ficam de fora do payload (o mapper só escreve linha para chaves
        presentes). O rótulo é só visual e não escreve em result.sensors. */
     window.__motionDenied=true;
-    setSt('s-accel','sem permissão','warn');
-    setSt('s-gyro','sem permissão','warn');
-    setSt('s-orient','sem permissão','warn');
+    setSt('s-accel',T.stNoPerm,'warn');
+    setSt('s-gyro',T.stNoPerm,'warn');
+    setSt('s-orient',T.stNoPerm,'warn');
   }
   document.getElementById('permBtn').style.display='none';
   armSensorTimeouts(); // agora sim: a partir daqui há dados a esperar
 };
 document.getElementById('vibBtn').onclick=()=>{
-  if(navigator.vibrate){ navigator.vibrate(300); document.getElementById('vibAsk').style.display='block'; }
-  else { result.vibrate='unavailable'; document.getElementById('vibBtn').textContent='vibração não exposta'; }
+  if(navigator.vibrate){ navigator.vibrate(300); document.getElementById('vibAsk').style.display='flex'; }
+  else { result.vibrate='unavailable'; document.getElementById('vibBtn').textContent=T.vibUnavail; }
 };
-document.getElementById('vibYes').onclick=()=>{ result.vibrate='ok'; document.getElementById('vibAsk').style.display='none'; document.getElementById('vibBtn').textContent='VIBROU ✓'; };
-document.getElementById('vibNo').onclick=()=>{ result.vibrate='no-data'; document.getElementById('vibAsk').style.display='none'; document.getElementById('vibBtn').textContent='NÃO vibrou'; };
+document.getElementById('vibYes').onclick=()=>{ result.vibrate='ok'; document.getElementById('vibAsk').style.display='none'; document.getElementById('vibBtn').textContent=T.vibOk; };
+document.getElementById('vibNo').onclick=()=>{ result.vibrate='no-data'; document.getElementById('vibAsk').style.display='none'; document.getElementById('vibBtn').textContent=T.vibFail; };
 
 /* ── fase 5: testes avançados — câmara, GPU, GPS, brilho, taxa de toque ──
    Regra dura: 'skip' cobre «não testado», «API não exposta» e «permissão
@@ -578,6 +1025,8 @@ const advPanel = document.getElementById('advanced');
 function showAdvanced(){
   document.getElementById('sensors').style.display='none';
   advPanel.style.display='flex';
+  const lanAdv = document.getElementById('lanNoticeAdv');
+  if (lanAdv) lanAdv.style.display = window.isSecureContext ? 'none' : 'block';
   paintTouchRate();
   probeBrightness();
   runGpuTest(); // stress automático — ~3 s de render enquanto o técnico lê
@@ -587,7 +1036,7 @@ document.getElementById('advBtn').onclick = showAdvanced;
 function paintTouchRate(){
   const hz = computeTouchHz();
   const st = D.touchSampleStatus(hz);
-  if (st === 'skip') { setSt('a-touchhz', 'não medido', 'no'); return; }
+  if (st === 'skip') { setSt('a-touchhz', T.stNotMeasured, 'no'); return; }
   setSt('a-touchhz', '≈' + hz + ' Hz', st === 'ok' ? 'ok' : 'warn');
 }
 
@@ -595,7 +1044,7 @@ function probeBrightness(){
   const b = D.brightnessReading(window);
   if (b === null) {
     result.brightness = 'skip';
-    setSt('a-bright', 'não exposto', 'no');
+    setSt('a-bright', T.stUnavail, 'no');
     return;
   }
   result.brightness = 'ok';
@@ -611,7 +1060,7 @@ function probeBrightness(){
 function runGpuTest(){
   if (!D.gpuApiAvailable(window)) {
     result.gpu = 'skip';
-    setSt('a-gpu', 'API não exposta', 'no');
+    setSt('a-gpu', T.stApiUnavail, 'no');
     return;
   }
   const canvas = document.createElement('canvas');
@@ -623,10 +1072,10 @@ function runGpuTest(){
     // política de uma GPU morta, e a regra é nunca falhar por limitação de
     // plataforma: 'noctx' → skipped com nota própria no relatório.
     result.gpu = 'noctx';
-    setSt('a-gpu', 'contexto não criado', 'no');
+    setSt('a-gpu', T.stNoCtx, 'no');
     return;
   }
-  setSt('a-gpu', 'a renderizar…', 'warn');
+  setSt('a-gpu', T.stRendering, 'warn');
   const vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
   const fs = 'precision mediump float;uniform float t;'
     + 'void main(){gl_FragColor=vec4(fract(t),fract(t*1.7),fract(t*2.3),1.);}';
@@ -636,11 +1085,11 @@ function runGpuTest(){
     return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
   };
   const v = compile(gl.VERTEX_SHADER, vs), f = compile(gl.FRAGMENT_SHADER, fs);
-  if (!v || !f) { result.gpu = 'fail'; setSt('a-gpu', 'shader falhou', 'no'); return; }
+  if (!v || !f) { result.gpu = 'fail'; setSt('a-gpu', T.stShaderFail, 'no'); return; }
   const prog = gl.createProgram();
   gl.attachShader(prog, v); gl.attachShader(prog, f); gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    result.gpu = 'fail'; setSt('a-gpu', 'link falhou', 'no'); return;
+    result.gpu = 'fail'; setSt('a-gpu', T.stLinkFail, 'no'); return;
   }
   gl.useProgram(prog);
   const buf = gl.createBuffer();
@@ -663,7 +1112,7 @@ function runGpuTest(){
     const st = D.gpuStatusFromRender(lost || glErr !== gl.NO_ERROR, frames, elapsed);
     result.gpu = st;
     result.gpuFps = elapsed > 0 ? Math.round(frames / (elapsed / 1000)) : 0;
-    if (st === 'fail') setSt('a-gpu', 'falhou', 'no');
+    if (st === 'fail') setSt('a-gpu', T.stFailed, 'no');
     else setSt('a-gpu', '≈' + result.gpuFps + ' fps', st === 'ok' ? 'ok' : 'warn');
   };
   const tick = () => {
@@ -700,11 +1149,11 @@ function stopCam(){
 async function testCamera(which){
   if (D.mediaAvailability(window) !== 'available') {
     result[camKey[which]] = 'skip';
-    setSt(camRow[which], 'precisa de https/127.0.0.1', 'no');
+    setSt(camRow[which], T.stNeedHttpsShort, 'no');
     return;
   }
   stopCam(); // uma câmara de cada vez — a anterior fica livre
-  setSt(camRow[which], 'a pedir permissão…', 'warn');
+  setSt(camRow[which], T.stAskingPerm, 'warn');
   const req = ++camReq; // pedidos concorrentes: só o mais recente fica com o stream
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -720,7 +1169,7 @@ async function testCamera(which){
     const actual = D.cameraSideFromTrack(stream.getVideoTracks()[0]) || which;
     if (actual !== which) {
       result[camKey[which]] = 'skip';
-      setSt(camRow[which], 'câmara pedida indisponível', 'no');
+      setSt(camRow[which], T.stCamUnavail, 'no');
     }
     pendingCam = actual;
     camVideo.srcObject = camStream;
@@ -729,11 +1178,11 @@ async function testCamera(which){
     // Promise nalguns browsers — o preview está muted, por isso é raro.
     try { const p = camVideo.play(); if (p && p.catch) p.catch(() => {}); }
     catch (err) { /* sem play — o frame aparece na mesma */ }
-    setSt(camRow[actual], 'a confirmar…', 'warn');
+    setSt(camRow[actual], T.stConfirming, 'warn');
   } catch (e) {
     if (req !== camReq) return; // pedido superado — não pisa no mais recente
     result[camKey[which]] = 'skip';
-    setSt(camRow[which], 'sem permissão/dispositivo', 'no');
+    setSt(camRow[which], T.stNoPermDev, 'no');
   }
 }
 
@@ -742,14 +1191,14 @@ document.getElementById('camBBtn').onclick = () => testCamera('back');
 document.getElementById('camOk').onclick = () => {
   if (pendingCam) {
     result[camKey[pendingCam]] = 'ok';
-    setSt(camRow[pendingCam], 'imagem confirmada', 'ok');
+    setSt(camRow[pendingCam], T.stImgOk, 'ok');
   }
   stopCam();
 };
 document.getElementById('camBad').onclick = () => {
   if (pendingCam) {
     result[camKey[pendingCam]] = 'fail';
-    setSt(camRow[pendingCam], 'sem imagem', 'no');
+    setSt(camRow[pendingCam], T.stImgBad, 'no');
   }
   stopCam();
 };
@@ -765,14 +1214,14 @@ document.getElementById('camRetry').onclick = () => {
 document.getElementById('gpsBtn').onclick = () => {
   if (!navigator.geolocation) {
     result.gps = 'skip';
-    setSt('a-gps', 'API não exposta', 'no');
+    setSt('a-gps', T.stApiUnavail, 'no');
     return;
   }
-  setSt('a-gps', 'a procurar…', 'warn');
+  setSt('a-gps', T.stSearching, 'warn');
   // Rede de segurança: se o browser ignorar o timeout da API o check fica
   // 'skip' — um fix tardio ainda pode sobrepor (o callback limpa o timer).
   const safety = setTimeout(() => {
-    if (result.gps === null) { result.gps = 'skip'; setSt('a-gps', 'sem sinal', 'no'); }
+    if (result.gps === null) { result.gps = 'skip'; setSt('a-gps', T.stNoSignal, 'no'); }
   }, D.GPS_TIMEOUT_MS + 3000);
   navigator.geolocation.getCurrentPosition(
     pos => {
@@ -786,7 +1235,7 @@ document.getElementById('gpsBtn').onclick = () => {
     err => {
       clearTimeout(safety);
       result.gps = D.gpsStatusFromError(err.code);
-      setSt('a-gps', result.gps === 'skip' ? 'sem fix' : 'erro', 'no');
+      setSt('a-gps', result.gps === 'skip' ? T.stNoFix : T.stErr, 'no');
     },
     { enableHighAccuracy: true, timeout: D.GPS_TIMEOUT_MS, maximumAge: 0 });
 };
@@ -796,14 +1245,15 @@ for (const id of ['spk','ear','vib']) {
     if (id === 'ear') result.sensors.earpiece = 'skip';
     else result[id === 'spk' ? 'speaker' : 'vibrate'] = 'skip';
     document.getElementById(id+'Ask').style.display = 'none';
-    const name = {spk:'altifalante',ear:'auricular',vib:'vibração'}[id];
-    document.getElementById(id+'Btn').textContent = 'Repetir teste de ' + name;
+    document.getElementById(id+'Btn').textContent = T.repeatMap[id];
   };
 }
 
 document.getElementById('endBtn').onclick=()=>{ finish(); };
 
 function finish(){
+  testDone = true;
+  releaseWakeLock();
   stopCam(); // liberta a câmara se o técnico terminar com o preview aberto
   // Testes avançados: o que ficou null é «não medido» — 'skip' honesto,
   // nunca 'fail'. A taxa de toque calcula-se aqui, com todo o movimento
@@ -832,20 +1282,20 @@ function finish(){
       setTimeout(send, D.DELIVERY.delayMs);
       return;
     }
-    title.textContent = 'Entrega por confirmar';
-    note.textContent = 'Verifique a ligação ao PC e confirme que o teste continua aberto.';
+    title.textContent = T.doneFailTitle;
+    note.textContent = T.doneFailNote;
     retry.hidden = false;
   };
   const send = () => {
     tries++;
     retry.hidden = true;
-    title.textContent = 'A enviar resultados…';
-    note.textContent = 'Mantenha esta página aberta.';
+    title.textContent = T.doneSendingTitle;
+    note.textContent = T.doneSendingNote;
     fetch('result',{method:'POST',headers:{'Content-Type':'application/json'},body})
       .then(r => {
         if (!r.ok) { failed(); return; }
-        title.textContent = 'Resultados entregues';
-        note.textContent = 'Pode voltar ao PC.';
+        title.textContent = T.doneOkTitle;
+        note.textContent = T.doneOkNote;
       }).catch(failed);
   };
   retry.onclick = () => {

@@ -29,16 +29,22 @@ const fake2d = () => ({
  * Abre a página com getContext controlado. `engine`: 'canvas2d' (2d fake,
  * webgl null), 'none' (todos null) ou 'webgl' (gl fake mínimo).
  */
-function openPerfPage({ secs = 30, engine = 'canvas2d' } = {}) {
+function openPerfPage({ secs = 30, engine = 'canvas2d', lang = null, theme = null, wakeLock = null } = {}) {
   const html = readFileSync(pagePath, 'utf8');
   const inline = html.match(/<script>\r?\n([\s\S]*?)<\/script>/)[1];
+  const params = new URLSearchParams({ secs: String(secs) });
+  if (lang) params.set('lang', lang);
+  if (theme) params.set('theme', theme);
   const dom = new JSDOM(html, {
-    url: `http://192.168.1.50:8765/tok123/?secs=${secs}`,
+    url: `http://192.168.1.50:8765/tok123/?${params}`,
     runScripts: 'outside-only',
     pretendToBeVisual: true,
   });
   const w = dom.window;
   const doc = w.document;
+  if (wakeLock) {
+    Object.defineProperty(w.navigator, 'wakeLock', { value: wakeLock, configurable: true });
+  }
 
   // Relógio falso: performance.now e os timestamps do RAF vêm da mesma fonte.
   let fakeNow = 0;
@@ -173,4 +179,49 @@ test('webgl: engine webgl/canvas2d com frames medidos', async () => {
   assert.ok(res, 'perf-result nunca foi postado');
   assert.ok(res.perfEngine === 'webgl' || res.perfEngine === 'webgl2',
     `engine=${res.perfEngine}`);
+});
+
+test('idioma e tema aplicam-se no HUD e no estado da página de perfil', async () => {
+  const p = openPerfPage({ secs: 30, engine: 'canvas2d', lang: 'en', theme: 'claro' });
+  assert.equal(p.doc.documentElement.dataset.lang, 'en');
+  assert.equal(p.doc.documentElement.dataset.theme, 'claro');
+  assert.equal(p.doc.getElementById('hudTitle').textContent, 'Performance profile');
+  assert.match(p.doc.getElementById('stat').textContent, /Stress running/);
+
+  p.runFrames(0, 30_100);
+  await new Promise((r) => setImmediate(r));
+  assert.match(p.doc.getElementById('stat').textContent, /result delivered/);
+});
+
+test('wakeLock é pedido no arranque, re-adquirido ao voltar a ficar visível e libertado no fim', async () => {
+  let requests = 0;
+  let releases = 0;
+  let releaseCb = null;
+  const wakeLock = {
+    request: async (kind) => {
+      assert.equal(kind, 'screen');
+      requests++;
+      return {
+        addEventListener: (ev, cb) => { if (ev === 'release') releaseCb = cb; },
+        release: async () => { releases++; },
+      };
+    },
+  };
+
+  const p = openPerfPage({ secs: 30, engine: 'canvas2d', wakeLock });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(requests, 1);
+
+  p.runFrames(0, 10_000);
+  p.setNow(10_000);
+  p.setHidden(true);
+  if (releaseCb) releaseCb(); // browser liberta o wakeLock em background
+  p.setNow(15_000);
+  p.setHidden(false);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(requests, 2);
+
+  p.runFrames(15_000, 35_100);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(releases, 1);
 });

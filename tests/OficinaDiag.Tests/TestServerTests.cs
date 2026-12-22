@@ -562,6 +562,39 @@ public sealed class TestServerTests
         Assert.True(server.HasLoopbackListener);
     }
 
+    [Theory]
+    [InlineData("pt", "claro", "<html lang=\"pt-PT\" data-lang=\"pt\" data-theme=\"claro\">")]
+    [InlineData("en", "escuro", "<html lang=\"en\" data-lang=\"en\" data-theme=\"escuro\">")]
+    [InlineData("es", "light", "<html lang=\"es\" data-lang=\"es\" data-theme=\"claro\">")]
+    [InlineData("fr", "dark", "<html lang=\"fr\" data-lang=\"fr\" data-theme=\"escuro\">")]
+    [InlineData("xx", null, "<html lang=\"pt-PT\" data-lang=\"pt\" data-theme=\"escuro\">")]
+    public void ApplyPageOptionsInjetaIdiomaETemaNoHtml(string? lang, string? theme, string esperado)
+    {
+        const string page = "<!DOCTYPE html>\n<html lang=\"pt-PT\" data-lang=\"pt\" data-theme=\"escuro\"><body>x</body></html>";
+        var servida = TestServer.ApplyPageOptions(page, lang, theme);
+        Assert.Contains(esperado, servida);
+        Assert.Contains("<body>x</body>", servida);
+    }
+
+    [Theory]
+    [InlineData(TestSession.DeviceTest, "en", "claro", "<html lang=\"en\" data-lang=\"en\" data-theme=\"claro\">")]
+    [InlineData(TestSession.PerfProfile, "fr", "claro", "<html lang=\"fr\" data-lang=\"fr\" data-theme=\"claro\">")]
+    public async Task PaginaServidaInjetaIdiomaETemaAtivosDaApp(
+        TestSession session, string lang, string theme, string tagEsperada)
+    {
+        using var server = new TestServer(bindLoopback: true, session, language: lang, theme: theme);
+        Assert.True(server.Start());
+        var uri = new Uri(server.LanUrl);
+        var token = uri.AbsolutePath.Trim('/');
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+
+        var res = await http.GetAsync($"http://127.0.0.1:{uri.Port}/{token}/");
+        var html = await res.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Contains(tagEsperada, html);
+    }
+
     private static async Task<HttpResponseMessage> httpPost(
         string root, string token, string route, string json)
     {

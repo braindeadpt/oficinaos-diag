@@ -23,11 +23,15 @@ const fixtureSemPermissao = JSON.parse(
   readFileSync(path.join(here, 'fixtures', 'ios-sem-permissao.json'), 'utf8'));
 
 /** A página real, com as decisões injetadas tal como o TestServer as serve. */
-function openPage({ secureContext = false, deviceMotionPermission = false, mediaDevices = null } = {}) {
+function openPage({ secureContext = false, deviceMotionPermission = false, mediaDevices = null, lang = null, theme = null, wakeLock = null } = {}) {
   const html = readFileSync(pagePath, 'utf8');
   const inline = html.match(/<script>\r?\n([\s\S]*?)<\/script>/)[1];
+  const params = new URLSearchParams();
+  if (lang) params.set('lang', lang);
+  if (theme) params.set('theme', theme);
+  const query = params.toString() ? `?${params}` : '';
   const dom = new JSDOM(html.replace('<script src="decisions.js"></script>', ''), {
-    url: 'http://192.168.1.50:8765/abc123/',
+    url: `http://192.168.1.50:8765/abc123/${query}`,
     runScripts: 'outside-only',
     pretendToBeVisual: true,
   });
@@ -35,6 +39,9 @@ function openPage({ secureContext = false, deviceMotionPermission = false, media
   Object.defineProperty(w, 'isSecureContext', { value: secureContext, configurable: true });
   if (mediaDevices) {
     Object.defineProperty(w.navigator, 'mediaDevices', { value: mediaDevices, configurable: true });
+  }
+  if (wakeLock) {
+    Object.defineProperty(w.navigator, 'wakeLock', { value: wakeLock, configurable: true });
   }
   if (deviceMotionPermission) {
     w.DeviceMotionEvent = {
@@ -949,5 +956,91 @@ test('página: gesto a ~55 Hz → warn, com e sem agrupamento coalesced', async 
   } finally {
     semLote.close();
     comLote.close();
+  }
+});
+
+test('página: idioma e tema aplicados em en/es/fr e tema claro sem afetar o payload', async () => {
+  const dom = openPage({ lang: 'en', theme: 'claro' });
+  try {
+    const doc = dom.window.document;
+    assert.equal(doc.documentElement.dataset.lang, 'en');
+    assert.equal(doc.documentElement.dataset.theme, 'claro');
+    assert.equal(doc.getElementById('introTitle').textContent, 'Phone test');
+    assert.equal(doc.getElementById('gridCount').textContent, '0/60 zones');
+    assert.equal(doc.getElementById('endBtn').textContent, 'Send results to PC');
+
+    const stage = doc.getElementById('stage');
+    stage.onclick();
+    assert.match(stage.textContent, /^Color 1\/13/);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test('página: aviso de HTTP LAN / iOS aparece sem contexto seguro e desaparece em HTTPS/loopback', () => {
+  const lan = openPage({ secureContext: false });
+  try {
+    const doc = advanceToSensors(lan);
+    assert.equal(doc.getElementById('lanNoticeSensors').style.display, 'block');
+    doc.getElementById('advBtn').onclick();
+    assert.equal(doc.getElementById('lanNoticeAdv').style.display, 'block');
+  } finally {
+    lan.window.close();
+  }
+
+  const seguro = openPage({ secureContext: true });
+  try {
+    const doc = advanceToSensors(seguro);
+    assert.equal(doc.getElementById('lanNoticeSensors').style.display, 'none');
+    doc.getElementById('advBtn').onclick();
+    assert.equal(doc.getElementById('lanNoticeAdv').style.display, 'none');
+  } finally {
+    seguro.window.close();
+  }
+});
+
+test('página: wakeLock é pedido ao iniciar, re-adquirido ao voltar a ficar visível e libertado no finish', async () => {
+  let requests = 0;
+  let releases = 0;
+  let releaseCb = null;
+  const wakeLock = {
+    request: async (kind) => {
+      assert.equal(kind, 'screen');
+      requests++;
+      return {
+        addEventListener: (ev, cb) => { if (ev === 'release') releaseCb = cb; },
+        release: async () => { releases++; },
+      };
+    },
+  };
+
+  const dom = openPage({ wakeLock });
+  try {
+    const doc = dom.window.document;
+    dom.window.fetch = () => Promise.resolve({ ok: true });
+    assert.equal(requests, 0);
+
+    // Primeiro toque inicia o teste e pede wakeLock.
+    doc.getElementById('stage').onclick();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(requests, 1);
+
+    // Simula ida para background e regresso.
+    if (releaseCb) releaseCb();
+    Object.defineProperty(doc, 'hidden', { value: false, configurable: true });
+    doc.dispatchEvent(new dom.window.Event('visibilitychange'));
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(requests, 2);
+
+    // Termina o teste e confirma libertação do wakeLock.
+    for (let i = 1; i <= D.COLORS.length; i++) doc.getElementById('stage').onclick();
+    doc.getElementById('gridNext').onclick();
+    doc.getElementById('mtNext').onclick();
+    doc.getElementById('advBtn').onclick();
+    doc.getElementById('endBtn').onclick();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(releases, 1);
+  } finally {
+    dom.window.close();
   }
 });
