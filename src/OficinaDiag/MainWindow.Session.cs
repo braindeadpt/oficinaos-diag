@@ -98,8 +98,7 @@ public partial class MainWindow
     private bool LeaveInspection()
     {
         if (!_zoneChecklistOpen || !ChecklistScreen.IsDirty) return true;
-        var answer = MessageBox.Show(this, L10n.T("ux.draft"), L10n.T("chk.title"),
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+        var answer = AppConfirmDialog.YesNoCancel(this, L10n.T("ux.draft"), L10n.T("chk.title"));
         if (answer == MessageBoxResult.Cancel) return false;
         if (answer == MessageBoxResult.Yes) ChecklistScreen.SaveDraft();
         else ChecklistScreen.DiscardDraft();

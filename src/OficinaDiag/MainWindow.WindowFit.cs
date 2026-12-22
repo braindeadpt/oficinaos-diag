@@ -1,6 +1,4 @@
-using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
 using OficinaDiag.Ui;
 
 namespace OficinaDiag;
@@ -8,7 +6,6 @@ namespace OficinaDiag;
 // A janela dentro do ecrã: DPI e multi-monitor.
 public partial class MainWindow : Window
 {
-    private const uint MonitorDefaultToNearest = 2;
     private IntPtr _monitorAtual;
     private bool _aAjustar;
     private bool _maximizarDepoisDoAjusteInicial;
@@ -23,49 +20,7 @@ public partial class MainWindow : Window
     /// </summary>
     internal bool GerirCaixaDaJanela { get; set; } = true;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RectNativo { public int Left, Top, Right, Bottom; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo
-    {
-        public int cbSize;
-        public RectNativo rcMonitor;
-        public RectNativo rcWork;
-        public uint dwFlags;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
-
-    [DllImport("user32.dll")]
-    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
-
-    /// <summary>
-    /// Área útil do monitor onde a janela está, em DIP. A conversão usa o DPI
-    /// da janela: a 150%, 1920 px são 1280 DIP — e é por isso que a janela
-    /// deixa de caber num portátil.
-    /// </summary>
-    private AreaEcra? AreaDoMonitor()
-    {
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return null;
-            var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
-            if (!GetMonitorInfo(MonitorFromWindow(hwnd, MonitorDefaultToNearest), ref info)) return null;
-            var escala = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            if (!(escala > 0)) escala = 1.0;
-            var dpi = 96 * escala;
-            var r = info.rcWork;
-            return new AreaEcra(
-                WindowFit.ParaDip(r.Left, dpi),
-                WindowFit.ParaDip(r.Top, dpi),
-                WindowFit.ParaDip(r.Right - r.Left, dpi),
-                WindowFit.ParaDip(r.Bottom - r.Top, dpi));
-        }
-        catch { return null; }
-    }
+    private AreaEcra? AreaDoMonitor() => WindowMonitorHelper.GetWorkArea(this);
 
     private AreaEcra AreaCorrente()
     {
@@ -206,16 +161,10 @@ public partial class MainWindow : Window
     private void TalvezMudouDeMonitor()
     {
         if (_aAjustar || WindowFit.AreaForcada is not null) return;
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return;
-            var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
-            if (monitor == _monitorAtual) return;
-            _monitorAtual = monitor;
-            // Só limitar e encostar: o utilizador arrastou-a para ali de propósito.
-            AjustarAoEcra(recentrar: false);
-        }
-        catch { /* sem interop, fica a área anterior */ }
+        var monitor = WindowMonitorHelper.GetMonitorHandle(this);
+        if (monitor == IntPtr.Zero || monitor == _monitorAtual) return;
+        _monitorAtual = monitor;
+        // Só limitar e encostar: o utilizador arrastou-a para ali de propósito.
+        AjustarAoEcra(recentrar: false);
     }
 }
