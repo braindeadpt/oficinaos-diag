@@ -196,8 +196,16 @@ public sealed class DiagConfig
     public void Save()
     {
         var json = JsonSerializer.Serialize(this);
-        if (IsReadOnlyFile(PortablePath) || !TryWriteAtomic(PortablePath, json))
-            try { TryWriteAtomic(AppDataPath, json); } catch { /* sem disco gravável */ }
+        if (!IsReadOnlyFile(PortablePath) && TryWriteAtomic(PortablePath, json))
+            return;
+        try
+        {
+            if (TryWriteAtomic(AppDataPath, json)) return;
+        }
+        catch { /* sem disco gravável — regista abaixo */ }
+        // Dupla falha (disco cheio, ACLs): sem registo o técnico reemparelhava a
+        // loja a cada arranque sem perceber porquê — o suporte lê-o no diag.log.
+        Log.AppLog.Write("DiagConfig.Save: nem portable nem AppData graváveis — alterações perdidas nesta sessão");
     }
 
     private static bool IsReadOnlyFile(string path)

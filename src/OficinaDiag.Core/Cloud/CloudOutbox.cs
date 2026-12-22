@@ -270,6 +270,23 @@ public sealed class CloudOutbox
             var velhos = Directory.GetFiles(erro, "*.json")
                 .OrderByDescending(File.GetLastWriteTimeUtc).Skip(10);
             foreach (var v in velhos) Apagar(v);
+            // RGPD: mesmo dentro do teto, PII de clientes não fica em disco para
+            // sempre — expira com a mesma idade máxima da fila principal.
+            // A idade vem do nome (timestamp de criação do envio): a migração
+            // DPAPI reescreve os ficheiros e refrescaria o LastWriteTime,
+            // fazendo tudo parecer novo; sem timestamp no nome, cai para o
+            // LastWriteTime — melhor que nada para ficheiros postos à mão.
+            foreach (var f in Directory.GetFiles(erro, "*.json"))
+            {
+                var nome = Path.GetFileName(f);
+                var criado = nome.Length >= 17
+                    && DateTimeOffset.TryParseExact(nome[..17], "yyyyMMddHHmmssfff",
+                        CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var doNome)
+                    ? doNome
+                    : new DateTimeOffset(File.GetLastWriteTimeUtc(f), TimeSpan.Zero);
+                if (_agora() - criado > TimeSpan.FromDays(IdadeMaximaDias))
+                    Apagar(f);
+            }
         }
         catch { Apagar(ficheiro); }
     }

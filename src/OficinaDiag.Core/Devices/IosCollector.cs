@@ -259,12 +259,22 @@ public sealed class IosCollector
             // UDID só são libertados quando ela terminar, evitando colisões
             // com um novo scan ou com o ticker.
             gateHandedOff = true;
-            _ = collect.ContinueWith(t =>
+            // Se a chamada nativa bloquear para sempre (o cenário que o timeout
+            // protege), a task nunca termina — sem teto o UDID ficava trancado
+            // até reiniciar a app. Ao fim de 5 minutos liberta-se na mesma:
+            // uma colisão de scans é recuperável, um lockout permanente não.
+            _ = Task.Run(async () =>
             {
-                _ = t.Exception;
-                cts.Dispose();
+                var fim = await Task.WhenAny(collect, Task.Delay(TimeSpan.FromMinutes(5)));
+                if (fim == collect)
+                {
+                    _ = collect.Exception;
+                    cts.Dispose();
+                }
+                // No caminho do teto o CTS fica por libertar de propósito:
+                // a task órfã ainda pode registar cancelamentos nele.
                 gate.Release();
-            }, TaskScheduler.Default);
+            });
 
             if (ct.IsCancellationRequested)
                 throw new OperationCanceledException(ct);

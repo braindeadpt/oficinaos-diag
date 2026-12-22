@@ -254,7 +254,10 @@ public sealed partial class CloudClient
         {
             return (false, L10n.T("cloud.offline"), true, OutboxDeliveryStatus.RetryLater);
         }
-        catch (Exception ex) { return (false, ex.Message, false, OutboxDeliveryStatus.RetryLater); }
+        // Exceção inesperada classifica-se como transitória: vai para a fila.
+        // Se for um erro permanente (bug de serialização), a quarentena nova
+        // apanha-o ao fim das tentativas — já não há perda silenciosa nem veneno.
+        catch (Exception ex) { return (false, ex.Message, true, OutboxDeliveryStatus.RetryLater); }
     }
 
     /// <summary>

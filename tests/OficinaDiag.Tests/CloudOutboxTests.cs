@@ -170,6 +170,30 @@ public class CloudOutboxTests : IDisposable
     }
 
     [Fact]
+    public async Task QuarentenaExpiraPorIdadeMesmoDentroDoTeto()
+    {
+        // RGPD: PII de clientes não fica em disco para sempre — mesmo dentro
+        // do teto de 10, ficheiros de erro mais velhos que IdadeMaximaDias
+        // expiram na próxima quarentena.
+        var erro = Path.Combine(_dir, "erro");
+        Directory.CreateDirectory(erro);
+        var nomeAntigo = DateTime.UtcNow.AddDays(-(CloudOutbox.IdadeMaximaDias + 1))
+            .ToString("yyyyMMddHHmmssfff") + "-cccccccc.json";
+        var antigo = Path.Combine(erro, nomeAntigo);
+        await File.WriteAllTextAsync(antigo, "{ velho");
+        var nomeRecente = DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + "-dddddddd.json";
+        var recente = Path.Combine(erro, nomeRecente);
+        await File.WriteAllTextAsync(recente, "{ recente");
+        // Provoca uma quarentena nova para disparar a limpeza.
+        await File.WriteAllTextAsync(Path.Combine(_dir, "20200101000000000-eeeeeeee.json"), "{ corrompido");
+
+        await Fila(Sucesso).DrenarAsync();
+
+        Assert.False(File.Exists(antigo));
+        Assert.True(File.Exists(recente));
+    }
+
+    [Fact]
     public async Task ErroIlegivelNaoImpedeArranqueNemDrenagem()
     {
         // Regressão da review: a migração DPAPI enumerava `erro` fora de
