@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -146,6 +147,12 @@ internal static partial class Program
         for (var i = 0; i < args.Length - 1; i++)
             if (args[i] == "--baselines") baselines = args[i + 1];
         Directory.CreateDirectory(destino);
+        // O servidor adb é um singleton na porta 5037 que qualquer comando
+        // arranca sozinho — e fica vivo depois de a app fechar (foi o adb
+        // órfão que o dono apanhou de madrugada). A sonda é TCP puro, que
+        // não arranca daemon nenhum: se a porta já respondia antes do
+        // harness, o servidor não é deste run e fica intacto no fim.
+        var servidorAdbPreExistente = ServidorAdbVivo();
         _provas = Path.Combine(destino, "provas.txt");
         try { File.Delete(_provas); } catch { }
         File.WriteAllText(_provas, "");
@@ -234,6 +241,10 @@ internal static partial class Program
             }
         }));
         app.Run();
+        // O adb que nasceu deste run fecha-se aqui — a app já morreu, por
+        // isso nada o torna a arrancar. Um servidor que já existia no
+        // arranque não é nosso: fica exatamente como estava.
+        if (!servidorAdbPreExistente) FecharServidorAdbProprio();
         // Só se o `Terminar` de produção chegou a correr: se o corpo rebentou
         // antes, isto não diz nada e não vale uma falha a mais.
         if (_terminouPorProducao)
@@ -241,6 +252,58 @@ internal static partial class Program
                 !_fimForcado && app.Dispatcher.HasShutdownStarted);
         if (_falhas > 0) Console.WriteLine($"FALHAS: {_falhas}");
         return _falhas == 0 ? codigo : 1;
+    }
+
+    /// <summary>
+    /// Sonda não invasiva da porta do servidor adb — um TCP connect não
+    /// arranca daemon nenhum, ao contrário de qualquer comando adb (que
+    /// levantaria um servidor só por perguntar). É o que distingue «já
+    /// havia servidor» de «o servidor nasceu deste run».
+    /// </summary>
+    private static bool ServidorAdbVivo()
+    {
+        try
+        {
+            using var tcp = new TcpClient();
+            var ligar = tcp.ConnectAsync(IPAddress.Loopback, 5037);
+            return ligar.Wait(TimeSpan.FromMilliseconds(500)) && tcp.Connected;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Mata só os adb.exe do platform-tools deste build — o critério de
+    /// posse da recuperação de produção: na dúvida (caminho ilegível,
+    /// processo alheio de outro software) não se mata nada. O servidor é
+    /// sem estado e renasce no próximo comando, por isso o abate direto
+    /// chega — e não pode pendurar à espera de um daemon catatónico.
+    /// </summary>
+    private static void FecharServidorAdbProprio()
+    {
+        string? nosso = null;
+        try
+        {
+            nosso = Path.GetFullPath(
+                Path.Combine(AppContext.BaseDirectory, PackagePaths.AdbRelativePath));
+        }
+        catch { }
+        if (nosso is null || !File.Exists(nosso)) return;
+        var fechado = false;
+        foreach (var p in Process.GetProcessesByName("adb"))
+        {
+            try
+            {
+                var path = p.MainModule?.FileName;
+                if (path is null
+                    || !string.Equals(Path.GetFullPath(path), nosso, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                p.Kill(entireProcessTree: true);
+                fechado = true;
+            }
+            catch { /* o processo saiu entre a enumeração e a leitura — ignora */ }
+            finally { p.Dispose(); }
+        }
+        if (fechado) Console.WriteLine("  - servidor adb arrancado pelo harness: fechado");
     }
 
     /// <summary>
