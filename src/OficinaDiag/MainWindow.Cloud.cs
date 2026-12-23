@@ -25,7 +25,7 @@ public partial class MainWindow : Window
         var mismatch = !Devices.DeviceIds.Same(_reportDeviceId, _current?.Id);
         var identidade = Devices.DeviceNames.Full(_report.Device);
         if (!string.IsNullOrWhiteSpace(_report.Device.Serial))
-            identidade += $" — {_report.Device.Serial}";
+            identidade += $", {_report.Device.Serial}";
         var dlg = new SendDialog(_report.Purpose, identidade, mismatch) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         if (!ReferenceEquals(sending, _report)) return;

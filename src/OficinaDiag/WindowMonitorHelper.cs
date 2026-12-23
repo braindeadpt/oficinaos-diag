@@ -18,8 +18,6 @@ internal static class WindowMonitorHelper
     internal const int WmEnterSizeMove = 0x0231;
     internal const int WmExitSizeMove = 0x0232;
 
-    internal sealed record MonitorRect(int Left, int Top, int Right, int Bottom);
-
     [StructLayout(LayoutKind.Sequential)]
     private struct RectNativo
     {
@@ -179,19 +177,5 @@ internal static class WindowMonitorHelper
     {
         if (hwnd != IntPtr.Zero)
             SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0, SemTamanhoNemOrdem);
-    }
-
-    /// <summary>Retângulos em pixéis físicos de todos os monitores ligados.</summary>
-    internal static List<MonitorRect> EnumerateMonitorRects()
-    {
-        var rects = new List<MonitorRect>();
-        foreach (var handle in Handles())
-        {
-            var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
-            if (GetMonitorInfo(handle, ref info))
-                rects.Add(new MonitorRect(info.rcMonitor.Left, info.rcMonitor.Top,
-                    info.rcMonitor.Right, info.rcMonitor.Bottom));
-        }
-        return rects;
     }
 }

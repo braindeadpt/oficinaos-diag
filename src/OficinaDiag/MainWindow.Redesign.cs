@@ -664,41 +664,15 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Posiciona a janela no primeiro monitor que não é o do técnico. Se só
-    /// houver um monitor, não toca em nada e ela abre maximizada aí mesmo.
-    /// A posição é feita antes do maximize; em multi-DPI usa a escala da
-    /// janela principal, que é a única conversão disponível antes do handle.
+    /// Com dois monitores a janela nasce normal, a própria muda-se para o que
+    /// não é o do técnico (ver CustomerWindow) e só lá é maximizada: maximizada
+    /// à partida ficava presa ao primeiro. Com um só monitor abre logo maximizada.
     /// </summary>
-    private void PositionOnSecondMonitorIfPresent(Window window)
+    private static void PositionOnSecondMonitorIfPresent(Window window)
     {
-        try
-        {
-            if (!OperatingSystem.IsWindows()) return;
-            var monitors = WindowMonitorHelper.EnumerateMonitorRects();
-            if (monitors.Count < 2) return;
-            var source = PresentationSource.FromVisual(this);
-            var toDevice = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            var fromDevice = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
-            var centerX = (int)((Left + Width / 2) * toDevice);
-            var centerY = (int)((Top + Height / 2) * toDevice);
-            WindowMonitorHelper.MonitorRect? found = null;
-            foreach (var monitor in monitors)
-            {
-                if (centerX >= monitor.Left && centerX < monitor.Right
-                    && centerY >= monitor.Top && centerY < monitor.Bottom)
-                    continue;
-                found = monitor;
-                break;
-            }
-            if (found is not { } other || other.Right <= other.Left) return;
-            window.WindowState = WindowState.Normal;
-            window.Left = other.Left * fromDevice + 10;
-            window.Top = other.Top * fromDevice + 10;
-            window.Width = Math.Min(1000, (other.Right - other.Left) * fromDevice - 20);
-            window.Height = Math.Min(700, (other.Bottom - other.Top) * fromDevice - 20);
-            window.Loaded += (_, _) => window.WindowState = WindowState.Maximized;
-        }
-        catch { /* multi-monitor é best-effort; um monitor continua a funcionar */ }
+        if (WindowMonitorHelper.Monitores().Count < 2) return;
+        window.WindowState = WindowState.Normal;
+        window.Loaded += (_, _) => window.WindowState = WindowState.Maximized;
     }
 
     private void ShowTodayDialog() => ShowHistory(todayOnly: true);
