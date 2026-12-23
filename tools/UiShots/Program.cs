@@ -59,8 +59,13 @@ internal static partial class Program
     // `Corpo`. O vigia só dispara se ele não fechar nada (mutante) — é isso
     // que distingue «fechou o `Shutdown`» de «o harness fechou-se sozinho».
     private static volatile bool _terminouPorProducao;
-    private static volatile bool _servidorAdbPreExistente;
     private static volatile bool _fimForcado;
+
+    // O instante em que esta corrida arrancou — metade do critério de posse
+    // do servidor adb no fecho (a outra metade é o caminho): um servidor
+    // mais velho que a corrida não é desta corrida, mesmo que o binário
+    // seja o mesmo (resto de um run anterior morto a meio, por exemplo).
+    private static readonly DateTime _inicioDaCorrida = DateTime.Now;
 
     private static readonly MethodInfo OnClickDeBotao =
         typeof(ButtonBase).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -151,18 +156,19 @@ internal static partial class Program
         Directory.CreateDirectory(destino);
         // O servidor adb é um singleton na porta 5037 que qualquer comando
         // arranca sozinho — e fica vivo depois de a app fechar (foi o adb
-        // órfão que o dono apanhou de madrugada). A sonda é TCP puro, que
-        // não arranca daemon nenhum: se a porta já respondia antes do
-        // harness, o servidor não é deste run e fica intacto no fim.
+        // órfão que o dono apanhou de madrugada). A sonda do arranque é só
+        // informativa: a posse decide-se no fecho, pelo caminho completo do
+        // executável e pelo nascimento do processo — porque um servidor
+        // pré-existente pode morrer a meio do run e o cliente do harness
+        // faz nascer outro a partir do binário desta pasta, e esse sim é
+        // nosso (foi o órfão das 16:01: a sonda binária escondia-o).
         // O fecho regista-se no ProcessExit e não depois do app.Run(): o
         // vigia mata um harness pendurado com Environment.Exit, que salta
         // por cima de qualquer código do Main — e é exatamente o run
         // pendurado que não pode deixar o daemon órfão para trás.
-        _servidorAdbPreExistente = ServidorAdbVivo();
-        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-        {
-            if (!_servidorAdbPreExistente) FecharServidorAdbProprio();
-        };
+        if (ServidorAdbVivo())
+            Console.WriteLine("  - sonda: já existia um servidor adb na 5037 no arranque (informativo — a posse decide-se no fecho)");
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => FecharServidorAdbProprio();
         _provas = Path.Combine(destino, "provas.txt");
         try { File.Delete(_provas); } catch { }
         File.WriteAllText(_provas, "");
@@ -283,9 +289,15 @@ internal static partial class Program
     }
 
     /// <summary>
-    /// Mata só os adb.exe do platform-tools deste build — o critério de
-    /// posse da recuperação de produção: na dúvida (caminho ilegível,
-    /// processo alheio de outro software) não se mata nada. O servidor é
+    /// Mata só os adb.exe que são desta corrida — dois testes, nunca o nome
+    /// sozinho: o caminho completo do executável tem de ser o platform-tools
+    /// desta pasta (nem o adb do Android Studio/scrcpy/OficinaDiag instalado
+    /// nem o de outro build) e o processo tem de ter nascido depois de a
+    /// corrida arrancar. O nascimento é o que distingue corridas que
+    /// partilham a mesma pasta: um servidor mais velho que esta corrida —
+    /// resto de um run anterior morto a meio, ou um que estivesse a servir
+    /// outra corrida já ativa — fica intacto, e um renascido a meio desta
+    /// corrida (o órfão das 16:01) nasce depois e é fechado. O servidor é
     /// sem estado e renasce no próximo comando, por isso o abate direto
     /// chega — e não pode pendurar à espera de um daemon catatónico.
     /// </summary>
@@ -308,8 +320,13 @@ internal static partial class Program
                 if (path is null
                     || !string.Equals(Path.GetFullPath(path), nosso, StringComparison.OrdinalIgnoreCase))
                     continue;
-                p.Kill(entireProcessTree: true);
-                fechado = true;
+                // Um nascimento ilegível lança e cai no catch — na dúvida
+                // não se mata nada, como no critério do caminho.
+                if (p.StartTime > _inicioDaCorrida)
+                {
+                    p.Kill(entireProcessTree: true);
+                    fechado = true;
+                }
             }
             catch { /* o processo saiu entre a enumeração e a leitura — ignora */ }
             finally { p.Dispose(); }
