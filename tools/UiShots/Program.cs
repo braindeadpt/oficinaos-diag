@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Reflection;
@@ -57,6 +59,7 @@ internal static partial class Program
     // `Corpo`. O vigia só dispara se ele não fechar nada (mutante) — é isso
     // que distingue «fechou o `Shutdown`» de «o harness fechou-se sozinho».
     private static volatile bool _terminouPorProducao;
+    private static volatile bool _servidorAdbPreExistente;
     private static volatile bool _fimForcado;
 
     private static readonly MethodInfo OnClickDeBotao =
@@ -146,6 +149,20 @@ internal static partial class Program
         for (var i = 0; i < args.Length - 1; i++)
             if (args[i] == "--baselines") baselines = args[i + 1];
         Directory.CreateDirectory(destino);
+        // O servidor adb é um singleton na porta 5037 que qualquer comando
+        // arranca sozinho — e fica vivo depois de a app fechar (foi o adb
+        // órfão que o dono apanhou de madrugada). A sonda é TCP puro, que
+        // não arranca daemon nenhum: se a porta já respondia antes do
+        // harness, o servidor não é deste run e fica intacto no fim.
+        // O fecho regista-se no ProcessExit e não depois do app.Run(): o
+        // vigia mata um harness pendurado com Environment.Exit, que salta
+        // por cima de qualquer código do Main — e é exatamente o run
+        // pendurado que não pode deixar o daemon órfão para trás.
+        _servidorAdbPreExistente = ServidorAdbVivo();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            if (!_servidorAdbPreExistente) FecharServidorAdbProprio();
+        };
         _provas = Path.Combine(destino, "provas.txt");
         try { File.Delete(_provas); } catch { }
         File.WriteAllText(_provas, "");
@@ -241,6 +258,63 @@ internal static partial class Program
                 !_fimForcado && app.Dispatcher.HasShutdownStarted);
         if (_falhas > 0) Console.WriteLine($"FALHAS: {_falhas}");
         return _falhas == 0 ? codigo : 1;
+    }
+
+    /// <summary>
+    /// Sonda passiva da porta do servidor adb na tabela TCP do sistema —
+    /// sem ligação nem espera. Um connect descartado à pressa (a versão
+    /// anterior) deixava a tarefa do ConnectAsync falhar sem observador
+    /// quando o Wait expirava: a exceção ressurgia no finalizador como
+    /// «I/O operation aborted» e reprovava a verificação do log. Ler a
+    /// tabela de listeners não cria tarefa nenhuma e não arranca daemon,
+    /// ao contrário de qualquer comando adb. Na dúvida (a consulta falhar)
+    /// assume-se que o servidor já existia — o pior caso é deixar um
+    /// órfão, nunca matar um servidor alheio.
+    /// </summary>
+    private static bool ServidorAdbVivo()
+    {
+        try
+        {
+            return IPGlobalProperties.GetIPGlobalProperties()
+                .GetActiveTcpListeners()
+                .Any(listener => listener.Port == 5037);
+        }
+        catch { return true; }
+    }
+
+    /// <summary>
+    /// Mata só os adb.exe do platform-tools deste build — o critério de
+    /// posse da recuperação de produção: na dúvida (caminho ilegível,
+    /// processo alheio de outro software) não se mata nada. O servidor é
+    /// sem estado e renasce no próximo comando, por isso o abate direto
+    /// chega — e não pode pendurar à espera de um daemon catatónico.
+    /// </summary>
+    private static void FecharServidorAdbProprio()
+    {
+        string? nosso = null;
+        try
+        {
+            nosso = Path.GetFullPath(
+                Path.Combine(AppContext.BaseDirectory, PackagePaths.AdbRelativePath));
+        }
+        catch { }
+        if (nosso is null || !File.Exists(nosso)) return;
+        var fechado = false;
+        foreach (var p in Process.GetProcessesByName("adb"))
+        {
+            try
+            {
+                var path = p.MainModule?.FileName;
+                if (path is null
+                    || !string.Equals(Path.GetFullPath(path), nosso, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                p.Kill(entireProcessTree: true);
+                fechado = true;
+            }
+            catch { /* o processo saiu entre a enumeração e a leitura — ignora */ }
+            finally { p.Dispose(); }
+        }
+        if (fechado) Console.WriteLine("  - servidor adb arrancado pelo harness: fechado");
     }
 
     /// <summary>
