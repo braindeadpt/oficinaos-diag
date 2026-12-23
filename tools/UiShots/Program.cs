@@ -1852,7 +1852,8 @@ internal static partial class Program
         // tem de expor o relatório IA geral tanto no Estado como na Bancada.
         var limpo = new DeviceReport
         {
-            Device = new DeviceInfo { Kind = DeviceKind.Android, Brand = "Google", Model = "Pixel 8", Serial = "CLEAN001", Os = "Android", OsVersion = "14" },
+            Platform = "android",
+            Device = { Brand = "Google", Model = "Pixel 8", Serial = "CLEAN001", Os = "Android", OsVersion = "14" },
         };
         limpo.Set("battery.capacity", "pass", "96%", "saudável");
         limpo.Set("storage", "info", "32 GB / 128 GB", "livre");
