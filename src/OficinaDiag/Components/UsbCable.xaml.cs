@@ -42,6 +42,14 @@ public partial class UsbCable : UserControl
         IsVisibleChanged += (_, _) => UpdateLights();
     }
 
+    /// <summary>Põe a ficha na porta do telemóvel desenhado no mesmo ecrã.</summary>
+    public void AlignTo(PhoneMap phone)
+    {
+        if (phone.ActualWidth <= 0 || !phone.IsVisible || !IsVisible) return;
+        var toCable = phone.TransformToVisual(this);
+        Align(toCable.Transform(new Point(1, 0)).X - toCable.Transform(new Point(0, 0)).X, toCable.Transform(phone.PortPosition).X);
+    }
+
     /// <summary>Escala e centro da porta, medidos no desenho do telemóvel.</summary>
     public void Align(double scale, double portX)
     {

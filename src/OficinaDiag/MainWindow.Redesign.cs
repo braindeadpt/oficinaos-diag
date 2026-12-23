@@ -245,6 +245,7 @@ public partial class MainWindow : Window
         RedesignHeader.ShowProfileSwitch = true;
         RedesignShell.IsEnabled = true;
         _firstRunOpen = false;
+        CrescerDepoisDaPrimeiraUtilizacao();
         FirstRunScreen.Visibility = Visibility.Collapsed;
         RefreshResults();
         // O aparelho ligado enquanto a pessoa escolhia perfil/idioma não

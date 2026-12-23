@@ -853,7 +853,7 @@
   "state.ai.general.desc": "L'analyse IA interprète les résultats de ce rapport et explique l'état général en langage simple.",
   "state.ai.action": "Analyser avec IA",
   "firstrun.title": "Pour quoi allez-vous utiliser Diag ?",
-  "firstrun.sub": "Choisissez ce qui vous ressemble le plus. Les écrans s'adaptent, et vous pouvez changer quand vous voulez.",
+  "firstrun.sub": "Choisissez ce qui vous ressemble le plus. Vous pourrez changer à tout moment.",
   "firstrun.lang": "Langue",
   "firstrun.card.personal.title": "Mon téléphone ou celui de la famille",
   "firstrun.card.personal.desc": "Vérifier l’état du téléphone, comprendre un problème ou installer Coruja.",

@@ -46,6 +46,14 @@ public partial class MainWindow : Window
         _maximizarDepoisDoAjusteInicial = false;
         if (!GerirCaixaDaJanela) return true;
         LigarGancho();
+        if (_firstRunOpen)
+        {
+            var pergunta = WindowFit.TamanhoInicial(AreaCorrente(),
+                Views.FirstRunView.WindowWidth, Views.FirstRunView.WindowHeight, proporcao: 0);
+            Width = pergunta.Width;
+            Height = pergunta.Height;
+            return true;
+        }
         if (_config.WindowWidth is { } largura && _config.WindowHeight is { } altura
             && _config.WindowLeft is { } esquerda && _config.WindowTop is { } topo
             && ReporCaixa(new CaixaGravada(esquerda, topo, largura, altura)))
@@ -58,6 +66,17 @@ public partial class MainWindow : Window
         Width = medida.Width;
         Height = medida.Height;
         return true;
+    }
+
+    /// <summary>
+    /// Fim da primeira utilização: a janela cresce para o tamanho normal, no
+    /// monitor onde está. Se a pessoa a maximizou, fica como está.
+    /// </summary>
+    private void CrescerDepoisDaPrimeiraUtilizacao()
+    {
+        if (!GerirCaixaDaJanela || !IsLoaded || WindowState != WindowState.Normal) return;
+        AjustarAoEcra(PrepararArranqueJanela());
+        if (_maximizarDepoisDoAjusteInicial) WindowState = WindowState.Maximized;
     }
 
     /// <summary>
@@ -99,7 +118,8 @@ public partial class MainWindow : Window
     /// </summary>
     private void GuardarCaixaJanela()
     {
-        if (!GerirCaixaDaJanela) return;
+        // O tamanho pequeno da primeira pergunta não é uma preferência.
+        if (!GerirCaixaDaJanela || _firstRunOpen) return;
         try
         {
             var maximizada = WindowState == WindowState.Maximized;

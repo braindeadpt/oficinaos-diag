@@ -25,8 +25,8 @@ public partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
-        PhonePanel.SizeChanged += (_, _) => AlignCable();
-        PhoneViewport.SizeChanged += (_, _) => AlignCable();
+        PhonePanel.SizeChanged += (_, _) => Cable.AlignTo(PreviewPhone);
+        PhoneViewport.SizeChanged += (_, _) => Cable.AlignTo(PreviewPhone);
         Loaded += (_, _) =>
         {
             L10n.Changed -= ApplyStrings;
@@ -54,15 +54,6 @@ public partial class HomeView : UserControl
         ContentLayout.MinHeight = visible;
         // Em janelas baixas o telemóvel encolhe para a ficha do cabo continuar à vista.
         PhoneViewport.Height = Math.Clamp(visible - 96, 250, 380);
-    }
-
-    private void AlignCable()
-    {
-        if (PhoneViewport.ActualWidth <= 0) return;
-        var port = PreviewPhone.PortPosition;
-        var toPanel = PreviewPhone.TransformToAncestor(PhonePanel);
-        var scale = toPanel.Transform(new Point(1, 0)).X - toPanel.Transform(new Point(0, 0)).X;
-        Cable.Align(scale, toPanel.Transform(port).X);
     }
 
     /// <summary>Onde está o telemóvel desenhado, para ele viajar até ao resumo; vazio se não se vê.</summary>

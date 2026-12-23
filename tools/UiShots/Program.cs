@@ -247,7 +247,8 @@ internal static partial class Program
         var codigo = 1;
         app.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            try { codigo = filme ? Filmar(destino) : soMovimento ? SoMovimento(destino) : Corpo(destino, logUi, baselines); }
+            try { codigo = filme ? Filmar(destino) : soMovimento ? SoMovimento(destino)
+                : args.Contains("--primeira") ? SoPrimeiraUtilizacao(destino) : Corpo(destino, logUi, baselines); }
             catch (Exception ex)
             {
                 // Um corpo que rebenta saía com exit 1 e **nenhuma** linha
@@ -388,15 +389,7 @@ internal static partial class Program
             // DG-UX4: primeira utilização — sem perfil no config o overlay cobre
             // o shell. Captura-se primeiro e semeia-se o perfil logo a seguir,
             // para as restantes capturas verem a app já em uso.
-            if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-{tema}.png"), 1280, 800,
-                areaEcra: areaPrincipal,
-                ajustar: w => Verificar($"firstrun-{tema}: ecrã de primeira utilização visível",
-                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-{tema}-min.png"), 700, 480,
-                areaEcra: areaPrincipal,
-                ajustar: w => Verificar($"firstrun-{tema}-min: ecrã de primeira utilização visível",
-                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
+            CapturarPrimeiraUtilizacao(destino, tema);
             SemearPerfilBalcao(destino);
             Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal);
@@ -690,6 +683,8 @@ internal static partial class Program
         ProvarAvisoDaBancada();
         Marcar("cliques nos diálogos");
         ProvarCliques();
+        Marcar("primeira janela");
+        ProvarPrimeiraJanela(destino);
         Marcar("animações");
         ProvarAnimacoes(destino);
         Marcar("commits dos diálogos");
@@ -1502,7 +1497,7 @@ internal static partial class Program
             // primeira utilização em pseudo-locale: o título de 36 px esticado
             // ~35% é onde o clipping aparece primeiro
             if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-xx-{tema}.png"), 1280, 800,
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-xx-{tema}.png"), 940, 600,
                 areaEcra: areaPrincipal,
                 ajustar: w => Verificar($"firstrun-xx-{tema}: ecrã de primeira utilização visível",
                     (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
@@ -1739,7 +1734,7 @@ internal static partial class Program
                 Verificar("entrada: ligar o cabo durante a primeira utilização não arranca scan",
                     !consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
 
-                var cartaoBalcao = Descendentes<Button>(primeiroEcrã).FirstOrDefault(b => b.Name == "CardShop");
+                var cartaoBalcao = Descendentes<RadioButton>(primeiroEcrã).FirstOrDefault(b => b.Name == "CardShop");
                 var continuar = Descendentes<Button>(primeiroEcrã).FirstOrDefault(b => b.Name == "ContinueButton");
                 Verificar("entrada: cartão de balcão e continuar existem",
                     cartaoBalcao is not null && continuar is not null);

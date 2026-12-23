@@ -5,6 +5,9 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Primeira utilização numa janela pequena: o telemóvel mostra o que cada opção oferece,
+  a escolhida leva um visto e o «Continuar» fica junto das opções. Depois de escolher, a
+  janela cresce para o tamanho normal, no mesmo monitor.
 - Animações que mostram o que está a acontecer: a ficha encaixa e o ecrã do telemóvel
   acorda; durante a leitura corre luz no cabo e o ecrã enche com a percentagem real;
   no fim o telemóvel vai para o resumo e os problemas acendem um a um; as páginas da
