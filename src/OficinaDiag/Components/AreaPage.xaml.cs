@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using OficinaDiag.Devices;
 using OficinaDiag.Presentation;
 
 namespace OficinaDiag.Components;
@@ -34,7 +35,7 @@ public partial class AreaPage : UserControl
         _area = area;
         var problem = area.Status is "warn" or "fail" or "skipped";
         AreaName.Text = area.Title;
-        HeadlineText.Text = area.Headline;
+        HeadlineText.Text = DeviceValueText.KeepUnits(area.Headline);
         StatusLine.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
         StatusIcon.Status = area.Status;
         StatusWord.Text = problem ? L10n.T("status." + area.Status) : "";
@@ -104,7 +105,7 @@ public partial class AreaPage : UserControl
     {
         var block = new TextBlock
         {
-            Text = text,
+            Text = DeviceValueText.KeepUnits(text),
             FontSize = size,
             FontWeight = weight ?? FontWeights.Normal,
             TextWrapping = TextWrapping.Wrap,

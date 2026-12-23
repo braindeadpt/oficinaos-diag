@@ -256,7 +256,7 @@ public partial class AssistantPanel : UserControl
     {
         var block = new TextBlock
         {
-            Text = text,
+            Text = DeviceValueText.KeepUnits(text),
             FontSize = size,
             FontWeight = weight ?? FontWeights.Normal,
             Margin = margin,

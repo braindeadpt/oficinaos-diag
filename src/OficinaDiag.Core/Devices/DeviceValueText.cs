@@ -28,6 +28,11 @@ public static class DeviceValueText
         @"(?<![A-Za-z0-9_])([a-z][a-z0-9_]*(?:\.[A-Za-z0-9_]+)+)(?:/[^\s,;)]+)?",
         RegexOptions.Compiled);
 
+    /// <summary>O número e a unidade ficam na mesma linha («62 °C» nunca parte a meio).</summary>
+    public static string KeepUnits(string text) => text
+        .Replace(" °C", "\u00A0°\u2060C").Replace(" %", "\u00A0%")
+        .Replace(" GB", "\u00A0GB").Replace(" Go", "\u00A0Go");
+
     /// <summary>
     /// Valor para as camadas simples. Só se traduzem enumerados estáveis do
     /// sistema; identificadores, endereços, contagens já formatadas e texto
@@ -53,7 +58,8 @@ public static class DeviceValueText
             "device.telephony" => Telephony(v),
             "logs.crashes" => CrashLogCounts(v),
             "identity.model" => WithoutIdentityCode(v),
-            "perf.thermal" => v.Replace("SoC pico", "processador até").Replace("célula pico", "bateria até"),
+            "perf.thermal" => v.Replace("SoC pico", "processador até").Replace("célula pico", "bateria até")
+                .Replace(" °C", "°C").Replace("°C", " °C"),
             _ => value,
         };
     }
