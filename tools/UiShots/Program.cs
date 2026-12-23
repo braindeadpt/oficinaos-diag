@@ -58,6 +58,7 @@ internal static partial class Program
     // `Corpo`. O vigia só dispara se ele não fechar nada (mutante) — é isso
     // que distingue «fechou o `Shutdown`» de «o harness fechou-se sozinho».
     private static volatile bool _terminouPorProducao;
+    private static volatile bool _servidorAdbPreExistente;
     private static volatile bool _fimForcado;
 
     private static readonly MethodInfo OnClickDeBotao =
@@ -152,7 +153,15 @@ internal static partial class Program
         // órfão que o dono apanhou de madrugada). A sonda é TCP puro, que
         // não arranca daemon nenhum: se a porta já respondia antes do
         // harness, o servidor não é deste run e fica intacto no fim.
-        var servidorAdbPreExistente = ServidorAdbVivo();
+        // O fecho regista-se no ProcessExit e não depois do app.Run(): o
+        // vigia mata um harness pendurado com Environment.Exit, que salta
+        // por cima de qualquer código do Main — e é exatamente o run
+        // pendurado que não pode deixar o daemon órfão para trás.
+        _servidorAdbPreExistente = ServidorAdbVivo();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            if (!_servidorAdbPreExistente) FecharServidorAdbProprio();
+        };
         _provas = Path.Combine(destino, "provas.txt");
         try { File.Delete(_provas); } catch { }
         File.WriteAllText(_provas, "");
@@ -241,10 +250,6 @@ internal static partial class Program
             }
         }));
         app.Run();
-        // O adb que nasceu deste run fecha-se aqui — a app já morreu, por
-        // isso nada o torna a arrancar. Um servidor que já existia no
-        // arranque não é nosso: fica exatamente como estava.
-        if (!servidorAdbPreExistente) FecharServidorAdbProprio();
         // Só se o `Terminar` de produção chegou a correr: se o corpo rebentou
         // antes, isto não diz nada e não vale uma falha a mais.
         if (_terminouPorProducao)
