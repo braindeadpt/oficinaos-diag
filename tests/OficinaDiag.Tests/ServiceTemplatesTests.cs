@@ -378,4 +378,14 @@ public sealed class ServiceTemplatesTests
         Assert.Contains("tpl.battery.function", html);
         Assert.DoesNotContain("SERVIÇO —", html);
     }
+
+    [Fact]
+    public void NenhumaDescricaoDeTemplate_ExpõeCaminhoInternoDeDocs()
+    {
+        foreach (var tpl in ServiceTemplates.All)
+        {
+            Assert.DoesNotContain("docs/", tpl.DescriptionPt, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("docs/", tpl.DescriptionEn, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }
