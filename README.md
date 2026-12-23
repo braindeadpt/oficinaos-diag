@@ -20,6 +20,10 @@ Windows USB diagnostics for Android and iPhone/iPad — with **Personal**, **Sho
 3. **Android:** enable **USB debugging** in Developer Options and connect via a data cable.
 4. **iPhone / iPad:** install the Apple USB driver (iTunes or the **Apple Devices** app from the Microsoft Store) and tap **Trust this computer** on the phone.
 
+### Portable mode
+
+To run OficinaOS Diag in **portable mode** (for example, from a USB stick or a dedicated folder), create an `oficinaos-diag.config.json` file (an empty `{}` JSON object is enough) next to `OficinaDiag.exe` in a writable folder. When that file is present and writable, settings (profile, language, theme, cloud URL, shop info, and DPAPI-protected pairing token) are stored beside the executable instead of falling back to `%APPDATA%\OficinaDiag\oficinaos-diag.config.json`, and the built-in self-updater preserves `oficinaos-diag.config.json` across updates.
+
 ---
 
 ## Profiles & Workflow
@@ -77,3 +81,61 @@ On first launch, choose your language (**Português, English, Español, Françai
 
 ### Fetch bundled tools & publish portable ZIP (Windows)
 
+```powershell
+tools\fetch-tools.ps1          # downloads platform-tools (adb) and scrcpy once
+dotnet publish src/OficinaDiag -r win-x64 --self-contained `
+  -p:PublishSingleFile=true -o publish
+```
+
+The result is `publish\OficinaDiag.exe` with `tools\`, `Data\`, and `Tests\` beside it — portable, just copy the folder (for Microsoft Store MSIX packaging, use `tools\build-store.ps1`).
+
+### Run tests
+
+Pure-logic tests (`OficinaDiag.Core`) run on Windows, Linux, or macOS:
+
+```powershell
+dotnet test tests/OficinaDiag.Tests -c Release
+```
+
+JS device-test decision tests and Windows WPF UI harness (with visual baselines):
+
+```powershell
+npm ci --prefix tests/device-test
+node --test tests/device-test/device-test.test.mjs
+
+# Windows only:
+dotnet run --project tools/UiShots/UiShots.csproj -c Release -- out-store/ui-shots --baselines tools/UiShots/baselines
+```
+
+---
+
+## Windows warning (SmartScreen)
+
+On first run of the portable ZIP, Windows shows "Windows protected your PC" — that's normal:
+the exe has no code signature, so SmartScreen has no reputation for it.
+Click **"More info" → "Run anyway"** (it only asks once per file). It's not
+malware — just a home-grown program without a certificate.
+
+Two ways to end the warning: [Microsoft Store](https://apps.microsoft.com/detail/9P2BM91SFKFM)
+(free, Microsoft signature — pipeline ready in [`docs/microsoft-store.md`](docs/microsoft-store.md))
+or code-signing the exe (~€100–500/year or Azure Trusted Signing ~$10/month).
+
+## Debug log
+
+Everything shown in the app console plus errors goes to
+`%APPDATA%\OficinaDiag\diag.log` (protected locally with DPAPI and rotated at ~1 MB).
+If something fails, send that file — or use the **Send log** button in the app, which ships
+the redacted log tail to our server (`cloud.oficinaos.app`) for analysis. Always opt-in:
+nothing is sent without the click, and the log contains only app diagnostic lines (no photos,
+contacts or phone data beyond what the scan already shows).
+
+## Privacy
+
+The scan runs 100% locally. Nothing leaves the PC unless the user chooses
+"Send to shop", "AI", or "Send log" — and even then the destination is the OficinaOS
+server, never opaque third parties (the AI runs with the server's key; the
+data is not training data).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
