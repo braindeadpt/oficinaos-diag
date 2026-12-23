@@ -339,7 +339,7 @@ public static class DeviceAreasPresenter
                     _ => L10n.T("area.value.confirm"),
                 };
             case "security.root":
-                return L10n.T("area.value.yes");
+                return L10n.T(check.Status == "pass" ? "area.value.no" : "area.value.yes");
             case "security.oemunlock":
                 return L10n.T(check.Status == "pass" ? "area.value.boot.locked" : "area.value.boot.unlocked");
             case "security.warranty":

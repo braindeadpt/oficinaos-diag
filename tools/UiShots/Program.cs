@@ -4813,18 +4813,21 @@ internal static partial class Program
         r.Set("battery.level", "info", "82%");
         r.Set("battery.cycles", "info", "412", "ciclos de carga");
         r.Set("battery.temperature", "pass", "31.4 °C");
-        r.Set("battery.voltage", "info", "4112 mV");
+        r.Set("battery.voltage", "info", "4.11 V");
+        r.Set("storage", "info", "42% usado");
+        r.Set("perf.thermal", "warn", "SoC pico 62°C, célula pico 44°C", "acima do esperado em esforço");
+        r.Set("device.wifi", "info", "02:00:00:00:00:01");
+        r.Set("device.bluetooth", "info", "02:00:00:00:00:02");
         r.Set("test.screen", "pass", "sem manchas nem linhas", "cores confirmadas");
-        r.Set("memory", "info", "8 GB");
-        r.Set("sensors", "pass", "18", "sensores encontrados");
+        r.Set("memory", "info", "7.4 GB RAM");
+        r.Set("sensors", "info", "18 detetados");
         r.Set("sensor.speaker", "pass", "sim", "som ouvido");
         r.Set("sensor.vibrate", "pass", "sim", "vibração sentida");
-        r.Set("device.sim", "info", "MEO", "SIM presente");
+        r.Set("device.sim", "info", "READY", "operadora: Operadora Exemplo");
         r.Set("security.accounts", "warn", "1 conta", "conta Google ativa");
-        r.Set("security.bootloader", "pass", "bloqueado");
-        r.Set("security.root", "pass", "não");
+        r.Set("security.bootloader", "pass", "locked");
         r.Set("os.version", "info", "Android 14", "SDK 34, patch 2024-09-01");
-        r.Set("logs.crashes", "info", "2", "falhas nos últimos dias");
+        r.Set("logs.crashes", "info", "falhas de aplicações: 2; bloqueios de aplicações (ANR): 0; falhas de sistema: 0");
         r.Set("identity.imei", "info", "000000000000004");
         return r;
     }
