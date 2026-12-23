@@ -200,6 +200,13 @@ internal static partial class Program
                 inicio.UpdateScanProgress(Leitura(20, erro: true));
                 Verificar($"animação ({modo}): a luz para quando a leitura falha", !luzes.IsVisible);
 
+                inicio.UpdateScanProgress(Leitura(50));
+                Passar(100);
+                inicio.UpdateScanProgress(Leitura(90));
+                Passar(ligadas ? 500 : 60);
+                Verificar($"animação ({modo}): duas percentagens seguidas não prendem a onda",
+                    Peca<TranslateTransform>(telemovel, "Level").Y < 395 - 3.35 * 70);
+
                 inicio.ShowScanProgress(Leitura(100));
                 Terminar(janela);
                 janela.UpdateLayout();
@@ -220,6 +227,12 @@ internal static partial class Program
                 Verificar($"animação ({modo}): o raio-X mostra a carga medida",
                     Peca<UIElement>(interior, "InsideDetails").IsVisible && Peca<TextBlock>(interior, "CellValue").Text.StartsWith("82")
                     && Math.Abs(Peca<TranslateTransform>(interior, "ChargeLevel").Y - (360 - 184 * 0.82)) < 0.01);
+                interior.PlayInside();
+                Passar(120);
+                interior.ShowInside(null);
+                var frente = Peca<UIElement>(interior, "FrontDetails");
+                Verificar($"animação ({modo}): sair do raio-X a meio devolve logo a frente",
+                    frente.Opacity == 1 && !frente.HasAnimatedProperties);
             }
             finally { janela.Close(); }
 

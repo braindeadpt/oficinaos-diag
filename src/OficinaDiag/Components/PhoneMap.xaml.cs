@@ -146,10 +146,13 @@ public partial class PhoneMap : UserControl
         RestWaves.Visibility = percent is null ? Visibility.Visible : Visibility.Collapsed;
         if (percent is { } now)
         {
+            // Parte de onde a onda se vê agora; o destino é calculado, porque Level.Y ainda
+            // devolve o valor em movimento quando chegam duas percentagens seguidas.
             var from = Level.Y;
-            Level.Y = Height(now);
+            var to = Height(now);
+            Level.Y = to;
             if (Motion.Allowed(this))
-                Motion.Play(Level, TranslateTransform.YProperty, before is null ? Height(0) : from, Level.Y, 650, ease: Motion.InOut);
+                Motion.Play(Level, TranslateTransform.YProperty, before is null ? Height(0) : from, to, 650, ease: Motion.InOut);
         }
         return before is null != percent is null;
     }
@@ -180,6 +183,7 @@ public partial class PhoneMap : UserControl
     /// <summary>Mostra o interior com os valores medidos; null volta à frente do telemóvel.</summary>
     public void ShowInside(DeviceXRay? xray)
     {
+        StopInside();
         InsideDetails.Visibility = xray is null ? Visibility.Collapsed : Visibility.Visible;
         FrontDetails.Opacity = xray is null ? 1 : 0;
         if (xray is null) return;
@@ -210,10 +214,19 @@ public partial class PhoneMap : UserControl
         value.Text = part?.Text ?? "";
     }
 
+    /// <summary>Uma escolha nova a meio do movimento não herda valores do anterior.</summary>
+    private void StopInside()
+    {
+        foreach (var part in new UIElement[] { FrontDetails, InsideDetails, ProcessorGlow, BatteryGlow })
+            Motion.Stop(part, OpacityProperty);
+        Motion.Stop(ChargeLevel, TranslateTransform.YProperty);
+    }
+
     /// <summary>O vidro fica transparente e a carga ou o calor chegam ao valor medido.</summary>
     public void PlayInside()
     {
         if (InsideDetails.Visibility != Visibility.Visible || !Motion.Allowed(this)) return;
+        StopInside();
         Motion.Play(FrontDetails, OpacityProperty, 1, 0, 420, ease: Motion.InOut);
         Motion.Play(InsideDetails, OpacityProperty, 0, 1, 420, ease: Motion.InOut);
         if (ChargeLayer.Visibility == Visibility.Visible)
