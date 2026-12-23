@@ -14,7 +14,7 @@ namespace OficinaDiag.Tests;
 public sealed class DeviceExecTests
 {
     private const string Serial = "SERIALTESTE1";
-    private const string Udid = "00008101-0002390A3600801E";
+    private const string Udid = "00008101-CAFEBABEDEADBEEF";
     private const string Pkg = "com.exemplo.app";
     private const string Component = "com.exemplo.app/.MainActivity";
 
