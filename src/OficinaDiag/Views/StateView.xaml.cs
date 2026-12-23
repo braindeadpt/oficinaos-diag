@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using OficinaDiag.Components;
 using OficinaDiag.Presentation;
 using OficinaDiag.Profiles;
@@ -94,6 +95,26 @@ public partial class StateView : UserControl
         _selected = area is { } wanted && _areas.Any(a => a.Area == wanted) ? area : null;
         RenderSelection();
         PageScroll.ScrollToTop();
+        if (_selected is not null) AreaDetail.PlayInside();
+    }
+
+    /// <summary>
+    /// Fim de uma leitura: o telemóvel vai do ecrã inicial para o seu lugar no resumo e
+    /// cada problema acende junto com a sua linha. Só corre uma vez, a seguir à leitura.
+    /// </summary>
+    /// <param name="from">Onde estava o telemóvel, em coordenadas de <paramref name="relativeTo"/>.</param>
+    public void PlayReveal(Rect from, Visual relativeTo)
+    {
+        if (SummaryPanel.Visibility != Visibility.Visible || !Motion.Allowed(this)) return;
+        UpdateLayout();
+        var start = 80.0;
+        if (!from.IsEmpty && PhoneFlight.Start(this, PhoneViewport,
+                relativeTo.TransformToVisual(this).TransformBounds(from), 520))
+        {
+            Motion.Play(DetailPanel, OpacityProperty, 0, 1, 260, 240);
+            start = 560;
+        }
+        Map.PlayMarkers(Statuses.PlayReveal(start));
     }
 
     public DeviceArea? SelectedArea => _selected;

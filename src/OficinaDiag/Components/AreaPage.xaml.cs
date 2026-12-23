@@ -12,7 +12,24 @@ public partial class AreaPage : UserControl
 {
     private DeviceAreaView? _area;
 
-    public AreaPage() => InitializeComponent();
+    /// <summary>Abaixo desta largura, o desenho tirava espaço à conclusão e às medições.</summary>
+    private const double InsideMinWidth = 560;
+
+    public AreaPage()
+    {
+        InitializeComponent();
+        SizeChanged += (_, _) => LayoutInside();
+    }
+
+    private void LayoutInside() => InsidePanel.Visibility =
+        _area?.XRay is not null && ActualWidth >= InsideMinWidth ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Abre o raio-X, quando a área o tem. Só ao escolher a área.</summary>
+    public void PlayInside()
+    {
+        UpdateLayout();
+        InsidePhone.PlayInside();
+    }
 
     public event EventHandler<DeviceAreaView>? TestRequested;
     public event EventHandler<AssistantTopic>? AssistantRequested;
@@ -51,6 +68,9 @@ public partial class AreaPage : UserControl
             ? Visibility.Visible : Visibility.Collapsed;
 
         Chart.SetChart(area.Chart);
+        InsidePhone.ShowInside(area.XRay);
+        InsideNote.Text = L10n.T("area.xray.note");
+        LayoutInside();
         ReadingsTitle.Text = L10n.T("area.readings");
         Readings.Children.Clear();
         for (var i = 0; i < area.Readings.Count; i++) Readings.Children.Add(Row(area.Readings[i], technician, i > 0));

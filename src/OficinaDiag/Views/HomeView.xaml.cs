@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using OficinaDiag.Components;
 using OficinaDiag.Presentation;
 
 namespace OficinaDiag.Views;
@@ -63,6 +64,11 @@ public partial class HomeView : UserControl
         var scale = toPanel.Transform(new Point(1, 0)).X - toPanel.Transform(new Point(0, 0)).X;
         Cable.Align(scale, toPanel.Transform(port).X);
     }
+
+    /// <summary>Onde está o telemóvel desenhado, para ele viajar até ao resumo; vazio se não se vê.</summary>
+    public Rect PhoneBounds(Visual relativeTo) => PhoneViewport.IsVisible && PhoneViewport.ActualWidth > 0
+        ? PhoneViewport.TransformToVisual(relativeTo).TransformBounds(new Rect(PhoneViewport.RenderSize))
+        : Rect.Empty;
 
     private void ApplyResponsiveLayout()
     {
@@ -234,10 +240,14 @@ public partial class HomeView : UserControl
     private void PaintDevice()
     {
         var scan = _scanSnapshot;
-        PreviewPhone.ShowConnection(_operationRunning || scan is not null,
+        var connected = _operationRunning || scan is not null || _deviceLabel is not null;
+        // Erro ou silêncio prolongado: a luz e as ondas param, e vê-se logo.
+        var receiving = scan is null ? _operationRunning : scan.Error is null && !scan.StillWorking;
+        PreviewPhone.ShowConnection(connected, _operationRunning || scan is not null, receiving,
             scan?.DeviceName ?? _deviceLabel ?? L10n.T("home.phone.placeholder"),
             scan is null ? _operationPercent : scan.Percent);
-        Cable.SetConnected(_operationRunning || scan is not null || _deviceLabel is not null);
+        Cable.SetConnected(connected);
+        Cable.SetReading(scan is not null && receiving);
         ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning && _scanSnapshot is null
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -256,7 +266,7 @@ public partial class HomeView : UserControl
             return;
         }
         ToolStatusText.Text = label;
-        ToolProgress.IsIndeterminate = percent is null && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+        ToolProgress.IsIndeterminate = percent is null && Motion.On;
         if (percent is { } value)
         {
             ToolProgress.Value = value;
@@ -367,7 +377,7 @@ public partial class HomeView : UserControl
                 Margin = new Thickness(0, 0, 10, 0), RenderTransformOrigin = new Point(.5, .5)
             };
             icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, brush);
-            if (active && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+            if (active && Motion.On)
             {
                 var rotation = new RotateTransform();
                 icon.RenderTransform = rotation;
@@ -392,7 +402,7 @@ public partial class HomeView : UserControl
     {
         ScanTitleText.Text = L10n.F("ux6.reading", snapshot.DeviceName);
         ReadingProgress.IsIndeterminate = snapshot.Percent is null && snapshot.Error is null
-            && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+            && Motion.On;
         ReadingProgress.Value = snapshot.Percent ?? 0;
         AutomationProperties.SetName(ReadingProgress, ScanTitleText.Text);
         ScanSubtitleText.Text = L10n.T("scan.reading.subtitle");

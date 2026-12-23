@@ -35,7 +35,8 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
         {
             L10n.Changed -= Render;
             L10n.Changed += Render;
-            Render();
+            // Voltar a desenhar sem motivo apagava a animação que estivesse a correr.
+            if (_language != L10n.Current) Render();
         };
         Unloaded += (_, _) => L10n.Changed -= Render;
     }
@@ -50,6 +51,29 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
     private static void OnItemsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((StatusGrid)d).Render();
+
+    /// <summary>
+    /// As linhas dos problemas entram uma a uma. Devolve o instante de cada número,
+    /// para o marcador do telemóvel acender junto com a sua linha.
+    /// </summary>
+    internal IReadOnlyDictionary<int, double> PlayReveal(double start)
+    {
+        var rows = AttentionList.Children.OfType<StatusRow>().ToList();
+        // Com muitos problemas o intervalo encurta: a lista nunca demora mais de segundo e meio.
+        var step = Math.Min(300, 1500.0 / Math.Max(1, rows.Count));
+        var times = new Dictionary<int, double>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var at = start + i * step;
+            if (rows[i].MarkerNumber is { } number) times[number] = at;
+            if (!Motion.Allowed(this)) continue;
+            var offset = new TranslateTransform();
+            rows[i].RenderTransform = offset;
+            Motion.Play(rows[i], OpacityProperty, 0, 1, 280, at);
+            Motion.Play(offset, TranslateTransform.YProperty, 8, 0, 280, at);
+        }
+        return times;
+    }
 
     internal void CollapseDetails()
     {
@@ -80,8 +104,11 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             MeasurementsText.Text + ", " + L10n.T(open ? "ux6.hide" : "ux6.viewAll"));
     }
 
+    private string? _language;
+
     private void Render()
     {
+        _language = L10n.Current;
         AttentionHeader.Text = L10n.T("status.group.attention");
         AttentionList.Children.Clear();
         CompactGrid.Children.Clear();

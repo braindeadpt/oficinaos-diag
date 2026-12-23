@@ -153,6 +153,10 @@ internal static partial class Program
         string? baselines = null;
         for (var i = 0; i < args.Length - 1; i++)
             if (args[i] == "--baselines") baselines = args[i + 1];
+        var filme = args.Contains("--filme");
+        var soMovimento = args.Contains("--movimento");
+        // As capturas são do estado final: o movimento tem provas próprias.
+        OficinaDiag.Components.Motion.Override = false;
         Directory.CreateDirectory(destino);
         // O servidor adb é um singleton na porta 5037 que qualquer comando
         // arranca sozinho — e fica vivo depois de a app fechar (foi o adb
@@ -243,7 +247,7 @@ internal static partial class Program
         var codigo = 1;
         app.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            try { codigo = Corpo(destino, logUi, baselines); }
+            try { codigo = filme ? Filmar(destino) : soMovimento ? SoMovimento(destino) : Corpo(destino, logUi, baselines); }
             catch (Exception ex)
             {
                 // Um corpo que rebenta saía com exit 1 e **nenhuma** linha
@@ -686,6 +690,8 @@ internal static partial class Program
         ProvarAvisoDaBancada();
         Marcar("cliques nos diálogos");
         ProvarCliques();
+        Marcar("animações");
+        ProvarAnimacoes(destino);
         Marcar("commits dos diálogos");
         ProvarCommits();
         Marcar("aviso de reinício da atualização");

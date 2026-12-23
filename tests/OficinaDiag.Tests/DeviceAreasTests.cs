@@ -373,4 +373,72 @@ public sealed class DeviceAreasTests
         }
         finally { L10n.Set(previous); }
     }
+
+    [Fact]
+    public void RaioXDaBateriaMostraACargaEDizQuandoSoTemACapacidade()
+    {
+        L10n.Set("pt");
+        var r = Empty();
+        r.Set("battery.capacity", "pass", "87%");
+        var inside = Area(r, DeviceArea.Battery).XRay!;
+        Assert.Equal(0.87, inside.Charge!.Share, 3);
+        Assert.Equal(L10n.T("area.xray.capacity"), inside.ChargeCaption);
+
+        r.Set("battery.level", "info", "42%");
+        inside = Area(r, DeviceArea.Battery).XRay!;
+        Assert.Equal(0.42, inside.Charge!.Share, 3);
+        Assert.Contains("42", inside.Charge.Text);
+        Assert.Equal(L10n.T("area.xray.charge"), inside.ChargeCaption);
+        Assert.Null(inside.ProcessorHeat);
+        Assert.Null(inside.BatteryHeat);
+    }
+
+    [Fact]
+    public void RaioXDaTemperaturaUsaOsPicosEAqueceConformeOValor()
+    {
+        L10n.Set("pt");
+        var r = Empty();
+        r.Set("perf.thermal", "warn", "SoC pico 62°C, célula pico 44°C");
+        var warm = Area(r, DeviceArea.Thermal).XRay!;
+        Assert.Null(warm.Charge);
+        Assert.Contains("62", warm.ProcessorHeat!.Text);
+        Assert.Contains("44", warm.BatteryHeat!.Text);
+
+        r.Set("perf.thermal", "pass", "SoC pico 30°C, célula pico 25°C");
+        var cool = Area(r, DeviceArea.Thermal).XRay!;
+        Assert.Equal(0, cool.ProcessorHeat!.Share);
+        Assert.Equal(0, cool.BatteryHeat!.Share);
+
+        r.Set("perf.thermal", "fail", "SoC pico 95°C, célula pico 70°C");
+        var hot = Area(r, DeviceArea.Thermal).XRay!;
+        Assert.Equal(1, hot.ProcessorHeat!.Share);
+        Assert.Equal(1, hot.BatteryHeat!.Share);
+        Assert.InRange(warm.ProcessorHeat.Share, 0.01, 0.99);
+    }
+
+    [Fact]
+    public void RaioXDaTemperaturaEmRepousoSoAqueceABateria()
+    {
+        var r = Empty();
+        r.Set("battery.temperature", "pass", "31.4 °C");
+        var inside = Area(r, DeviceArea.Thermal).XRay!;
+        Assert.Null(inside.ProcessorHeat);
+        Assert.Contains("31", inside.BatteryHeat!.Text);
+    }
+
+    [Theory]
+    [InlineData("unavailable")]
+    [InlineData("skipped")]
+    public void SemMedicaoNaoHaRaioX(string status)
+    {
+        var r = Empty();
+        r.Set("battery.level", status, "42%");
+        r.Set("battery.capacity", status, "87%");
+        r.Set("battery.temperature", status, "31 °C");
+        r.Set("perf.thermal", status, "SoC pico 62°C, célula pico 44°C");
+        r.Set("storage", "info", "42% usado");
+        Assert.Null(Area(r, DeviceArea.Battery).XRay);
+        Assert.Null(Area(r, DeviceArea.Thermal).XRay);
+        Assert.Null(Area(r, DeviceArea.Storage).XRay);
+    }
 }

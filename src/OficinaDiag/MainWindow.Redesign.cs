@@ -402,6 +402,7 @@ public partial class MainWindow : Window
         DeliveryScreen.SetPlan(_report is null
             ? new DeliveryPlan(false, null, DateTimeOffset.Now, [])
             : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular);
+        DeliveryScreen.PlayRepaired();
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();

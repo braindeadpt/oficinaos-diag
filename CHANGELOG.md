@@ -5,6 +5,12 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Animações que mostram o que está a acontecer: a ficha encaixa e o ecrã do telemóvel
+  acorda; durante a leitura corre luz no cabo e o ecrã enche com a percentagem real;
+  no fim o telemóvel vai para o resumo e os problemas acendem um a um; as páginas da
+  bateria e da temperatura mostram o interior com os valores medidos; na entrega, o
+  valor antigo dá lugar ao novo quando a nova medição confirma a reparação. Param se a
+  leitura parar e desligam-se com as animações do Windows.
 - Diagnóstico por áreas e Assistente IA. O separador «Estado» passa a
   «Diagnóstico»: à esquerda a lista das partes do telemóvel, ao centro o resumo
   ou a página de cada parte, com o que foi medido em linguagem simples (o perfil

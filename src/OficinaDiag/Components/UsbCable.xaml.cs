@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 
 namespace OficinaDiag.Components;
 
@@ -16,15 +17,29 @@ public partial class UsbCable : UserControl
     private const double PluggedGap = 0.8;
     private const double CordStart = 69;
     private const double MaxSway = 46;
+    private const int LightCount = 6;
+    private const double LightSize = 6.4;
+    private static readonly TimeSpan LightTravel = TimeSpan.FromSeconds(1.5);
 
     private bool _connected;
+    private bool _reading;
     private double _scale = 1;
+    private PathGeometry? _cord;
 
     public UsbCable()
     {
         InitializeComponent();
         PlugOffset.Y = UnpluggedGap;
+        for (var i = 0; i < LightCount; i++)
+        {
+            var light = new Ellipse { Width = LightSize, Height = LightSize, RenderTransform = new TranslateTransform() };
+            light.SetResourceReference(Shape.FillProperty, "CableLightBrush");
+            Canvas.SetLeft(light, -LightSize / 2);
+            Canvas.SetTop(light, -LightSize / 2);
+            Lights.Children.Add(light);
+        }
         SizeChanged += (_, _) => DrawCord();
+        IsVisibleChanged += (_, _) => UpdateLights();
     }
 
     /// <summary>Escala e centro da porta, medidos no desenho do telemóvel.</summary>
@@ -47,13 +62,43 @@ public partial class UsbCable : UserControl
         PlugOffset.Y = target;
         DrawCord();
         // Só o gesto de encaixar se anima, uma vez, e só com movimento ligado no Windows.
-        if (!connected || !IsVisible || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast) return;
-        PlugOffset.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(260))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.Stop,
-            });
+        if (connected && Motion.Allowed(this))
+            Motion.Play(PlugOffset, TranslateTransform.YProperty, from, target, PlugMilliseconds, ease: Motion.InOut);
+    }
+
+    /// <summary>Tempo que a ficha leva a entrar; o telemóvel só reage depois.</summary>
+    internal const double PlugMilliseconds = 300;
+
+    /// <summary>A luz só corre enquanto chegam dados: se a leitura parar, ela também para.</summary>
+    public void SetReading(bool reading)
+    {
+        if (reading == _reading) return;
+        _reading = reading;
+        UpdateLights();
+    }
+
+    private void UpdateLights()
+    {
+        var run = _reading && _cord is not null && Motion.Allowed(this);
+        Lights.Visibility = run ? Visibility.Visible : Visibility.Collapsed;
+        for (var i = 0; i < Lights.Children.Count; i++)
+        {
+            var offset = (TranslateTransform)Lights.Children[i].RenderTransform;
+            Motion.Stop(offset, TranslateTransform.XProperty);
+            Motion.Stop(offset, TranslateTransform.YProperty);
+            if (!run) continue;
+            // Começo no passado: as luzes já aparecem espalhadas pelo fio.
+            var begin = -LightTravel * i / LightCount;
+            foreach (var (property, source) in new[]
+                     {
+                         (TranslateTransform.XProperty, PathAnimationSource.X),
+                         (TranslateTransform.YProperty, PathAnimationSource.Y),
+                     })
+                Motion.Loop(offset, property, new DoubleAnimationUsingPath
+                {
+                    PathGeometry = _cord, Source = source, Duration = LightTravel, BeginTime = begin,
+                });
+        }
     }
 
     private void DrawCord()
@@ -73,5 +118,8 @@ public partial class UsbCable : UserControl
         }
         cord.Freeze();
         CordEdge.Data = CordBody.Data = CordShine.Data = cord;
+        _cord = PathGeometry.CreateFromGeometry(cord);
+        _cord.Freeze();
+        UpdateLights();
     }
 }

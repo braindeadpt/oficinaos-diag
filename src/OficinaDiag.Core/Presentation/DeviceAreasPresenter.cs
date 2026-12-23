@@ -18,7 +18,17 @@ public sealed record AreaChart(string Kind, IReadOnlyList<AreaChartPart> Parts);
 
 /// <summary>Status: "pass", "warn", "fail", "skipped", "info". Summary é a linha curta da lista; Headline é o título da página da área.</summary>
 public sealed record DeviceAreaView(DeviceArea Area, string Title, string Status, string Summary,
-    string Headline, string Explanation, IReadOnlyList<AreaReading> Readings, AreaChart? Chart, bool CanTest, int? Marker);
+    string Headline, string Explanation, IReadOnlyList<AreaReading> Readings, AreaChart? Chart, bool CanTest, int? Marker)
+{
+    /// <summary>O que o desenho do interior mostra; null quando a área não tem medições para ele.</summary>
+    public DeviceXRay? XRay { get; init; }
+}
+
+/// <summary>Valor medido numa peça: Share de 0 a 1 para o desenho, Text para o ecrã.</summary>
+public sealed record XRayPart(double Share, string Text);
+
+/// <summary>Medições desenhadas no interior do telemóvel. Uma peça sem medição fica a null.</summary>
+public sealed record DeviceXRay(XRayPart? Charge, string ChargeCaption, XRayPart? ProcessorHeat, XRayPart? BatteryHeat);
 
 /// <summary>Arruma as leituras do relatório por área do aparelho, em linguagem simples.</summary>
 public static class DeviceAreasPresenter
@@ -131,7 +141,7 @@ public static class DeviceAreasPresenter
                 ordered,
                 Chart(report, area),
                 ordered.Any(r => r.Status == "skipped" && IsTestable(r.Key)),
-                markers.TryGetValue(area, out var n) ? n : null));
+                markers.TryGetValue(area, out var n) ? n : null) { XRay = XRay(report, area) });
         }
         return views;
     }
@@ -572,6 +582,38 @@ public static class DeviceAreasPresenter
                 return null;
         }
     }
+
+    /// <summary>Bateria: a carga de agora ou, sem ela, a capacidade. Temperatura: o calor em cada peça.</summary>
+    internal static DeviceXRay? XRay(DeviceReport report, DeviceArea area)
+    {
+        string? Measured(string key) =>
+            report.Results.TryGetValue(key, out var c) && c.Status is not ("unavailable" or "skipped") ? c.Value : null;
+
+        if (area == DeviceArea.Battery)
+        {
+            var level = Percent(Measured("battery.level"));
+            if ((level ?? Percent(Measured("battery.capacity"))) is not { } pct) return null;
+            return new DeviceXRay(
+                new XRayPart(Math.Clamp(pct / 100, 0, 1), L10n.F("area.unit.percent", Number(Math.Round(pct)))),
+                L10n.T(level is null ? "area.xray.capacity" : "area.xray.charge"), null, null);
+        }
+        if (area != DeviceArea.Thermal) return null;
+
+        double? processor = null, battery = null;
+        foreach (var (key, celsius) in Temperatures(Measured("perf.thermal") ?? ""))
+            if (key == "area.value.soc") processor = celsius;
+            else battery = celsius;
+        // O pico em esforço diz mais do que a temperatura em repouso.
+        foreach (var key in new[] { "battery.temperature", "battery.temp", "power.temp" })
+            if (battery is null && Measured(key) is { } text && text.Contains('°')) battery = FirstNumber(text);
+        if (processor is null && battery is null) return null;
+        return new DeviceXRay(null, "", Heat(processor, 45, 70), Heat(battery, 36, 50));
+    }
+
+    /// <summary>Sem brilho até «cool», brilho máximo a partir de «hot».</summary>
+    private static XRayPart? Heat(double? celsius, double cool, double hot) => celsius is { } t
+        ? new XRayPart(Math.Clamp((t - cool) / (hot - cool), 0, 1), L10n.F("area.unit.celsius", Number(Math.Round(t))))
+        : null;
 
     // ── Números ─────────────────────────────────────────────────────────
 

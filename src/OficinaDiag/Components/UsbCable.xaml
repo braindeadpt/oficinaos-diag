@@ -19,6 +19,9 @@
             <Path.RenderTransform><TranslateTransform X="-1.7"/></Path.RenderTransform>
         </Path>
 
+        <!-- Luz da leitura: sai por trás da ficha e desce até ao PC. -->
+        <Canvas x:Name="Lights" Visibility="Collapsed"/>
+
         <Canvas>
             <Canvas.RenderTransform><TranslateTransform x:Name="PlugOffset"/></Canvas.RenderTransform>
 

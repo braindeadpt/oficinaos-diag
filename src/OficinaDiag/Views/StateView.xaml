@@ -30,7 +30,7 @@
 
                 <StackPanel x:Name="SummaryPanel">
                     <Grid x:Name="SummaryTop">
-                        <StackPanel x:Name="MapPanel" VerticalAlignment="Top">
+                        <StackPanel x:Name="MapPanel" VerticalAlignment="Top" Panel.ZIndex="1">
                             <Viewbox x:Name="PhoneViewport" Width="164" HorizontalAlignment="Center" Stretch="Uniform">
                                 <components:PhoneMap x:Name="Map" ShowLegend="False"/>
                             </Viewbox>

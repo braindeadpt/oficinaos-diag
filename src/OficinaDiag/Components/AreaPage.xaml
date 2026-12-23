@@ -7,6 +7,19 @@
             <ColumnDefinition Width="*" MaxWidth="760"/>
         </Grid.ColumnDefinitions>
     <StackPanel>
+        <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel x:Name="InsidePanel" Grid.Column="1" Width="172" Margin="32,0,0,0" VerticalAlignment="Top" Visibility="Collapsed">
+            <Viewbox Stretch="Uniform">
+                <components:PhoneMap x:Name="InsidePhone" ShowLegend="False"/>
+            </Viewbox>
+            <TextBlock x:Name="InsideNote" Margin="0,8,0,0" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+                       Foreground="{DynamicResource BodyDimBrush}"/>
+        </StackPanel>
+        <StackPanel>
         <TextBlock x:Name="AreaName" FontSize="14" Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
         <TextBlock x:Name="HeadlineText" Margin="0,2,0,0" FontFamily="{DynamicResource TitleFont}" FontSize="28"
                    FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"
@@ -23,6 +36,8 @@
             <Button x:Name="TestButton" Style="{DynamicResource TermButton}" Click="Test_Click"/>
         </WrapPanel>
         <components:AreaChartView x:Name="Chart" Margin="0,18,0,0" />
+        </StackPanel>
+        </Grid>
         <TextBlock x:Name="ReadingsTitle" Style="{DynamicResource DiagSectionTitle}" Margin="0,20,0,6"/>
         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1" CornerRadius="8" Padding="16,2">
