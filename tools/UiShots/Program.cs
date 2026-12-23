@@ -433,6 +433,8 @@ internal static partial class Program
                         return w;
                     },
                     Path.Combine(destino, $"{nome}-{tema}.png"), largura, altura,
+                    // Com o assistente por cima, o véu escurece o fundo do tema.
+                    fundoDoTema: !nome.StartsWith("assistente-aberto", StringComparison.Ordinal),
                     areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 1920, 1080),
                     ajustar: w => { Respirar(); preparar?.Invoke((MainWindow)w); });
             // DG-UX3: os três ecrãs novos dentro da janela real, não como

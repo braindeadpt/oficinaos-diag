@@ -220,7 +220,8 @@ public partial class AssistantPanel : UserControl
     private Border Proposal(AssistantProposal proposal)
     {
         var body = new StackPanel();
-        body.Children.Add(Text(L10n.T("assistant.proposal"), 13, "BodyDimBrush"));
+        var fixes = proposal.Action is not (AssistantAction.RunTests or AssistantAction.InspectExterior or AssistantAction.SaveReport);
+        body.Children.Add(Text(L10n.T(fixes ? "assistant.proposal" : "assistant.next"), 13, "BodyDimBrush"));
         body.Children.Add(Text(proposal.Title, 15, "FgBrush", FontWeights.SemiBold, new Thickness(0, 2, 0, 0)));
         if (proposal.Explanation.Length > 0)
             body.Children.Add(Text(proposal.Explanation, 14, "BodyDimBrush", margin: new Thickness(0, 4, 0, 0)));

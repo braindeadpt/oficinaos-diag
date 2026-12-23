@@ -1437,7 +1437,7 @@
   "area.headline.usb": "A ligação USB caiu durante o teste",
   "area.headline.level": "A bateria está com {0} de carga",
   "area.headline.batterytemp": "A bateria está a {0}",
-  "area.headline.accounts": "Neste telemóvel há {0}",
+  "area.headline.accounts": "Este telemóvel ainda tem contas ativas",
   "area.headline.mdm": "O telemóvel está sob gestão remota",
   "area.headline.activation": "O aparelho não está ativado",
   "area.headline.sim": "Cartão SIM: {0}",
@@ -1542,5 +1542,9 @@
   "assistant.full.title": "Análise completa com IA (Pro)",
   "assistant.full.desc": "Lê o relatório inteiro e explica o estado do telemóvel num documento. Envia os dados do diagnóstico para a nossa cloud e pede a sua confirmação antes.",
   "assistant.full.action": "Pedir análise",
-  "assistant.evidence.title": "O que as medições mostram"
+  "assistant.evidence.title": "O que as medições mostram",
+  "assistant.next": "Próximo passo",
+  "assistant.action.savereport.connect.title": "Ligar o telemóvel por cabo",
+  "assistant.action.savereport.connect.explain": "Com ele ligado e o diagnóstico repetido, mostro os passos que podem ajudar. Até lá, pode guardar o que já foi medido.",
+  "assistant.action.savereport.connect.button": "Guardar relatório"
 }

@@ -140,4 +140,29 @@ public sealed class AssistantGuideTests
         Assert.Equal(3, topics.Distinct().Count());
         Assert.Equal(3, AssistantGuide.SuggestedTopics(new DeviceReport()).Count);
     }
+
+    [Fact]
+    public void AquecimentoSemTelemovelLigadoPedeParaOLigar()
+    {
+        L10n.Set("pt");
+        var report = new DeviceReport { Platform = "android" };
+        report.Set("perf.thermal", "warn", "SoC pico 62°C, célula pico 44°C");
+        var offline = AssistantGuide.Answer(AssistantTopic.Hot, report, canApply: false).Proposal!;
+        Assert.Equal(L10n.T("assistant.action.savereport.connect.title"), offline.Title);
+        Assert.Equal(AssistantAction.OpenResolver,
+            AssistantGuide.Answer(AssistantTopic.Hot, report, canApply: true).Proposal!.Action);
+    }
+
+    [Fact]
+    public void ListaDizOQueSeMediuEmVezDeRepetirONomeDaArea()
+    {
+        L10n.Set("pt");
+        var report = new DeviceReport { Platform = "android" };
+        report.Set("perf.thermal", "warn", "SoC pico 62°C, célula pico 44°C");
+        report.Set("sensor.speaker", "pass", "sim");
+        var areas = DeviceAreasPresenter.Build(report, DeviceStatePresenter.Build(report));
+        Assert.Equal("processador até 62 °C, bateria até 44 °C", areas.Single(a => a.Area == DeviceArea.Thermal).Summary);
+        Assert.Equal(L10n.T("area.value.ok"), areas.Single(a => a.Area == DeviceArea.CameraAudio).Summary);
+        Assert.Null(DeviceAreasPresenter.ValueOf(report, "battery.level"));
+    }
 }

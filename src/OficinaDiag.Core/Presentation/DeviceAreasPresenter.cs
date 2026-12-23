@@ -172,6 +172,13 @@ public static class DeviceAreasPresenter
         return facts;
     }
 
+    /// <summary>Uma leitura feita, escrita como nas áreas. null quando não foi medida.</summary>
+    public static string? ValueOf(DeviceReport report, string key) =>
+        report.Results.TryGetValue(key, out var check) && check.Status is not ("unavailable" or "skipped")
+        && !string.IsNullOrWhiteSpace(check.Value)
+            ? Value(report, key, check, Secrets(report))
+            : null;
+
     // ── Marcadores ──────────────────────────────────────────────────────
 
     /// <summary>Um marcador do ecrã Estado vai para a área da pior leitura do seu grupo.</summary>
@@ -381,6 +388,8 @@ public static class DeviceAreasPresenter
     /// </summary>
     private static string Fallback(string key, CheckResult check, string raw)
     {
+        // «sim» ou «ok» soltos não dizem nada: diz-se o resultado.
+        if (raw.ToLowerInvariant() is "sim" or "yes" or "ok" or "não" or "no") return StatusWord(check.Status);
         if (key.StartsWith("test.", StringComparison.Ordinal) || key.StartsWith("sensor.", StringComparison.Ordinal)
             || key.StartsWith("identity.", StringComparison.Ordinal)
             || key is "os.version" or "device.baseband" or "screen.specs" or "battery.charger" or "battery.mfg"
@@ -442,7 +451,7 @@ public static class DeviceAreasPresenter
             if (key is "battery.temperature" or "battery.temp" or "power.temp")
                 return Text(L10n.F("area.headline.batterytemp", culprit.Value), culprit.Value, "area.explain.hot");
             if (key == "security.accounts")
-                return Text(L10n.F("area.headline.accounts", culprit.Value), culprit.Value, "area.explain.accounts");
+                return Text(L10n.T("area.headline.accounts"), culprit.Value, "area.explain.accounts");
             if (key == "security.mdm")
                 return Text(L10n.T("area.headline.mdm"), culprit.Value, "area.explain.mdm");
             if (key == "device.activation")
@@ -452,7 +461,9 @@ public static class DeviceAreasPresenter
             if (key == "logs.panics")
                 return Text(L10n.F("area.headline.panics", culprit.Value), culprit.Value, "area.explain.panics");
             var headline = L10n.F("area.headline.reading", culprit.Label, culprit.Value);
-            return Text(headline, headline, area switch
+            // Na lista já se lê o nome da área: a linha curta diz logo o que se mediu.
+            var vague = culprit.Value == StatusWord(culprit.Status) || culprit.Value == L10n.T("area.value.defect");
+            return Text(headline, vague ? headline : culprit.Value, area switch
             {
                 DeviceArea.Screen => "area.explain.screen",
                 DeviceArea.Exterior => "area.explain.exterior",

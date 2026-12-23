@@ -53,6 +53,7 @@ public static class DeviceValueText
             "device.telephony" => Telephony(v),
             "logs.crashes" => CrashLogCounts(v),
             "identity.model" => WithoutIdentityCode(v),
+            "perf.thermal" => v.Replace("SoC pico", "processador até").Replace("célula pico", "bateria até"),
             _ => value,
         };
     }

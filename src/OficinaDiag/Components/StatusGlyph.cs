@@ -36,7 +36,7 @@ public sealed class StatusGlyph : Viewbox
         var canvas = new Canvas { Width = 16, Height = 16 };
         var (icon, brush) = Status switch
         {
-            "pass" => ("IconPass", "PassBrush"),
+            "pass" => ("IconPass", "SuccessTextBrush"),
             "fail" => ("IconFail", "FailBrush"),
             "warn" => ("IconWarn", "WarnBrush"),
             "skipped" => ("IconSkip", "DimBrush"),

@@ -58,8 +58,8 @@
                                     <DataTemplate>
                                         <Grid Margin="0,0,0,7">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="2*"/>
-                                                <ColumnDefinition Width="3*"/>
+                                                <ColumnDefinition Width="122"/>
+                                                <ColumnDefinition/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Label}" FontSize="14" TextWrapping="Wrap"
                                                        Margin="0,0,10,0" Foreground="{DynamicResource BodyDimBrush}"/>
@@ -77,7 +77,7 @@
                         <UniformGrid x:Name="Measures" Columns="2"/>
                     </StackPanel>
 
-                    <Expander x:Name="MoreDetails" Margin="0,14,0,0" FontSize="14" Foreground="{DynamicResource BodyDimBrush}">
+                    <Expander x:Name="MoreDetails" Style="{DynamicResource PlainExpander}" Margin="0,14,0,0" FontSize="14" Foreground="{DynamicResource BodyDimBrush}">
                         <StackPanel>
                             <components:TechDetails x:Name="TechnicalDetails" Margin="0,16,0,0"/>
                             <components:TechDetails x:Name="LogDetails" Margin="0,8,0,0" Visibility="Collapsed"/>

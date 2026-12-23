@@ -144,8 +144,8 @@ public partial class MainWindow
     private static string DeviceReadingText(DeviceReport report)
     {
         string? Value(params string[] keys) => keys
-            .Select(k => report.Results.TryGetValue(k, out var check) ? check.Value?.Trim() : null)
-            .FirstOrDefault(v => !string.IsNullOrEmpty(v));
+            .Select(k => DeviceAreasPresenter.ValueOf(report, k))
+            .FirstOrDefault(v => v is not null);
         var parts = new List<string>();
         if (Value("battery.level") is { } level) parts.Add(L10n.F("nav.reading.charge", level));
         if (Value("battery.temp", "battery.temperature") is { } temperature)

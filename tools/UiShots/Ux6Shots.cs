@@ -122,7 +122,7 @@ internal static partial class Program
                     {
                         "leitura-ainda" => ["ScanSkipButton"],
                         "leitura-erro" => ["ScanRetryButton", "ScanErrorSkipButton"],
-                        "estado" => ["PassedToggle"],
+                        "estado" => ["RescanButton"],
                         "resolver" => ["ApplyButton"],
                         "entregar" => ["DeliverButton"],
                         "instalar-apresentacao" => ["InstallButton"],

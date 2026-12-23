@@ -1437,7 +1437,7 @@
   "area.headline.usb": "La liaison USB a été coupée pendant le test",
   "area.headline.level": "La batterie est chargée à {0}",
   "area.headline.batterytemp": "La batterie est à {0}",
-  "area.headline.accounts": "Sur ce téléphone, {0}",
+  "area.headline.accounts": "Ce téléphone a encore des comptes actifs",
   "area.headline.mdm": "Le téléphone est géré à distance",
   "area.headline.activation": "L'appareil n'est pas activé",
   "area.headline.sim": "Carte SIM : {0}",
@@ -1542,5 +1542,9 @@
   "assistant.full.title": "Analyse complète par IA (Pro)",
   "assistant.full.desc": "Lit tout le rapport et explique l'état du téléphone dans un document. Les données du diagnostic sont envoyées à notre cloud, après votre confirmation.",
   "assistant.full.action": "Demander l'analyse",
-  "assistant.evidence.title": "Ce que montrent les mesures"
+  "assistant.evidence.title": "Ce que montrent les mesures",
+  "assistant.next": "Étape suivante",
+  "assistant.action.savereport.connect.title": "Brancher le téléphone par câble",
+  "assistant.action.savereport.connect.explain": "Une fois branché et le diagnostic refait, je montre les étapes qui peuvent aider. En attendant, vous pouvez enregistrer les mesures.",
+  "assistant.action.savereport.connect.button": "Enregistrer le rapport"
 }

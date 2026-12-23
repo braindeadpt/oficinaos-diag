@@ -5,6 +5,17 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Diagnóstico por áreas e Assistente IA. O separador «Estado» passa a
+  «Diagnóstico»: à esquerda a lista das partes do telemóvel, ao centro o resumo
+  ou a página de cada parte, com o que foi medido em linguagem simples (o perfil
+  Técnico vê também o nome técnico). À direita o Assistente IA: diz-se a queixa e
+  ele mostra as medições que a explicam e o próximo passo. As respostas são
+  regras locais sobre o relatório; nada sai do PC e nada muda no telemóvel sem
+  confirmação. A análise completa por IA (Pro) continua a existir, no mesmo painel.
+- Janelas e monitores: escala própria em cada ecrã, diálogos que nunca passam da
+  área útil, com os botões sempre à vista, e a janela reabre no monitor certo.
+- Textos nas quatro línguas sem travessões nem símbolos, letra mínima de 13,
+  ícones de estado desenhados e barras de deslocamento finas nos dois temas.
 - Espelho de ecrã Android (Fase F.10 do plano Diag Pro): novo botão
   «Espelho» na vista principal, ativo só com Android `ready` — sem
   depuração USB ativa o scrcpy não arranca, por isso o botão fica

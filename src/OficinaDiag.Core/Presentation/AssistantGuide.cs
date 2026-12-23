@@ -127,6 +127,13 @@ public static class AssistantGuide
         };
         if (action is not { } chosen) return null;
         var slug = chosen.ToString().ToLowerInvariant();
+        // Há passos que ajudam, mas só com o aparelho ligado: diz-se isso em vez
+        // de apresentar o relatório como se resolvesse a queixa.
+        var needsPhone = chosen == AssistantAction.SaveReport && !canApply
+            && report.Platform.Equals("android", StringComparison.OrdinalIgnoreCase)
+            && topic is AssistantTopic.Slow or AssistantTopic.Hot or AssistantTopic.BatteryDrain
+            && plan.Software.Any(f => f.Key is "storage" or "thermal" or "battery-drain");
+        if (needsPhone) slug += ".connect";
         return new AssistantProposal(chosen,
             L10n.T($"assistant.action.{slug}.title"),
             L10n.T($"assistant.action.{slug}.explain"),
