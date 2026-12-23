@@ -173,7 +173,7 @@
                             <TextBlock x:Name="EndReason" Text="{Binding EndErrorSimple}" TextWrapping="Wrap" Margin="0,6,0,0"
                                        Foreground="{DynamicResource FgBrush}" FontSize="13"
                                        Visibility="{Binding HasEndError, Converter={StaticResource BoolToVis}}"/>
-                            <Expander x:Name="EndDetails" Header="{Binding DetailsText}" Margin="0,6,0,0"
+                            <Expander x:Name="EndDetails" Style="{DynamicResource PlainExpander}" Header="{Binding DetailsText}" Margin="0,6,0,0"
                                       Visibility="{Binding HasEndError, Converter={StaticResource BoolToVis}}"
                                       Foreground="{DynamicResource DimBrush}" FontSize="13">
                                 <TextBox x:Name="EndDetailText" Text="{Binding EndErrorDetail, Mode=OneWay}" IsReadOnly="True"

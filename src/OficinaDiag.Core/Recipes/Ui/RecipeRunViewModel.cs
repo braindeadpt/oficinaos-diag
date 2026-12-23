@@ -151,7 +151,6 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
         : L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
 
     /// <summary>A nota na mesma linha do rótulo, separada sem abrir nova linha.</summary>
-    public string UndoInline => UndoText is "" or null ? "" : "   —  " + UndoText;
 
     /// <summary>A faixa «ponto sem retorno» aparece imediatamente acima deste passo.</summary>
     public bool ShowPnrBand { get; set; }
@@ -275,7 +274,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
 
         Title = L10n.T(recipe.TitleKey);
         Summary = L10n.T(recipe.SummaryKey);
-        DeviceLine = baseRequest.Model + " — " + Redactor.MaskValue(baseRequest.TargetSerial);
+        DeviceLine = baseRequest.Model + ", " + Redactor.MaskValue(baseRequest.TargetSerial);
         EstimatedLine = recipe.Product == "coruja" ? CorujaEstimate(recipe.EstimatedSeconds)
             : L10n.F("recipe.estimated", recipe.EstimatedSeconds);
         foreach (var input in recipe.Inputs.Where(i => !i.Hidden))
@@ -611,7 +610,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             foreach (var step in plan.Steps)
             {
                 var label = L10n.T(step.LabelKey);
-                if (step.Item is not null) label += " — " + step.Item;
+                if (step.Item is not null) label += ": " + step.Item;
                 var row = new RecipeStepRow(step.DisplayIndex, label, step.Item, step.Risk, step.CanUndo,
                     step.ActionId, step.LabelKey);
                 if (states.TryGetValue(step.DisplayIndex, out var status))
@@ -721,7 +720,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             foreach (var step in plan.Steps)
             {
                 var label = L10n.T(step.LabelKey);
-                if (step.Item is not null) label += " — " + step.Item;
+                if (step.Item is not null) label += ": " + step.Item;
                 StepRows.Add(new RecipeStepRow(step.DisplayIndex, label, step.Item, step.Risk, step.CanUndo,
                     step.ActionId, step.LabelKey));
             }
@@ -734,7 +733,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
                     RecipePrecheckStatus.Warning => L10n.T("status.warn"),
                     _ => L10n.T("status.fail"),
                 };
-                PrecheckRows.Add($"{status} — {L10n.T(precheck.LabelKey)}");
+                PrecheckRows.Add($"{status}: {L10n.T(precheck.LabelKey)}");
             }
             PointOfNoReturnIndex = plan.PointOfNoReturnDisplayIndex;
             if (plan.PointOfNoReturnDisplayIndex is { } pnr)
@@ -859,7 +858,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
     /// <summary>
     /// O antes→depois do fim da manutenção — a mesma leitura das capturas do
     /// journal que o hospedeiro grava no relatório, no formato que a janela
-    /// antiga mostrava: «rótulo: antes → depois (delta)». Receitas sem capturas
+    /// antiga mostrava: «rótulo: antes X, agora Y (delta)». Receitas sem capturas
     /// de medição não produzem linhas — nada é inventado.
     /// </summary>
     private void BuildEndDeltas(RecipeRunResult result)
@@ -873,9 +872,10 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             _recipe, _journal, result.RunId, result.Steps, _previousMaintenance);
         foreach (var d in report.Deltas)
         {
-            var delta = d.Delta is null ? "—" : d.Delta;
-            EndDeltaLines.Add($"{d.LabelPt}: {(d.Before ?? "—")} → {(d.After ?? "—")} ({delta})" +
-                DirectionSuffix(d));
+            var none = L10n.T("common.nodata");
+            var values = L10n.F("recipe.end.delta", d.Before ?? none, d.After ?? none);
+            EndDeltaLines.Add($"{d.LabelPt}: {values}" +
+                (d.Delta is null ? "" : $" ({d.Delta}{DirectionSuffix(d)})"));
         }
         OnChanged(nameof(HasEndDeltas));
     }
@@ -895,7 +895,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         if (!double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || v == 0)
             return "";
         var improved = d.Direction == "up-good" ? !decreased : decreased;
-        return " — " + L10n.T(improved ? "recipe.end.improved" : "recipe.end.worsened");
+        return ", " + L10n.T(improved ? "recipe.end.improved" : "recipe.end.worsened");
     }
 
     private static int Count(RecipeRunResult result, RecipeStepRunStatus status) =>
@@ -976,7 +976,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         };
         foreach (var row in StepRows.OrderBy(r => r.DisplayIndex))
         {
-            lines.Add($"{row.DisplayIndex + 1:00}. {row.Label} — {row.StatusText}");
+            lines.Add($"{row.DisplayIndex + 1:00}. {row.Label}: {row.StatusText}");
             if (!string.IsNullOrWhiteSpace(row.Detail)) lines.Add("    " + row.Detail);
         }
         if (!string.IsNullOrWhiteSpace(EndSummary))

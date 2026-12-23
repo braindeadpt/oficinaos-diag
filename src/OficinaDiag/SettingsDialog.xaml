@@ -123,10 +123,7 @@
                 <TextBlock x:Name="TokenLabel"/>
                 <PasswordBox x:Name="TokenBox" MaxLength="200"/>
                 <TextBlock x:Name="TokenHint" FontSize="13" Margin="0,3,0,0"/>
-                <Expander x:Name="AdvancedSection" Margin="0,7,0,0" Foreground="{DynamicResource FgBrush}">
-                    <Expander.HeaderTemplate>
-                        <DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Section}" Margin="0"/></DataTemplate>
-                    </Expander.HeaderTemplate>
+                <Expander x:Name="AdvancedSection" Style="{DynamicResource PlainExpander}" Margin="0,7,0,0" Foreground="{DynamicResource FgBrush}">
                     <StackPanel>
                         <TextBlock x:Name="CloudLabel"/>
                         <TextBox x:Name="CloudBox" MaxLength="300"/>

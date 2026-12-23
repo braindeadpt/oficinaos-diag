@@ -1546,5 +1546,6 @@
   "assistant.next": "Étape suivante",
   "assistant.action.savereport.connect.title": "Brancher le téléphone par câble",
   "assistant.action.savereport.connect.explain": "Une fois branché et le diagnostic refait, je montre les étapes qui peuvent aider. En attendant, vous pouvez enregistrer les mesures.",
-  "assistant.action.savereport.connect.button": "Enregistrer le rapport"
+  "assistant.action.savereport.connect.button": "Enregistrer le rapport",
+  "recipe.end.delta": "avant {0}, maintenant {1}"
 }

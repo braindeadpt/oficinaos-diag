@@ -31,7 +31,7 @@
                    Foreground="{DynamicResource FgBrush}"/>
         <TextBlock x:Name="MessageText" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="14"
                    Foreground="{DynamicResource FgBrush}" LineHeight="21"/>
-        <Expander x:Name="DetailsExpander" Margin="0,12,0,0" FontSize="13"
+        <Expander x:Name="DetailsExpander" Style="{DynamicResource PlainExpander}" Margin="0,12,0,0" FontSize="13"
                   Foreground="{DynamicResource DimBrush}">
             <TextBox x:Name="DetailsText" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0"
                      FontSize="12.5" FontFamily="{DynamicResource MonoFont}" MaxHeight="118" VerticalScrollBarVisibility="Auto"

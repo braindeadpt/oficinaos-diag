@@ -1546,5 +1546,6 @@
   "assistant.next": "Next step",
   "assistant.action.savereport.connect.title": "Connect the phone by cable",
   "assistant.action.savereport.connect.explain": "With it connected and the diagnosis repeated, I show the steps that may help. Until then, you can save what was measured.",
-  "assistant.action.savereport.connect.button": "Save report"
+  "assistant.action.savereport.connect.button": "Save report",
+  "recipe.end.delta": "before {0}, now {1}"
 }

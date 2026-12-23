@@ -407,7 +407,7 @@ public sealed partial class ChecklistView : UserControl
                     (AspectDefectSeverity)row.Item.Weight));
         }
         var grade = GradeCalculator.Aspect(marks);
-        AspectGradeText.Text = L10n.F("chk.zone.aspect", grade.Letter);
+        AspectGradeText.Text = L10n.F("chk.zone.aspect", grade.Letter == "—" ? "?" : grade.Letter);
         var missing = ZoneChecklist.ExteriorItems.Length - ZoneChecklist.EvaluatedExteriorCount(_state);
         var note = _rows.Select(r => r.Item.Key)
             .Where(k => _state.GetValueOrDefault(k) == ChecklistMarks.Defect)

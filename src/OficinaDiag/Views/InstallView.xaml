@@ -71,10 +71,7 @@
                                        Foreground="{DynamicResource BodyDimBrush}"/>
                         </StackPanel>
                     </Border>
-                <Expander x:Name="TvExpander" Margin="0,8,0,4" Foreground="{DynamicResource FgBrush}">
-                <Expander.HeaderTemplate>
-                    <DataTemplate><TextBlock Text="{Binding}" Style="{DynamicResource DiagSectionTitle}" Margin="0"/></DataTemplate>
-                </Expander.HeaderTemplate>
+                <Expander x:Name="TvExpander" Style="{DynamicResource PlainExpander}" Margin="0,8,0,4" Foreground="{DynamicResource FgBrush}">
                 <Border Margin="0,8,0,0" Padding="16" CornerRadius="8"
                         Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">

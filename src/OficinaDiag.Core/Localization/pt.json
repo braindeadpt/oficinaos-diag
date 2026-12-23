@@ -1546,5 +1546,6 @@
   "assistant.next": "Próximo passo",
   "assistant.action.savereport.connect.title": "Ligar o telemóvel por cabo",
   "assistant.action.savereport.connect.explain": "Com ele ligado e o diagnóstico repetido, mostro os passos que podem ajudar. Até lá, pode guardar o que já foi medido.",
-  "assistant.action.savereport.connect.button": "Guardar relatório"
+  "assistant.action.savereport.connect.button": "Guardar relatório",
+  "recipe.end.delta": "antes {0}, agora {1}"
 }
