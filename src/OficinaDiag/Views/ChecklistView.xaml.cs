@@ -258,6 +258,7 @@ public sealed partial class ChecklistView : UserControl
 
     private static Button MarkButton(string key) => new()
     {
+        Style = (Style)Application.Current.FindResource("TermButton"),
         Content = L10n.T(key),
         MinWidth = key == "chk.notapp" ? 98 : 76,
         MinHeight = 34,
@@ -350,6 +351,8 @@ public sealed partial class ChecklistView : UserControl
         var selected = _rows.IndexOf(row) == _selectedIndex;
         row.Root.BorderThickness = new Thickness(selected ? 3 : 0,
             row.FirstInSection ? 0 : 1, 0, 0);
+        // A marca lateral ocupa parte da margem: o texto não se desloca.
+        row.Root.Padding = new Thickness(selected ? 11 : 14, 10, 14, 10);
         row.Root.BorderBrush = selected
             ? (Brush)FindResource("AccentTextBrush")
             : (Brush)FindResource("LineBrush");

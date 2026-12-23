@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 
 namespace OficinaDiag;
 
@@ -19,8 +21,14 @@ public partial class TokenDialog : Window
         // (uso único) já não o repõe — a loja teria de gerar outro.
         RememberBox.IsChecked = true;
         LangLabel.Text = L10n.T("dlg.ai.lang");
-        LangBox.Text = L10n.Current; // arranca no idioma da app, não sempre "pt"
-        OkBtn.Content = "OK";
+        foreach (var (code, name) in new[] { ("pt", "Português"), ("en", "English"), ("es", "Español"), ("fr", "Français") })
+            LangBox.Items.Add(new ComboBoxItem
+            {
+                Content = name, Tag = code,
+                IsSelected = code == L10n.Current, // arranca no idioma da app, não sempre "pt"
+            });
+        AutomationProperties.SetName(LangBox, LangLabel.Text);
+        OkBtn.Content = L10n.T("firstrun.continue");
         CancelBtn.Content = L10n.Btn("btn.cancel");
     }
 
@@ -28,8 +36,7 @@ public partial class TokenDialog : Window
     public bool Remember => RememberBox.IsChecked == true;
 
     public string Lang =>
-        (LangBox.Text ?? "pt").Trim().ToLowerInvariant() is "pt" or "en" or "fr" or "es"
-            ? (LangBox.Text ?? "pt").Trim().ToLowerInvariant() : "pt";
+        LangBox.SelectedItem is ComboBoxItem { Tag: string code } ? code : "pt";
 
     private void Ok_Click(object sender, RoutedEventArgs e)
     {

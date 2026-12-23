@@ -1,0 +1,77 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace OficinaDiag.Components;
+
+/// <summary>
+/// Cabo USB-C por baixo do telemóvel. Sem telemóvel ligado, a ficha espera
+/// abaixo da porta com a ponta à vista; ligado, fica encaixada. O fio ocupa a
+/// altura que tiver e sai pelo fundo, em direção ao PC: nunca acaba no ar.
+/// </summary>
+public partial class UsbCable : UserControl
+{
+    private const double UnpluggedGap = 27;
+    private const double PluggedGap = 0.8;
+    private const double CordStart = 69;
+    private const double MaxSway = 46;
+
+    private bool _connected;
+    private double _scale = 1;
+
+    public UsbCable()
+    {
+        InitializeComponent();
+        PlugOffset.Y = UnpluggedGap;
+        SizeChanged += (_, _) => DrawCord();
+    }
+
+    /// <summary>Escala e centro da porta, medidos no desenho do telemóvel.</summary>
+    public void Align(double scale, double portX)
+    {
+        if (scale <= 0) return;
+        _scale = scale;
+        DrawingScale.ScaleX = DrawingScale.ScaleY = scale;
+        DrawingOrigin.X = portX;
+        DrawCord();
+    }
+
+    public void SetConnected(bool connected)
+    {
+        if (connected == _connected) return;
+        _connected = connected;
+        var target = connected ? PluggedGap : UnpluggedGap;
+        var from = PlugOffset.Y;
+        PlugOffset.BeginAnimation(TranslateTransform.YProperty, null);
+        PlugOffset.Y = target;
+        DrawCord();
+        // Só o gesto de encaixar se anima, uma vez, e só com movimento ligado no Windows.
+        if (!connected || !IsVisible || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast) return;
+        PlugOffset.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(260))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop,
+            });
+    }
+
+    private void DrawCord()
+    {
+        // O fio começa dentro da proteção, por isso o encaixe não abre uma falha.
+        var top = CordStart - 14 + (_connected ? PluggedGap : UnpluggedGap);
+        var bottom = Math.Max(top + 20, ActualHeight / _scale + 12);
+        var length = bottom - top;
+        var sway = Math.Min(MaxSway, Math.Max(0, length - 60) * 0.22);
+        var cord = new StreamGeometry();
+        using (var draw = cord.Open())
+        {
+            draw.BeginFigure(new Point(0, top), false, false);
+            draw.LineTo(new Point(0, top + 14), true, true);
+            draw.BezierTo(new Point(0, top + length * 0.5), new Point(-sway, top + length * 0.5),
+                new Point(-sway, bottom), true, true);
+        }
+        cord.Freeze();
+        CordEdge.Data = CordBody.Data = CordShine.Data = cord;
+    }
+}

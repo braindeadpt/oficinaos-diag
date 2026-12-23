@@ -9,14 +9,6 @@
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
         </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-            <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
-        </Style>
         <Style TargetType="ComboBox" BasedOn="{StaticResource TermCombo}"/>
         <Style TargetType="Button" BasedOn="{StaticResource TermButton}"/>
         <Style TargetType="ListBox">
@@ -37,7 +29,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0">
-            <TextBlock x:Name="HeaderText" FontSize="14" Foreground="{DynamicResource FgBrush}"/>
+            <TextBlock x:Name="HeaderText" Style="{DynamicResource DialogTitle}"/>
             <TextBlock x:Name="DescText" TextWrapping="Wrap" Margin="0,4,0,0"/>
             <TextBlock x:Name="DeviceText" Margin="0,4,0,0" FontFamily="{DynamicResource MonoFont}"/>
         </StackPanel>
@@ -105,11 +97,11 @@
             </ScrollViewer>
             <WrapPanel Margin="0,8,0,0">
                 <Button x:Name="UninstallBtn" Click="Uninstall_Click" IsEnabled="False"/>
-                <Button x:Name="DisableBtn" Click="Disable_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                <Button x:Name="EnableBtn" Click="Enable_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                <Button x:Name="RestoreBtn" Click="Restore_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                <Button x:Name="ForceStopBtn" Click="ForceStop_Click" IsEnabled="False" Margin="8,0,0,0"/>
-                <Button x:Name="UndoBtn" Click="Undo_Click" IsEnabled="False" Margin="16,0,0,0"/>
+                <Button x:Name="DisableBtn" Click="Disable_Click" IsEnabled="False"/>
+                <Button x:Name="EnableBtn" Click="Enable_Click" IsEnabled="False"/>
+                <Button x:Name="RestoreBtn" Click="Restore_Click" IsEnabled="False"/>
+                <Button x:Name="ForceStopBtn" Click="ForceStop_Click" IsEnabled="False"/>
+                <Button x:Name="UndoBtn" Click="Undo_Click" IsEnabled="False" Margin="8,0,8,4"/>
             </WrapPanel>
         </StackPanel>
 

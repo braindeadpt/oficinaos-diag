@@ -29,7 +29,7 @@
 
         <!-- centrado na vertical quando cabe; desloca quando o ecrã é baixo -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="48,0,48,34" VerticalAlignment="Center" MaxWidth="1180">
+        <Grid Margin="48,0,48,34" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1180">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="64"/>

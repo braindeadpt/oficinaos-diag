@@ -14,24 +14,10 @@
             </Grid.RowDefinitions>
 
             <StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Width="48" Height="48" CornerRadius="14" Background="{DynamicResource AccentSoftBrush}">
-                        <Path Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"
-                              Data="M3,8 H20 M16,4 L20,8 L16,12 M21,16 H4 M8,12 L4,16 L8,20"
-                              Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="1.8"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                    </Border>
-                    <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
-                                   FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="SubtitleText" Margin="0,5,0,0" FontSize="14"
-                                   Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Grid>
+                <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
+                           FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="SubtitleText" Margin="0,4,0,0" FontSize="14"
+                           Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
 
                 <Border Margin="0,12,0,0" CornerRadius="8" Padding="0"
                         Background="{DynamicResource PanelBrush}"
@@ -53,12 +39,12 @@
                     </StackPanel>
                 </Border>
 
-                <WrapPanel Margin="0,10,0,4" VerticalAlignment="Center">
-                    <Button x:Name="DeliverButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
+                <StackPanel Margin="0,12,0,4">
+                    <Button x:Name="DeliverButton" HorizontalAlignment="Left" Style="{DynamicResource TermStageButton}" Tag="ativo"
                             Padding="22,10" FontWeight="Bold" Click="Deliver_Click"/>
-                    <TextBlock x:Name="DeliverHint" VerticalAlignment="Center" Margin="10,0,0,4"
+                    <TextBlock x:Name="DeliverHint" Margin="0,4,0,0"
                                FontSize="13" Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-                </WrapPanel>
+                </StackPanel>
             </StackPanel>
 
             <Border x:Name="SidebarCard" Grid.Column="2" Padding="16" CornerRadius="8" VerticalAlignment="Top"

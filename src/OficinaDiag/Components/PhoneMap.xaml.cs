@@ -50,6 +50,9 @@ public partial class PhoneMap : UserControl
         Unloaded += (_, _) => L10n.Changed -= Render;
     }
 
+    /// <summary>Centro da porta na aresta inferior, em coordenadas deste controlo.</summary>
+    public Point PortPosition => MapHost.TranslatePoint(new Point(PhoneWidth / 2, PhoneHeight), this);
+
     private bool _reading;
 
     public void ShowProgress(int completed, int total)

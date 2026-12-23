@@ -1,3 +1,4 @@
+using OficinaDiag.Devices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -114,7 +115,7 @@ public sealed partial class DeliveryView : UserControl
     {
         var grid = new Grid
         {
-            Margin = new Thickness(14, 7, 14, 7),
+            Margin = new Thickness(16, 8, 16, 8),
         };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -141,7 +142,7 @@ public sealed partial class DeliveryView : UserControl
         };
         var before = new TextBlock
         {
-            Text = row.Before,
+            Text = DeviceValueText.ForScreen(row.Before),
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),
@@ -150,7 +151,7 @@ public sealed partial class DeliveryView : UserControl
         var nowPanel = new StackPanel();
         nowPanel.Children.Add(new TextBlock
         {
-            Text = row.Now,
+            Text = DeviceValueText.ForScreen(row.Now),
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
             FontWeight = row.Improved ? FontWeights.SemiBold : FontWeights.Normal,

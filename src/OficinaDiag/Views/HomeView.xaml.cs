@@ -24,6 +24,8 @@ public partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
+        PhonePanel.SizeChanged += (_, _) => AlignCable();
+        PhoneViewport.SizeChanged += (_, _) => AlignCable();
         Loaded += (_, _) =>
         {
             L10n.Changed -= ApplyStrings;
@@ -44,9 +46,26 @@ public partial class HomeView : UserControl
 
     private void Home_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
 
+    /// <summary>O conteúdo ocupa a altura visível, para o cabo chegar ao fundo.</summary>
+    private void ContentScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var visible = Math.Max(0, e.NewSize.Height - ContentLayout.Margin.Top - ContentLayout.Margin.Bottom);
+        ContentLayout.MinHeight = visible;
+        // Em janelas baixas o telemóvel encolhe para a ficha do cabo continuar à vista.
+        PhoneViewport.Height = Math.Clamp(visible - 96, 250, 380);
+    }
+
+    private void AlignCable()
+    {
+        if (PhoneViewport.ActualWidth <= 0) return;
+        var port = PreviewPhone.PortPosition;
+        var toPanel = PreviewPhone.TransformToAncestor(PhonePanel);
+        var scale = toPanel.Transform(new Point(1, 0)).X - toPanel.Transform(new Point(0, 0)).X;
+        Cable.Align(scale, toPanel.Transform(port).X);
+    }
+
     private void ApplyResponsiveLayout()
     {
-        if (_scanSnapshot is not null) PhoneViewport.Height = ActualHeight < 600 ? 320 : 380;
         var narrow = ActualWidth > 0 && ActualWidth < 880;
         ContentLayout.ColumnDefinitions.Clear();
         ContentLayout.RowDefinitions.Clear();
@@ -218,6 +237,7 @@ public partial class HomeView : UserControl
         PreviewPhone.ShowConnection(_operationRunning || scan is not null,
             scan?.DeviceName ?? _deviceLabel ?? L10n.T("home.phone.placeholder"),
             scan is null ? _operationPercent : scan.Percent);
+        Cable.SetConnected(_operationRunning || scan is not null || _deviceLabel is not null);
         ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning && _scanSnapshot is null
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -259,7 +279,6 @@ public partial class HomeView : UserControl
     {
         _scanSnapshot = snapshot;
         PlatformTabs.Visibility = Visibility.Collapsed;
-        PhoneViewport.Height = ActualHeight < 600 ? 320 : 380;
         TitleText.Visibility = Visibility.Collapsed;
         SubtitleText.Visibility = Visibility.Collapsed;
         ScanButton.Visibility = Visibility.Collapsed;
@@ -291,7 +310,6 @@ public partial class HomeView : UserControl
         ReadingProgress.IsIndeterminate = false;
         ScanStepListPanel.Children.Clear();
         _paintedSteps = null;
-        PhoneViewport.Height = 380;
         PlatformTabs.Visibility = Visibility.Visible;
         ScanPanel.Visibility = Visibility.Collapsed;
         TitleText.Visibility = Visibility.Visible;

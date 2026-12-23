@@ -77,8 +77,8 @@ public partial class AreaPage : UserControl
         grid.Children.Add(name);
 
         var value = new StackPanel();
-        value.Children.Add(Text(reading.Value, 14, "FgBrush", FontWeights.SemiBold));
-        if (reading.Note.Length > 0) value.Children.Add(Text(reading.Note, 13, "BodyDimBrush"));
+        value.Children.Add(Text(DeviceValueText.Sentence(reading.Value), 14, "FgBrush", FontWeights.SemiBold));
+        if (reading.Note.Length > 0) value.Children.Add(Text(DeviceValueText.Sentence(reading.Note), 13, "BodyDimBrush"));
         Grid.SetColumn(value, 1);
         grid.Children.Add(value);
 

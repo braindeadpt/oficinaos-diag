@@ -31,11 +31,9 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="ProgressText" FontSize="14" FontWeight="SemiBold"
                            Foreground="{DynamicResource FgBrush}" VerticalAlignment="Center"/>
-                <ProgressBar x:Name="ProgressBar" Grid.Column="1" Minimum="0" Maximum="12" Height="8"
+                <ProgressBar x:Name="ProgressBar" Grid.Column="1" Minimum="0" Maximum="12"
                              Margin="24,0" VerticalAlignment="Center"/>
-                <Button x:Name="MarkRestButton" Grid.Column="2" BorderThickness="0" Background="Transparent"
-                        Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" Cursor="Hand"
-                        Padding="4" Click="MarkRest_Click"/>
+                <Button x:Name="MarkRestButton" Grid.Column="2" Style="{DynamicResource LinkButton}" Click="MarkRest_Click"/>
             </Grid>
 
             <StackPanel x:Name="MapPanel" Grid.Row="1" Margin="0,18,0,0">

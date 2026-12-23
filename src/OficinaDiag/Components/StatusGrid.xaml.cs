@@ -116,6 +116,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
                 Summary = item.Summary,
                 Detail = item.Detail,
                 ShowTestAction = item.ShowTestAction,
+                ReserveMarker = attention.Any(a => a.MarkerNumber is not null),
                 MarkerNumber = item.MarkerNumber,
                 OuterBorder = false,
                 IsExpanded = false,
@@ -164,6 +165,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
         var icon = CompactIcon(item.Status);
         icon.VerticalAlignment = VerticalAlignment.Top;
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
         icon.Margin = new Thickness(0, 1, 0, 0);
         root.Children.Add(icon);
 

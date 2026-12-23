@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
 using OficinaDiag.Install;
 using OficinaDiag.Maintenance;
@@ -129,6 +130,10 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
     }
 
     public int DisplayIndex { get; }
+
+    /// <summary>Número para pessoas: o primeiro passo é o 1.</summary>
+    public int DisplayNumber => DisplayIndex + 1;
+
     public string Label { get; }
     public string? ActionId { get; }
     public string? LabelKey { get; }
@@ -136,21 +141,11 @@ public sealed class RecipeStepRow : INotifyPropertyChanged
     public DeviceRisk Risk { get; }
     public bool CanUndo { get; }
 
-    /// <summary>Símbolo de risco — texto simples, lê-se nos dois temas.</summary>
-    public string RiskGlyph => Risk switch
-    {
-        DeviceRisk.Leitura => "",
-        DeviceRisk.Reversivel => "↺",
-        _ => "⚠",
-    };
-
     public bool IsDestructive => Risk == DeviceRisk.Destrutivo;
 
     /// <summary>Passos de leitura não escrevem — a linha de desfazer não faz sentido neles.</summary>
     public string UndoText => Risk == DeviceRisk.Leitura ? ""
         : L10n.T(CanUndo ? "recipe.undo.yes" : "recipe.undo.no");
-
-    /// <summary>A nota na mesma linha do rótulo, separada sem abrir nova linha.</summary>
 
     /// <summary>A faixa «ponto sem retorno» aparece imediatamente acima deste passo.</summary>
     public bool ShowPnrBand { get; set; }
@@ -873,9 +868,10 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         foreach (var d in report.Deltas)
         {
             var none = L10n.T("common.nodata");
-            var values = L10n.F("recipe.end.delta", d.Before ?? none, d.After ?? none);
+            var values = L10n.F("recipe.end.delta",
+                DeviceValueText.ForScreen(d.Before) ?? none, DeviceValueText.ForScreen(d.After) ?? none);
             EndDeltaLines.Add($"{d.LabelPt}: {values}" +
-                (d.Delta is null ? "" : $" ({d.Delta}{DirectionSuffix(d)})"));
+                (d.Delta is null ? "" : $" ({DeviceValueText.ForScreen(d.Delta)}{DirectionSuffix(d)})"));
         }
         OnChanged(nameof(HasEndDeltas));
     }

@@ -104,15 +104,22 @@ public sealed partial class ResolverView : UserControl
         }
         else
         {
-            foreach (var finding in _plan.Software)
-                FindingsPanel.Children.Add(SoftwareCard(finding));
-            foreach (var finding in _plan.Hardware)
-                FindingsPanel.Children.Add(HardwareCard(finding));
+            // A ordem é a dos números no desenho do telemóvel; o que não tem número vai no fim.
+            var cards = _plan.Software.Select(f => (f.Key, Card: SoftwareCard(f)))
+                .Concat(_plan.Hardware.Select(f => (f.Key, Card: HardwareCard(f))));
+            foreach (var (_, card) in cards.OrderBy(c => MarkerNumber(c.Key) ?? int.MaxValue))
+                FindingsPanel.Children.Add(card);
             var actions = ResolutionPlanner.ActionGroups(_plan, _technician);
             if (actions.Count > 0)
             {
                 var card = Card();
                 var panel = (StackPanel)card.Child;
+                panel.Children.Add(new TextBlock
+                {
+                    Text = L10n.T("resolver.actions.title"),
+                    Style = (Style)FindResource("DiagSectionTitle"),
+                    Margin = new Thickness(0, 0, 0, 6),
+                });
                 foreach (var group in actions)
                 {
                     var names = string.Join(", ", group.Findings.Select(x => L10n.T(x.TitleKey)).Distinct());
@@ -201,7 +208,7 @@ public sealed partial class ResolverView : UserControl
     private Border Card() => new()
     {
         Margin = new Thickness(0, 0, 0, 10),
-        Padding = new Thickness(12, 10, 12, 10),
+        Padding = new Thickness(14, 12, 14, 12),
         CornerRadius = new CornerRadius(8),
         Background = (Brush)FindResource("PanelBrush"),
         BorderBrush = (Brush)FindResource("LineBrush"),
@@ -263,8 +270,7 @@ public sealed partial class ResolverView : UserControl
     {
         var border = new Border
         {
-            Margin = new Thickness(0, 4, 0, 0),
-            Padding = new Thickness(0, 8, 0, 8),
+            Padding = new Thickness(0, 10, 0, 10),
             BorderThickness = new Thickness(0, 1, 0, 0),
             BorderBrush = (Brush)FindResource("LineBrush"),
         };
@@ -289,7 +295,7 @@ public sealed partial class ResolverView : UserControl
         });
         text.Children.Add(new TextBlock
         {
-            Text = L10n.T(action.SummaryKey) + Environment.NewLine + findings,
+            Text = L10n.T(action.SummaryKey) + Environment.NewLine + L10n.F("resolver.action.for", findings),
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),

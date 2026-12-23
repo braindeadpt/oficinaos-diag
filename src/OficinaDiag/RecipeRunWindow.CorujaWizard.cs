@@ -71,7 +71,6 @@ public sealed partial class RecipeRunWindow
         // A ação principal fica no fim do grupo, depois de Fechar e das ações auxiliares.
         RecipeActions.Children.Remove(RetryBtn);
         RecipeActions.Children.Add(RetryBtn);
-        RetryBtn.Margin = new Thickness(10, 0, 0, 0);
         RetryBtn.SetResourceReference(StyleProperty, "TermStageButton");
         RetryBtn.Tag = "ativo";
         RecipeSummary.FontSize = EstimatedLineText.FontSize = 14;

@@ -71,6 +71,7 @@ public partial class CustomerWindow : Window
         DeviceText.Text = L10n.F("client.prefix", presentation.DeviceName);
         HeadlineText.Text = presentation.Headline;
         SubtitleText.Text = presentation.Subtitle;
+        SubtitleText.Visibility = string.IsNullOrWhiteSpace(presentation.Subtitle) ? Visibility.Collapsed : Visibility.Visible;
         IssuesList.ItemsSource = presentation.Issues;
         Map.DeviceFamily = deviceFamily;
         Map.Markers = presentation.Markers

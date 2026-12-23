@@ -191,6 +191,10 @@ public partial class InstallView : UserControl
         System.Windows.Automation.AutomationProperties.SetName(RealScreen, L10n.T("ux6.preview") + " " + ImagePosition.Text);
     }
 
+    /// <summary>Os cantos da captura seguem os do telemóvel desenhado à volta.</summary>
+    private void RealScreen_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        RealScreen.Clip = new System.Windows.Media.RectangleGeometry(new Rect(e.NewSize), 21, 21);
+
     private void Previous_Click(object sender, RoutedEventArgs e) { _image--; PaintScreen(); }
     private void NextImage_Click(object sender, RoutedEventArgs e) { _image++; PaintScreen(); }
 

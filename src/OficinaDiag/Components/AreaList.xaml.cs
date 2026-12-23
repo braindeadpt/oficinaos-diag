@@ -57,7 +57,7 @@ public partial class AreaList : UserControl
         text.Children.Add(name);
         if (summary.Length > 0)
         {
-            var value = new TextBlock { Text = summary, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+            var value = new TextBlock { Text = Devices.DeviceValueText.Sentence(summary), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
             value.SetResourceReference(TextBlock.ForegroundProperty, "BodyDimBrush");
             text.Children.Add(value);
         }

@@ -559,7 +559,7 @@ public static class DeviceAreasPresenter
                     foreach (var peak in Temperatures(perf.Value ?? ""))
                         sensors.Add((L10n.T(peak.Key + ".label"), peak.Celsius, perf.Status));
                 if (sensors.Count == 0) return null;
-                var max = Math.Max(60, sensors.Max(s => s.Celsius));
+                var max = Math.Max(90, sensors.Max(s => s.Celsius));
                 return new AreaChart("bars", sensors.Select(s => new AreaChartPart(s.Label,
                     Math.Clamp(s.Celsius / max, 0, 1), L10n.F("area.unit.celsius", Number(s.Celsius)),
                     s.Status is "warn" or "fail" ? "warn" : "bar")).ToList());

@@ -88,6 +88,9 @@ public partial class StatusRow : System.Windows.Controls.UserControl
         set => SetValue(MarkerNumberProperty, value);
     }
 
+    /// <summary>Guarda o espaço do número mesmo quando esta linha não tem um.</summary>
+    public bool ReserveMarker { get; init; }
+
     public bool OuterBorder
     {
         get => (bool)GetValue(OuterBorderProperty);
@@ -106,13 +109,15 @@ public partial class StatusRow : System.Windows.Controls.UserControl
     private void UpdateContent()
     {
         TitleText.Text = Title;
-        SummaryText.Text = Summary;
+        SummaryText.Text = Devices.DeviceValueText.Sentence(Summary);
         DetailText.Text = Detail;
         Row.BorderThickness = new Thickness(OuterBorder ? 1 : 0);
         DetailPanel.Visibility = IsExpanded && !string.IsNullOrWhiteSpace(Detail) ? Visibility.Visible : Visibility.Collapsed;
         TestButton.Visibility = ShowTestAction ? Visibility.Visible : Visibility.Collapsed;
         TestButton.Content = L10n.T("status.testnow");
-        MarkerBadge.Visibility = MarkerNumber is null ? Visibility.Collapsed : Visibility.Visible;
+        // Sem número, mas com números nas linhas vizinhas: o texto continua alinhado.
+        MarkerBadge.Visibility = MarkerNumber is not null ? Visibility.Visible
+            : ReserveMarker ? Visibility.Hidden : Visibility.Collapsed;
         MarkerNumberText.Text = MarkerNumber?.ToString() ?? "";
 
         var (brushKey, labelKey) = Status switch

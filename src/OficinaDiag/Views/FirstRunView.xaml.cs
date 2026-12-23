@@ -27,7 +27,7 @@ public partial class FirstRunView : UserControl
             var columns = ActualWidth < 840 ? 1 : 3;
             TitleText.FontSize = columns == 1 ? 26 : 32;
             SubText.Visibility = columns == 1 && ActualHeight < 525 ? Visibility.Collapsed : Visibility.Visible;
-            CardsGrid.Margin = new Thickness(0, columns == 1 ? 9 : 16, 0, 0);
+            CardsGrid.Margin = columns == 1 ? new Thickness(0, 9, 0, 0) : new Thickness(-6, 16, -6, 0);
             if (CardsGrid.Columns != columns) { CardsGrid.Columns = columns; ApplyStrings(); }
         };
         Loaded += (_, _) =>
@@ -75,9 +75,9 @@ public partial class FirstRunView : UserControl
     {
         var compact = CardsGrid.Columns == 1;
         card.Margin = compact ? new Thickness(0, 3, 0, 3) : new Thickness(6, 0, 6, 0);
-        card.Padding = compact ? new Thickness(10, 5, 10, 5) : new Thickness(18);
+        card.Padding = compact ? new Thickness(14, 8, 14, 8) : new Thickness(20);
         var panel = new StackPanel();
-        var body = new DockPanel { MinWidth = compact ? 480 : 0 };
+        var body = new DockPanel();
         System.Windows.Automation.AutomationProperties.SetName(card, L10n.T(titleKey));
         var iconBox = new Border
         {
