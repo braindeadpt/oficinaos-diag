@@ -15,7 +15,7 @@ namespace OficinaDiag.Tests;
 public sealed class DevicePickTests
 {
     private static DetectedDevice Real(string state = "ready") =>
-        new(DeviceKind.Android, state == "ready" ? "R58MA4TCE5M" : "R58MA4TCE5M!", "Android", state);
+        new(DeviceKind.Android, state == "ready" ? "R00TEST0001" : "R00TEST0001!", "Android", state);
 
     private static DetectedDevice Fantasma() =>
         new(DeviceKind.Android, "emulator-5556!", "Android (offline)", "offline");
@@ -97,7 +97,7 @@ public sealed class DevicePickTests
             return bancada!.Id;
         }
 
-        Assert.Equal("R58MA4TCE5M", Simula(fantasmaPrimeiro: true));
-        Assert.Equal("R58MA4TCE5M", Simula(fantasmaPrimeiro: false));
+        Assert.Equal("R00TEST0001", Simula(fantasmaPrimeiro: true));
+        Assert.Equal("R00TEST0001", Simula(fantasmaPrimeiro: false));
     }
 }
