@@ -46,9 +46,12 @@ public sealed class DiagConfig
 
     private static string AppDataPath => _appDataPath;
 
-    private static bool IsRootRedirected =>
+    private static string NormalizeDir(string path) =>
+        System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
+
+    internal static bool IsRootRedirected =>
         !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OFICINAOS_CONFIG_DIR"))
-        || !string.Equals(_root, AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase);
+        || !string.Equals(NormalizeDir(_root), NormalizeDir(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase);
 
     private static bool HasExplicitAppDataRedirect =>
         !string.Equals(_appDataPath, DefaultAppDataPath, StringComparison.OrdinalIgnoreCase);

@@ -192,4 +192,30 @@ public class DiagConfigTests : IDisposable
         Assert.Equal("balcao", loaded.Profile);
         Assert.Equal("Loja Pen", loaded.ShopName);
     }
+
+    [Fact]
+    public void RootPorOmissao_NaoContaComoRedirecionado()
+    {
+        var prevEnv = Environment.GetEnvironmentVariable("OFICINAOS_CONFIG_DIR");
+        var prevRoot = DiagConfig.RedirectTo(AppContext.BaseDirectory);
+        try
+        {
+            Environment.SetEnvironmentVariable("OFICINAOS_CONFIG_DIR", null);
+            Assert.False(DiagConfig.IsRootRedirected);
+
+            // Mesmo diretório sem separador final também não conta como redirecionado.
+            var semBarra = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            DiagConfig.RedirectTo(semBarra);
+            Assert.False(DiagConfig.IsRootRedirected);
+
+            // Com diretório distinto, já conta como redirecionado.
+            DiagConfig.RedirectTo(_dir);
+            Assert.True(DiagConfig.IsRootRedirected);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("OFICINAOS_CONFIG_DIR", prevEnv);
+            DiagConfig.RedirectTo(prevRoot);
+        }
+    }
 }
