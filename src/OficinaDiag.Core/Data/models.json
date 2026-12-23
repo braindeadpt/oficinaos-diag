@@ -91,6 +91,11 @@
   "NOKTA1020": "Nokia 5.4", "TA-1349": "Nokia G20", "TA-1360": "Nokia G21",
 
   "_comment_apple": "ProductType → marketing. iOS nunca expõe marketname: sem isto a loja vê iPhone15,2.",
+  "iPhone7,2": "iPhone 6", "iPhone7,1": "iPhone 6 Plus",
+  "iPhone8,1": "iPhone 6s", "iPhone8,2": "iPhone 6s Plus",
+  "iPhone8,4": "iPhone SE (1ª geração)",
+  "iPhone9,1": "iPhone 7", "iPhone9,3": "iPhone 7",
+  "iPhone9,2": "iPhone 7 Plus", "iPhone9,4": "iPhone 7 Plus",
   "iPhone10,1": "iPhone 8", "iPhone10,4": "iPhone 8",
   "iPhone10,2": "iPhone 8 Plus", "iPhone10,5": "iPhone 8 Plus",
   "iPhone10,3": "iPhone X", "iPhone10,6": "iPhone X",

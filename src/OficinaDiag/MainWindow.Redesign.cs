@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     // quando a entrada fecha — o aparelho continua ligado, não se perde nada.
     private bool _firstRunOpen;
     private bool _technicianConsentOpen;
+    private TechnicianConsentDialog? _technicianConsentDialog;
     private bool EntradaEmCurso => _firstRunOpen || _technicianConsentOpen;
     private DateTimeOffset? _deviceConnectedSince;
     private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
@@ -54,7 +55,7 @@ public partial class MainWindow : Window
                 RestoreTab(tab);
             });
         };
-        RedesignHeader.ProfileRequested += (_, profile) => { if (!_busy) ApplyProfile(profile); };
+        RedesignHeader.ProfileRequested += (_, profile) => { if (!_busy && !_technicianConsentOpen) ApplyProfile(profile); };
         RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
         RedesignNav.TabRequested += (_, tab) =>
         {
@@ -120,6 +121,7 @@ public partial class MainWindow : Window
         // o que muda e, se a pessoa assumir a responsabilidade, já entra.
         ResolverScreen.TechnicianInfoRequested += (_, _) =>
         {
+            if (_busy || _technicianConsentOpen) return;
             if (ShowTechnicianConsent()) ApplyProfile(UserProfile.Tecnico, consentGiven: true);
         };
         DeliveryScreen.NextDeviceRequested += (_, _) => EndSession();
@@ -152,6 +154,10 @@ public partial class MainWindow : Window
             // perguntar uma vez, já com a janela montada. Recusar cai no simples.
             Dispatcher.InvokeAsync(() =>
             {
+                if (!IsLoaded || _technicianConsentOpen
+                    || _profile != UserProfile.Tecnico
+                    || TechnicianConsent.IsAccepted(_config))
+                    return;
                 if (!ShowTechnicianConsent()) ApplyProfile(UserProfile.Balcao);
             }, DispatcherPriority.Background);
         }
@@ -164,6 +170,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyProfile(UserProfile profile, bool consentGiven = false)
     {
+        if (_technicianConsentOpen) return;
         if (profile == UserProfile.Tecnico && !consentGiven
             && !TechnicianConsent.IsAccepted(_config))
         {
@@ -188,8 +195,14 @@ public partial class MainWindow : Window
     /// <summary>Diálogo modal próprio do modo técnico — nunca MessageBox.</summary>
     private bool ShowTechnicianConsent()
     {
+        if (_technicianConsentOpen)
+        {
+            _technicianConsentDialog?.Activate();
+            return false;
+        }
         var dialog = new TechnicianConsentDialog { Owner = this };
         _technicianConsentOpen = true;
+        _technicianConsentDialog = dialog;
         try
         {
             if (dialog.ShowDialog() != true) return false;
@@ -198,6 +211,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _technicianConsentDialog = null;
             _technicianConsentOpen = false;
             // Um aparelho ligado durante o consentimento foi adiado; com o
             // modal fechado, o scan automático volta a poder arrancar. Se a
@@ -217,6 +231,7 @@ public partial class MainWindow : Window
 
     private void CompleteFirstRun(UserProfile profile)
     {
+        if (!_firstRunOpen || _technicianConsentOpen) return;
         // A língua escolhida no ecrã já está viva na UI; fica gravada agora.
         _config.Language = L10n.Current;
         if (profile == UserProfile.Tecnico && !TechnicianConsent.IsAccepted(_config))
