@@ -20,8 +20,10 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <Border Width="48" Height="48" CornerRadius="14" Background="{DynamicResource AccentSoftBrush}">
-                        <TextBlock Text="↔" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"/>
+                        <Path Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="M3,8 H20 M16,4 L20,8 L16,12 M21,16 H4 M8,12 L4,16 L8,20"
+                              Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="1.8"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                     </Border>
                     <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"

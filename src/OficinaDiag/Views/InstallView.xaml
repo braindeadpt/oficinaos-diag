@@ -91,7 +91,7 @@
                             <TextBlock x:Name="TvVerdict" Grid.Column="1" FontSize="13" LineHeight="19"
                                        Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                         </Grid>
-                        <TextBlock x:Name="TvUnavailable" Margin="0,8,0,0" FontSize="12" FontStyle="Italic"
+                        <TextBlock x:Name="TvUnavailable" Margin="0,8,0,0" FontSize="13" FontStyle="Italic"
                                    Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>

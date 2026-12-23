@@ -57,8 +57,8 @@ public partial class TechDetails : System.Windows.Controls.UserControl
         HeaderText.Text = string.IsNullOrWhiteSpace(Title) ? L10n.T("techdetails.title") : Title;
         DetailsTextBlock.Text = DetailsText;
         DetailsPanel.Visibility = IsOpen ? Visibility.Visible : Visibility.Collapsed;
-        ChevronText.RenderTransform = new RotateTransform(IsOpen ? 90 : 0);
-        ChevronText.RenderTransformOrigin = new Point(0.5, 0.5);
+        Chevron.RenderTransform = new RotateTransform(IsOpen ? 90 : 0);
+        Chevron.RenderTransformOrigin = new Point(0.5, 0.5);
         AutomationProperties.SetName(HeaderButton, HeaderText.Text);
     }
 

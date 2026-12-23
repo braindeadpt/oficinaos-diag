@@ -106,7 +106,7 @@ public sealed partial class DeliveryView : UserControl
             ? L10n.T("ux.next.device")
             : L10n.T("delivery.primary");
         DeliverHint.Text = _plan.Delivered
-            ? L10n.F("delivery.delivered.hint", _plan.DeliveredAt ?? "—")
+            ? L10n.F("delivery.delivered.hint", _plan.DeliveredAt ?? L10n.T("common.nodata"))
             : L10n.T("delivery.primary.hint");
     }
 
@@ -162,7 +162,7 @@ public sealed partial class DeliveryView : UserControl
             {
                 Text = L10n.T("delivery.verdict." + row.Verdict.ToString().ToLowerInvariant()),
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = 12,
+                FontSize = 13,
                 Foreground = (Brush)FindResource(row.Verdict == DeliveryVerdict.Verified
                     ? "SuccessTextBrush" : "DimBrush"),
             });
@@ -230,7 +230,7 @@ public sealed partial class DeliveryView : UserControl
         {
             Text = description,
             Margin = new Thickness(0, 3, 0, 0),
-            FontSize = 12.5,
+            FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),
         });

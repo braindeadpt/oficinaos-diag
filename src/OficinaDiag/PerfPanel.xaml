@@ -22,7 +22,7 @@
                     <TextBlock x:Name="HeaderText" FontFamily="{DynamicResource UiFont}" FontSize="16"
                                FontWeight="Bold" Foreground="{DynamicResource HeaderFgBrush}"/>
                     <TextBlock x:Name="DeviceLabel" VerticalAlignment="Center" Margin="20,0,0,0"
-                               FontFamily="{DynamicResource UiFont}" FontSize="12"
+                               FontFamily="{DynamicResource UiFont}" FontSize="13"
                                Foreground="{DynamicResource HeaderDimBrush}"/>
                 </StackPanel>
             </Border>
@@ -33,9 +33,9 @@
                     <TextBlock x:Name="Instr" FontFamily="{DynamicResource UiFont}" FontSize="14"
                                Foreground="{DynamicResource WarnBrush}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                        <TextBlock x:Name="Phase1" FontFamily="{DynamicResource UiFont}" FontSize="11"/>
-                        <TextBlock x:Name="Phase2" Margin="18,0,0,0" FontFamily="{DynamicResource UiFont}" FontSize="11"/>
-                        <TextBlock x:Name="Phase3" Margin="18,0,0,0" FontFamily="{DynamicResource UiFont}" FontSize="11"/>
+                        <TextBlock x:Name="Phase1" FontFamily="{DynamicResource UiFont}" FontSize="13"/>
+                        <TextBlock x:Name="Phase2" Margin="18,0,0,0" FontFamily="{DynamicResource UiFont}" FontSize="13"/>
+                        <TextBlock x:Name="Phase3" Margin="18,0,0,0" FontFamily="{DynamicResource UiFont}" FontSize="13"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -44,13 +44,13 @@
             <Border Grid.Row="2" Padding="16,0,16,8">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="DurationLabel" VerticalAlignment="Center"
-                               FontFamily="{DynamicResource UiFont}" FontSize="12"
+                               FontFamily="{DynamicResource UiFont}" FontSize="13"
                                Foreground="{DynamicResource DimBrush}"/>
                     <ComboBox x:Name="DurationBox" IsEditable="True" IsReadOnly="False"
                               Width="90" Margin="8,0,0,0" VerticalAlignment="Center"
                               Style="{DynamicResource TermCombo}"/>
                     <TextBlock VerticalAlignment="Center" Margin="8,0,0,0"
-                               FontFamily="{DynamicResource UiFont}" FontSize="12"
+                               FontFamily="{DynamicResource UiFont}" FontSize="13"
                                Foreground="{DynamicResource FaintBrush}"
                                x:Name="DurationHint"/>
                 </StackPanel>
@@ -62,9 +62,9 @@
                 <Grid>
                     <local:ScopeView x:Name="Scope"/>
                     <TextBlock VerticalAlignment="Top" HorizontalAlignment="Right" Margin="6"
-                               FontFamily="{DynamicResource MonoFont}" FontSize="11">
-                        <Run Text="— mA" Foreground="{DynamicResource FgBrush}"/><Run Text="   "/>
-                        <Run Text="— mV" Foreground="{DynamicResource DimBrush}"/><Run Text="   "/>
+                               FontFamily="{DynamicResource MonoFont}" FontSize="12.5">
+                        <Run Text="mA" Foreground="{DynamicResource FgBrush}"/><Run Text="   "/>
+                        <Run Text="mV" Foreground="{DynamicResource DimBrush}"/><Run Text="   "/>
                         <Run x:Name="TempLegend" Foreground="{DynamicResource WarnBrush}"/>
                     </TextBlock>
                 </Grid>
@@ -73,14 +73,14 @@
             <!-- leitura viva -->
             <Border Grid.Row="4" Padding="16,4">
                 <TextBlock x:Name="Live" FontFamily="{DynamicResource MonoFont}" FontSize="15"
-                           Foreground="{DynamicResource FgBrush}" Text="—"/>
+                           Foreground="{DynamicResource FgBrush}" Text=""/>
             </Border>
 
             <!-- veredicto -->
             <Border x:Name="VerdictCard" Grid.Row="5" Margin="16,4" Padding="10,8"
                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
                     Background="{DynamicResource PanelBrush}" Visibility="Collapsed">
-                <TextBlock x:Name="Verdict" FontFamily="{DynamicResource UiFont}" FontSize="12.5"
+                <TextBlock x:Name="Verdict" FontFamily="{DynamicResource UiFont}" FontSize="13"
                            Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap" Text=""/>
             </Border>
 
@@ -94,7 +94,7 @@
                     <Button Style="{DynamicResource TermButton}" x:Name="CloseBtn"
                             Click="Close_Click"/>
                     <TextBlock x:Name="Elapsed" VerticalAlignment="Center" Margin="16,0,0,0"
-                               FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                               FontFamily="{DynamicResource MonoFont}" FontSize="12.5"
                                Foreground="{DynamicResource FaintBrush}"/>
                 </StackPanel>
             </Border>

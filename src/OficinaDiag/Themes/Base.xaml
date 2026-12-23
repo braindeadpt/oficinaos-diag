@@ -9,6 +9,14 @@
     <sys:Double x:Key="CardCornerRadius">8</sys:Double>
     <sys:Double x:Key="ControlCornerRadius">6</sys:Double>
 
+    <!-- Os quatro sinais de estado, desenhados numa caixa de 16×16 para traço
+         de 1,8 com pontas redondas. Vetores em vez de carateres: não dependem
+         das letras instaladas no PC e têm todos o mesmo traço. -->
+    <Geometry x:Key="IconPass">M3,8.5 L6.5,12 L13,4.5</Geometry>
+    <Geometry x:Key="IconFail">M4,4 L12,12 M12,4 L4,12</Geometry>
+    <Geometry x:Key="IconWarn">M8,2 L14.5,13.5 L1.5,13.5 Z M8,6 L8,9.5 M8,11.5 L8,11.6</Geometry>
+    <Geometry x:Key="IconSkip">M13.83,6.6 A6,6 0 0 1 13.83,9.4 M13.12,11.13 A6,6 0 0 1 11.13,13.12 M9.4,13.83 A6,6 0 0 1 6.6,13.83 M4.87,13.12 A6,6 0 0 1 2.88,11.13 M2.17,9.4 A6,6 0 0 1 2.17,6.6 M2.88,4.87 A6,6 0 0 1 4.87,2.88 M6.6,2.17 A6,6 0 0 1 9.4,2.17 M11.13,2.88 A6,6 0 0 1 13.12,4.87</Geometry>
+
     <Style x:Key="DiagSectionTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="15"/>
         <Setter Property="FontWeight" Value="SemiBold"/>

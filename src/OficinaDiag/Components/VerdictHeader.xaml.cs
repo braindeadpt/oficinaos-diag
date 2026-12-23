@@ -8,10 +8,10 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
 {
     public static readonly DependencyProperty FunctionalGradeProperty =
         DependencyProperty.Register(nameof(FunctionalGrade), typeof(string), typeof(VerdictHeader),
-            new PropertyMetadata("—", OnContentChanged));
+            new PropertyMetadata("?", OnContentChanged));
     public static readonly DependencyProperty AspectGradeProperty =
         DependencyProperty.Register(nameof(AspectGrade), typeof(string), typeof(VerdictHeader),
-            new PropertyMetadata("—", OnContentChanged));
+            new PropertyMetadata("?", OnContentChanged));
     public static readonly DependencyProperty FunctionalProvisionalProperty =
         DependencyProperty.Register(nameof(FunctionalProvisional), typeof(bool), typeof(VerdictHeader),
             new PropertyMetadata(false, OnContentChanged));
@@ -94,11 +94,12 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
         FunctionLabel.Text = L10n.T("verdict.function");
         AspectLabel.Text = L10n.T("verdict.aspect");
         var missingAspect = string.IsNullOrWhiteSpace(AspectGrade) || AspectGrade is "—" or "?";
-        FunctionOutline.StrokeDashArray = FunctionalProvisional || FunctionalGrade is "—" or "?"
+        var missingFunction = string.IsNullOrWhiteSpace(FunctionalGrade) || FunctionalGrade is "—" or "?";
+        FunctionOutline.StrokeDashArray = FunctionalProvisional || missingFunction
             ? new System.Windows.Media.DoubleCollection { 4, 3 } : null;
         AspectOutline.StrokeDashArray = AspectProvisional || missingAspect
             ? new System.Windows.Media.DoubleCollection { 4, 3 } : null;
-        FunctionGradeText.Text = FunctionalGrade;
+        FunctionGradeText.Text = missingFunction ? "?" : FunctionalGrade;
         AspectGradeText.Text = missingAspect ? "?" : AspectGrade;
         FunctionHint.Text = FunctionalProvisional ? L10n.T("verdict.provisional.short") : "";
         AspectHint.Text = missingAspect ? L10n.T("verdict.aspect.missing") : AspectProvisional ? L10n.T("verdict.provisional.short") : "";
