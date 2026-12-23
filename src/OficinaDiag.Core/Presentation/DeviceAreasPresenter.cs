@@ -234,6 +234,9 @@ public static class DeviceAreasPresenter
                 _ => "area.value.untested",
             });
         if (raw.Length == 0 || raw == "—") return StatusWord(check.Status);
+        // Sem teste não há conclusão: estes textos dizem «sim», «desligado» ou «anulado».
+        if (check.Status == "skipped" && key is ("device.activation" or "security.root" or "security.oemunlock"
+            or "security.warranty" or "security.selinux" or "security.crypto")) return StatusWord(check.Status);
         if (key is "identity.imei" or "identity.serial" or "identity.iccid" or "battery.serial"
             || key is "device.wifi" or "device.bluetooth" && raw.ToLowerInvariant() is not ("sim" or "yes" or "não" or "no" or "ok"))
             return EndsWith(raw);

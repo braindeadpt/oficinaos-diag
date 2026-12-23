@@ -332,6 +332,25 @@ public sealed class DeviceAreasTests
     }
 
     [Theory]
+    [InlineData("device.activation")]
+    [InlineData("security.root")]
+    [InlineData("security.oemunlock")]
+    [InlineData("security.warranty")]
+    [InlineData("security.selinux")]
+    [InlineData("security.crypto")]
+    public void SemTesteNaoHaConclusaoDeSeguranca(string key)
+    {
+        L10n.Set("pt");
+        var r = Empty();
+        r.Set(key, "skipped", "não exposto por USB");
+
+        Assert.Equal(L10n.T("area.value.untested"), DeviceAreasPresenter.Value(r, key, r.Results[key], []));
+
+        r.Set(key, "warn", "valor lido");
+        Assert.NotEqual(L10n.T("area.value.untested"), DeviceAreasPresenter.Value(r, key, r.Results[key], []));
+    }
+
+    [Theory]
     [InlineData("pt")]
     [InlineData("en")]
     [InlineData("es")]

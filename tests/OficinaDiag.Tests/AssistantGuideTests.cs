@@ -153,6 +153,30 @@ public sealed class AssistantGuideTests
             AssistantGuide.Answer(AssistantTopic.Hot, report, canApply: true).Proposal!.Action);
     }
 
+    [Theory]
+    [InlineData(AssistantTopic.BatteryDrain, "battery.capacity", AssistantAction.AddBatteryToQuote)]
+    [InlineData(AssistantTopic.BatteryDrain, "battery.health", AssistantAction.AddBatteryToQuote)]
+    [InlineData(AssistantTopic.Charging, "power.charge", AssistantAction.AddPortToQuote)]
+    [InlineData(AssistantTopic.Charging, "usb.stability", AssistantAction.AddPortToQuote)]
+    [InlineData(AssistantTopic.Charging, "perf.usb", AssistantAction.AddPortToQuote)]
+    [InlineData(AssistantTopic.Charging, "checklist.charge_port", AssistantAction.AddPortToQuote)]
+    [InlineData(AssistantTopic.Screen, "test.touch", AssistantAction.AddScreenToQuote)]
+    [InlineData(AssistantTopic.Screen, "test.screen", AssistantAction.AddScreenToQuote)]
+    [InlineData(AssistantTopic.Screen, "test.edges", AssistantAction.AddScreenToQuote)]
+    [InlineData(AssistantTopic.Screen, "checklist.screen_visual", AssistantAction.AddScreenToQuote)]
+    public void PecaNoOrcamentoTrazSempreAProva(AssistantTopic topic, string key, AssistantAction action)
+    {
+        L10n.Set("pt");
+        foreach (var (status, proposed) in new[] { ("fail", true), ("pass", false), ("skipped", false) })
+        {
+            var report = new DeviceReport { Platform = "android" };
+            report.Set(key, status, "valor lido");
+            var answer = AssistantGuide.Answer(topic, report, canApply: true);
+            Assert.Equal(proposed, answer.Proposal?.Action == action);
+            if (proposed) Assert.NotEmpty(answer.Evidence);
+        }
+    }
+
     [Fact]
     public void ListaDizOQueSeMediuEmVezDeRepetirONomeDaArea()
     {
