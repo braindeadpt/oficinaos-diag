@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Reflection;
@@ -260,20 +261,25 @@ internal static partial class Program
     }
 
     /// <summary>
-    /// Sonda não invasiva da porta do servidor adb — um TCP connect não
-    /// arranca daemon nenhum, ao contrário de qualquer comando adb (que
-    /// levantaria um servidor só por perguntar). É o que distingue «já
-    /// havia servidor» de «o servidor nasceu deste run».
+    /// Sonda passiva da porta do servidor adb na tabela TCP do sistema —
+    /// sem ligação nem espera. Um connect descartado à pressa (a versão
+    /// anterior) deixava a tarefa do ConnectAsync falhar sem observador
+    /// quando o Wait expirava: a exceção ressurgia no finalizador como
+    /// «I/O operation aborted» e reprovava a verificação do log. Ler a
+    /// tabela de listeners não cria tarefa nenhuma e não arranca daemon,
+    /// ao contrário de qualquer comando adb. Na dúvida (a consulta falhar)
+    /// assume-se que o servidor já existia — o pior caso é deixar um
+    /// órfão, nunca matar um servidor alheio.
     /// </summary>
     private static bool ServidorAdbVivo()
     {
         try
         {
-            using var tcp = new TcpClient();
-            var ligar = tcp.ConnectAsync(IPAddress.Loopback, 5037);
-            return ligar.Wait(TimeSpan.FromMilliseconds(500)) && tcp.Connected;
+            return IPGlobalProperties.GetIPGlobalProperties()
+                .GetActiveTcpListeners()
+                .Any(listener => listener.Port == 5037);
         }
-        catch { return false; }
+        catch { return true; }
     }
 
     /// <summary>
