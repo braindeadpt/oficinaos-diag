@@ -166,8 +166,18 @@ internal static partial class Program
         // vigia mata um harness pendurado com Environment.Exit, que salta
         // por cima de qualquer código do Main — e é exatamente o run
         // pendurado que não pode deixar o daemon órfão para trás.
-        if (ServidorAdbVivo())
-            Console.WriteLine("  - sonda: já existia um servidor adb na 5037 no arranque (informativo — a posse decide-se no fecho)");
+        switch (ServidorAdbVivo())
+        {
+            case true:
+                Console.WriteLine("  - sonda: existia um servidor adb na 5037 no arranque (informativo — a posse decide-se no fecho)");
+                break;
+            case false:
+                Console.WriteLine("  - sonda: não existia servidor adb na 5037 no arranque (informativo — a posse decide-se no fecho)");
+                break;
+            default:
+                Console.WriteLine("  - sonda: não foi possível saber se existia servidor adb na 5037 (informativo — a posse decide-se no fecho)");
+                break;
+        }
         AppDomain.CurrentDomain.ProcessExit += (_, _) => FecharServidorAdbProprio();
         _provas = Path.Combine(destino, "provas.txt");
         try { File.Delete(_provas); } catch { }
@@ -273,11 +283,13 @@ internal static partial class Program
     /// quando o Wait expirava: a exceção ressurgia no finalizador como
     /// «I/O operation aborted» e reprovava a verificação do log. Ler a
     /// tabela de listeners não cria tarefa nenhuma e não arranca daemon,
-    /// ao contrário de qualquer comando adb. Na dúvida (a consulta falhar)
-    /// assume-se que o servidor já existia — o pior caso é deixar um
-    /// órfão, nunca matar um servidor alheio.
+    /// ao contrário de qualquer comando adb. O resultado é tri-estado:
+    /// «existia», «não existia» e «não foi possível saber» (a consulta
+    /// falhou) — o log do arranque distingue os três em vez de afirmar
+    /// o que não sabe. Como a sonda é só informativa, a direção da dúvida
+    /// já não decide nada: a posse é sempre do fecho.
     /// </summary>
-    private static bool ServidorAdbVivo()
+    private static bool? ServidorAdbVivo()
     {
         try
         {
@@ -285,7 +297,7 @@ internal static partial class Program
                 .GetActiveTcpListeners()
                 .Any(listener => listener.Port == 5037);
         }
-        catch { return true; }
+        catch { return null; }
     }
 
     /// <summary>
@@ -297,9 +309,16 @@ internal static partial class Program
     /// partilham a mesma pasta: um servidor mais velho que esta corrida —
     /// resto de um run anterior morto a meio, ou um que estivesse a servir
     /// outra corrida já ativa — fica intacto, e um renascido a meio desta
-    /// corrida (o órfão das 16:01) nasce depois e é fechado. O servidor é
-    /// sem estado e renasce no próximo comando, por isso o abate direto
-    /// chega — e não pode pendurar à espera de um daemon catatónico.
+    /// corrida (o órfão das 16:01) nasce depois e é fechado. Limite aceite
+    /// com o dono: com duas corridas concorrentes da mesma pasta, a mais
+    /// antiga pode fechar um servidor que tenha nascido na mais recente —
+    /// o nascimento não atribui a corrida, só a compara com o arranque.
+    /// Aceite porque corridas concorrentes não são suportadas (já
+    /// interferem pelo config partilhado, pelas provas de foco e pelos
+    /// baselines) e o estrago é benigno: o servidor é sem estado e
+    /// renasce transparentemente no comando seguinte. É essa mesma
+    /// ausência de estado que torna o abate direto suficiente — e ele
+    /// não pode pendurar à espera de um daemon catatónico.
     /// </summary>
     private static void FecharServidorAdbProprio()
     {
