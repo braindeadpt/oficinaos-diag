@@ -194,6 +194,7 @@ public partial class MainWindow : Window
         }
 
         _busy = true; // ticker pausa durante a sessão
+        UpdateAiButtons();
         // O host conta as quedas USB durante a sessão — cruz com o fuel gauge
         // distingue porta/cabo instável de bateria fraca. A contagem é por
         // tentativa e só durante as medições: Begin repõe-a e End desarma-a

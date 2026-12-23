@@ -849,6 +849,8 @@
   "state.ai.battery.desc": "L'analyse IA compare la capacité et la consommation de cet appareil, puis explique la cause en langage simple.",
   "state.ai.storage.title": "Pourquoi manque-t-il d'espace ?",
   "state.ai.storage.desc": "L'analyse IA montre ce qui occupe l'espace et suggère ce qui peut être libéré en sécurité.",
+  "state.ai.general.title": "Résumé et diagnostic par IA",
+  "state.ai.general.desc": "L'analyse IA interprète les résultats de ce rapport et explique l'état général en langage simple.",
   "state.ai.action": "Analyser avec IA",
   "firstrun.title": "Pour quoi allez-vous utiliser Diag ?",
   "firstrun.sub": "Choisissez ce qui vous ressemble le plus. Les écrans s'adaptent, et vous pouvez changer quand vous voulez.",

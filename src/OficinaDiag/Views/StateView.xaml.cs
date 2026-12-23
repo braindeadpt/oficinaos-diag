@@ -204,6 +204,8 @@ public partial class StateView : UserControl
         VersionText.Text = L10n.F("state.footer.version", appVersion);
     }
 
+    public void SetAiEnabled(bool enabled) => AiOffer.IsEnabled = enabled;
+
     private void Repair_Click(object sender, RoutedEventArgs e) =>
         RepairRequested?.Invoke(this, EventArgs.Empty);
 
