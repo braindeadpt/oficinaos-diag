@@ -46,6 +46,7 @@ public partial class MainWindow
         DeviceSelector.IsEnabled = false;
 
         foreach (var b in BusyBlockedButtons()) b.IsEnabled = false;
+        UpdateAiButtons();
     }
 
     /// <summary>

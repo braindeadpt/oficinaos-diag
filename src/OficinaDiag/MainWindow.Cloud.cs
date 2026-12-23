@@ -259,7 +259,7 @@ public partial class MainWindow : Window
 
     private void UpdateAiButtons()
     {
-        var can = _report is not null && !_aiBusy;
+        var can = _report is not null && !_aiBusy && !_busy;
         AiButton.IsEnabled = can;
         MaintenanceAiButton.IsEnabled = can;
         StateScreen.SetAiEnabled(can);

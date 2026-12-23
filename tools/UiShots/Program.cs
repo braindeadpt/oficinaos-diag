@@ -1872,6 +1872,37 @@ internal static partial class Program
             Respirar();
             Verificar("bancada: relatório IA geral ativo na Bancada sem avisos",
                 janelaLimpa.FindName("AiButton") is Button aiLimpo && aiLimpo.Visibility == Visibility.Visible && aiLimpo.IsEnabled);
+
+            // Regressão #139 (_busy): durante um scan, oferta IA e botões IA ficam desativados
+            // e voltam a ficar ativos quando o scan termina.
+            var aiBotaoBusy = janelaLimpa.FindName("AiButton") as Button;
+            var maintAiBotaoBusy = janelaLimpa.FindName("MaintenanceAiButton") as Button;
+            typeof(MainWindow).GetMethod("BeginBusy", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, ["A recolher...", true]);
+            Respirar();
+            var desativadoAoEntrar =
+                Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), false)
+                && ofertaIa?.IsEnabled == false
+                && aiBotaoBusy?.IsEnabled == false
+                && maintAiBotaoBusy?.IsEnabled == false;
+            typeof(MainWindow).GetMethod("UpdateAiButtons", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, null);
+            Respirar();
+            Verificar("bancada: oferta IA e botões IA desativados durante o scan (_busy)",
+                desativadoAoEntrar
+                && Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), false)
+                && ofertaIa?.IsEnabled == false
+                && aiBotaoBusy?.IsEnabled == false
+                && maintAiBotaoBusy?.IsEnabled == false);
+
+            typeof(MainWindow).GetMethod("EndBusy", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, null);
+            Respirar();
+            Verificar("bancada: oferta IA e botões IA ativos no fim do scan",
+                Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), true)
+                && ofertaIa?.IsEnabled == true
+                && aiBotaoBusy?.IsEnabled == true
+                && maintAiBotaoBusy?.IsEnabled == true);
         }
         finally { Fechar(janelaLimpa); }
     }

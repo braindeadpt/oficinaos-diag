@@ -423,6 +423,75 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
+    public void OfertaIaEBotoesIaFicamDesativadosDuranteBusyEAtivosAoSair()
+    {
+        var cloud = Repo.Read("src", "OficinaDiag", "MainWindow.Cloud.cs");
+        var busy = Repo.Read("src", "OficinaDiag", "MainWindow.Busy.cs");
+        var main = Repo.Read("src", "OficinaDiag", "MainWindow.xaml.cs");
+
+        var updateAi = BlocoDoMetodo(cloud, "private void UpdateAiButtons()");
+        Assert.Contains("_report is not null && !_aiBusy && !_busy", updateAi);
+        Assert.Contains("AiButton.IsEnabled = can;", updateAi);
+        Assert.Contains("MaintenanceAiButton.IsEnabled = can;", updateAi);
+        Assert.Contains("StateScreen.SetAiEnabled(can);", updateAi);
+
+        var beginBusy = BlocoDoMetodo(busy, "private void BeginBusy(");
+        var setBusyTrue = beginBusy.IndexOf("_busy = true;", StringComparison.Ordinal);
+        var updateOnEnter = beginBusy.IndexOf("UpdateAiButtons();", StringComparison.Ordinal);
+        Assert.True(setBusyTrue >= 0 && updateOnEnter > setBusyTrue,
+            "BeginBusy tem de chamar UpdateAiButtons() depois de definir _busy = true.");
+
+        var endBusy = BlocoDoMetodo(busy, "private void EndBusy()");
+        var setBusyFalse = endBusy.IndexOf("_busy = false;", StringComparison.Ordinal);
+        var syncOnExit = endBusy.IndexOf("SyncReportButtons();", StringComparison.Ordinal);
+        Assert.True(setBusyFalse >= 0 && syncOnExit > setBusyFalse,
+            "EndBusy tem de chamar SyncReportButtons() depois de definir _busy = false.");
+
+        var syncButtons = BlocoDoMetodo(main, "private void SyncReportButtons()");
+        Assert.Contains("UpdateAiButtons();", syncButtons);
+
+        // Transições diretas de _busy fora de BeginBusy/EndBusy também sincronizam os botões IA.
+        foreach (var ficheiro in new[]
+                 {
+                     "MainWindow.TestBench.cs",
+                     "MainWindow.Perf.cs",
+                     "MainWindow.Maintenance.cs",
+                     "MainWindow.CorujaInstall.cs",
+                 })
+        {
+            var src = Repo.Read("src", "OficinaDiag", ficheiro);
+            var enterIdx = src.IndexOf("_busy = true;", StringComparison.Ordinal);
+            Assert.True(enterIdx >= 0, $"{ficheiro}: esperado _busy = true");
+            var afterEnter = src[enterIdx..Math.Min(src.Length, enterIdx + 120)];
+            Assert.Contains("UpdateAiButtons();", afterEnter);
+
+            var exitIdx = src.IndexOf("_busy = false;", StringComparison.Ordinal);
+            Assert.True(exitIdx >= 0, $"{ficheiro}: esperado _busy = false");
+            var afterExit = src[exitIdx..Math.Min(src.Length, exitIdx + 400)];
+            Assert.True(
+                afterExit.Contains("UpdateAiButtons();", StringComparison.Ordinal)
+                || afterExit.Contains("SyncReportButtons();", StringComparison.Ordinal),
+                $"{ficheiro}: saída de _busy tem de reativar os botões IA");
+        }
+    }
+
+    private static string BlocoDoMetodo(string source, string assinatura)
+    {
+        var start = source.IndexOf(assinatura, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"Método não encontrado: {assinatura}");
+        var open = source.IndexOf('{', start);
+        Assert.True(open >= 0, $"Corpo não encontrado: {assinatura}");
+        var depth = 0;
+        for (var i = open; i < source.Length; i++)
+        {
+            if (source[i] == '{') depth++;
+            else if (source[i] == '}' && --depth == 0)
+                return source[start..(i + 1)];
+        }
+        throw new InvalidOperationException($"Bloco por fechar: {assinatura}");
+    }
+
+    [Fact]
     public void VistaClienteSoExpoeCamposDaListaBranca()
     {
         var permitidas = new[]
