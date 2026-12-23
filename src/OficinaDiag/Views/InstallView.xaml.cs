@@ -108,7 +108,7 @@ public partial class InstallView : UserControl
         TvExpander.Visibility = _plan.TvBox == TvBoxVerdict.NotBox ? Visibility.Collapsed : Visibility.Visible;
         TvExpander.Header = L10n.T("install.tv.title");
         TvDesc.Text = L10n.T("install.tv.desc");
-        TvUnavailable.Text = L10n.T("install.unavailable");
+        TvUnavailable.Text = L10n.T("install.tv.unavailable");
         PaintTvVerdict();
         PaintScreen();
         if (Features.IsVisible) PaintFeatures();
