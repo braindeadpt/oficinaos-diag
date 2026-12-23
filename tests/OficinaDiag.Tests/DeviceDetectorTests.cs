@@ -289,14 +289,14 @@ public sealed class DeviceDetectorTests
     {
         const string output =
             "List of devices attached\r\n" +
-            "R58MA4TCE5M\toffline\r\n" +
+            "R00TEST0001\toffline\r\n" +
             "emulator-5554\tdevice\r\n" +
             "emulator-5556\tunauthorized\r\n";
 
         var found = DeviceDetector.ParseAdbDevices(output);
 
         Assert.Equal(3, found.Count);
-        Assert.Contains(found, d => d.Id == "R58MA4TCE5M!" && d.State == "offline");
+        Assert.Contains(found, d => d.Id == "R00TEST0001!" && d.State == "offline");
         Assert.Contains(found, d => d.Id == "emulator-5554" && d.State == "ready");
         Assert.Contains(found, d => d.Id == "emulator-5556!" && d.State == "unauthorized");
     }
