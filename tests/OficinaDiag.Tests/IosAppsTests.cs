@@ -15,7 +15,7 @@ public sealed class IosAppsTests
     /// <summary>Argumentos finais sem o prefixo -u — comparação com as linhas históricas do ideviceinstaller.</summary>
     private static string ArgsText(DeviceCommand command)
     {
-        var args = DeviceExec.BuildArguments(command, "00008101-0002390A3600801E");
+        var args = DeviceExec.BuildArguments(command, "00008101-CAFEBABEDEADBEEF");
         return string.Join(' ', args.Skip(2));
     }
 
@@ -260,7 +260,7 @@ public sealed class IosAppsTests
         var manager = new IosAppManager((_, args, _, _) =>
             ArgsText(args).Contains("list_all") ? Plist : null);
 
-        var inv = await manager.ListAsync("00008101-0002390A3600801E");
+        var inv = await manager.ListAsync("00008101-CAFEBABEDEADBEEF");
 
         Assert.Null(inv.Error);
         Assert.Equal(3, inv.Apps.Count);
@@ -271,7 +271,7 @@ public sealed class IosAppsTests
     public async Task List_FalhaDoTool_ErrorTool()
     {
         var manager = new IosAppManager((_, _, _, _) => null);
-        var inv = await manager.ListAsync("00008101-0002390A3600801E");
+        var inv = await manager.ListAsync("00008101-CAFEBABEDEADBEEF");
         Assert.Equal("tool", inv.Error);
     }
 
@@ -279,7 +279,7 @@ public sealed class IosAppsTests
     public async Task List_SaidaInvalida_ErrorParse()
     {
         var manager = new IosAppManager((_, _, _, _) => "ERROR: instproxy_browse returned -8");
-        var inv = await manager.ListAsync("00008101-0002390A3600801E");
+        var inv = await manager.ListAsync("00008101-CAFEBABEDEADBEEF");
         Assert.Equal("parse", inv.Error);
     }
 
@@ -287,7 +287,7 @@ public sealed class IosAppsTests
     public async Task List_ArrayVazio_ErrorEmpty()
     {
         var manager = new IosAppManager((_, _, _, _) => PlistVazio);
-        var inv = await manager.ListAsync("00008101-0002390A3600801E");
+        var inv = await manager.ListAsync("00008101-CAFEBABEDEADBEEF");
         Assert.Equal("empty", inv.Error);
     }
 
@@ -313,7 +313,7 @@ public sealed class IosAppsTests
         var manager = new IosAppManager((_, args, _, _) =>
             ArgsText(args).Contains("list_all") ? Plist : null);
 
-        var inv = await manager.ListBoundedAsync("00008101-0002390A3600801E", 5_000);
+        var inv = await manager.ListBoundedAsync("00008101-CAFEBABEDEADBEEF", 5_000);
 
         Assert.Null(inv.Error);
         Assert.Equal(3, inv.Apps.Count);
@@ -333,7 +333,7 @@ public sealed class IosAppsTests
         });
         var sw = System.Diagnostics.Stopwatch.StartNew();
 
-        var inv = await manager.ListBoundedAsync("00008101-0002390A3600801E", 200);
+        var inv = await manager.ListBoundedAsync("00008101-CAFEBABEDEADBEEF", 200);
 
         Assert.Equal("tool", inv.Error);
         Assert.True(sw.ElapsedMilliseconds < 5_000,
@@ -355,7 +355,7 @@ public sealed class IosAppsTests
         });
         using var cts = new CancellationTokenSource();
 
-        var task = manager.ListBoundedAsync("00008101-0002390A3600801E", int.MaxValue, cts.Token);
+        var task = manager.ListBoundedAsync("00008101-CAFEBABEDEADBEEF", int.MaxValue, cts.Token);
         try
         {
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -404,7 +404,7 @@ public sealed class IosAppsTests
     public async Task Uninstall_Utilizador_SucessoVerificado()
     {
         var calls = new List<string>();
-        var r = await FakeDevice(calls).UninstallAsync("00008101-0002390A3600801E", "com.exemplo.app");
+        var r = await FakeDevice(calls).UninstallAsync("00008101-CAFEBABEDEADBEEF", "com.exemplo.app");
 
         Assert.True(r.Ok);
         Assert.Null(r.Error);
@@ -417,7 +417,7 @@ public sealed class IosAppsTests
     public async Task Uninstall_Sistema_RecusadoSemCorrer()
     {
         var calls = new List<string>();
-        var r = await FakeDevice(calls).UninstallAsync("00008101-0002390A3600801E", "com.apple.mobilesafari");
+        var r = await FakeDevice(calls).UninstallAsync("00008101-CAFEBABEDEADBEEF", "com.apple.mobilesafari");
 
         Assert.False(r.Ok);
         Assert.Equal("protected", r.Error);
@@ -428,7 +428,7 @@ public sealed class IosAppsTests
     public async Task Uninstall_AppAusente_Notfound()
     {
         var calls = new List<string>();
-        var r = await FakeDevice(calls).UninstallAsync("00008101-0002390A3600801E", "com.nao.existe.app");
+        var r = await FakeDevice(calls).UninstallAsync("00008101-CAFEBABEDEADBEEF", "com.nao.existe.app");
 
         Assert.False(r.Ok);
         Assert.Equal("notfound", r.Error);
@@ -439,7 +439,7 @@ public sealed class IosAppsTests
     public async Task Uninstall_BundleIdInvalido_InvalidSemCorrer()
     {
         var calls = new List<string>();
-        var r = await FakeDevice(calls).UninstallAsync("00008101-0002390A3600801E", "com.app -U injectado");
+        var r = await FakeDevice(calls).UninstallAsync("00008101-CAFEBABEDEADBEEF", "com.app -U injectado");
 
         Assert.False(r.Ok);
         Assert.Equal("invalid", r.Error);
@@ -457,7 +457,7 @@ public sealed class IosAppsTests
             calls.Add(ArgsText(args));
             return ArgsText(args).StartsWith("-U ", StringComparison.Ordinal) ? "done" : Plist;
         });
-        var r = await manager.UninstallAsync("00008101-0002390A3600801E", "com.exemplo.app");
+        var r = await manager.UninstallAsync("00008101-CAFEBABEDEADBEEF", "com.exemplo.app");
 
         Assert.False(r.Ok);
         Assert.Equal("verify", r.Error);
@@ -472,7 +472,7 @@ public sealed class IosAppsTests
             calls.Add(ArgsText(args));
             return ArgsText(args).StartsWith("-U ", StringComparison.Ordinal) ? null : Plist;
         });
-        var r = await manager.UninstallAsync("00008101-0002390A3600801E", "com.exemplo.app");
+        var r = await manager.UninstallAsync("00008101-CAFEBABEDEADBEEF", "com.exemplo.app");
 
         Assert.False(r.Ok);
         Assert.Equal("tool", r.Error);
@@ -490,7 +490,7 @@ public sealed class IosAppsTests
             listCalls++;
             return listCalls == 1 ? Plist : null; // a relista falha
         });
-        var r = await manager.UninstallAsync("00008101-0002390A3600801E", "com.exemplo.app");
+        var r = await manager.UninstallAsync("00008101-CAFEBABEDEADBEEF", "com.exemplo.app");
 
         Assert.False(r.Ok);
         Assert.Equal("tool", r.Error);

@@ -76,15 +76,30 @@ internal static partial class Program
 
         // A correr — a primeira escrita fica presa no aparelho falso: os
         // passos de leitura já estão ok, o trim corre, o resto espera.
-        Capturar(() => NovaJanelaManutencao(out _, out _, bloquearEscritas: true),
+        AparelhoReceita? aparelhoCorrer = null;
+        Capturar(() =>
+            {
+                var janela = NovaJanelaManutencao(out var ap, out _, bloquearEscritas: true);
+                aparelhoCorrer = ap;
+                return janela;
+            },
             Path.Combine(destino, $"recipe-correr-{tema}.png"), 640, 680,
             ajustar: w =>
             {
                 var vm = VmDe(w);
                 if (!AtePlano(vm, $"recipe-correr-{tema}")) return;
                 _ = vm.StartAsync();
+                // Convergência exata, não timing: enquanto a escrita está presa
+                // o motor não emite mais evento nenhum, e o StepStarted do passo
+                // preso — o último da fila — já foi publicado quando o gate fecha.
+                // Esperar por qualquer IsRunning disparava no PRIMEIRO passo a
+                // correr e capturava um estado intermédio ao acaso — era essa a
+                // variação de pixéis que deitava a comparação abaixo.
+                Verificar($"recipe-correr-{tema}: a escrita fica presa no aparelho falso",
+                    Esperar(() => aparelhoCorrer!.EscritaPresa, 5000));
+                Respirar();
                 Verificar($"recipe-correr-{tema}: há um passo a correr",
-                    Esperar(() => vm.StepRows.Any(r => r.IsRunning), 5000));
+                    vm.StepRows.Any(r => r.IsRunning));
                 // o fecho a meio pergunta — o respondedor nativo responde Sim.
                 _ = ResponderMessageBox("sim");
             });
@@ -389,6 +404,9 @@ internal static partial class Program
         private int _leituraPresa;
         public bool BloquearLeituras { get; init; }
         public bool LeituraPresa => Volatile.Read(ref _leituraPresa) == 1;
+        /// <summary>A primeira escrita está presa no gate — o motor não emite
+        /// mais evento nenhum até ser libertada.</summary>
+        public bool EscritaPresa => Volatile.Read(ref _escritaPresa) == 1;
         public void LibertarLeitura()
         {
             if (_leitura.CurrentCount == 0) _leitura.Release();

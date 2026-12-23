@@ -11,7 +11,7 @@ diferença > 16, para o anti-aliasing não contar). A diferença fica em
 ## Atualizar os baselines
 
 Os baselines só se atualizam a partir do artefacto `ui-shots` do runner Windows
-do CI. Não uses capturas locais nem `tools/atualizar-baselines-ui.ps1` como
+do CI. Não uses capturas locais como
 fonte: Windows 11 e Windows Server 2022 escolhem fontes/métricas diferentes e o
 baseline volta a falhar no CI.
 

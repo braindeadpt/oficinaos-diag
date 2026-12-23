@@ -246,6 +246,7 @@ public sealed class DeviceDetector : IDisposable
         {
             var id = m.Groups[1].Value;
             var state = m.Groups[2].Value;
+            if (IsOfflineEmulator(id, state)) continue;
             found.Add(state switch
             {
                 "device" => new DetectedDevice(DeviceKind.Android, id, "Android"),
@@ -261,6 +262,16 @@ public sealed class DeviceDetector : IDisposable
         }
         return found;
     }
+
+    /// <summary>
+    /// No Windows o servidor ADB sonda portas locais 5555..5585 e devolve
+    /// `emulator-5554 offline` sempre que outro processo local ocupa uma porta.
+    /// Um emulador offline não é um telemóvel ligado; aparelhos físicos offline
+    /// e emuladores ativos (device/unauthorized) mantêm-se visíveis.
+    /// </summary>
+    private static bool IsOfflineEmulator(string id, string state) =>
+        state.Equals("offline", StringComparison.OrdinalIgnoreCase)
+        && id.StartsWith("emulator-", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Snapshot do último polling — alimenta o seletor multi-dispositivo.</summary>
     public IReadOnlyList<DetectedDevice> ConnectedDevices

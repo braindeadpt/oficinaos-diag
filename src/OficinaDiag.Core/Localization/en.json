@@ -849,6 +849,8 @@
   "state.ai.battery.desc": "AI analysis compares this device's capacity and power use, then explains the cause in plain language.",
   "state.ai.storage.title": "Why is it out of space?",
   "state.ai.storage.desc": "AI analysis shows what is using space and suggests what can be freed safely.",
+  "state.ai.general.title": "Summary and diagnosis with AI",
+  "state.ai.general.desc": "AI analysis interprets the results of this report and explains the overall status in plain language.",
   "state.ai.action": "Analyze with AI",
   "firstrun.title": "What will you use Diag for?",
   "firstrun.sub": "Choose what sounds most like you. The screens adapt, and you can change it whenever you want.",
