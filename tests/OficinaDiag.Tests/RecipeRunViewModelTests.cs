@@ -376,40 +376,75 @@ public sealed class RecipeRunViewModelTests
         using var harness = new Harness();
         harness.BlockWrites = true;
         harness.BlockReads = true;
-        var vm = NewVm(harness, RecipeLoader.Load(PnrDepoisManifest));
+        var vm = SemContexto(() => NewVm(harness, RecipeLoader.Load(PnrDepoisManifest)));
         await vm.InitializeAsync();
         Assert.Equal(RecipeRunViewState.Plan, vm.State);
         // antes do ponto sem retorno: parar desfaz o que foi feito
         Assert.Equal(L10n.T("recipe.stop.undo"), vm.StopText);
 
-        var run = vm.StartAsync();
-        // Cada fase tem o SEU orçamento: um deadline único desde o arranque
-        // fazia a convergência final herdar o tempo já gasto na confirmação
-        // — sob carga (CI) a prova falhava sem nada estar errado.
-        var deadline = Environment.TickCount64 + 8000;
-        while (!vm.HasPendingConfirmation && Environment.TickCount64 < deadline)
-            await Task.Delay(20);
+        // Sem contexto de sincronização no construtor e no arranque: o VM
+        // captura-o nos dois sítios e, sem ele, os eventos do motor deixam de
+        // depender da bomba de mensagens do xunit — era ela que, sob a carga
+        // da suite completa no CI, atrasava a entrega além de qualquer
+        // deadline de relógio sem nada estar errado no produto.
+        var run = SemContexto(() => vm.StartAsync());
+        await AteQue(vm, () => vm.HasPendingConfirmation);
         vm.ResolveConfirmation(true);
         harness.ReleaseWrites(); // o destrutivo completa — PNR atravessado
         // a execucao continua na leitura bloqueada — ja nao ha reversao
-        // automatica: o botao e so «Parar»
-        deadline = Environment.TickCount64 + 8000;
-        while (harness.ReadStarted == 0 && Environment.TickCount64 < deadline)
-            await Task.Delay(20);
+        // automatica: o botao e so «Parar». A espera é acordada pelos eventos
+        // do próprio VM — convergência real em vez de deadline de relógio.
+        await AteQue(vm, () => vm.StopText == L10n.T("recipe.stop"));
+        await harness.LeituraArrancou.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(1, harness.ReadStarted);
-        // a entrega dos eventos do motor e assincrona — a prova espera a
-        // convergencia em vez de assumir a ordem de chegada
-        var convergiu = false;
-        deadline = Environment.TickCount64 + 8000;
-        while (Environment.TickCount64 < deadline)
-        {
-            if (vm.StopText == L10n.T("recipe.stop")) { convergiu = true; break; }
-            await Task.Delay(20);
-        }
-        Assert.True(convergiu, "o texto devia convergir para «Parar» depois do PNR");
 
         harness.ReleaseReads();
         try { await run; } catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Corre a ação sem contexto de sincronização — o VM e o
+    /// <c>Progress&lt;T&gt;</c> capturam-no à nascença; com null as
+    /// atualizações deixam de passar pela bomba do xunit.</summary>
+    private static T SemContexto<T>(Func<T> acao)
+    {
+        var anterior = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try { return acao(); }
+        finally { SynchronizationContext.SetSynchronizationContext(anterior); }
+    }
+
+    /// <summary>
+    /// Espera que a condição se torne verdadeira, acordado pelos PropertyChanged
+    /// do VM e das linhas de passos — sem polling nem relógio de parede na via de
+    /// sincronização. O backstop de 30 s existe só para um hang não virar espera
+    /// infinita; em condições normais a condição cumpre-se em milissegundos.
+    /// </summary>
+    private static async Task AteQue(RecipeRunViewModel vm, Func<bool> condicao)
+    {
+        if (condicao()) return;
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Handler(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (condicao()) tcs.TrySetResult();
+        }
+        vm.PropertyChanged += Handler;
+        foreach (var row in vm.StepRows) row.PropertyChanged += Handler;
+        try
+        {
+            if (condicao()) return;
+            using var backstop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var registo = backstop.Token.Register(() => tcs.TrySetCanceled());
+            try { await tcs.Task; }
+            catch (OperationCanceledException)
+            {
+                throw new TimeoutException("AteQue: a condição não convergiu em 30 s");
+            }
+        }
+        finally
+        {
+            vm.PropertyChanged -= Handler;
+            foreach (var row in vm.StepRows) row.PropertyChanged -= Handler;
+        }
     }
 
     private static RecipeRunViewModel NewVm(Harness harness, Recipe recipe, FakeUi? ui = null,
@@ -439,6 +474,7 @@ public sealed class RecipeRunViewModelTests
         private int _memReads;
         private readonly SemaphoreSlim _readGate = new(0, 1);
         private int _readStarted;
+        private readonly TaskCompletionSource _readStartedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Harness()
         {
@@ -465,6 +501,9 @@ public sealed class RecipeRunViewModelTests
         public int WriteStarted => _writeStarted;
         public bool BlockReads { get; set; }
         public int ReadStarted => _readStarted;
+        /// <summary>Completa quando a primeira leitura arranca no aparelho falso —
+        /// sinal direto em vez de polling do contador.</summary>
+        public Task LeituraArrancou => _readStartedTcs.Task;
         public void ReleaseReads() => _readGate.Release();
 
         public void ReleaseWrites() => _writeGate.Release();
@@ -482,6 +521,7 @@ public sealed class RecipeRunViewModelTests
             if (BlockReads && line.Contains("ro.teste.lento", StringComparison.Ordinal))
             {
                 Interlocked.Increment(ref _readStarted);
+                _readStartedTcs.TrySetResult();
                 _readGate.Wait(ct);
             }
             string stdout = "";
