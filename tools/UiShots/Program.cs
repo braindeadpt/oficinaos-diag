@@ -59,8 +59,13 @@ internal static partial class Program
     // `Corpo`. O vigia só dispara se ele não fechar nada (mutante) — é isso
     // que distingue «fechou o `Shutdown`» de «o harness fechou-se sozinho».
     private static volatile bool _terminouPorProducao;
-    private static volatile bool _servidorAdbPreExistente;
     private static volatile bool _fimForcado;
+
+    // O instante em que esta corrida arrancou — metade do critério de posse
+    // do servidor adb no fecho (a outra metade é o caminho): um servidor
+    // mais velho que a corrida não é desta corrida, mesmo que o binário
+    // seja o mesmo (resto de um run anterior morto a meio, por exemplo).
+    private static readonly DateTime _inicioDaCorrida = DateTime.Now;
 
     private static readonly MethodInfo OnClickDeBotao =
         typeof(ButtonBase).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -151,18 +156,29 @@ internal static partial class Program
         Directory.CreateDirectory(destino);
         // O servidor adb é um singleton na porta 5037 que qualquer comando
         // arranca sozinho — e fica vivo depois de a app fechar (foi o adb
-        // órfão que o dono apanhou de madrugada). A sonda é TCP puro, que
-        // não arranca daemon nenhum: se a porta já respondia antes do
-        // harness, o servidor não é deste run e fica intacto no fim.
+        // órfão que o dono apanhou de madrugada). A sonda do arranque é só
+        // informativa: a posse decide-se no fecho, pelo caminho completo do
+        // executável e pelo nascimento do processo — porque um servidor
+        // pré-existente pode morrer a meio do run e o cliente do harness
+        // faz nascer outro a partir do binário desta pasta, e esse sim é
+        // nosso (foi o órfão das 16:01: a sonda binária escondia-o).
         // O fecho regista-se no ProcessExit e não depois do app.Run(): o
         // vigia mata um harness pendurado com Environment.Exit, que salta
         // por cima de qualquer código do Main — e é exatamente o run
         // pendurado que não pode deixar o daemon órfão para trás.
-        _servidorAdbPreExistente = ServidorAdbVivo();
-        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        switch (ServidorAdbVivo())
         {
-            if (!_servidorAdbPreExistente) FecharServidorAdbProprio();
-        };
+            case true:
+                Console.WriteLine("  - sonda: existia um servidor adb na 5037 no arranque (informativo — a posse decide-se no fecho)");
+                break;
+            case false:
+                Console.WriteLine("  - sonda: não existia servidor adb na 5037 no arranque (informativo — a posse decide-se no fecho)");
+                break;
+            default:
+                Console.WriteLine("  - sonda: não foi possível saber se existia servidor adb na 5037 (informativo — a posse decide-se no fecho)");
+                break;
+        }
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => FecharServidorAdbProprio();
         _provas = Path.Combine(destino, "provas.txt");
         try { File.Delete(_provas); } catch { }
         File.WriteAllText(_provas, "");
@@ -267,11 +283,13 @@ internal static partial class Program
     /// quando o Wait expirava: a exceção ressurgia no finalizador como
     /// «I/O operation aborted» e reprovava a verificação do log. Ler a
     /// tabela de listeners não cria tarefa nenhuma e não arranca daemon,
-    /// ao contrário de qualquer comando adb. Na dúvida (a consulta falhar)
-    /// assume-se que o servidor já existia — o pior caso é deixar um
-    /// órfão, nunca matar um servidor alheio.
+    /// ao contrário de qualquer comando adb. O resultado é tri-estado:
+    /// «existia», «não existia» e «não foi possível saber» (a consulta
+    /// falhou) — o log do arranque distingue os três em vez de afirmar
+    /// o que não sabe. Como a sonda é só informativa, a direção da dúvida
+    /// já não decide nada: a posse é sempre do fecho.
     /// </summary>
-    private static bool ServidorAdbVivo()
+    private static bool? ServidorAdbVivo()
     {
         try
         {
@@ -279,15 +297,28 @@ internal static partial class Program
                 .GetActiveTcpListeners()
                 .Any(listener => listener.Port == 5037);
         }
-        catch { return true; }
+        catch { return null; }
     }
 
     /// <summary>
-    /// Mata só os adb.exe do platform-tools deste build — o critério de
-    /// posse da recuperação de produção: na dúvida (caminho ilegível,
-    /// processo alheio de outro software) não se mata nada. O servidor é
-    /// sem estado e renasce no próximo comando, por isso o abate direto
-    /// chega — e não pode pendurar à espera de um daemon catatónico.
+    /// Mata só os adb.exe que são desta corrida — dois testes, nunca o nome
+    /// sozinho: o caminho completo do executável tem de ser o platform-tools
+    /// desta pasta (nem o adb do Android Studio/scrcpy/OficinaDiag instalado
+    /// nem o de outro build) e o processo tem de ter nascido depois de a
+    /// corrida arrancar. O nascimento é o que distingue corridas que
+    /// partilham a mesma pasta: um servidor mais velho que esta corrida —
+    /// resto de um run anterior morto a meio, ou um que estivesse a servir
+    /// outra corrida já ativa — fica intacto, e um renascido a meio desta
+    /// corrida (o órfão das 16:01) nasce depois e é fechado. Limite aceite
+    /// com o dono: com duas corridas concorrentes da mesma pasta, a mais
+    /// antiga pode fechar um servidor que tenha nascido na mais recente —
+    /// o nascimento não atribui a corrida, só a compara com o arranque.
+    /// Aceite porque corridas concorrentes não são suportadas (já
+    /// interferem pelo config partilhado, pelas provas de foco e pelos
+    /// baselines) e o estrago é benigno: o servidor é sem estado e
+    /// renasce transparentemente no comando seguinte. É essa mesma
+    /// ausência de estado que torna o abate direto suficiente — e ele
+    /// não pode pendurar à espera de um daemon catatónico.
     /// </summary>
     private static void FecharServidorAdbProprio()
     {
@@ -308,8 +339,13 @@ internal static partial class Program
                 if (path is null
                     || !string.Equals(Path.GetFullPath(path), nosso, StringComparison.OrdinalIgnoreCase))
                     continue;
-                p.Kill(entireProcessTree: true);
-                fechado = true;
+                // Um nascimento ilegível lança e cai no catch — na dúvida
+                // não se mata nada, como no critério do caminho.
+                if (p.StartTime > _inicioDaCorrida)
+                {
+                    p.Kill(entireProcessTree: true);
+                    fechado = true;
+                }
             }
             catch { /* o processo saiu entre a enumeração e a leitura — ignora */ }
             finally { p.Dispose(); }
