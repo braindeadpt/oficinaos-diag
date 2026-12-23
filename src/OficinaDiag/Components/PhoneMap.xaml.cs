@@ -88,12 +88,27 @@ public partial class PhoneMap : UserControl
         DisplayValue.Text = !reading ? "USB" : percent is { } value ? $"{value:0} %" : L10n.T("ux.analyse");
         DisplayCaption.Text = label;
         if (woke) PlayWake();
+        else if (!connected) StopWake();
 
         var changed = reading != _reading || receiving != _receiving;
         _reading = reading;
         _receiving = receiving;
         changed |= SetLevel(reading ? percent ?? _level : null);
         if (changed) UpdateLoops();
+    }
+
+    private int _wake;
+
+    /// <summary>O pulso sem animação: lido a meio de uma, o destino ficava errado.</summary>
+    private double PulseOpacity => (double)Pulse.GetAnimationBaseValue(OpacityProperty);
+
+    /// <summary>O cabo saiu a meio: o ecrã apaga-se logo, sem acabar de acordar.</summary>
+    private void StopWake()
+    {
+        _wake++;
+        Motion.Stop(Nudge, TranslateTransform.YProperty);
+        foreach (var part in new UIElement[] { Sleep, Glass, Pulse, Readout }) Motion.Stop(part, OpacityProperty);
+        Motion.Stop(Pulse, Shape.StrokeDashOffsetProperty);
     }
 
     /// <summary>A ficha entra, o telemóvel cede um nada e o ecrã acorda.</summary>
@@ -107,15 +122,16 @@ public partial class PhoneMap : UserControl
         nudge.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(plugged + 280)), Motion.InOut));
         Nudge.BeginAnimation(TranslateTransform.YProperty, nudge);
 
+        var wake = ++_wake;
         Sleep.Visibility = Visibility.Visible;
         Motion.Play(Sleep, OpacityProperty, 1, 0, 420, plugged, done: () =>
         {
-            // Se entretanto o cabo saiu, o ecrã fica apagado.
-            if (_connected) Sleep.Visibility = Visibility.Collapsed;
+            // Se entretanto o cabo saiu, mesmo que já tenha voltado, manda a ligação mais recente.
+            if (wake == _wake) Sleep.Visibility = Visibility.Collapsed;
         });
         Motion.Play(Glass, OpacityProperty, 0.35, 1, 420, plugged);
         Motion.Play(Pulse, Shape.StrokeDashOffsetProperty, 84, 0, 700, plugged + 180, Motion.InOut);
-        Motion.Play(Pulse, OpacityProperty, 0, Pulse.Opacity, 80, plugged + 180);
+        Motion.Play(Pulse, OpacityProperty, 0, PulseOpacity, 80, plugged + 180);
         Motion.Play(Readout, OpacityProperty, 0, 1, 300, plugged + 240);
     }
 
@@ -245,8 +261,8 @@ public partial class PhoneMap : UserControl
             Scale(marker, 0.2, 1, 340, start + 260, Motion.Pop);
             Ring(marker, "SuccessTextBrush", start + 260);
         }
-        Motion.Play(IrregularPulse, OpacityProperty, Pulse.Opacity, 0, 420, start, Motion.InOut);
-        Motion.Play(Pulse, OpacityProperty, 0, Pulse.Opacity, 420, start + 200, Motion.InOut);
+        Motion.Play(IrregularPulse, OpacityProperty, PulseOpacity, 0, 420, start, Motion.InOut);
+        Motion.Play(Pulse, OpacityProperty, 0, PulseOpacity, 420, start + 200, Motion.InOut);
     }
 
     private static void Scale(UIElement element, double from, double to, double ms, double delay, IEasingFunction? ease = null)

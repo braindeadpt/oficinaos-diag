@@ -184,6 +184,13 @@ internal static partial class Program
                 inicio.SetDevice(null, false);
                 Verificar($"animação ({modo}): ao desligar o ecrã apaga-se", apagado.IsVisible && ficha.Y > 20);
 
+                inicio.SetDevice("Samsung Galaxy S21", true);
+                Passar(ligadas ? 500 : 60);
+                inicio.SetDevice(null, false);
+                Verificar($"animação ({modo}): tirar o cabo a meio apaga logo o ecrã",
+                    apagado.IsVisible && apagado.Opacity == 1 && !apagado.HasAnimatedProperties
+                    && Peca<UIElement>(telemovel, "Glass").Opacity < 0.4);
+
                 inicio.ShowScanProgress(Leitura(20));
                 Passar(60);
                 Verificar($"animação ({modo}): a luz corre no cabo durante a leitura", luzes.IsVisible == ligadas);
