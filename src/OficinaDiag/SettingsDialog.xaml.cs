@@ -159,12 +159,10 @@ public partial class SettingsDialog : Window
     private void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
         if (_history is null) return;
-        if (MessageBox.Show(DialogOwner, L10n.T("set.hist.confirm"), Title,
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!AppConfirmDialog.Confirm(DialogOwner, L10n.T("set.hist.confirm"), Title, warning: true))
             return;
         _history.ClearAll();
-        MessageBox.Show(DialogOwner, L10n.T("set.hist.cleared"), Title,
-            MessageBoxButton.OK, MessageBoxImage.Information);
+        AppConfirmDialog.Info(DialogOwner, L10n.T("set.hist.cleared"), Title);
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
@@ -181,8 +179,7 @@ public partial class SettingsDialog : Window
             {
                 AdvancedSection.IsExpanded = true;
                 CloudBox.Focus();
-                MessageBox.Show(DialogOwner, L10n.T("set.err.url"),
-                    Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppConfirmDialog.Info(DialogOwner, L10n.T("set.err.url"), Title, warning: true);
                 return;
             }
             // http:// para a Internet envia o token Pro e dados do cliente em
@@ -192,8 +189,7 @@ public partial class SettingsDialog : Window
             {
                 AdvancedSection.IsExpanded = true;
                 CloudBox.Focus();
-                MessageBox.Show(DialogOwner, L10n.T("set.warn.http"), Title,
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                AppConfirmDialog.Info(DialogOwner, L10n.T("set.warn.http"), Title, warning: true);
                 return;
             }
             validatedUrl = url;
@@ -206,8 +202,7 @@ public partial class SettingsDialog : Window
         // total sobre a loja.
         if (!string.IsNullOrEmpty(pasted) && !IntakeRules.IsPairingCode(pasted))
         {
-            MessageBox.Show(DialogOwner, L10n.T("set.token.codeonly"), Title,
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppConfirmDialog.Info(DialogOwner, L10n.T("set.token.codeonly"), Title, warning: true);
             return;
         }
 
@@ -230,8 +225,7 @@ public partial class SettingsDialog : Window
                 if (_closing || (!_embedded && !IsLoaded)) return;
                 if (!ok)
                 {
-                    MessageBox.Show(DialogOwner, err, Title,
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AppConfirmDialog.Info(DialogOwner, err, Title, warning: true);
                     return;
                 }
                 token = t;
@@ -264,11 +258,9 @@ public partial class SettingsDialog : Window
         if (shop is not null) _config.PairedShopName = shop;
 
         // O aviso de emparelhamento abre ANTES de fechar: depois de
-        // DialogResult = true a janela já não é dona de um MessageBox (o
-        // utilizador via-o sem contexto, ou nem o via).
+        // DialogResult = true a janela já não é dona do diálogo modal.
         if (shop is not null)
-            MessageBox.Show(DialogOwner, L10n.F("set.paired", shop), Title,
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            AppConfirmDialog.Info(DialogOwner, L10n.F("set.paired", shop), Title);
 
         Finish(true);
     }

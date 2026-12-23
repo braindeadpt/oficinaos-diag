@@ -129,6 +129,8 @@
                                                 Click="Service_Click" Margin="0,0,8,6"/>
                                         <Button Style="{DynamicResource TermButton}" x:Name="ChecklistButton"
                                                 Click="Checklist_Click" Margin="0,0,8,6"/>
+                                        <Button Style="{DynamicResource TermButton}" x:Name="AiButton"
+                                                Click="Ai_Click" IsEnabled="False" Margin="0,0,8,6"/>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>

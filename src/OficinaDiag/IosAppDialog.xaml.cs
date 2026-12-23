@@ -1,10 +1,7 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using OficinaDiag.Devices;
-using OficinaDiag.Ui;
 
 namespace OficinaDiag;
 
@@ -36,46 +33,6 @@ public sealed partial class IosAppDialog : Window
     private static readonly string[] FilterModes = ["all", "user", "system"];
     private static readonly string[] SortModes = ["bundle", "kind", "version", "size", "note"];
 
-    private const uint MonitorDefaultToNearest = 2;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RectNativo { public int Left, Top, Right, Bottom; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo
-    {
-        public int cbSize;
-        public RectNativo rcMonitor;
-        public RectNativo rcWork;
-        public uint dwFlags;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
-
-    [DllImport("user32.dll")]
-    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
-
-    private (double Width, double Height) WorkAreaDoMonitor()
-    {
-        var wa = SystemParameters.WorkArea;
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return (wa.Width, wa.Height);
-            var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
-            if (!GetMonitorInfo(MonitorFromWindow(hwnd, MonitorDefaultToNearest), ref info))
-                return (wa.Width, wa.Height);
-            var escala = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            if (!(escala > 0)) escala = 1.0;
-            var dpi = 96 * escala;
-            var r = info.rcWork;
-            return (WindowFit.ParaDip(r.Right - r.Left, dpi),
-                WindowFit.ParaDip(r.Bottom - r.Top, dpi));
-        }
-        catch { return (wa.Width, wa.Height); }
-    }
-
     public IosAppDialog(IosAppManager manager, string udid, string deviceLabel)
     {
         InitializeComponent();
@@ -86,7 +43,7 @@ public sealed partial class IosAppDialog : Window
         // secundário mais pequeno que o principal não pode ficar de fora.
         Loaded += (_, _) =>
         {
-            var (w, h) = WorkAreaDoMonitor();
+            var (w, h) = WindowMonitorHelper.GetWorkAreaSize(this);
             MaxWidth = Math.Min(MaxWidth, w);
             MaxHeight = Math.Min(MaxHeight, h);
             MinWidth = Math.Min(MinWidth, MaxWidth);
@@ -265,8 +222,7 @@ public sealed partial class IosAppDialog : Window
     {
         var row = _selected;
         if (row is null || !row.Entry.CanUninstall) return;
-        if (MessageBox.Show(this, L10n.F("iosapps.confirm.uninstall", row.BundleId), Title,
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!AppConfirmDialog.Confirm(this, L10n.F("iosapps.confirm.uninstall", row.BundleId), Title, warning: true))
             return;
 
         _running = true;

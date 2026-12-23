@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -62,32 +63,56 @@ public sealed class L10nTests
             "chaves do checklist por zonas sem tradução: " + string.Join(", ", faltam));
     }
 
+    [Fact]
+    public void FicheirosJsonDeTraducaoExistemSemChavesDuplicadas()
+    {
+        foreach (var lang in L10n.Languages)
+        {
+            var caminho = Repo.Path("src", "OficinaDiag.Core", "Localization", $"{lang}.json");
+            Assert.True(File.Exists(caminho), $"ficheiro de tradução em falta: {caminho}");
+
+            var bytes = File.ReadAllBytes(caminho);
+            var reader = new Utf8JsonReader(bytes);
+            Assert.True(reader.Read());
+            Assert.Equal(JsonTokenType.StartObject, reader.TokenType);
+
+            var vistas = new HashSet<string>(StringComparer.Ordinal);
+            var duplicadas = new List<string>();
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+            {
+                Assert.Equal(JsonTokenType.PropertyName, reader.TokenType);
+                var chave = reader.GetString()!;
+                if (!vistas.Add(chave))
+                    duplicadas.Add(chave);
+                Assert.True(reader.Read());
+                Assert.Equal(JsonTokenType.String, reader.TokenType);
+            }
+            Assert.NotEmpty(vistas);
+            Assert.Empty(duplicadas);
+        }
+    }
+
     /// <summary>
     /// Decisão do dono: o Diag trata a pessoa por «você». Os imperativos de
-    /// «tu» são fáceis de reintroduzir porque vários coincidem com a 3ª pessoa
-    /// («liga», «usa», «toca»); este teste lê o dicionário PT no fonte e falha
+    /// «tu» são fáceis de reintrozir porque vários coincidem com a 3ª pessoa
+    /// («liga», «usa», «toca»); este teste lê o dicionário PT embutido e falha
     /// nas formas mais comuns quando aparecem como instrução.
     /// </summary>
     [Fact]
     public void PtNaoUsaImperativosDeTu()
     {
-        var fonte = File.ReadAllText(Repo.Path("src", "OficinaDiag.Core", "L10n.cs"));
-        var inicio = fonte.IndexOf("[\"pt\"] = new()", StringComparison.Ordinal);
-        var fim = fonte.IndexOf("[\"en\"] = new()", StringComparison.Ordinal);
-        Assert.True(inicio >= 0 && fim > inicio, "secção PT do L10n não encontrada");
-        var pt = fonte[inicio..fim];
+        var caminho = Repo.Path("src", "OficinaDiag.Core", "Localization", "pt.json");
+        Assert.True(File.Exists(caminho), "ficheiro PT do L10n não encontrado");
+        var pt = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(caminho));
+        Assert.NotNull(pt);
+        Assert.NotEmpty(pt);
 
-        var entrada = new Regex("\\[\"(?<key>[^\"]+)\"\\]\\s*=\\s*\"(?<val>(?:\\\\.|[^\"\\\\])*)\"");
         var falhas = new List<string>();
-        foreach (Match m in entrada.Matches(pt))
+        foreach (var (chave, valor) in pt)
         {
-            var valor = m.Groups["val"].Value
-                .Replace("\\n", "\n", StringComparison.Ordinal)
-                .Replace("\\\"", "\"", StringComparison.Ordinal)
-                .Replace("\\\\", "\\", StringComparison.Ordinal);
             foreach (var (nome, padrao) in ImperativosTu)
                 if (padrao.IsMatch(valor))
-                    falhas.Add($"{m.Groups["key"].Value}: {nome}");
+                    falhas.Add($"{chave}: {nome}");
         }
 
         Assert.True(falhas.Count == 0,

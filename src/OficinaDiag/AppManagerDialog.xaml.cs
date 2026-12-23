@@ -1,11 +1,8 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
-using OficinaDiag.Ui;
 
 namespace OficinaDiag;
 
@@ -32,46 +29,6 @@ public sealed partial class AppManagerDialog : Window
     private static readonly string[] FilterModes = ["all", "user", "system", "disabled", "uninstalled"];
     private static readonly string[] SortModes = ["package", "kind", "state", "installer", "protection"];
 
-    private const uint MonitorDefaultToNearest = 2;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RectNativo { public int Left, Top, Right, Bottom; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo
-    {
-        public int cbSize;
-        public RectNativo rcMonitor;
-        public RectNativo rcWork;
-        public uint dwFlags;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
-
-    [DllImport("user32.dll")]
-    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
-
-    private (double Width, double Height) WorkAreaDoMonitor()
-    {
-        var wa = SystemParameters.WorkArea;
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return (wa.Width, wa.Height);
-            var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
-            if (!GetMonitorInfo(MonitorFromWindow(hwnd, MonitorDefaultToNearest), ref info))
-                return (wa.Width, wa.Height);
-            var escala = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            if (!(escala > 0)) escala = 1.0;
-            var dpi = 96 * escala;
-            var r = info.rcWork;
-            return (WindowFit.ParaDip(r.Right - r.Left, dpi),
-                WindowFit.ParaDip(r.Bottom - r.Top, dpi));
-        }
-        catch { return (wa.Width, wa.Height); }
-    }
-
     public AppManagerDialog(AndroidAppManager manager, string serial, string deviceLabel)
     {
         InitializeComponent();
@@ -82,7 +39,7 @@ public sealed partial class AppManagerDialog : Window
         // secundário mais pequeno que o principal não pode ficar de fora.
         Loaded += (_, _) =>
         {
-            var (w, h) = WorkAreaDoMonitor();
+            var (w, h) = WindowMonitorHelper.GetWorkAreaSize(this);
             MaxWidth = Math.Min(MaxWidth, w);
             MaxHeight = Math.Min(MaxHeight, h);
             MinWidth = Math.Min(MinWidth, MaxWidth);
@@ -273,8 +230,7 @@ public sealed partial class AppManagerDialog : Window
         var row = _selected;
         var action = row?.Actions.FirstOrDefault(a => AndroidAppRules.KindOf(a) == kind);
         if (row is null || action is null) return;
-        if (MessageBox.Show(this, ConfirmText(kind, row), Title,
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (!AppConfirmDialog.Confirm(this, ConfirmText(kind, row), Title, warning: true))
             return;
 
         _running = true;
@@ -311,8 +267,7 @@ public sealed partial class AppManagerDialog : Window
     {
         var undo = _lastUndo;
         if (undo is null) return;
-        if (MessageBox.Show(this, L10n.F("apps.confirm.undo", AndroidAppRules.PackageOf(undo)), Title,
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!AppConfirmDialog.Confirm(this, L10n.F("apps.confirm.undo", AndroidAppRules.PackageOf(undo)), Title))
             return;
 
         _running = true;

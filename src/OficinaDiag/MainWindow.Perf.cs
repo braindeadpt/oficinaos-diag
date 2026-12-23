@@ -165,6 +165,7 @@ public partial class MainWindow : Window
         }
 
         _busy = true; // ticker pausa durante a sessão
+        UpdateAiButtons();
         // Quedas USB na janela do perfil — mesmo contador do SCAN+.
         var drops = new UsbDropCounter(d.Id);
         void OnDrop(DetectedDevice dd) => drops.OnDeviceDetached(dd.Id);

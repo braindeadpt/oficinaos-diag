@@ -172,8 +172,8 @@ public sealed partial class ChecklistDialog : Window
         // MaxLength trava a escrita, mas notas antigas (histórico) podem vir maiores.
         if (!Cloud.IntakeRules.NotesWithinLimit(notes))
         {
-            MessageBox.Show(this, L10n.F("err.notes.long", Cloud.IntakeRules.NotesMaxLength),
-                L10n.T("chk.title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppConfirmDialog.Info(this, L10n.F("err.notes.long", Cloud.IntakeRules.NotesMaxLength),
+                L10n.T("chk.title"), warning: true);
             return;
         }
         _report.Notes = notes;

@@ -86,11 +86,9 @@ Notas:
 
 - Se o CI passa, os baselines já batem certo — não precisas de fazer
   nada (e num run automático verde nem há artifact publicado).
-- **`tools/atualizar-baselines-ui.ps1` NUNCA é o caminho para atualizar
-  baselines**: corre o harness local (que produz renders diferentes do
-  CI em Win11) e, se correr sem falhas, **apaga os baselines
-  versionados e substitui-os pelos renders locais** — exatamente o que
-  não queremos commitar.
+- **Nunca copies capturas locais para `tools/UiShots/baselines/`**: o
+  harness local em Windows 11 produz métricas diferentes das do runner
+  `windows-2022` do CI.
 - Para **iterar** no harness sem tocar nos baselines, corre-o
   diretamente para uma pasta de saída separada (o `--baselines`
   compara mas não escreve nada lá). **Limpa a pasta de saída antes de
@@ -102,23 +100,14 @@ Notas:
   dotnet run --project tools/UiShots/UiShots.csproj -c Release -- out\ui-shots-local --baselines tools/UiShots/baselines
   ```
 
-- Se já executaste o script por engano, `git checkout --` **não chega**:
-  ele restaura os PNGs rastreados mas não apaga os PNGs novos que o
-  script copiou (untracked) nem desfaz o que já foi `git add`. Como o
-  script **só toca em `*.png`**, o restauro seguro também é — repor a
-  pasta inteira apagaria trabalho local que o script não alterou
-  (README, PNGs novos por commitar):
+- Se alteraste ou copiaste PNGs locais por engano para `tools/UiShots/baselines/`,
+  repõe apenas os `*.png` sem apagar o README:
 
   ```powershell
   git status -- tools/UiShots/baselines/   # inspeção primeiro
-  # repõe SÓ os PNGs rastreados (README e outros ficheiros ficam intactos)
   git restore --source=HEAD --staged --worktree -- ":(glob)tools/UiShots/baselines/*.png"
-  # remove SÓ os PNGs não rastreados que o script copiou
   git clean -f -- ":(glob)tools/UiShots/baselines/*.png"
   ```
-
-  Na dúvida, o caminho mais seguro é clonar o repo de novo — é só uma
-  pasta de baselines.
 
 ### Flakiness conhecida do harness
 

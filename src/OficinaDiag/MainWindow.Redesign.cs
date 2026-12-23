@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -29,6 +28,7 @@ public partial class MainWindow : Window
     // quando a entrada fecha — o aparelho continua ligado, não se perde nada.
     private bool _firstRunOpen;
     private bool _technicianConsentOpen;
+    private TechnicianConsentDialog? _technicianConsentDialog;
     private bool EntradaEmCurso => _firstRunOpen || _technicianConsentOpen;
     private DateTimeOffset? _deviceConnectedSince;
     private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
@@ -55,7 +55,7 @@ public partial class MainWindow : Window
                 RestoreTab(tab);
             });
         };
-        RedesignHeader.ProfileRequested += (_, profile) => { if (!_busy) ApplyProfile(profile); };
+        RedesignHeader.ProfileRequested += (_, profile) => { if (!_busy && !_technicianConsentOpen) ApplyProfile(profile); };
         RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
         RedesignNav.TabRequested += (_, tab) =>
         {
@@ -121,6 +121,7 @@ public partial class MainWindow : Window
         // o que muda e, se a pessoa assumir a responsabilidade, já entra.
         ResolverScreen.TechnicianInfoRequested += (_, _) =>
         {
+            if (_busy || _technicianConsentOpen) return;
             if (ShowTechnicianConsent()) ApplyProfile(UserProfile.Tecnico, consentGiven: true);
         };
         DeliveryScreen.NextDeviceRequested += (_, _) => EndSession();
@@ -153,6 +154,10 @@ public partial class MainWindow : Window
             // perguntar uma vez, já com a janela montada. Recusar cai no simples.
             Dispatcher.InvokeAsync(() =>
             {
+                if (!IsLoaded || _technicianConsentOpen
+                    || _profile != UserProfile.Tecnico
+                    || TechnicianConsent.IsAccepted(_config))
+                    return;
                 if (!ShowTechnicianConsent()) ApplyProfile(UserProfile.Balcao);
             }, DispatcherPriority.Background);
         }
@@ -165,6 +170,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyProfile(UserProfile profile, bool consentGiven = false)
     {
+        if (_technicianConsentOpen) return;
         if (profile == UserProfile.Tecnico && !consentGiven
             && !TechnicianConsent.IsAccepted(_config))
         {
@@ -189,8 +195,14 @@ public partial class MainWindow : Window
     /// <summary>Diálogo modal próprio do modo técnico — nunca MessageBox.</summary>
     private bool ShowTechnicianConsent()
     {
+        if (_technicianConsentOpen)
+        {
+            _technicianConsentDialog?.Activate();
+            return false;
+        }
         var dialog = new TechnicianConsentDialog { Owner = this };
         _technicianConsentOpen = true;
+        _technicianConsentDialog = dialog;
         try
         {
             if (dialog.ShowDialog() != true) return false;
@@ -199,6 +211,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _technicianConsentDialog = null;
             _technicianConsentOpen = false;
             // Um aparelho ligado durante o consentimento foi adiado; com o
             // modal fechado, o scan automático volta a poder arrancar. Se a
@@ -218,6 +231,7 @@ public partial class MainWindow : Window
 
     private void CompleteFirstRun(UserProfile profile)
     {
+        if (!_firstRunOpen || _technicianConsentOpen) return;
         // A língua escolhida no ecrã já está viva na UI; fica gravada agora.
         _config.Language = L10n.Current;
         if (profile == UserProfile.Tecnico && !TechnicianConsent.IsAccepted(_config))
@@ -656,14 +670,14 @@ public partial class MainWindow : Window
         try
         {
             if (!OperatingSystem.IsWindows()) return;
-            var monitors = MonitorRects();
+            var monitors = WindowMonitorHelper.EnumerateMonitorRects();
             if (monitors.Count < 2) return;
             var source = PresentationSource.FromVisual(this);
             var toDevice = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
             var fromDevice = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
             var centerX = (int)((Left + Width / 2) * toDevice);
             var centerY = (int)((Top + Height / 2) * toDevice);
-            NativeRect? found = null;
+            WindowMonitorHelper.MonitorRect? found = null;
             foreach (var monitor in monitors)
             {
                 if (centerX >= monitor.Left && centerX < monitor.Right
@@ -681,27 +695,6 @@ public partial class MainWindow : Window
             window.Loaded += (_, _) => window.WindowState = WindowState.Maximized;
         }
         catch { /* multi-monitor é best-effort; um monitor continua a funcionar */ }
-    }
-
-    private sealed record NativeRect(int Left, int Top, int Right, int Bottom);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RectNativoMonitor { public int Left, Top, Right, Bottom; }
-
-    private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref RectNativoMonitor rect, IntPtr data);
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
-
-    private static List<NativeRect> MonitorRects()
-    {
-        var rects = new List<NativeRect>();
-        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr _, IntPtr _2, ref RectNativoMonitor rect, IntPtr _3) =>
-        {
-            rects.Add(new NativeRect(rect.Left, rect.Top, rect.Right, rect.Bottom));
-            return true;
-        }, IntPtr.Zero);
-        return rects;
     }
 
     private void ShowTodayDialog() => ShowHistory(todayOnly: true);

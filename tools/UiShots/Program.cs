@@ -568,6 +568,8 @@ internal static partial class Program
         ProvarBancadaTecnica();
         Marcar("consentimento único na corrida do scan");
         ProvarConsentimentoUnicoDeScan();
+        Marcar("consentimento único no modo técnico");
+        ProvarConsentimentoUnicoDeTecnico(destino);
         Marcar("falha repetida na mesma ação");
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
@@ -1837,6 +1839,8 @@ internal static partial class Program
                 && janela.FindName("CompareButton") is Button);
             Verificar("bancada: secção de comparação fica visível na bancada",
                 comparar.Visibility == Visibility.Visible);
+            Verificar("bancada: botão de relatório IA geral existe e fica ativo com relatório",
+                janela.FindName("AiButton") is Button aiBtn && aiBtn.Visibility == Visibility.Visible && aiBtn.IsEnabled);
 
             Verificar("bancada: o botão voltar devolve o ecrã Estado", Clicar(voltar));
             Respirar();
@@ -1845,6 +1849,64 @@ internal static partial class Program
                 && estado?.Visibility == Visibility.Visible);
         }
         finally { Fechar(janela); }
+
+        // Regressão #135: aparelho limpo (sem avisos de bateria, temperatura ou armazenamento)
+        // tem de expor o relatório IA geral tanto no Estado como na Bancada.
+        var limpo = new DeviceReport
+        {
+            Platform = "android",
+            Device = { Brand = "Google", Model = "Pixel 8", Serial = "CLEAN001", Os = "Android", OsVersion = "14" },
+        };
+        limpo.Set("battery.capacity", "pass", "96%", "saudável");
+        limpo.Set("storage", "info", "32 GB / 128 GB", "livre");
+        var janelaLimpa = ComRelatorio(new MainWindow(), limpo);
+        Definir(janelaLimpa, "_profile", UserProfile.Tecnico);
+        Abrir(janelaLimpa);
+        try
+        {
+            var estadoLimpo = janelaLimpa.FindName("StateScreen") as StateView;
+            var ofertaIa = estadoLimpo?.FindName("AiOffer") as FrameworkElement;
+            Verificar("bancada: relatório IA geral visível no Estado sem avisos",
+                ofertaIa is { Visibility: Visibility.Visible, IsEnabled: true });
+
+            var entrar = estadoLimpo?.FindName("WorkbenchButton") as Button;
+            if (entrar is not null) Clicar(entrar);
+            Respirar();
+            Verificar("bancada: relatório IA geral ativo na Bancada sem avisos",
+                janelaLimpa.FindName("AiButton") is Button aiLimpo && aiLimpo.Visibility == Visibility.Visible && aiLimpo.IsEnabled);
+
+            // Regressão #139 (_busy): durante um scan, oferta IA e botões IA ficam desativados
+            // e voltam a ficar ativos quando o scan termina.
+            var aiBotaoBusy = janelaLimpa.FindName("AiButton") as Button;
+            var maintAiBotaoBusy = janelaLimpa.FindName("MaintenanceAiButton") as Button;
+            typeof(MainWindow).GetMethod("BeginBusy", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, ["A recolher...", true]);
+            Respirar();
+            var desativadoAoEntrar =
+                Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), false)
+                && ofertaIa?.IsEnabled == false
+                && aiBotaoBusy?.IsEnabled == false
+                && maintAiBotaoBusy?.IsEnabled == false;
+            typeof(MainWindow).GetMethod("UpdateAiButtons", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, null);
+            Respirar();
+            Verificar("bancada: oferta IA e botões IA desativados durante o scan (_busy)",
+                desativadoAoEntrar
+                && Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), false)
+                && ofertaIa?.IsEnabled == false
+                && aiBotaoBusy?.IsEnabled == false
+                && maintAiBotaoBusy?.IsEnabled == false);
+
+            typeof(MainWindow).GetMethod("EndBusy", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, null);
+            Respirar();
+            Verificar("bancada: oferta IA e botões IA ativos no fim do scan",
+                Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), true)
+                && ofertaIa?.IsEnabled == true
+                && aiBotaoBusy?.IsEnabled == true
+                && maintAiBotaoBusy?.IsEnabled == true);
+        }
+        finally { Fechar(janelaLimpa); }
     }
 
     /// <summary>
@@ -1908,6 +1970,131 @@ internal static partial class Program
             finally { Fechar(janela); }
         }
         finally { campo.SetValue(null, anterior); }
+    }
+
+
+    private static List<TechnicianConsentDialog> ConsentimentosTecnicos()
+    {
+        var app = Application.Current;
+        if (app is null) return [];
+        List<TechnicianConsentDialog> Ler() => app.Windows.OfType<TechnicianConsentDialog>()
+            .Where(w => w.IsLoaded && w.IsVisible).ToList();
+        return app.Dispatcher.CheckAccess() ? Ler() : app.Dispatcher.Invoke(Ler);
+    }
+
+    /// <summary>
+    /// Erro 31: sem guarda de reentrada em ShowTechnicianConsent, a fila
+    /// Background do arranque ou um segundo disparo abre dois modais
+    /// TechnicianConsentDialog sobrepostos. Esta prova dispara a corrida real e
+    /// garante que só existe um diálogo de cada vez e que aceitar mantém o perfil Técnico.
+    /// </summary>
+    private static void ProvarConsentimentoUnicoDeTecnico(string destino)
+    {
+        Console.WriteLine("== consentimento único no modo técnico ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        Task<(int Maximo, int Respondidos)> ObservarEAceitar(MainWindow janela, Action dispararReentrada) => Task.Run(() =>
+        {
+            var prazo = Environment.TickCount64 + 10_000;
+            while (ConsentimentosTecnicos().Count == 0 && Environment.TickCount64 < prazo)
+                Thread.Sleep(30);
+            if (ConsentimentosTecnicos().Count == 0) return (0, 0);
+
+            janela.Dispatcher.InvokeAsync(dispararReentrada, DispatcherPriority.Send);
+
+            var maximo = 0;
+            var fimObs = Environment.TickCount64 + 700;
+            while (Environment.TickCount64 < fimObs)
+            {
+                maximo = Math.Max(maximo, ConsentimentosTecnicos().Count);
+                Thread.Sleep(40);
+            }
+
+            var respondidos = 0;
+            for (var tentativa = 0; tentativa < 6; tentativa++)
+            {
+                var abertos = ConsentimentosTecnicos();
+                if (abertos.Count == 0) break;
+                var topo = abertos[^1];
+                var aceitar = abertos.Count == 1;
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    if (!topo.IsVisible) return;
+                    if (aceitar)
+                    {
+                        if (topo.FindName("ConsentCheck") is CheckBox chk) chk.IsChecked = true;
+                        if (topo.FindName("EnterButton") is Button ent) Clicar(ent);
+                    }
+                    else
+                    {
+                        if (topo.FindName("StayButton") is Button ficar) Clicar(ficar);
+                    }
+                });
+                respondidos++;
+                var fimFecho = Environment.TickCount64 + 3_000;
+                while (ConsentimentosTecnicos().Contains(topo) && Environment.TickCount64 < fimFecho)
+                    Thread.Sleep(30);
+            }
+            return (maximo, respondidos);
+        });
+
+        try
+        {
+            // Cenário A: arranque com perfil técnico sem consentimento (fila Background)
+            // + ApplyProfile(Tecnico) imediato e reentrante.
+            var cfg = DiagConfig.Load();
+            cfg.Profile = "tecnico";
+            cfg.TechnicianConsentAt = null;
+            cfg.TechnicianConsentVersion = null;
+            cfg.Save();
+
+            var janela = new MainWindow();
+            // O observador arranca ANTES de Abrir(janela): Abrir chama Respirar(),
+            // que despacha o callback Background do arranque e abre o 1.º modal.
+            var obs = ObservarEAceitar(janela, () =>
+                typeof(MainWindow).GetMethod("ApplyProfile", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(janela, [UserProfile.Tecnico, false]));
+            Abrir(janela);
+            try
+            {
+                while (!obs.IsCompleted) Pausa(20);
+                var (maximo, respondidos) = obs.GetAwaiter().GetResult();
+                Pausa(250);
+
+                var perfilFinal = typeof(MainWindow).GetField("_profile",
+                    BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(janela);
+                var abertoFinal = (bool)(typeof(MainWindow).GetField("_technicianConsentOpen",
+                    BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(janela) ?? true);
+
+                Verificar("consentimento: modo técnico só abre um diálogo de cada vez", maximo == 1);
+                Verificar("consentimento: modo técnico só pede resposta uma vez", respondidos == 1);
+                Verificar("consentimento: modo técnico mantém perfil técnico após aceitar",
+                    Equals(perfilFinal, UserProfile.Tecnico) && !abertoFinal
+                    && ConsentimentosTecnicos().Count == 0);
+            }
+            finally { Fechar(janela); }
+
+            // Cenário B: CompleteFirstRun(Tecnico) com duplo disparo reentrante.
+            try { File.Delete(ConfigFile(destino)); } catch { }
+            var janelaFr = new MainWindow();
+            Abrir(janelaFr);
+            try
+            {
+                var obsFr = ObservarEAceitar(janelaFr, () =>
+                    ChamarMainWindow(janelaFr, "CompleteFirstRun", UserProfile.Tecnico));
+                ChamarMainWindow(janelaFr, "CompleteFirstRun", UserProfile.Tecnico);
+                while (!obsFr.IsCompleted) Pausa(20);
+                var (maxFr, respFr) = obsFr.GetAwaiter().GetResult();
+                Pausa(250);
+
+                var perfilFr = typeof(MainWindow).GetField("_profile",
+                    BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(janelaFr);
+                Verificar("consentimento: primeira utilização só abre um diálogo técnico",
+                    maxFr == 1 && respFr == 1 && Equals(perfilFr, UserProfile.Tecnico));
+            }
+            finally { Fechar(janelaFr); }
+        }
+        finally { SemearPerfilBalcao(destino); }
     }
 
     private static bool CancelarOperacao(MainWindow janela)
@@ -3639,6 +3826,86 @@ internal static partial class Program
             }
             finally { Fechar(dialogo); }
         }
+
+        // 6. AppConfirmDialog: Enter/Escape em Confirm(warning: false/true) e YesNoCancel
+        (T Resultado, bool FechouPorTecla) ResponderAppConfirmPorTecla<T>(Func<T> abrir, Key tecla)
+        {
+            var fechouPorFallback = false;
+            using var cts = new CancellationTokenSource();
+            var ui = Dispatcher.CurrentDispatcher;
+            var tarefa = Task.Run(async () =>
+            {
+                try
+                {
+                    var prazo = Environment.TickCount64 + 8_000;
+                    while (!cts.IsCancellationRequested && Environment.TickCount64 < prazo)
+                    {
+                        var dlg = await ui.InvokeAsync(() =>
+                            Application.Current.Windows.OfType<AppConfirmDialog>()
+                                .FirstOrDefault(w => w.IsLoaded && w.IsVisible));
+                        if (dlg is not null)
+                        {
+                            await ui.InvokeAsync(() =>
+                            {
+                                SetForegroundWindow(new WindowInteropHelper(dlg).Handle);
+                                dlg.Activate();
+                            }, DispatcherPriority.Input);
+                            await Task.Delay(120, cts.Token);
+                            Tecla(tecla);
+                            var prazoFecho = Environment.TickCount64 + 3_000;
+                            while (!cts.IsCancellationRequested && Environment.TickCount64 < prazoFecho)
+                            {
+                                var aberto = await ui.InvokeAsync(() => dlg.IsVisible);
+                                if (!aberto) return;
+                                await Task.Delay(50, cts.Token);
+                            }
+                            if (!cts.IsCancellationRequested)
+                            {
+                                fechouPorFallback = true;
+                                await ui.InvokeAsync(() => { if (dlg.IsVisible) dlg.Close(); });
+                            }
+                            return;
+                        }
+                        await Task.Delay(40, cts.Token);
+                    }
+                }
+                catch (OperationCanceledException) { }
+            });
+            T resultado;
+            try { resultado = abrir(); }
+            finally
+            {
+                cts.Cancel();
+                try { tarefa.Wait(1_000); } catch { }
+            }
+            return (resultado, !fechouPorFallback);
+        }
+
+        Marcar("clique: AppConfirmDialog Enter/Escape");
+        var (confirmNormalEnter, confirmNormalEnterOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.Confirm(null, "Confirmar ação normal?", "Teste", warning: false), Key.Enter);
+        Verificar("clique: AppConfirmDialog Confirm normal com Enter devolve Sim",
+            confirmNormalEnterOk && confirmNormalEnter);
+
+        var (confirmWarnEnter, confirmWarnEnterOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.Confirm(null, "Confirmar aviso destrutivo?", "Teste", warning: true), Key.Enter);
+        Verificar("clique: AppConfirmDialog Confirm com warning e Enter devolve Não",
+            confirmWarnEnterOk && !confirmWarnEnter);
+
+        var (confirmWarnEsc, confirmWarnEscOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.Confirm(null, "Confirmar aviso destrutivo?", "Teste", warning: true), Key.Escape);
+        Verificar("clique: AppConfirmDialog Confirm com warning e Escape devolve Não",
+            confirmWarnEscOk && !confirmWarnEsc);
+
+        var (yncEnter, yncEnterOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.YesNoCancel(null, "Sair da inspeção?", "Teste", warning: true), Key.Enter);
+        Verificar("clique: AppConfirmDialog YesNoCancel com Enter devolve Cancelar",
+            yncEnterOk && yncEnter == MessageBoxResult.Cancel);
+
+        var (yncEsc, yncEscOk) = ResponderAppConfirmPorTecla(
+            () => AppConfirmDialog.YesNoCancel(null, "Sair da inspeção?", "Teste", warning: true), Key.Escape);
+        Verificar("clique: AppConfirmDialog YesNoCancel com Escape devolve Cancelar",
+            yncEscOk && yncEsc == MessageBoxResult.Cancel);
 
         ThemeManager.Apply(ThemeManager.Claro);
     }

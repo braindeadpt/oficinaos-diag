@@ -96,6 +96,7 @@ public partial class MainWindow
             return;
         }
         _busy = true;
+        UpdateAiButtons();
         _corujaFlowActive = true;
         var targetInvalidated = false;
         var panelMonitor = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -160,6 +161,7 @@ public partial class MainWindow
             DeviceSelector.IsEnabled = selectorEnabled;
             _corujaCloseRequest = null;
             _busy = false;
+            UpdateAiButtons();
             if (_corujaOwnerClosePending)
             {
                 _corujaOwnerClosePending = false;
