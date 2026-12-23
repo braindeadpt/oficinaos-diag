@@ -125,7 +125,7 @@ public partial class AssistantPanel : UserControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(Text(step + ".", 14, "BodyDimBrush", FontWeights.SemiBold));
-            var text = Text(L10n.T("assistant.step" + step), 14, "BodyDimBrush");
+            var text = Text(L10n.T("assistant.step." + step), 14, "BodyDimBrush");
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
             Conversation.Children.Add(row);
@@ -186,7 +186,7 @@ public partial class AssistantPanel : UserControl
 
         if (answer.Evidence.Count > 0)
         {
-            panel.Children.Add(Text(L10n.T("assistant.evidence"), 13, "FgBrush", FontWeights.SemiBold, new Thickness(0, 12, 0, 4)));
+            panel.Children.Add(Text(L10n.T("assistant.evidence.title"), 13, "FgBrush", FontWeights.SemiBold, new Thickness(0, 12, 0, 4)));
             foreach (var evidence in answer.Evidence) panel.Children.Add(Evidence(evidence));
         }
         // Juntar uma peça ao orçamento é trabalho de loja: a um particular

@@ -172,7 +172,7 @@ public sealed partial class RecipeRunWindow
             };
             label.SetResourceReference(TextBlock.ForegroundProperty, active ? "FgBrush" : "DimBrush");
             // A marca de feito é só desenho: quem usa leitor de ecrã ouve-a no nome.
-            if (done && L10n.T("janelas.step.done") != "janelas.step.done")
+            if (done)
                 System.Windows.Automation.AutomationProperties.SetName(label, L10n.F("janelas.step.done", label.Text));
             var item = new DockPanel { Margin = new Thickness(0, 4, 4, 4) };
             item.Children.Add(circle);

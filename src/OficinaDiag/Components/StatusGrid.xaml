@@ -5,9 +5,7 @@
         <TextBlock x:Name="AttentionHeader" Style="{DynamicResource DiagSectionTitle}" Margin="0,0,0,8"/>
         <Border x:Name="AttentionBox" Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8">
-            <ScrollViewer MaxHeight="158" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="AttentionList"/>
-            </ScrollViewer>
+            <StackPanel x:Name="AttentionList"/>
         </Border>
         <Grid x:Name="CompactGrid">
             <Grid.ColumnDefinitions>

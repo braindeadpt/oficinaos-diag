@@ -59,12 +59,6 @@ public sealed class StatusGlyph : Viewbox
                 StrokeEndLineCap = PenLineCap.Round,
                 StrokeLineJoin = PenLineJoin.Round,
             };
-            if (Status == "skipped")
-            {
-                path.StrokeThickness = 1.4;
-                path.StrokeDashArray = [1.4, 1.6];
-                path.StrokeStartLineCap = path.StrokeEndLineCap = PenLineCap.Flat;
-            }
             path.SetResourceReference(Path.DataProperty, icon);
             path.SetResourceReference(Shape.StrokeProperty, brush);
             canvas.Children.Add(path);
