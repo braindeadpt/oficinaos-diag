@@ -64,7 +64,9 @@ public static class DeviceNames
     public static string Full(DeviceIdentity device)
     {
         var brand = Brand(device.Brand);
-        var marketing = device.MarketingName?.Trim() ?? "";
+        var marketing = device.MarketingName?.Trim() is { Length: > 0 } m
+            ? m
+            : ModelNameTable.Lookup(device.Model) ?? "";
         if (marketing.Length > 0)
         {
             if (brand.Length == 0

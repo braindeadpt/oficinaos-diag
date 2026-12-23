@@ -1,3 +1,5 @@
+using OficinaDiag.Reports;
+using OficinaDiag.Presentation;
 using System.Globalization;
 using OficinaDiag.Devices;
 using OficinaDiag.Grading;
@@ -274,5 +276,31 @@ public sealed class IosCollectorParsingTests
         Assert.NotNull(s);
         Assert.Equal("info", s!.Value.Status);
         Assert.Equal("64 GB livres de 128 GB", s.Value.Value);
+    }
+
+    [Fact]
+    public void ProductTypeIphone8_2_ResolveParaIphone6sPlus()
+    {
+        Assert.Equal("iPhone 6s Plus", ModelNameTable.Lookup("iPhone8,2"));
+
+        var identity = IosDecisions.IdentityModel("iPhone8,2");
+        Assert.Equal("iPhone 6s Plus (iPhone8,2)", identity.Value);
+        Assert.Equal("iPhone8,2", identity.Note);
+
+        var report = new DeviceReport
+        {
+            Platform = "ios",
+            Device =
+            {
+                Brand = "Apple",
+                Model = "iPhone8,2",
+                MarketingName = ModelNameTable.Lookup("iPhone8,2"),
+            },
+        };
+        Assert.Equal("iPhone 6s Plus", DeviceStatePresenter.Build(report).DeviceName);
+
+        // Relatórios antigos guardados no histórico sem MarketingName também resolvem pelo catálogo.
+        Assert.Equal("iPhone 6s Plus",
+            DeviceNames.Full(new DeviceIdentity { Brand = "Apple", Model = "iPhone8,2" }));
     }
 }
