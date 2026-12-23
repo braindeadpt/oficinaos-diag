@@ -259,8 +259,10 @@ public partial class MainWindow : Window
 
     private void UpdateAiButtons()
     {
-        var can = _report is not null && !_aiBusy;
+        var can = _report is not null && !_aiBusy && !_busy;
+        AiButton.IsEnabled = can;
         MaintenanceAiButton.IsEnabled = can;
+        StateScreen.SetAiEnabled(can);
     }
 
     private async Task GenerateAiReportForPurposeAsync(string? purpose)
@@ -273,7 +275,9 @@ public partial class MainWindow : Window
             return;
         var token = _config.GetShopToken();
         _aiBusy = true;
+        AiButton.IsEnabled = false;
         MaintenanceAiButton.IsEnabled = false; // relatório IA é pago — sem double-submit
+        StateScreen.SetAiEnabled(false);
         try
         {
             string lang;

@@ -53,6 +53,7 @@ public partial class MainWindow : Window
         // _busy pausa o ticker de telemetria durante o diálogo inteiro: as
         // leituras do coletor não podem colidir com os comandos da limpeza.
         _busy = true;
+        UpdateAiButtons();
         try
         {
             var serial = _current.Id.TrimEnd('!');
@@ -94,15 +95,16 @@ public partial class MainWindow : Window
             _report.Maintenance = MaintenanceRecipeReport.Build(
                 recipe, journal, result.RunId, result.Steps, _report.Maintenance);
             Log(L10n.T("maint.saved"));
-            // A limpeza não mexe em Results nem no grau — mas o relatório ficou
-            // mais completo, por isso os botões de exportação acordam como no scan.
-            // SyncReportButtons chama UpdateAiButtons: acende também a IA
-            // MANUT. — sem isto a entrada via SERVIÇO→Otimização só tinha a
-            // IA genérica e perdia o relatório de manutenção dedicado.
-            SyncReportButtons();
             return true;
         }
-        finally { _busy = false; }
+        finally
+        {
+            _busy = false;
+            // A limpeza não mexe em Results nem no grau — mas o relatório ficou
+            // mais completo, por isso os botões de exportação/IA acordam aqui,
+            // já com _busy = false (SyncReportButtons chama UpdateAiButtons).
+            SyncReportButtons();
+        }
     }
 
     /// <summary>Escala de animação como o adb a escreve — nula é o apagar («null»).</summary>

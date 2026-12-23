@@ -1839,6 +1839,8 @@ internal static partial class Program
                 && janela.FindName("CompareButton") is Button);
             Verificar("bancada: secção de comparação fica visível na bancada",
                 comparar.Visibility == Visibility.Visible);
+            Verificar("bancada: botão de relatório IA geral existe e fica ativo com relatório",
+                janela.FindName("AiButton") is Button aiBtn && aiBtn.Visibility == Visibility.Visible && aiBtn.IsEnabled);
 
             Verificar("bancada: o botão voltar devolve o ecrã Estado", Clicar(voltar));
             Respirar();
@@ -1847,6 +1849,64 @@ internal static partial class Program
                 && estado?.Visibility == Visibility.Visible);
         }
         finally { Fechar(janela); }
+
+        // Regressão #135: aparelho limpo (sem avisos de bateria, temperatura ou armazenamento)
+        // tem de expor o relatório IA geral tanto no Estado como na Bancada.
+        var limpo = new DeviceReport
+        {
+            Platform = "android",
+            Device = { Brand = "Google", Model = "Pixel 8", Serial = "CLEAN001", Os = "Android", OsVersion = "14" },
+        };
+        limpo.Set("battery.capacity", "pass", "96%", "saudável");
+        limpo.Set("storage", "info", "32 GB / 128 GB", "livre");
+        var janelaLimpa = ComRelatorio(new MainWindow(), limpo);
+        Definir(janelaLimpa, "_profile", UserProfile.Tecnico);
+        Abrir(janelaLimpa);
+        try
+        {
+            var estadoLimpo = janelaLimpa.FindName("StateScreen") as StateView;
+            var ofertaIa = estadoLimpo?.FindName("AiOffer") as FrameworkElement;
+            Verificar("bancada: relatório IA geral visível no Estado sem avisos",
+                ofertaIa is { Visibility: Visibility.Visible, IsEnabled: true });
+
+            var entrar = estadoLimpo?.FindName("WorkbenchButton") as Button;
+            if (entrar is not null) Clicar(entrar);
+            Respirar();
+            Verificar("bancada: relatório IA geral ativo na Bancada sem avisos",
+                janelaLimpa.FindName("AiButton") is Button aiLimpo && aiLimpo.Visibility == Visibility.Visible && aiLimpo.IsEnabled);
+
+            // Regressão #139 (_busy): durante um scan, oferta IA e botões IA ficam desativados
+            // e voltam a ficar ativos quando o scan termina.
+            var aiBotaoBusy = janelaLimpa.FindName("AiButton") as Button;
+            var maintAiBotaoBusy = janelaLimpa.FindName("MaintenanceAiButton") as Button;
+            typeof(MainWindow).GetMethod("BeginBusy", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, ["A recolher...", true]);
+            Respirar();
+            var desativadoAoEntrar =
+                Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), false)
+                && ofertaIa?.IsEnabled == false
+                && aiBotaoBusy?.IsEnabled == false
+                && maintAiBotaoBusy?.IsEnabled == false;
+            typeof(MainWindow).GetMethod("UpdateAiButtons", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, null);
+            Respirar();
+            Verificar("bancada: oferta IA e botões IA desativados durante o scan (_busy)",
+                desativadoAoEntrar
+                && Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), false)
+                && ofertaIa?.IsEnabled == false
+                && aiBotaoBusy?.IsEnabled == false
+                && maintAiBotaoBusy?.IsEnabled == false);
+
+            typeof(MainWindow).GetMethod("EndBusy", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(janelaLimpa, null);
+            Respirar();
+            Verificar("bancada: oferta IA e botões IA ativos no fim do scan",
+                Equals(ofertaIa?.ReadLocalValue(UIElement.IsEnabledProperty), true)
+                && ofertaIa?.IsEnabled == true
+                && aiBotaoBusy?.IsEnabled == true
+                && maintAiBotaoBusy?.IsEnabled == true);
+        }
+        finally { Fechar(janelaLimpa); }
     }
 
     /// <summary>
