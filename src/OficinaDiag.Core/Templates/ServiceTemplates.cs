@@ -122,8 +122,8 @@ public static class ServiceTemplates
         new("whatsapp",
             "Migração WhatsApp",
             "WhatsApp migration",
-            "Checklist da migração WhatsApp (ver docs/internal/whatsapp-migration.md): backup, transferência e verificação no destino.",
-            "WhatsApp migration checklist (see docs/internal/whatsapp-migration.md): backup, transfer and destination verification.",
+            "Confirmar cópia de segurança na origem, escolher o método de transferência (Move to iOS, cabo ou cópia local), restaurar no destino e validar conversas e multimédia antes da entrega.",
+            "Confirm backup on the source device, choose the transfer method (Move to iOS, cable or local backup), restore on the destination device and verify chats and media before handover.",
             AiPurpose: null,
             RequiredChecks: [],
             Items:
