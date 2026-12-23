@@ -41,6 +41,27 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
         Unloaded += (_, _) => L10n.Changed -= Render;
     }
 
+    private bool _low;
+
+    /// <summary>Linhas mais juntas e o que falta testar numa só linha, para ecrãs baixos.</summary>
+    public bool Low
+    {
+        set
+        {
+            if (_low == value) return;
+            _low = value;
+            foreach (var row in AttentionList.Children.OfType<StatusRow>()) row.Low = value;
+            foreach (var text in CompactGrid.Children.OfType<Grid>().SelectMany(item => item.Children.OfType<WrapPanel>()))
+                Fit(text);
+        }
+    }
+
+    private void Fit(WrapPanel text)
+    {
+        text.Orientation = _low ? Orientation.Horizontal : Orientation.Vertical;
+        ((TextBlock)text.Children[0]).Margin = new Thickness(0, 0, _low ? 10 : 0, 0);
+    }
+
     public event EventHandler<StatusRowData>? TestRequested;
 
     public IEnumerable? ItemsSource
@@ -147,6 +168,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
                 MarkerNumber = item.MarkerNumber,
                 OuterBorder = false,
                 IsExpanded = false,
+                Low = _low,
             };
             row.TestRequested += (_, _) => TestRequested?.Invoke(this, item);
             AttentionList.Children.Add(row);
@@ -196,7 +218,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
         icon.Margin = new Thickness(0, 1, 0, 0);
         root.Children.Add(icon);
 
-        var text = new StackPanel();
+        var text = new WrapPanel();
         var title = new TextBlock
         {
             Text = item.Title,
@@ -259,6 +281,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             detail.Inlines.Add(link);
         }
         text.Children.Add(detail);
+        Fit(text);
 
         Grid.SetColumn(text, 1);
         root.Children.Add(text);

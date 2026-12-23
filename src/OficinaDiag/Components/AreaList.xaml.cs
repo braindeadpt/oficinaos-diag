@@ -8,9 +8,43 @@ namespace OficinaDiag.Components;
 /// <summary>Índice do telemóvel: o resumo e cada área com o seu estado e valor curto.</summary>
 public partial class AreaList : UserControl
 {
-    private readonly List<(DeviceArea? Area, Button Button)> _buttons = [];
+    private readonly List<(DeviceArea? Area, Button Button, TextBlock? Value, bool Repeats)> _buttons = [];
 
     public AreaList() => InitializeComponent();
+
+    private bool _low;
+
+    /// <summary>Linhas mais juntas, para a lista caber em ecrãs baixos.</summary>
+    public bool Low
+    {
+        get => _low;
+        set
+        {
+            if (value == _low) return;
+            _low = value;
+            foreach (var (_, button, text, repeats) in _buttons) Fit(button, text, repeats);
+        }
+    }
+
+    private void Tighten(TextBlock text, double height)
+    {
+        text.LineHeight = _low ? height : double.NaN;
+        text.LineStackingStrategy = _low ? LineStackingStrategy.BlockLineHeight : LineStackingStrategy.MaxHeight;
+    }
+
+    /// <param name="repeats">O texto só diz por palavras o que o ícone já mostra.</param>
+    private void Fit(Button button, TextBlock? text, bool repeats)
+    {
+        if (text is not null)
+        {
+            text.Visibility = _low && repeats ? Visibility.Collapsed : Visibility.Visible;
+            Tighten(text, 16);
+            Tighten((TextBlock)((Panel)text.Parent).Children[0], 17);
+        }
+        button.Padding = _low ? new Thickness(10, 0, 10, 0) : new Thickness(10, 5, 10, 5);
+        button.MinHeight = _low ? 27 : 40;
+        button.Margin = new Thickness(0, 0, 0, _low ? 0 : 1);
+    }
 
     /// <summary>null é o resumo.</summary>
     public event EventHandler<DeviceArea?>? Selected;
@@ -30,7 +64,7 @@ public partial class AreaList : UserControl
 
     public void Mark(DeviceArea? selected)
     {
-        foreach (var (area, button) in _buttons)
+        foreach (var (area, button, _, _) in _buttons)
         {
             var active = area == selected;
             button.Tag = active ? "ativo" : null;
@@ -55,9 +89,10 @@ public partial class AreaList : UserControl
         var name = new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         name.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
         text.Children.Add(name);
+        TextBlock? value = null;
         if (summary.Length > 0)
         {
-            var value = new TextBlock { Text = Devices.DeviceValueText.Sentence(summary), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+            value = new TextBlock { Text = Devices.DeviceValueText.Sentence(summary), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
             value.SetResourceReference(TextBlock.ForegroundProperty, "BodyDimBrush");
             text.Children.Add(value);
         }
@@ -71,11 +106,14 @@ public partial class AreaList : UserControl
             Content = content,
             ToolTip = summary.Length > 0 ? summary : null,
         };
+        var repeats = status is "pass" or "skipped"
+            && string.Equals(summary, DeviceAreasPresenter.StatusWord(status), StringComparison.OrdinalIgnoreCase);
+        Fit(button, value, repeats);
         // Um aviso ou uma falha tem de se ouvir, não só ver.
         var word = status is "warn" or "fail" or "skipped" ? L10n.T("status." + status) + ". " : "";
         AutomationProperties.SetName(button, summary.Length == 0 ? title : $"{title}. {word}{summary}");
         button.Click += (_, _) => Selected?.Invoke(this, area);
-        _buttons.Add((area, button));
+        _buttons.Add((area, button, value, repeats));
         Items.Children.Add(button);
     }
 }

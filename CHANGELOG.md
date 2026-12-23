@@ -5,6 +5,10 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- O diagnóstico cabe no ecrã sem rolar, dos portáteis de 1366x768 aos monitores de
+  2560x1440: em ecrãs baixos as linhas juntam-se, as medições passam para baixo do
+  telemóvel e os dados do aparelho para «Mais opções», que agora abre fechada também
+  no perfil Técnico.
 - Primeira utilização numa janela pequena: o telemóvel mostra o que cada opção oferece,
   a escolhida leva um visto e o «Continuar» fica junto das opções. Depois de escolher, a
   janela cresce para o tamanho normal, no mesmo monitor.

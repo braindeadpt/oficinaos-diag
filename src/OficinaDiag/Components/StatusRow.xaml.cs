@@ -38,6 +38,12 @@ public partial class StatusRow : System.Windows.Controls.UserControl
         DependencyProperty.Register(nameof(IsExpanded), typeof(bool), typeof(StatusRow),
             new PropertyMetadata(false, OnContentChanged));
 
+    /// <summary>Menos espaço por linha, para o resumo caber em ecrãs baixos.</summary>
+    public bool Low
+    {
+        set => Words.Margin = new Thickness(0, value ? 4 : 7, 0, value ? 4 : 7);
+    }
+
     public StatusRow()
     {
         InitializeComponent();

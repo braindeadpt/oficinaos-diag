@@ -32,15 +32,7 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
     public VerdictHeader()
     {
         InitializeComponent();
-        SizeChanged += (_, e) =>
-        {
-            var stacked = e.NewSize.Width < 480;
-            Grid.SetColumnSpan(Words, stacked ? 2 : 1);
-            Words.Margin = new Thickness(0, 0, stacked ? 0 : 16, 0);
-            Grid.SetRow(Grades, stacked ? 1 : 0);
-            Grid.SetColumn(Grades, stacked ? 0 : 1);
-            Grades.Margin = new Thickness(0, stacked ? 12 : 0, 0, 0);
-        };
+        SizeChanged += (_, _) => PlaceGrades();
         Loaded += (_, _) =>
         {
             L10n.Changed -= UpdateText;
@@ -48,6 +40,35 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
             UpdateText();
         };
         Unloaded += (_, _) => L10n.Changed -= UpdateText;
+    }
+
+    private void PlaceGrades()
+    {
+        // Em ecrãs baixos as notas são mais estreitas e cabem ao lado durante mais tempo.
+        var stacked = ActualWidth < (_low ? 440 : 480);
+        Grid.SetColumnSpan(Words, stacked ? 2 : 1);
+        Words.Margin = new Thickness(0, 0, stacked ? 0 : 16, 0);
+        Grid.SetRow(Grades, stacked ? 1 : 0);
+        Grid.SetColumn(Grades, stacked ? 0 : 1);
+        Grades.Margin = new Thickness(0, stacked ? 12 : 0, 0, 0);
+    }
+
+    private bool _low;
+
+    /// <summary>Letras mais pequenas, para o resumo caber em ecrãs baixos.</summary>
+    public bool Low
+    {
+        set
+        {
+            _low = value;
+            PlaceGrades();
+            HeadlineText.FontSize = value ? 25 : 30;
+            SubtitleText.FontSize = value ? 14 : 15;
+            SubtitleText.Margin = new Thickness(0, value ? 4 : 8, 0, 0);
+            FunctionGradeText.FontSize = AspectGradeText.FontSize = value ? 32 : 44;
+            FunctionWords.Margin = AspectWords.Margin = value ? new Thickness(7, 6, 7, 6) : new Thickness(10, 8, 10, 8);
+            FunctionBox.MinWidth = value ? 90 : 116;
+        }
     }
 
     public string FunctionalGrade

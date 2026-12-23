@@ -248,6 +248,7 @@ internal static partial class Program
         app.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             try { codigo = filme ? Filmar(destino) : soMovimento ? SoMovimento(destino)
+                : args.Contains("--medidas") ? SoMedidas(destino)
                 : args.Contains("--primeira") ? SoPrimeiraUtilizacao(destino) : Corpo(destino, logUi, baselines); }
             catch (Exception ex)
             {
@@ -683,6 +684,8 @@ internal static partial class Program
         ProvarAvisoDaBancada();
         Marcar("cliques nos diálogos");
         ProvarCliques();
+        Marcar("sem scroll");
+        ProvarSemScroll(destino);
         Marcar("primeira janela");
         ProvarPrimeiraJanela(destino);
         Marcar("animações");
@@ -1966,7 +1969,8 @@ internal static partial class Program
                 || comparar is null || voltar is null) return;
 
             Verificar("bancada: modo técnico mostra a entrada explícita",
-                botao.Visibility == Visibility.Visible);
+                // Em janelas baixas o atalho sai da lista; o separador está sempre lá.
+                (janela.FindName("RedesignNav") as FrameworkElement)?.FindName("BancadaButton") is Button { IsVisible: true });
             Verificar("bancada: a entrada aceita o clique", Clicar(botao));
             Respirar();
             Verificar("bancada: o clique abre a bancada técnica dentro do redesenho",

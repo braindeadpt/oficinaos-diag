@@ -40,9 +40,9 @@
         </StackPanel>
         <!-- as notas passam para baixo do texto quando não há largura para os dois -->
         <StackPanel x:Name="Grades" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top">
-        <Grid MinWidth="116" MaxWidth="156">
+        <Grid x:Name="FunctionBox" MinWidth="116" MaxWidth="156">
             <Rectangle x:Name="FunctionOutline" Style="{StaticResource GradeOutline}"/>
-            <StackPanel Margin="10,8">
+            <StackPanel x:Name="FunctionWords" Margin="10,8">
                 <TextBlock x:Name="FunctionLabel" Style="{StaticResource GradeLabel}"/>
                 <TextBlock x:Name="FunctionGradeText" Style="{StaticResource GradeLetter}"
                            Foreground="{DynamicResource AccentTextBrush}"/>
@@ -51,7 +51,7 @@
         </Grid>
         <Grid MinWidth="96" MaxWidth="130" Margin="8,0,0,0">
             <Rectangle x:Name="AspectOutline" Style="{StaticResource GradeOutline}"/>
-            <StackPanel Margin="10,8">
+            <StackPanel x:Name="AspectWords" Margin="10,8">
                 <TextBlock x:Name="AspectLabel" Style="{StaticResource GradeLabel}"/>
                 <TextBlock x:Name="AspectGradeText" Style="{StaticResource GradeLetter}"/>
                 <TextBlock x:Name="AspectHint" Style="{StaticResource GradeLabel}" MinHeight="18" FontWeight="Normal"/>

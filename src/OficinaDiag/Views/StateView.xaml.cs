@@ -138,8 +138,35 @@ public partial class StateView : UserControl
         // Estreito: veredicto e ações primeiro, telemóvel e dados por baixo.
         // Médio: telemóvel ao lado do veredicto. Largo: os dados ganham coluna.
         var side = width >= 600;
-        var wide = width >= 1040;
-        PhoneViewport.Width = wide ? 196 : 158;
+        var low = ShellLayout.Low(ActualHeight);
+        var wide = width >= (low ? 1040 : 860);
+        var tall = ShellLayout.Tall(ActualHeight);
+        Areas.Low = AreaDetail.Low = Verdict.Low = Statuses.Low = low;
+        foreach (Button action in Actions.Children)
+        {
+            action.MinHeight = low ? 38 : 44;
+            var sides = low ? 12 : action == NextButton ? 18 : 16;
+            action.Padding = new Thickness(sides, low ? 6 : 9, sides, low ? 6 : 9);
+        }
+        ContentLayout.Margin = new Thickness(22, low ? 10 : 18, 22, low ? 4 : 18);
+        Statuses.Margin = new Thickness(0, low ? 6 : 14, 0, 0);
+        // Cada botão traz 8 de margem à direita; a do último não conta para a largura.
+        Actions.Margin = new Thickness(0, low ? 6 : 14, -8, 0);
+        MoreDetails.Margin = new Thickness(0, low ? -6 : 14, 0, 0);
+        PhoneViewport.Width = width >= 1040 ? 196 : low ? 132 : 158;
+        // Sem coluna própria e sem altura, os dados do telemóvel passam para «Mais opções».
+        Move(FactsPanel, wide || tall ? SummaryTop : FactsHost);
+        // As medições resumidas aproveitam o espaço por baixo do telemóvel.
+        var below = side && !tall;
+        Move(MeasuresPanel, below ? MeasuresHost : SummaryPanel, 1);
+        MeasuresPanel.Margin = new Thickness(0, below ? 12 : 8, 0, 0);
+        MeasuresTitle.Visibility = below ? Visibility.Collapsed : Visibility.Visible;
+        MapPanel.Width = below ? Math.Max(PhoneViewport.Width, 164) : double.NaN;
+        // A Bancada já tem separador próprio; o atalho só fica quando não tira altura à lista.
+        WorkbenchButton.Visibility = _technician && tall ? Visibility.Visible : Visibility.Collapsed;
+        RescanButton.Padding = new Thickness(8, low ? 4 : 7, 8, low ? 4 : 7);
+        Areas.Margin = low ? new Thickness(8, 5, 8, 2) : new Thickness(8, 10, 8, 4);
+        AreasFooter.Margin = low ? new Thickness(10, 5, 10, 6) : new Thickness(10, 8, 10, 10);
         SummaryTop.ColumnDefinitions.Clear();
         SummaryTop.RowDefinitions.Clear();
         SummaryTop.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -148,10 +175,10 @@ public partial class StateView : UserControl
         {
             SummaryTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             SummaryTop.ColumnDefinitions.Add(new ColumnDefinition());
-            if (wide) SummaryTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
-            Place(MapPanel, 0, 0, 1, new Thickness(0, 0, 26, 0));
+            if (wide) SummaryTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width >= 1040 ? 300 : 262) });
+            Place(MapPanel, 0, 0, 1, new Thickness(0, 0, low ? 18 : 26, 0));
             Place(DetailPanel, 0, 1, 1, default);
-            if (wide) Place(FactsPanel, 0, 2, 1, new Thickness(32, 0, 0, 0));
+            if (wide) Place(FactsPanel, 0, 2, 1, new Thickness(width >= 1040 ? 32 : 24, 0, 0, 0));
             else Place(FactsPanel, 1, 0, 2, new Thickness(0, 20, 0, 0));
         }
         else
@@ -162,9 +189,23 @@ public partial class StateView : UserControl
             Place(MapPanel, 1, 0, 1, new Thickness(0, 20, 22, 0));
             Place(FactsPanel, 1, 1, 1, new Thickness(0, 20, 0, 0));
         }
-        FactsPanel.MaxWidth = wide ? double.PositiveInfinity : 560;
-        FactsPanel.HorizontalAlignment = wide ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
-        Measures.Columns = ShellLayout.MeasureColumns(width, Measures.Children.Count);
+        FactsList.ItemsPanel = (ItemsPanelTemplate)Resources[wide ? "OneColumn" : width >= 810 ? "ThreeColumns" : "TwoColumns"];
+        if (_briefMeasures == tall) RenderMeasures();
+        Measures.Columns = below ? 1 : ShellLayout.MeasureColumns(width, Measures.Children.Count, _briefMeasures);
+        foreach (Button card in Measures.Children)
+        {
+            card.Margin = below ? new Thickness(0, 0, 0, 7) : new Thickness(0, 0, 12, 12);
+            card.Padding = below ? new Thickness(7, 6, 7, 9) : new Thickness(16, 12, 16, 12);
+        }
+    }
+
+    private bool _briefMeasures;
+
+    private static void Move(FrameworkElement element, Panel host, int index = 0)
+    {
+        if (element.Parent == host) return;
+        ((Panel)element.Parent).Children.Remove(element);
+        host.Children.Insert(index < host.Children.Count ? index : host.Children.Count, element);
     }
 
     private static void Place(FrameworkElement element, int row, int column, int span, Thickness margin)
@@ -179,20 +220,24 @@ public partial class StateView : UserControl
     private void RenderMeasures()
     {
         Measures.Children.Clear();
+        _briefMeasures = !ShellLayout.Tall(ActualHeight);
         foreach (var area in _areas.Where(a => a.Chart is { Parts.Count: > 0 }))
         {
-            var chart = new AreaChartView { Margin = new Thickness(0, 10, 0, 0) };
-            chart.SetChart(area.Chart);
-            var title = new TextBlock { Text = area.Title, FontSize = 14, FontWeight = FontWeights.SemiBold };
-            title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
+            var chart = new AreaChartView();
             var body = new StackPanel();
-            body.Children.Add(title);
+            if (_briefMeasures) chart.SetBrief(area.Title, area.Chart!);
+            else
+            {
+                chart.Margin = new Thickness(0, 10, 0, 0);
+                chart.SetChart(area.Chart);
+                var title = new TextBlock { Text = area.Title, FontSize = 14, FontWeight = FontWeights.SemiBold };
+                title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
+                body.Children.Add(title);
+            }
             body.Children.Add(chart);
             var card = new Button
             {
                 Content = body,
-                Margin = new Thickness(0, 0, 12, 12),
-                Padding = new Thickness(16, 12, 16, 12),
                 VerticalContentAlignment = VerticalAlignment.Top,
             };
             card.SetResourceReference(StyleProperty, "TermWideButton");
@@ -201,7 +246,6 @@ public partial class StateView : UserControl
             Measures.Children.Add(card);
         }
         MeasuresPanel.Visibility = Measures.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ApplyResponsiveLayout();
     }
 
     private void ApplyStrings()
@@ -259,6 +303,7 @@ public partial class StateView : UserControl
         Areas.SetAreas(areas, _selected);
         FactsList.ItemsSource = identity.Count > 0 ? identity : state.Facts;
         RenderMeasures();
+        ApplyResponsiveLayout();
 
         var attention = state.Items
             .Where(i => i.Status is "warn" or "fail" && i.Zone is not null)
@@ -283,12 +328,10 @@ public partial class StateView : UserControl
         TechnicalDetails.Title = L10n.T("state.action.technical");
         TechnicalDetails.DetailsText = string.Join(Environment.NewLine, state.TechnicalLines);
         TechnicalDetails.IsOpen = technicianMode;
-        MoreDetails.IsExpanded = technicianMode;
         LogDetails.Title = L10n.T("home.techlog");
         LogDetails.DetailsText = logText;
         LogDetails.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
         LogDetails.IsOpen = false;
-        WorkbenchButton.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
 
         ReportIdText.Text = L10n.F("state.footer.report", state.ReportId);
         OperatorText.Text = string.IsNullOrWhiteSpace(operatorName)

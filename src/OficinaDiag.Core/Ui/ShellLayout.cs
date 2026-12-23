@@ -32,7 +32,16 @@ public static class ShellLayout
         _ => 196,
     };
 
-    /// <summary>Quantas medições cabem lado a lado sem apertar o texto.</summary>
-    public static int MeasureColumns(double width, int count) =>
-        count <= 0 ? 1 : Math.Clamp((int)(width / 260), 1, Math.Min(4, count));
+    /// <summary>Quantas medições cabem lado a lado sem apertar o texto. Resumidas são uma linha e uma barra.</summary>
+    public static int MeasureColumns(double width, int count, bool brief = false) =>
+        count <= 0 ? 1 : Math.Clamp((int)(width / (brief ? 190 : 260)), 1, Math.Min(4, count));
+
+    /// <summary>
+    /// Altura útil abaixo da qual o diagnóstico aperta espaços e letras. Um portátil de
+    /// 1366x768, ou 1920x1080 a 125 %, fica abaixo; 1920x1080 a 100 % fica acima.
+    /// </summary>
+    public static bool Low(double height) => height < 640;
+
+    /// <summary>Só com esta altura cabem os gráficos inteiros sem empurrar o resumo para fora do ecrã.</summary>
+    public static bool Tall(double height) => height >= 860;
 }

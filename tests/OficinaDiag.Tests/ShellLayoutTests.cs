@@ -45,4 +45,22 @@ public sealed class ShellLayoutTests
     [InlineData(0, 2, 1)]
     public void MedicoesPorLinha(double largura, int quantas, int esperado) =>
         Assert.Equal(esperado, ShellLayout.MeasureColumns(largura, quantas));
+
+    [Theory]
+    [InlineData(620, 3, 3)]
+    [InlineData(400, 3, 2)]
+    [InlineData(150, 3, 1)]
+    public void MedicoesResumidasCabemMaisPorLinha(double largura, int quantas, int esperado) =>
+        Assert.Equal(esperado, ShellLayout.MeasureColumns(largura, quantas, brief: true));
+
+    [Theory]
+    [InlineData(492, true, false)]   // 1366×768
+    [InlineData(552, true, false)]   // 1920×1080 a 125 %
+    [InlineData(736, false, false)]  // 1920×1080 a 100 %
+    [InlineData(1042, false, true)]  // 2560×1440
+    public void AlturaDecideQuantoSeAperta(double altura, bool baixa, bool alta)
+    {
+        Assert.Equal(baixa, ShellLayout.Low(altura));
+        Assert.Equal(alta, ShellLayout.Tall(altura));
+    }
 }

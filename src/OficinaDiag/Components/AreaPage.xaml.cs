@@ -21,8 +21,36 @@ public partial class AreaPage : UserControl
         SizeChanged += (_, _) => LayoutInside();
     }
 
-    private void LayoutInside() => InsidePanel.Visibility =
-        _area?.XRay is not null && ActualWidth >= InsideMinWidth ? Visibility.Visible : Visibility.Collapsed;
+    private bool _low;
+
+    /// <summary>Desenho e linhas mais pequenos, para a página caber em ecrãs baixos.</summary>
+    public bool Low
+    {
+        set
+        {
+            _low = value;
+            InsidePanel.Width = value ? 124 : 172;
+            InsideNote.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            ReadingsTitle.Margin = new Thickness(0, value ? 12 : 20, 0, 6);
+            foreach (var row in Readings.Children.OfType<Border>()) row.Padding = RowPadding;
+        }
+    }
+
+    private Thickness RowPadding => new(0, _low ? 6 : 9, 0, _low ? 6 : 9);
+
+    private void LayoutInside()
+    {
+        InsidePanel.Visibility = _area?.XRay is not null && ActualWidth >= InsideMinWidth ? Visibility.Visible : Visibility.Collapsed;
+        // Com largura, o nome técnico fica ao lado do nome simples e a tabela tem metade da altura.
+        var beside = _technician && ActualWidth >= 620;
+        foreach (var grid in Readings.Children.OfType<Border>().Select(row => (Grid)row.Child))
+        {
+            grid.ColumnDefinitions[0].Width = new GridLength(beside ? 330 : 200);
+            ((WrapPanel)grid.Children[0]).Orientation = beside ? Orientation.Horizontal : Orientation.Vertical;
+        }
+    }
+
+    private bool _technician;
 
     /// <summary>Abre o raio-X, quando a área o tem. Só ao escolher a área.</summary>
     public void PlayInside()
@@ -70,28 +98,32 @@ public partial class AreaPage : UserControl
         Chart.SetChart(area.Chart);
         InsidePhone.ShowInside(area.XRay);
         InsideNote.Text = L10n.T("area.xray.note");
-        LayoutInside();
         ReadingsTitle.Text = L10n.T("area.readings");
         Readings.Children.Clear();
         for (var i = 0; i < area.Readings.Count; i++) Readings.Children.Add(Row(area.Readings[i], technician, i > 0));
+        _technician = technician;
+        LayoutInside();
         ReadingsTitle.Visibility = ((FrameworkElement)Readings.Parent).Visibility =
             area.Readings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(this, area.Title);
     }
 
-    private static Border Row(AreaReading reading, bool technician, bool separator)
+    private Border Row(AreaReading reading, bool technician, bool separator)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var name = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
-        name.Children.Add(Text(reading.Label, 14, "BodyDimBrush"));
+        var name = new WrapPanel { Margin = new Thickness(0, 0, 14, 0) };
+        var label = Text(reading.Label, 14, "BodyDimBrush");
+        label.Margin = new Thickness(0, 0, 10, 0);
+        name.Children.Add(label);
         if (technician)
         {
             var key = Text(reading.Key, 12.5, "DimBrush");
             key.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
+            key.VerticalAlignment = VerticalAlignment.Center;
             name.Children.Add(key);
         }
         grid.Children.Add(name);
@@ -110,7 +142,7 @@ public partial class AreaPage : UserControl
             grid.Children.Add(icon);
         }
 
-        var row = new Border { Padding = new Thickness(0, 9, 0, 9), Child = grid };
+        var row = new Border { Padding = RowPadding, Child = grid };
         if (separator)
         {
             row.BorderThickness = new Thickness(0, 1, 0, 0);

@@ -45,6 +45,14 @@ public sealed partial class ResolverView : UserControl
     {
         InitializeComponent();
         ApplyStaticTexts();
+        SizeChanged += (_, _) =>
+        {
+            var low = Ui.ShellLayout.Low(ActualHeight);
+            PageContent.Margin = new Thickness(22, low ? 6 : 14, 22, low ? 4 : 14);
+            TitleText.FontSize = low ? 25 : 30;
+            DescText.Margin = new Thickness(0, low ? 1 : 4, 0, low ? 6 : 12);
+            Footer.Margin = new Thickness(0, low ? 4 : 10, 0, 0);
+        };
         Loaded += (_, _) =>
         {
             L10n.Changed -= ApplyStaticTexts;
@@ -265,7 +273,7 @@ public sealed partial class ResolverView : UserControl
     {
         var border = new Border
         {
-            Padding = new Thickness(0, 10, 0, 10),
+            Padding = new Thickness(0, 7, 0, 7),
             BorderThickness = new Thickness(0, 1, 0, 0),
             BorderBrush = (Brush)FindResource("LineBrush"),
         };

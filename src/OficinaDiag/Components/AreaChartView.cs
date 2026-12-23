@@ -23,6 +23,33 @@ public sealed class AreaChartView : StackPanel
             string.Join(", ", chart.Parts.Select(p => $"{p.Label}: {p.Value}")));
     }
 
+    /// <summary>Uma linha: o nome, o valor que mais importa e a barra. O resto está na página da área.</summary>
+    public void SetBrief(string title, AreaChart chart)
+    {
+        Children.Clear();
+        var main = chart.Kind == "stack" ? chart.Parts[0] : chart.Parts.MaxBy(p => p.Share)!;
+        if (chart.Kind == "stack")
+        {
+            AddStack(chart.Parts);
+            Children.RemoveAt(1);
+            ((FrameworkElement)Children[0]).Height = 8;
+        }
+        else AddBars([main]);
+        if (Children[0] is Grid { RowDefinitions.Count: > 0 } row)
+        {
+            row.Children.RemoveAt(0);
+            row.Margin = default;
+            ((FrameworkElement)row.Children[0]).Margin = default;
+        }
+        var caption = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
+        var value = Text(main.Value, "FgBrush", new Thickness(8, 0, 0, 0), true);
+        DockPanel.SetDock(value, Dock.Right);
+        caption.Children.Add(value);
+        caption.Children.Add(Text(title, "FgBrush", default, true));
+        Children.Insert(0, caption);
+        AutomationProperties.SetName(this, string.Join(", ", chart.Parts.Select(p => $"{p.Label}: {p.Value}")));
+    }
+
     private void AddStack(IReadOnlyList<AreaChartPart> parts)
     {
         var bar = new Grid { Height = 14 };
