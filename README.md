@@ -124,17 +124,19 @@ or code-signing the exe (~€100–500/year or Azure Trusted Signing ~$10/month)
 
 Everything shown in the app console plus errors goes to
 `%APPDATA%\OficinaDiag\diag.log` (protected locally with DPAPI and rotated at ~1 MB).
-If something fails, send that file — or use the **Send log** button in the app, which ships
-the redacted log tail to our server (`cloud.oficinaos.app`) for analysis. Always opt-in:
-nothing is sent without the click, and the log contains only app diagnostic lines (no photos,
-contacts or phone data beyond what the scan already shows).
+DPAPI ties the file to this Windows user and machine, so sending the file itself is
+useless — nobody else can read it. If something fails, use the **Send log** button in
+the app, which ships the redacted log tail to our server (`cloud.oficinaos.app`) for
+analysis. Always opt-in: nothing is sent without the click, and the log contains only
+app diagnostic lines (no photos, contacts or phone data beyond what the scan already shows).
 
 ## Privacy
 
 The scan runs 100% locally. Nothing leaves the PC unless the user chooses
-"Send to shop", "AI", or "Send log" — and even then the destination is the OficinaOS
-server, never opaque third parties (the AI runs with the server's key; the
-data is not training data).
+"Send to shop", "AI", or "Send log" — and even then the first destination is the
+OficinaOS server. AI reports go through that OficinaOS server to an external AI
+provider, and only after you explicitly accept. What is sent can include failure
+logs containing file paths and user names.
 
 ## License
 
