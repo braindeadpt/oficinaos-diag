@@ -1,0 +1,143 @@
+using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
+using Xunit;
+
+namespace OficinaDiag.Tests;
+
+/// <summary>Assistente local: só conclui com medições e só propõe o que existe.</summary>
+[Collection(SerialCollection.Name)]
+public sealed class AssistantGuideTests
+{
+    [Theory]
+    [InlineData("está sempre a ficar sem bateria", AssistantTopic.BatteryDrain)]
+    [InlineData("A bateria acaba muito depressa", AssistantTopic.BatteryDrain)]
+    [InlineData("my battery drains fast", AssistantTopic.BatteryDrain)]
+    [InlineData("la batterie se vide vite", AssistantTopic.BatteryDrain)]
+    [InlineData("la batería dura muy poco", AssistantTopic.BatteryDrain)]
+    [InlineData("calienta mucho", AssistantTopic.Hot)]
+    [InlineData("o telemóvel AQUECE imenso", AssistantTopic.Hot)]
+    [InlineData("il chauffe", AssistantTopic.Hot)]
+    [InlineData("won't charge", AssistantTopic.Charging)]
+    [InlineData("a bateria não carrega", AssistantTopic.Charging)]
+    [InlineData("no carga", AssistantTopic.Charging)]
+    [InlineData("il ne charge plus", AssistantTopic.Charging)]
+    [InlineData("il est lent", AssistantTopic.Slow)]
+    [InlineData("o telemóvel está muito lento", AssistantTopic.Slow)]
+    [InlineData("va muy lento", AssistantTopic.Slow)]
+    [InlineData("it is so slow", AssistantTopic.Slow)]
+    [InlineData("o ecrã não responde ao toque", AssistantTopic.Screen)]
+    [InlineData("la pantalla está rota", AssistantTopic.Screen)]
+    [InlineData("o wi-fi cai", AssistantTopic.Network)]
+    [InlineData("je n'ai pas de réseau", AssistantTopic.Network)]
+    [InlineData("quero vender isto", AssistantTopic.Selling)]
+    [InlineData("I want to sell it", AssistantTopic.Selling)]
+    [InlineData("está lento e aquece", AssistantTopic.Slow)]
+    [InlineData("aquece e está lento", AssistantTopic.Hot)]
+    public void ReconheceAQueixa(string text, AssistantTopic topic) =>
+        Assert.Equal(topic, AssistantGuide.Match(text));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("bom dia")]
+    [InlineData("what time is it")]
+    [InlineData("sim, obrigado")]
+    [InlineData("a lente está riscada")]
+    public void TextoSemRelacaoNaoETema(string text) => Assert.Null(AssistantGuide.Match(text));
+
+    [Theory]
+    [InlineData("pt")]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("fr")]
+    public void OsTextosDosTemasSaoReconhecidosERespostasEstaoTraduzidas(string language)
+    {
+        var previous = L10n.Current;
+        try
+        {
+            L10n.Set(language);
+            var report = DeviceAreasTests.Android();
+            report.Set("battery.capacity", "fail", "52%");
+            report.Set("security.accounts", "warn", "2 conta(s)");
+            foreach (var topic in Enum.GetValues<AssistantTopic>())
+            {
+                foreach (var personal in new[] { true, false })
+                    Assert.Equal(topic, AssistantGuide.Match(AssistantGuide.TopicText(topic, personal)));
+                foreach (var r in new[] { report, new DeviceReport() })
+                {
+                    var answer = AssistantGuide.Answer(topic, r, canApply: true);
+                    var texts = answer.Evidence.Select(e => e.Text).Append(answer.Text).Concat(
+                        answer.Proposal is { } p ? [p.Title, p.Explanation, p.ButtonText] : []).ToList();
+                    DeviceAreasTests.AssertSafe(texts);
+                    Assert.All(texts, t => Assert.False(t.StartsWith("assistant.", StringComparison.Ordinal), t));
+                }
+            }
+        }
+        finally { L10n.Set(previous); }
+    }
+
+    [Fact]
+    public void SemMedicoesDizQueNaoSabeEPropoeTestar()
+    {
+        var answer = AssistantGuide.Answer(AssistantTopic.Hot, new DeviceReport { Platform = "android" }, canApply: true);
+
+        Assert.Empty(answer.Evidence);
+        Assert.Equal(L10n.T("assistant.answer.unknown"), answer.Text);
+        Assert.Equal(AssistantAction.RunTests, answer.Proposal!.Action);
+    }
+
+    [Fact]
+    public void CadaProvaCitaUmaMedicaoEAArea()
+    {
+        var r = DeviceAreasTests.Android();
+        r.Set("battery.capacity", "fail", "52%");
+
+        var answer = AssistantGuide.Answer(AssistantTopic.BatteryDrain, r, canApply: true);
+
+        var evidence = Assert.Single(answer.Evidence);
+        Assert.Contains("52", evidence.Text);
+        Assert.Equal(DeviceArea.Battery, evidence.Area);
+        Assert.Equal(AssistantAction.AddBatteryToQuote, answer.Proposal!.Action);
+    }
+
+    [Fact]
+    public void ResolverSoComAparelhoAndroidLigadoEAcaoDeSoftware()
+    {
+        var r = DeviceAreasTests.Android();
+        r.Set("storage", "info", "93% usado");
+
+        Assert.Equal(AssistantAction.OpenResolver,
+            AssistantGuide.Answer(AssistantTopic.Slow, r, canApply: true).Proposal!.Action);
+        Assert.NotEqual(AssistantAction.OpenResolver,
+            AssistantGuide.Answer(AssistantTopic.Slow, r, canApply: false).Proposal?.Action);
+        r.Platform = "ios";
+        Assert.NotEqual(AssistantAction.OpenResolver,
+            AssistantGuide.Answer(AssistantTopic.Slow, r, canApply: true).Proposal?.Action);
+    }
+
+    [Fact]
+    public void VenderEnumeraOQueFalta()
+    {
+        var r = new DeviceReport { Platform = "ios" };
+        r.Set("security.findmy", "skipped", "indeterminado");
+
+        var answer = AssistantGuide.Answer(AssistantTopic.Selling, r, canApply: false);
+
+        Assert.Contains(answer.Evidence, e => e.Area == DeviceArea.Security);
+        Assert.Contains(answer.Evidence, e => e.Area == DeviceArea.Screen);
+        Assert.Contains(answer.Evidence, e => e.Area == DeviceArea.Exterior);
+        Assert.Equal(AssistantAction.RunTests, answer.Proposal!.Action);
+    }
+
+    [Fact]
+    public void SugereNoMaximoTresTemasComOsProvaveisPrimeiro()
+    {
+        var r = DeviceAreasTests.Android();
+        r.Set("power.charge", "warn", "0 mA");
+
+        var topics = AssistantGuide.SuggestedTopics(r);
+
+        Assert.Equal(AssistantTopic.Charging, topics[0]);
+        Assert.Equal(3, topics.Distinct().Count());
+        Assert.Equal(3, AssistantGuide.SuggestedTopics(new DeviceReport()).Count);
+    }
+}
