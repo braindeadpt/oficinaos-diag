@@ -231,6 +231,19 @@ public sealed class DeviceAreasTests
         Assert.Equal(L10n.F("area.value.endswith", "0007"), readings.Single(x => x.Key == "identity.iccid").Value);
     }
 
+    [Theory]
+    [InlineData("device.wifi")]
+    [InlineData("device.bluetooth")]
+    public void RedeMostraOFimDoEnderecoOuOResultadoQuandoNaoHaEndereco(string key)
+    {
+        var r = Empty();
+        r.Set(key, "info", "02:00:00:00:ab:cd");
+        Assert.Equal(L10n.F("area.value.endswith", "b:cd"), DeviceAreasPresenter.ValueOf(r, key));
+
+        r.Set(key, "pass", "sim");
+        Assert.Equal(L10n.T("area.value.ok"), DeviceAreasPresenter.ValueOf(r, key));
+    }
+
     [Fact]
     public void FalhasDaoOEstadoPiorENotasSaemLimpas()
     {

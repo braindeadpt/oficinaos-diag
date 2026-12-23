@@ -7,7 +7,7 @@
             <Button.Template>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border x:Name="focus" Margin="-3" BorderThickness="3" CornerRadius="3"
+                        <Border x:Name="focus" Margin="-9,0" BorderThickness="3" CornerRadius="6"
                                 BorderBrush="Transparent" IsHitTestVisible="False"/>
                         <Border x:Name="HitArea" Background="Transparent" Padding="0,2">
                             <ContentPresenter/>

@@ -1044,7 +1044,7 @@
   "coruja.precheck.tvbox": "Coruja es para teléfonos, no para boxes Android TV.",
   "install.compat.testado": "Compatibilidad confirmada por OficinaOS en este modelo.",
   "install.compat.confirmado": "{0} instalaciones confirmaron que Coruja funcionó en este modelo.",
-  "install.compat.instalado": "Coruja ya fue instalada {0}x en este modelo, pero aún no hay confirmaciones suficientes.",
+  "install.compat.instalado": "Instalaciones de Coruja en este modelo: {0}. Aún no hay confirmaciones suficientes.",
   "install.compat.semdados": "Todavía no hay instalaciones conocidas de Coruja en este modelo.",
   "install.compat.problems": "Problemas comunicados: {0}.",
   "ux.menu": "Sesión y herramientas",

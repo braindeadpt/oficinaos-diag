@@ -1003,7 +1003,7 @@
   "coruja.cleanup.more": "  … and {0} more",
   "install.compat.testado": "Compatibility confirmed by OficinaOS on this model.",
   "install.compat.confirmado": "{0} installations confirmed Coruja worked on this model.",
-  "install.compat.instalado": "Coruja has already been installed {0}x on this model, but there are not enough confirmations yet.",
+  "install.compat.instalado": "Coruja installations on this model: {0}. There are not enough confirmations yet.",
   "install.compat.semdados": "There are no known Coruja installations on this model yet.",
   "install.compat.problems": "Reported problems: {0}.",
   "coruja.try.title": "Try it now",

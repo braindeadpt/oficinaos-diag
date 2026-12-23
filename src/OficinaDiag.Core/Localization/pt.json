@@ -1003,7 +1003,7 @@
   "coruja.cleanup.more": "  … e mais {0}",
   "install.compat.testado": "Compatibilidade confirmada pela OficinaOS neste modelo.",
   "install.compat.confirmado": "{0} instalações confirmaram que a Coruja funcionou neste modelo.",
-  "install.compat.instalado": "A Coruja já foi instalada {0}x neste modelo, mas ainda não há confirmações suficientes.",
+  "install.compat.instalado": "Instalações da Coruja neste modelo: {0}. Ainda não há confirmações suficientes.",
   "install.compat.semdados": "Ainda não há instalações conhecidas da Coruja neste modelo.",
   "install.compat.problems": "Problemas relatados: {0}.",
   "coruja.try.title": "Experimente agora",

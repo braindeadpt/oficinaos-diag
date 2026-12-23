@@ -1044,7 +1044,7 @@
   "coruja.precheck.tvbox": "Coruja est pour les téléphones, pas pour les boxes Android TV.",
   "install.compat.testado": "Compatibilité confirmée par OficinaOS sur ce modèle.",
   "install.compat.confirmado": "{0} installations ont confirmé que Coruja fonctionnait sur ce modèle.",
-  "install.compat.instalado": "Coruja a déjà été installée {0}x sur ce modèle, mais il n’y a pas encore assez de confirmations.",
+  "install.compat.instalado": "Installations de Coruja sur ce modèle : {0}. Il n’y a pas encore assez de confirmations.",
   "install.compat.semdados": "Il n’y a pas encore d’installation connue de Coruja sur ce modèle.",
   "install.compat.problems": "Problèmes signalés : {0}.",
   "ux.menu": "Session et outils",

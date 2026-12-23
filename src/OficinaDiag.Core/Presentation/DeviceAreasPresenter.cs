@@ -235,7 +235,7 @@ public static class DeviceAreasPresenter
             });
         if (raw.Length == 0 || raw == "—") return StatusWord(check.Status);
         if (key is "identity.imei" or "identity.serial" or "identity.iccid" or "battery.serial"
-            or "device.wifi" or "device.bluetooth")
+            || key is "device.wifi" or "device.bluetooth" && raw.ToLowerInvariant() is not ("sim" or "yes" or "não" or "no" or "ok"))
             return EndsWith(raw);
         return Clean(Translate(report, key, check, raw) ?? Fallback(key, check, raw), secrets);
     }
