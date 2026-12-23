@@ -91,7 +91,7 @@ public sealed partial class ChecklistDialog : Window
         Content = text,
         Margin = new Thickness(4, 0, 0, 0),
         Padding = new Thickness(10, 2, 10, 2),
-        MinWidth = 44,
+        MinWidth = 64,
     };
 
     private void SetState(string key, int s)
@@ -110,18 +110,20 @@ public sealed partial class ChecklistDialog : Window
         var s = _state.GetValueOrDefault(key);
         var pass = (Brush)Application.Current.FindResource("SuccessTextBrush");
         var warn = (Brush)Application.Current.FindResource("WarnBrush");
-        var dim = (Brush)Application.Current.FindResource("DimBrush");
         var fg = (Brush)Application.Current.FindResource("FgBrush");
         ok.Foreground = s == 1 ? pass : fg;
         fail.Foreground = s == 2 ? warn : fg;
-        na.Foreground = s == 3 ? dim : fg;
-        ok.BorderBrush = s == 1 ? pass : dim;
-        fail.BorderBrush = s == 2 ? warn : dim;
-        na.BorderBrush = s == 3 ? fg : dim;
-        ok.FontWeight = fail.FontWeight = na.FontWeight = FontWeights.Normal;
-        if (s == 1) ok.FontWeight = FontWeights.Bold;
-        if (s == 2) fail.FontWeight = FontWeights.Bold;
-        if (s == 3) na.FontWeight = FontWeights.Bold;
+        na.Foreground = fg;
+        var line = (Brush)Application.Current.FindResource("LineBrush");
+        ok.BorderBrush = s == 1 ? pass : line;
+        fail.BorderBrush = s == 2 ? warn : line;
+        na.BorderBrush = s == 3 ? fg : line;
+        // o fundo marca a escolha; mudar o peso da letra mexia na largura do botão
+        var panel = (Brush)Application.Current.FindResource("PanelBrush");
+        var chosen = (Brush)Application.Current.FindResource("AccentSoftBrush");
+        ok.Background = s == 1 ? chosen : panel;
+        fail.Background = s == 2 ? (Brush)Application.Current.FindResource("WarnSoftBrush") : panel;
+        na.Background = s == 3 ? chosen : panel;
     }
 
     private void RefreshProgress() =>

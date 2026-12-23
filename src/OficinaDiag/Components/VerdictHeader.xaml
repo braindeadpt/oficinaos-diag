@@ -26,16 +26,21 @@
     <Grid x:Name="Card">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto" MaxWidth="156"/>
-            <ColumnDefinition Width="Auto" MaxWidth="138"/>
+            <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <StackPanel Margin="0,0,16,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel x:Name="Words" Margin="0,0,16,0">
             <TextBlock x:Name="HeadlineText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
                        FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
             <TextBlock x:Name="SubtitleText" Margin="0,8,0,0" FontSize="15" LineHeight="21"
                        Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
         </StackPanel>
-        <Grid Grid.Column="1" MinWidth="116" VerticalAlignment="Top">
+        <!-- as notas passam para baixo do texto quando não há largura para os dois -->
+        <StackPanel x:Name="Grades" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <Grid MinWidth="116" MaxWidth="156">
             <Rectangle x:Name="FunctionOutline" Style="{StaticResource GradeOutline}"/>
             <StackPanel Margin="10,8">
                 <TextBlock x:Name="FunctionLabel" Style="{StaticResource GradeLabel}"/>
@@ -44,7 +49,7 @@
                 <TextBlock x:Name="FunctionHint" Style="{StaticResource GradeLabel}" MinHeight="18" FontWeight="Normal"/>
             </StackPanel>
         </Grid>
-        <Grid Grid.Column="2" MinWidth="96" VerticalAlignment="Top" Margin="8,0,0,0">
+        <Grid MinWidth="96" MaxWidth="130" Margin="8,0,0,0">
             <Rectangle x:Name="AspectOutline" Style="{StaticResource GradeOutline}"/>
             <StackPanel Margin="10,8">
                 <TextBlock x:Name="AspectLabel" Style="{StaticResource GradeLabel}"/>
@@ -52,5 +57,6 @@
                 <TextBlock x:Name="AspectHint" Style="{StaticResource GradeLabel}" MinHeight="18" FontWeight="Normal"/>
             </StackPanel>
         </Grid>
+        </StackPanel>
     </Grid>
 </UserControl>

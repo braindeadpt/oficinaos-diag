@@ -11,7 +11,7 @@
             <Button x:Name="NoButton" Style="{DynamicResource TermButton}" Padding="18,9" IsCancel="True"
                     Margin="0,0,10,0" Click="No_Click"/>
             <Button x:Name="YesButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
-                    Padding="20,10" FontWeight="Bold" IsDefault="True" Click="Yes_Click"/>
+                    Padding="18,9" Margin="0" FontWeight="Bold" IsDefault="True" Click="Yes_Click"/>
         </WrapPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>

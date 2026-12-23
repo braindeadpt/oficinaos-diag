@@ -193,7 +193,7 @@ public partial class InstallView : UserControl
 
     /// <summary>Os cantos da captura seguem os do telemóvel desenhado à volta.</summary>
     private void RealScreen_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        RealScreen.Clip = new System.Windows.Media.RectangleGeometry(new Rect(e.NewSize), 21, 21);
+        RealScreen.Clip = new System.Windows.Media.RectangleGeometry(new Rect(e.NewSize), 14, 14);
 
     private void Previous_Click(object sender, RoutedEventArgs e) { _image--; PaintScreen(); }
     private void NextImage_Click(object sender, RoutedEventArgs e) { _image++; PaintScreen(); }

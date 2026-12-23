@@ -26,8 +26,8 @@
 
         <!-- identidade do relatório que vai mesmo sair: o técnico confirma
              aqui que aparelho está no pedido antes de lhe juntar contactos -->
-        <Border x:Name="DeviceCard" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                Padding="8,6" Margin="0,4,0,0">
+        <Border x:Name="DeviceCard" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"
+                Background="{DynamicResource PanelBrush}" Padding="12,10" Margin="0,4,0,0">
             <StackPanel>
                 <TextBlock x:Name="DeviceLine" TextWrapping="Wrap" Margin="0"
                            Foreground="{DynamicResource FgBrush}" FontWeight="SemiBold"/>
@@ -35,7 +35,7 @@
                            Foreground="{DynamicResource WarnBrush}" Visibility="Collapsed"/>
                 <CheckBox x:Name="MismatchConfirm" Margin="0,6,0,0" Visibility="Collapsed"
                           Foreground="{DynamicResource FgBrush}" Click="MismatchConfirm_Click">
-                    <TextBlock x:Name="MismatchConfirmText" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="MismatchConfirmText" Margin="0" TextWrapping="Wrap"/>
                 </CheckBox>
             </StackPanel>
         </Border>
@@ -63,7 +63,7 @@
         <RadioButton x:Name="PurposeSale" Foreground="{DynamicResource FgBrush}"
                      Margin="0,4,0,0"/>
 
-        <Border x:Name="PrivacyNotice" Margin="0,12,0,0" Padding="10"
+        <Border x:Name="PrivacyNotice" Margin="0,12,0,0" Padding="12,10" CornerRadius="8"
                 Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1">
             <StackPanel>

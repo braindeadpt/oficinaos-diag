@@ -19,7 +19,7 @@
                     Background="{DynamicResource HeaderBgBrush}" Padding="16,10">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="HeaderText" FontFamily="{DynamicResource UiFont}" FontSize="16"
-                               FontWeight="Bold" Foreground="{DynamicResource HeaderFgBrush}"/>
+                               FontWeight="SemiBold" Foreground="{DynamicResource HeaderFgBrush}"/>
                     <TextBlock x:Name="DeviceLabel" VerticalAlignment="Center" Margin="20,0,0,0"
                                FontFamily="{DynamicResource UiFont}" FontSize="13"
                                Foreground="{DynamicResource HeaderDimBrush}"/>
@@ -41,7 +41,7 @@
 
             <!-- scope -->
             <Border Grid.Row="2" Margin="16,4" BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="1" Padding="6" Background="{DynamicResource PanelBrush}">
+                    BorderThickness="1" CornerRadius="8" Padding="6" Background="{DynamicResource PanelBrush}">
                 <Grid>
                     <local:ScopeView x:Name="Scope" Visibility="Hidden"/>
                     <TextBlock x:Name="ScopeWaiting" VerticalAlignment="Center" HorizontalAlignment="Center"
@@ -64,7 +64,7 @@
 
             <!-- veredicto -->
             <Border x:Name="VerdictCard" Grid.Row="4" Margin="16,4" Padding="10,8"
-                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"
                     Background="{DynamicResource PanelBrush}" Visibility="Collapsed">
                 <TextBlock x:Name="Verdict" FontFamily="{DynamicResource UiFont}" FontSize="13"
                            Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap" Text=""/>
@@ -73,7 +73,7 @@
             <!-- ações -->
             <Border Grid.Row="5" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,10">
                 <StackPanel Orientation="Horizontal">
-                    <Button Style="{DynamicResource TermButton}" x:Name="StartBtn"
+                    <Button Style="{DynamicResource TermStageButton}" Tag="ativo" x:Name="StartBtn"
                             Click="Start_Click"/>
                     <Button Style="{DynamicResource TermButton}" x:Name="DoneBtn"
                             Click="Done_Click" IsEnabled="False"/>

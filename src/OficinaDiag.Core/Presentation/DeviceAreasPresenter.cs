@@ -210,7 +210,8 @@ public static class DeviceAreasPresenter
             status, Clean(note, secrets));
     }
 
-    internal static string Label(string key)
+    /// <summary>Nome de uma leitura na língua da interface.</summary>
+    public static string Label(string key)
     {
         var full = "area.reading." + key;
         var text = L10n.T(full);

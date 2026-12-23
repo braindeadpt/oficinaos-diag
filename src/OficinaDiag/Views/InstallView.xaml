@@ -10,7 +10,7 @@
             </Grid.ColumnDefinitions>
             <Grid x:Name="FigurePanel">
                 <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxHeight="560" Padding="7" CornerRadius="28"
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxHeight="560" Padding="7" CornerRadius="21"
                         Background="{DynamicResource DeviceBodyBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                     <Image x:Name="RealScreen" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
                            SizeChanged="RealScreen_SizeChanged"/>

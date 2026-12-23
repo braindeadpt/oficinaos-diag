@@ -580,14 +580,14 @@ internal static partial class Program
             // tema — a remoção dos temas antigos não pode deixar diálogos sem captura.
             Capturar(() => new InsuranceDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"seguradora-{tema}.png"), 480, 640);
-            Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567"),
+            Capturar(() => new SendDialog(null, "Samsung Galaxy S21, R5CT1234567"),
                 Path.Combine(destino, $"envio-{tema}.png"), 420, 560);
             // divergência aparelho/relatório: aviso + caixa de confirmação, Enviar desligado
-            Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567", mismatch: true),
+            Capturar(() => new SendDialog(null, "Samsung Galaxy S21, R5CT1234567", mismatch: true),
                 Path.Combine(destino, $"envio-mismatch-{tema}.png"), 420, 560);
             // área útil curta: a rolagem do formulário tem de aparecer e o
             // Enviar continua alcançável — a regressão do botão fora do ecrã
-            Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567", mismatch: true),
+            Capturar(() => new SendDialog(null, "Samsung Galaxy S21, R5CT1234567", mismatch: true),
                 Path.Combine(destino, $"envio-scroll-{tema}.png"), 420, 560, workArea: 380,
                 ajustar: w =>
                 {
@@ -609,7 +609,7 @@ internal static partial class Program
             // erro de validação em ecrã baixo: a mensagem fica no topo do
             // formulário e a rolagem tem de voltar a ela mesmo com o foco
             // num campo fundo (email) — a regressão do erro escondido
-            Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567"),
+            Capturar(() => new SendDialog(null, "Samsung Galaxy S21, R5CT1234567"),
                 Path.Combine(destino, $"envio-erro-{tema}.png"), 420, 560, workArea: 380,
                 ajustar: w =>
                 {
@@ -2747,7 +2747,7 @@ internal static partial class Program
         Verificar("commit: o código e o contacto leram-se",
             envio.ShopCode == "XYZ789" && envio.CustomerName == "Ana Silva");
 
-        var envioOutro = new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567", mismatch: true);
+        var envioOutro = new SendDialog(null, "Samsung Galaxy S21, R5CT1234567", mismatch: true);
         var enviouOutro = AbrirModal(envioOutro, janela =>
         {
             var enviar = janela.FindName("SendBtn") as Button;
@@ -3666,10 +3666,10 @@ internal static partial class Program
             Verificar($"botões: COMPARAR abriu a janela com o scan anterior ({r.Scans} scan(s))",
                 r.Clicou && r.Abriu && r.Scans == 1);
             Verificar($"botões: COMPARAR lista as nove chaves do diff ({r.Linhas})", r.Linhas == 9);
-            Verificar($"botões: COMPARAR mostra 78% [Atenção] → 87% [Bom] ('{r.Antes}' → '{r.Agora}')",
-                r.Antes == "78% [Atenção]" && r.Agora == "87% [Bom]");
+            Verificar($"botões: COMPARAR mostra 78 %, Atenção → 87 %, Bom ('{r.Antes}' → '{r.Agora}')",
+                r.Antes?.Replace('\u00a0', ' ') == "78 %, Atenção" && r.Agora?.Replace('\u00a0', ' ') == "87 %, Bom");
             Verificar($"botões: COMPARAR marca o que não existia antes ('{r.SemAntes}')",
-                r.SemAntes == "sem leitura");
+                r.SemAntes == "Sem leitura");
         }
         finally { Fechar(comHistorico); }
 

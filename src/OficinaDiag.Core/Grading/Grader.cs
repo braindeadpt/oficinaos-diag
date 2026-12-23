@@ -32,7 +32,7 @@ public static class Grader
         new("checklist.frame", "Moldura / corpo (empenos, mossas)", "Frame / body (bends, dents)", 1),
         new("checklist.backglass", "Vidro traseiro", "Back glass", 1),
         new("checklist.screen_visual", "Ecrã (riscos ou manchas visíveis)", "Screen (visible scratches or marks)", 1),
-        new("checklist.buttons", "Botões power / volume", "Power / volume buttons", 1),
+        new("checklist.buttons", "Botões de ligar e de volume", "Power and volume buttons", 1),
         new("checklist.sim_tray", "Gaveta SIM", "SIM tray", 0),
         new("checklist.charge_port", "Porta de carga (folga, pinos, corrosão)", "Charging port (play, pins, corrosion)", 1),
         new("checklist.speaker", "Altifalante", "Loudspeaker", 1),

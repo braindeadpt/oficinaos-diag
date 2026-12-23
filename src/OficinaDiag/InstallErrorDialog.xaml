@@ -19,7 +19,7 @@
           <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="SupportBtn" Click="Support_Click" Margin="0,0,10,0"/>
             <Button x:Name="RetryBtn" Click="Retry_Click" Margin="0,0,10,0"/>
-            <Button x:Name="CloseBtn" Click="Close_Click" IsCancel="True" IsDefault="True"
+            <Button x:Name="CloseBtn" Click="Close_Click" IsCancel="True" IsDefault="True" Margin="0"
                     Style="{DynamicResource TermStageButton}" Tag="ativo"/>
           </WrapPanel>
         </StackPanel>

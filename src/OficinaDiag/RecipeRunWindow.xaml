@@ -236,9 +236,9 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="20"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="92"/>
+                                                <ColumnDefinition Width="132"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Width="34" FontSize="13"
+                                            <TextBlock Grid.Column="0" Width="26" Margin="0"
                                                        Text="{Binding DisplayNumber, StringFormat='{}{0}.'}" VerticalAlignment="Top">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource RecipeText}">
@@ -309,8 +309,8 @@
                         <StackPanel>
                             <TextBlock Text="{Binding PendingConfirmation.Label}" Style="{DynamicResource DialogTitle}"/>
                             <TextBlock Text="{Binding PendingConfirmation.Text}" TextWrapping="Wrap" Margin="0,8,0,2"/>
-                            <TextBlock Text="{Binding PendingConfirmation.Explain}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding PendingConfirmation.CanUndoText}" Margin="0,4,0,0"/>
+                            <TextBlock Text="{Binding PendingConfirmation.Explain}" Style="{StaticResource OptionalLine}"/>
+                            <TextBlock Text="{Binding PendingConfirmation.CanUndoText}" Style="{StaticResource OptionalLine}"/>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>

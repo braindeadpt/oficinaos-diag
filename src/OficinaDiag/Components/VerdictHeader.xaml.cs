@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 
 namespace OficinaDiag.Components;
 
@@ -31,6 +32,15 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
     public VerdictHeader()
     {
         InitializeComponent();
+        SizeChanged += (_, e) =>
+        {
+            var stacked = e.NewSize.Width < 480;
+            Grid.SetColumnSpan(Words, stacked ? 2 : 1);
+            Words.Margin = new Thickness(0, 0, stacked ? 0 : 16, 0);
+            Grid.SetRow(Grades, stacked ? 1 : 0);
+            Grid.SetColumn(Grades, stacked ? 0 : 1);
+            Grades.Margin = new Thickness(0, stacked ? 12 : 0, 0, 0);
+        };
         Loaded += (_, _) =>
         {
             L10n.Changed -= UpdateText;

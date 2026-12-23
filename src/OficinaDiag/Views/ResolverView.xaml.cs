@@ -179,15 +179,12 @@ public sealed partial class ResolverView : UserControl
         var card = Card();
         var panel = (StackPanel)card.Child;
         panel.Children.Add(HeaderLine(finding.TitleKey, MarkerNumber(finding.Key)));
-        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(new TextBlock
+        panel.Children.Add(new TextBlock
         {
             Text = L10n.T(finding.SummaryKey),
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 8, 0, 0),
             Foreground = (Brush)FindResource("DimBrush"),
         });
         var budget = new Button
@@ -195,13 +192,11 @@ public sealed partial class ResolverView : UserControl
             Content = L10n.T(_report?.Results.ContainsKey(ResolutionPlanner.QuoteKey(finding.Key)) == true
                 ? "resolver.budget.remove" : "resolver.hardware.budget"),
             Style = (Style)FindResource("TermButton"),
-            Margin = new Thickness(16, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 10, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
         };
         budget.Click += (_, _) => BudgetRequested?.Invoke(this, finding.Key);
-        Grid.SetColumn(budget, 1);
-        grid.Children.Add(budget);
-        panel.Children.Add(grid);
+        panel.Children.Add(budget);
         return card;
     }
 
@@ -241,7 +236,7 @@ public sealed partial class ResolverView : UserControl
             Width = 28,
             Height = 28,
             CornerRadius = new CornerRadius(6),
-            Background = (Brush)FindResource("WarnBrush"),
+            Background = (Brush)FindResource("MarkerBrush"),
             Margin = new Thickness(0, 0, 10, 0),
             Child = new TextBlock
             {
@@ -249,7 +244,7 @@ public sealed partial class ResolverView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 FontWeight = FontWeights.Bold,
-                Foreground = (Brush)FindResource("OnAccentBrush"),
+                Foreground = (Brush)FindResource("MarkerTextBrush"),
             },
         };
         badge.Visibility = number is null ? Visibility.Collapsed : Visibility.Visible;

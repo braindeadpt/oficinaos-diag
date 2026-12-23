@@ -142,7 +142,7 @@ public sealed partial class DeliveryView : UserControl
         };
         var before = new TextBlock
         {
-            Text = DeviceValueText.ForScreen(row.Before),
+            Text = DeviceValueText.Sentence(DeviceValueText.ForScreen(row.Before) ?? ""),
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),
@@ -151,7 +151,7 @@ public sealed partial class DeliveryView : UserControl
         var nowPanel = new StackPanel();
         nowPanel.Children.Add(new TextBlock
         {
-            Text = DeviceValueText.ForScreen(row.Now),
+            Text = DeviceValueText.Sentence(DeviceValueText.ForScreen(row.Now) ?? ""),
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
             FontWeight = row.Improved ? FontWeights.SemiBold : FontWeights.Normal,

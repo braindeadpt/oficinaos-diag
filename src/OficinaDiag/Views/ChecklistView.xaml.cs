@@ -232,6 +232,7 @@ public sealed partial class ChecklistView : UserControl
             Grid.SetColumn(buttons, narrow ? 0 : 1);
             Grid.SetColumnSpan(buttons, narrow ? 2 : 1);
             buttons.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            buttons.Margin = narrow ? new Thickness(-5, 6, 0, 0) : default;
         };
         root.Child = grid;
 

@@ -33,7 +33,7 @@
             </CheckBox.ContentTemplate>
         </CheckBox>
         <TextBlock x:Name="LangLabel"/>
-        <ComboBox x:Name="LangBox" Style="{DynamicResource TermCombo}" MinHeight="38"/>
+        <ComboBox x:Name="LangBox" Style="{DynamicResource TermCombo}" MaxWidth="600" MinHeight="38"/>
         </StackPanel>
         </ScrollViewer>
     </DockPanel>

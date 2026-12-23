@@ -114,7 +114,7 @@
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Box" Background="Transparent" BorderBrush="Transparent" BorderThickness="2"
-                                            CornerRadius="6" Padding="2,8" MinHeight="40">
+                                            CornerRadius="6" Margin="-2,0,0,0" Padding="0,8" MinHeight="40">
                                         <StackPanel Orientation="Horizontal">
                                             <ContentPresenter VerticalAlignment="Center"/>
                                             <Path x:Name="Chevron" Width="12" Height="12" Margin="8,0,0,0" VerticalAlignment="Center"
