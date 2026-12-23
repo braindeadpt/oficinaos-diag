@@ -1499,8 +1499,12 @@ internal static partial class Program
             if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
             Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-xx-{tema}.png"), 940, 600,
                 areaEcra: areaPrincipal,
-                ajustar: w => Verificar($"firstrun-xx-{tema}: ecrã de primeira utilização visível",
-                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
+                ajustar: w =>
+                {
+                    var ecra = (FrameworkElement)w.FindName("FirstRunScreen");
+                    ecra.IsHitTestVisible = false;
+                    Verificar($"firstrun-xx-{tema}: ecrã de primeira utilização visível", ecra.IsVisible);
+                });
             SemearPerfilBalcao(destino);
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-xx-{tema}.png"), 1280, 800,

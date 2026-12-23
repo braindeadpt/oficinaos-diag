@@ -33,6 +33,7 @@ internal static partial class Program
                      ("", 940.0, 600.0, "CardPersonal", "pt"),
                      ("-loja", 940, 600, "CardShop", "pt"),
                      ("-tecnico", 940, 600, "CardTech", "pt"),
+                     ("-rato", 940, 600, "CardPersonal", "pt"),
                      ("-fr", 940, 600, "CardShop", "fr"),
                      ("-grande", 1920, 1040, "CardPersonal", "pt"),
                      ("-911", 911, 440, "CardShop", "pt"),
@@ -46,6 +47,11 @@ internal static partial class Program
                 {
                     var ecra = (FirstRunView)w.FindName("FirstRunScreen");
                     ((RadioButton)ecra.FindName(opcao)).IsChecked = true;
+                    // O rato do computador que corre as capturas não conta; o de «-rato» é posto à mão.
+                    ecra.IsHitTestVisible = false;
+                    if (nome == "-rato")
+                        ((RadioButton)ecra.FindName("CardShop")).SetValue((DependencyPropertyKey)typeof(UIElement).GetField(
+                            "IsMouseOverPropertyKey", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!, true);
                     Verificar($"firstrun-{tema}{nome}: ecrã de primeira utilização visível", ecra.IsVisible);
                 });
         }
