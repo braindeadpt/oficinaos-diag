@@ -1994,8 +1994,8 @@ internal static partial class Program
             try
             {
                 var obs = ObservarEAceitar(janela, () =>
-                    ChamarMainWindow(janela, "ApplyProfile", UserProfile.Tecnico, false));
-                ChamarMainWindow(janela, "ApplyProfile", UserProfile.Tecnico, false);
+                    typeof(MainWindow).GetMethod("ApplyProfile", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(janela, [UserProfile.Tecnico, false]));
+                typeof(MainWindow).GetMethod("ApplyProfile", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(janela, [UserProfile.Tecnico, false]);
                 while (!obs.IsCompleted) Pausa(20);
                 var (maximo, respondidos) = obs.GetAwaiter().GetResult();
                 Pausa(250);
