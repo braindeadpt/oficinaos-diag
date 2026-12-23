@@ -229,6 +229,7 @@ public partial class MainWindow
             Tool(AppsButton, target);
             Tool(MaintenanceButton, target);
             Tool(CompareButton, _report is not null);
+            Tool(AiButton, _report is not null);
             Tool(MaintenanceAiButton, _report is not null);
             Tool(LogButton, true);
             Add(L10n.T("ux.workbench"), () =>

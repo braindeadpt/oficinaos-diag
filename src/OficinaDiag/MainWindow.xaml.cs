@@ -268,6 +268,7 @@ public partial class MainWindow : Window
         MaintenanceButton.Content = L10n.Btn("btn.maint");
         MirrorButton.Content = L10n.Btn("btn.mirror");
         CompareButton.Content = L10n.Btn("btn.compare");
+        AiButton.Content = L10n.Btn("btn.ai");
         MaintenanceAiButton.Content = L10n.Btn("btn.ai.maint");
         LogButton.Content = L10n.Btn("btn.log");
         ConfigButton.Content = L10n.Btn("btn.settings");
@@ -282,7 +283,7 @@ public partial class MainWindow : Window
         {
             ScanButton, BenchButton, PerfButton, TestButton, AppsButton, ChecklistButton,
             ServiceButton, MaintenanceButton, MirrorButton, CompareButton,
-            MaintenanceAiButton, LogButton, ConfigButton, BusyCancelButton,
+            AiButton, MaintenanceAiButton, LogButton, ConfigButton, BusyCancelButton,
             WorkbenchBackButton, InteractiveBackButton,
         })
             AutomationProperties.SetName(botao, botao.Content?.ToString() ?? "");

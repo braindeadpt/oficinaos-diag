@@ -403,15 +403,23 @@ public sealed class DGUXStateTests
     }
 
     [Fact]
-    public void OfertaIaSoApareceComProblemaExplicavel()
+    public void OfertaIaSempreDisponivelMesmoSemAvisosDeBateriaTemperaturaOuArmazenamento()
     {
         var semProblema = DeviceStatePresenter.Build(RelatorioBase());
-        Assert.Null(semProblema.AiOfferTitle);
+        Assert.Equal(L10n.T("state.ai.general.title"), semProblema.AiOfferTitle);
+        Assert.Equal(L10n.T("state.ai.general.desc"), semProblema.AiOfferDescription);
 
-        var r = RelatorioBase();
-        r.Set("perf.thermal", "warn", "41 °C", "acima do esperado");
-        var comProblema = DeviceStatePresenter.Build(r);
-        Assert.Equal(L10n.T("state.ai.thermal.title"), comProblema.AiOfferTitle);
+        var rTermico = RelatorioBase();
+        rTermico.Set("perf.thermal", "warn", "41 °C", "acima do esperado");
+        Assert.Equal(L10n.T("state.ai.thermal.title"), DeviceStatePresenter.Build(rTermico).AiOfferTitle);
+
+        var rBateria = RelatorioBase();
+        rBateria.Set("battery.capacity", "warn", "72%", "abaixo do esperado");
+        Assert.Equal(L10n.T("state.ai.battery.title"), DeviceStatePresenter.Build(rBateria).AiOfferTitle);
+
+        var rEspaco = RelatorioBase();
+        rEspaco.Set("storage", "warn", "95% usado", "pouco espaço livre");
+        Assert.Equal(L10n.T("state.ai.storage.title"), DeviceStatePresenter.Build(rEspaco).AiOfferTitle);
     }
 
     [Fact]

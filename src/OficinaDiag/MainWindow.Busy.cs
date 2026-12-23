@@ -176,6 +176,7 @@ public partial class MainWindow
         yield return ChecklistButton;
         yield return ServiceButton;
         yield return CompareButton;
+        yield return AiButton;
         yield return MaintenanceAiButton;
     }
 }
