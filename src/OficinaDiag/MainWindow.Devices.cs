@@ -282,7 +282,7 @@ public partial class MainWindow : Window
         if (t is null) return "";
         var parts = new List<string>();
         if (t.Milliamps is { } mA)
-            parts.Add($"{mA}mA{(t.Charging == true ? "↑" : t.Charging == false ? "↓" : "")}");
+            parts.Add($"{(t.Charging == true ? "+" : t.Charging == false ? "-" : "")}{Math.Abs(mA)} mA");
         if (t.Volts is { } v) parts.Add($"{v:0.00}V");
         if (t.TempC is { } c) parts.Add($"{c:0.#}°C");
         if (t.Percent is { } p) parts.Add($"batt {p}%");
