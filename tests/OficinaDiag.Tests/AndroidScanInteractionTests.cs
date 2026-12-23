@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
@@ -208,12 +209,21 @@ public class AndroidScanInteractionTests
                 }
                 return new ToolProcessResult("", "", 0, false, false, true);
             });
-            var handler = new DelayedRetryHandler(1500);
+            // Tempo falso partilhado pelo orçamento e pelo atraso da decisão:
+            // o esgotamento só acontece quando a prova manda — depois de o
+            // handler ser consultado — e nunca antes de o scan chegar ao
+            // passo bugreport, que era a corrida que zerava o handler.Calls
+            // sob carga (o orçamento de 600 ms esgotava-se no arranque).
+            var tempoFalso = new FakeTimeProvider();
+            var consultado = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var handler = new DelayedRetryHandler(1500, tempoFalso, consultado);
             var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true,
-                scanBudgetMs: 600, failureHandler: handler);
+                scanBudgetMs: 600, failureHandler: handler, timeProvider: tempoFalso);
 
-            var report = await collector.CollectAsync(Serial, CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(5));
+            var recolha = collector.CollectAsync(Serial, CancellationToken.None);
+            await consultado.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            tempoFalso.Advance(TimeSpan.FromMilliseconds(600));
+            var report = await recolha.WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.Equal(1, handler.Calls);
             Assert.Equal(1, attempts);
@@ -274,6 +284,7 @@ public class AndroidScanInteractionTests
         try
         {
             var attempts = 0;
+            var segundaTentativa = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
             {
                 var line = string.Join(' ', arguments);
@@ -285,18 +296,31 @@ public class AndroidScanInteractionTests
                     attempts++;
                     if (attempts == 1)
                         return new ToolProcessResult(null, "", null, true, false, true);
+                    if (attempts == 2)
+                        segundaTentativa.TrySetResult();
                     token.WaitHandle.WaitOne(5000);
                     return new ToolProcessResult(null, "", null, false,
                         token.IsCancellationRequested, true);
                 }
                 return new ToolProcessResult("", "", 0, false, false, true);
             });
-            var handler = new DelayedRetryHandler(200);
+            // O tempo falso avança em fases, como acontecia ao acaso no relógio
+            // real: primeiro os 200 ms da decisão (o retry arranca), depois o
+            // resto do orçamento com a segunda tentativa já em curso. Sem as
+            // fases, o orçamento de 1000 ms podia esgotar-se antes de a
+            // decisão sequer começar — e attempts ficava em 1 ao acaso.
+            var tempoFalso = new FakeTimeProvider();
+            var consultado = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var handler = new DelayedRetryHandler(200, tempoFalso, consultado);
             var collector = new AndroidCollector(exec, securityAudit: false, bugreportConsent: true,
-                scanBudgetMs: 1000, failureHandler: handler);
+                scanBudgetMs: 1000, failureHandler: handler, timeProvider: tempoFalso);
 
-            var report = await collector.CollectAsync(Serial, CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(4));
+            var recolha = collector.CollectAsync(Serial, CancellationToken.None);
+            await consultado.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            tempoFalso.Advance(TimeSpan.FromMilliseconds(200));
+            await segundaTentativa.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            tempoFalso.Advance(TimeSpan.FromMilliseconds(800));
+            var report = await recolha.WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.Equal(2, attempts);
             Assert.Equal(1, handler.Calls);
@@ -438,7 +462,9 @@ public class AndroidScanInteractionTests
         }
     }
 
-    private sealed class DelayedRetryHandler(int delayMs) : IAndroidScanFailureHandler
+    private sealed class DelayedRetryHandler(
+        int delayMs, TimeProvider? timeProvider = null,
+        TaskCompletionSource? consultado = null) : IAndroidScanFailureHandler
     {
         public int Calls { get; private set; }
 
@@ -446,7 +472,11 @@ public class AndroidScanInteractionTests
             AndroidScanStepFailure failure, CancellationToken cancellationToken)
         {
             Calls++;
-            await Task.Delay(delayMs, cancellationToken);
+            consultado?.TrySetResult();
+            // O atraso corre no mesmo relógio do orçamento quando o teste lhe
+            // passa um: só assim o avanço do tempo falso move os dois ao mesmo
+            // ritmo e a corrida decisão/orçamento deixa de depender do relógio real.
+            await Task.Delay(TimeSpan.FromMilliseconds(delayMs), timeProvider ?? TimeProvider.System, cancellationToken);
             return AndroidScanFailureDecision.Retry;
         }
     }
