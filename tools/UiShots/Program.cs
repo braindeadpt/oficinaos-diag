@@ -568,6 +568,8 @@ internal static partial class Program
         ProvarBancadaTecnica();
         Marcar("consentimento único na corrida do scan");
         ProvarConsentimentoUnicoDeScan();
+        Marcar("consentimento único no modo técnico");
+        ProvarConsentimentoUnicoDeTecnico(destino);
         Marcar("falha repetida na mesma ação");
         ProvarFalhaRepetida(destino);
         Marcar("falha repetida pelo handler do App");
@@ -1908,6 +1910,130 @@ internal static partial class Program
             finally { Fechar(janela); }
         }
         finally { campo.SetValue(null, anterior); }
+    }
+
+
+    private static List<TechnicianConsentDialog> ConsentimentosTecnicos()
+    {
+        var app = Application.Current;
+        if (app is null) return [];
+        List<TechnicianConsentDialog> Ler() => app.Windows.OfType<TechnicianConsentDialog>()
+            .Where(w => w.IsLoaded && w.IsVisible).ToList();
+        return app.Dispatcher.CheckAccess() ? Ler() : app.Dispatcher.Invoke(Ler);
+    }
+
+    /// <summary>
+    /// Erro 31: sem guarda de reentrada em ShowTechnicianConsent, a fila
+    /// Background do arranque ou um segundo disparo abre dois modais
+    /// TechnicianConsentDialog sobrepostos. Esta prova dispara a corrida real e
+    /// garante que só existe um diálogo de cada vez e que aceitar mantém o perfil Técnico.
+    /// </summary>
+    private static void ProvarConsentimentoUnicoDeTecnico(string destino)
+    {
+        Console.WriteLine("== consentimento único no modo técnico ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        Task<(int Maximo, int Respondidos)> ObservarEAceitar(MainWindow janela, Action dispararReentrada) => Task.Run(() =>
+        {
+            var prazo = Environment.TickCount64 + 10_000;
+            while (ConsentimentosTecnicos().Count == 0 && Environment.TickCount64 < prazo)
+                Thread.Sleep(30);
+            if (ConsentimentosTecnicos().Count == 0) return (0, 0);
+
+            janela.Dispatcher.InvokeAsync(dispararReentrada, DispatcherPriority.Send);
+
+            var maximo = 0;
+            var fimObs = Environment.TickCount64 + 700;
+            while (Environment.TickCount64 < fimObs)
+            {
+                maximo = Math.Max(maximo, ConsentimentosTecnicos().Count);
+                Thread.Sleep(40);
+            }
+
+            var respondidos = 0;
+            for (var tentativa = 0; tentativa < 6; tentativa++)
+            {
+                var abertos = ConsentimentosTecnicos();
+                if (abertos.Count == 0) break;
+                var topo = abertos[^1];
+                var aceitar = abertos.Count == 1;
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    if (!topo.IsVisible) return;
+                    if (aceitar)
+                    {
+                        if (topo.FindName("ConsentCheck") is CheckBox chk) chk.IsChecked = true;
+                        if (topo.FindName("EnterButton") is Button ent) Clicar(ent);
+                    }
+                    else
+                    {
+                        if (topo.FindName("StayButton") is Button ficar) Clicar(ficar);
+                    }
+                });
+                respondidos++;
+                var fimFecho = Environment.TickCount64 + 3_000;
+                while (ConsentimentosTecnicos().Contains(topo) && Environment.TickCount64 < fimFecho)
+                    Thread.Sleep(30);
+            }
+            return (maximo, respondidos);
+        });
+
+        try
+        {
+            // Cenário A: arranque com perfil técnico sem consentimento (fila Background)
+            // + ApplyProfile(Tecnico) imediato e reentrante.
+            var cfg = DiagConfig.Load();
+            cfg.Profile = "tecnico";
+            cfg.TechnicianConsentAt = null;
+            cfg.TechnicianConsentVersion = null;
+            cfg.Save();
+
+            var janela = new MainWindow();
+            Abrir(janela);
+            try
+            {
+                var obs = ObservarEAceitar(janela, () =>
+                    ChamarMainWindow(janela, "ApplyProfile", UserProfile.Tecnico, false));
+                ChamarMainWindow(janela, "ApplyProfile", UserProfile.Tecnico, false);
+                while (!obs.IsCompleted) Pausa(20);
+                var (maximo, respondidos) = obs.GetAwaiter().GetResult();
+                Pausa(250);
+
+                var perfilFinal = typeof(MainWindow).GetField("_profile",
+                    BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(janela);
+                var abertoFinal = (bool)(typeof(MainWindow).GetField("_technicianConsentOpen",
+                    BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(janela) ?? true);
+
+                Verificar("consentimento: modo técnico só abre um diálogo de cada vez", maximo == 1);
+                Verificar("consentimento: modo técnico só pede resposta uma vez", respondidos == 1);
+                Verificar("consentimento: modo técnico mantém perfil técnico após aceitar",
+                    Equals(perfilFinal, UserProfile.Tecnico) && !abertoFinal
+                    && ConsentimentosTecnicos().Count == 0);
+            }
+            finally { Fechar(janela); }
+
+            // Cenário B: CompleteFirstRun(Tecnico) com duplo disparo reentrante.
+            try { File.Delete(ConfigFile(destino)); } catch { }
+            var janelaFr = new MainWindow();
+            Abrir(janelaFr);
+            try
+            {
+                var obsFr = ObservarEAceitar(janelaFr, () =>
+                    ChamarMainWindow(janelaFr, "CompleteFirstRun", UserProfile.Tecnico));
+                ChamarMainWindow(janelaFr, "CompleteFirstRun", UserProfile.Tecnico);
+                while (!obsFr.IsCompleted) Pausa(20);
+                var (maxFr, respFr) = obsFr.GetAwaiter().GetResult();
+                Pausa(250);
+
+                var perfilFr = typeof(MainWindow).GetField("_profile",
+                    BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(janelaFr);
+                Verificar("consentimento: primeira utilização só abre um diálogo técnico",
+                    maxFr == 1 && respFr == 1 && Equals(perfilFr, UserProfile.Tecnico));
+            }
+            finally { Fechar(janelaFr); }
+        }
+        finally { SemearPerfilBalcao(destino); }
     }
 
     private static bool CancelarOperacao(MainWindow janela)
