@@ -17,6 +17,7 @@ public sealed class AndroidCollector
     private readonly int _scanBudgetMs;
     private readonly AndroidScanControl? _control;
     private readonly IAndroidScanFailureHandler? _failureHandler;
+    private readonly TimeProvider _timeProvider;
     private CancellationToken _ct;
     private CancellationToken _stepToken;
 
@@ -52,13 +53,14 @@ public sealed class AndroidCollector
 
     internal AndroidCollector(DeviceExec exec, bool securityAudit = true, bool bugreportConsent = false,
         int? scanBudgetMs = null, AndroidScanControl? control = null,
-        IAndroidScanFailureHandler? failureHandler = null)
+        IAndroidScanFailureHandler? failureHandler = null, TimeProvider? timeProvider = null)
     {
         _exec = exec;
         _securityAudit = securityAudit;
         _bugreportConsent = bugreportConsent;
         _control = control;
         _failureHandler = failureHandler;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _scanBudgetMs = scanBudgetMs ?? (bugreportConsent
             ? ScanWithBugreportBudgetMs
             : ScanBudgetMs);
@@ -121,8 +123,15 @@ public sealed class AndroidCollector
         IProgress<AndroidScanProgress>? progress = null)
     {
         ct.ThrowIfCancellationRequested();
-        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        budgetCts.CancelAfter(_scanBudgetMs);
+        // O orçamento é o relógio do TimeProvider — em produção o do sistema;
+        // em testes um tempo falso que só avança quando a prova manda, o que
+        // torna o esgotamento determinístico em vez de uma corrida de relógio.
+        // O construtor com TimeProvider (não um timer manual) é o que garante
+        // que o callback nunca dispara sobre um CTS já libertado — a gestão
+        // do timer fica dentro da vida do próprio CTS, como no CancelAfter.
+        using var budgetClock = new CancellationTokenSource(
+            TimeSpan.FromMilliseconds(_scanBudgetMs), _timeProvider);
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct, budgetClock.Token);
         _ct = budgetCts.Token;
         try
         {
