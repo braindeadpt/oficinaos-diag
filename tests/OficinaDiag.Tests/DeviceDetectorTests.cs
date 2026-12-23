@@ -257,4 +257,47 @@ public sealed class DeviceDetectorTests
         Assert.Single(found);
         Assert.Equal("ABCD1234", found[0].Id);
     }
+
+    [Fact]
+    public void AdbDevicesOutput_IgnoraEmuladorOfflineFantasma()
+    {
+        const string output =
+            "List of devices attached\r\n" +
+            "emulator-5554\toffline\r\n" +
+            "emulator-5556\toffline\r\n" +
+            "R00TEST0000\tdevice\r\n\r\n";
+
+        var found = DeviceDetector.ParseAdbDevices(output);
+
+        var unico = Assert.Single(found);
+        Assert.Equal("R00TEST0000", unico.Id);
+        Assert.Equal("ready", unico.State);
+    }
+
+    [Fact]
+    public void AdbDevicesOutput_SoEmuladorOffline_DevolveListaVazia()
+    {
+        const string output =
+            "List of devices attached\r\n" +
+            "emulator-5554\toffline\r\n";
+
+        Assert.Empty(DeviceDetector.ParseAdbDevices(output));
+    }
+
+    [Fact]
+    public void AdbDevicesOutput_MantemAparelhoFisicoOfflineEEmuladorAtivo()
+    {
+        const string output =
+            "List of devices attached\r\n" +
+            "R58MA4TCE5M\toffline\r\n" +
+            "emulator-5554\tdevice\r\n" +
+            "emulator-5556\tunauthorized\r\n";
+
+        var found = DeviceDetector.ParseAdbDevices(output);
+
+        Assert.Equal(3, found.Count);
+        Assert.Contains(found, d => d.Id == "R58MA4TCE5M!" && d.State == "offline");
+        Assert.Contains(found, d => d.Id == "emulator-5554" && d.State == "ready");
+        Assert.Contains(found, d => d.Id == "emulator-5556!" && d.State == "unauthorized");
+    }
 }
