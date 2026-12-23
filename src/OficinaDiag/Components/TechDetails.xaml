@@ -24,8 +24,9 @@
                 </ControlTemplate>
             </Button.Template>
             <StackPanel Orientation="Horizontal">
-                <TextBlock x:Name="ChevronText" VerticalAlignment="Center" Margin="0,0,5,0"
-                           FontSize="11" Foreground="{DynamicResource AccentTextBrush}" Text="›"/>
+                <Path x:Name="Chevron" Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,7,0"
+                      Data="M3,1.5 L7,5 L3,8.5" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="1.8"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                 <TextBlock x:Name="HeaderText" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource AccentTextBrush}"/>
             </StackPanel>
@@ -33,7 +34,7 @@
         <Border x:Name="DetailsPanel" Margin="0,8,0,0" Padding="12,9" CornerRadius="6"
                 Background="{DynamicResource TechBgBrush}" BorderBrush="{DynamicResource TechBgBrush}"
                 BorderThickness="1" Visibility="Collapsed">
-            <TextBlock x:Name="DetailsTextBlock" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+            <TextBlock x:Name="DetailsTextBlock" FontFamily="{DynamicResource MonoFont}" FontSize="12.5"
                        Foreground="{DynamicResource TechFgBrush}" TextWrapping="Wrap"/>
         </Border>
     </StackPanel>

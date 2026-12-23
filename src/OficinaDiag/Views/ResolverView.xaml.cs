@@ -302,7 +302,7 @@ public sealed partial class ResolverView : UserControl
         var reversible = new TextBlock
         {
             Text = action.TechnicianOnly ? L10n.T("resolver.notreversible") : L10n.T("resolver.reversible"),
-            FontSize = 12.5,
+            FontSize = 13,
             Margin = new Thickness(16, 2, 0, 0),
             VerticalAlignment = VerticalAlignment.Top,
             Foreground = (Brush)FindResource(action.TechnicianOnly ? "WarnBrush" : "SuccessTextBrush"),

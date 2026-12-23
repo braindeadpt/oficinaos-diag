@@ -1224,5 +1224,8 @@
   "ux6.how": "Comment annuler",
   "ux6.preview": "Écran de Coruja",
   "ux6.noAccess": "Pour installer, connectez-vous à la boutique ou appliquez un bon.",
-  "ux6.check": "Vérifier les prérequis"
+  "ux6.check": "Vérifier les prérequis",
+  "common.nodata": "aucune donnée",
+  "power.charging": "en charge",
+  "power.discharging": "en décharge"
 }

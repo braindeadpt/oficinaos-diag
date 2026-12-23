@@ -1224,5 +1224,8 @@
   "ux6.how": "Como desfazer",
   "ux6.preview": "Ecrã da Coruja",
   "ux6.noAccess": "Para instalar, ligue à loja ou aplique um vale.",
-  "ux6.check": "Verificar requisitos"
+  "ux6.check": "Verificar requisitos",
+  "common.nodata": "sem dados",
+  "power.charging": "a carregar",
+  "power.discharging": "a descarregar"
 }

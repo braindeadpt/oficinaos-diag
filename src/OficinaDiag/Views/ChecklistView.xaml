@@ -49,14 +49,14 @@
                             <components:PhoneMap x:Name="FrontMap" ShowLegend="False"/>
                         </Viewbox>
                         <TextBlock x:Name="FrontLabel" HorizontalAlignment="Center" Margin="0,2,0,0"
-                                   FontSize="12" Foreground="{DynamicResource DimBrush}"/>
+                                   FontSize="13" Foreground="{DynamicResource DimBrush}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1">
                         <Viewbox Width="112" Height="226" HorizontalAlignment="Center">
                             <components:PhoneMap x:Name="BackMap" ShowBack="True" ShowLegend="False"/>
                         </Viewbox>
                         <TextBlock x:Name="BackLabel" HorizontalAlignment="Center" Margin="0,2,0,0"
-                                   FontSize="12" Foreground="{DynamicResource DimBrush}"/>
+                                   FontSize="13" Foreground="{DynamicResource DimBrush}"/>
                     </StackPanel>
                 </Grid>
 
@@ -68,7 +68,7 @@
                                    Foreground="{DynamicResource FgBrush}"/>
                         <TextBlock x:Name="AspectDetailText" Margin="0,5,0,0" FontSize="13"
                                    TextWrapping="Wrap" Foreground="{DynamicResource DimBrush}"/>
-                        <TextBlock x:Name="CriticalAlertText" Margin="0,8,0,0" FontSize="12.5"
+                        <TextBlock x:Name="CriticalAlertText" Margin="0,8,0,0" FontSize="13"
                                    FontWeight="SemiBold" TextWrapping="Wrap"
                                    Foreground="{DynamicResource FailBrush}" Visibility="Collapsed"/>
                     </StackPanel>
@@ -96,7 +96,7 @@
                             <Button x:Name="PhotoButton" Style="{DynamicResource TermButton}"
                                     Click="Photo_Click"/>
                             <TextBlock x:Name="PhotoCount" VerticalAlignment="Center" Margin="2,0,18,0"
-                                       FontSize="12.5" Foreground="{DynamicResource DimBrush}"/>
+                                       FontSize="13" Foreground="{DynamicResource DimBrush}"/>
                             <CheckBox x:Name="SaleBox" VerticalAlignment="Center" Margin="0,0,0,4"/>
                         </WrapPanel>
                     </StackPanel>
@@ -106,7 +106,7 @@
                     <Button x:Name="SaveButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
                             Padding="22,10" FontWeight="Bold" Click="Save_Click"/>
                     <TextBlock x:Name="ShortcutsText" VerticalAlignment="Center" Margin="8,0,0,4"
-                               FontSize="12.5" Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
+                               FontSize="13" Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                 </WrapPanel>
             </StackPanel>
         </Grid>

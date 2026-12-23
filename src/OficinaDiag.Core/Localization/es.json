@@ -1224,5 +1224,8 @@
   "ux6.how": "Cómo deshacer",
   "ux6.preview": "Pantalla de Coruja",
   "ux6.noAccess": "Para instalar, conéctese a la tienda o aplique un vale.",
-  "ux6.check": "Comprobar requisitos"
+  "ux6.check": "Comprobar requisitos",
+  "common.nodata": "sin datos",
+  "power.charging": "cargando",
+  "power.discharging": "descargando"
 }

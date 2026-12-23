@@ -139,13 +139,20 @@ public partial class InstallView : UserControl
         var line = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition());
-        var sinal = new TextBlock
+        var sinal = new System.Windows.Shapes.Path
         {
-            Text = positive ? "✓" : "⚠",
-            Margin = new Thickness(0, 0, 9, 0),
-            FontWeight = FontWeights.Bold,
-            Foreground = (Brush)Application.Current.FindResource(positive ? "SuccessTextBrush" : "WarningTextBrush"),
+            Width = 16,
+            Height = 16,
+            Margin = new Thickness(0, 2, 9, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            StrokeThickness = 1.8,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
         };
+        sinal.SetResourceReference(System.Windows.Shapes.Path.DataProperty, positive ? "IconPass" : "IconWarn");
+        sinal.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
+            positive ? "SuccessTextBrush" : "WarningTextBrush");
         var corpo = new TextBlock
         {
             Text = text,

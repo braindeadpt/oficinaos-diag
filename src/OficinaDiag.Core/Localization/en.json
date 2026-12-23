@@ -1224,5 +1224,8 @@
   "ux6.how": "How to undo",
   "ux6.preview": "Coruja screen",
   "ux6.noAccess": "To install, connect to the shop or apply a voucher.",
-  "ux6.check": "Check requirements"
+  "ux6.check": "Check requirements",
+  "common.nodata": "no data",
+  "power.charging": "charging",
+  "power.discharging": "discharging"
 }

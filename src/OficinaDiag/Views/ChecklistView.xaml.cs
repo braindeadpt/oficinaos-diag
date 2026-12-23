@@ -156,7 +156,7 @@ public sealed partial class ChecklistView : UserControl
     {
         var label = new TextBlock
         {
-            FontSize = 12,
+            FontSize = 13,
             FontWeight = FontWeights.SemiBold,
         };
         label.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
@@ -203,7 +203,7 @@ public sealed partial class ChecklistView : UserControl
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
         title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
-        var hint = new TextBlock { FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
+        var hint = new TextBlock { FontSize = 13, Margin = new Thickness(0, 2, 0, 0) };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
         labels.Children.Add(title);
         labels.Children.Add(hint);
@@ -263,7 +263,7 @@ public sealed partial class ChecklistView : UserControl
         MinHeight = 34,
         Margin = new Thickness(5, 2, 0, 2),
         Padding = new Thickness(9, 5, 9, 5),
-        FontSize = 12.5,
+        FontSize = 13,
         FontWeight = FontWeights.SemiBold,
     };
 

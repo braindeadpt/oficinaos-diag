@@ -9,7 +9,7 @@ namespace OficinaDiag.Components;
 /// <summary>
 /// Linha expansível de estado — o utilizador vê o veredicto simples primeiro;
 /// a explicação fica dentro da expansão. O número à esquerda é o mesmo do
-/// marcador no PhoneMap; o estado continua sempre com ícone e palavra.
+/// marcador no PhoneMap; o estado tem sempre ícone e nome acessível; a palavra aparece quando há problema ou falta testar.
 /// </summary>
 public partial class StatusRow : System.Windows.Controls.UserControl
 {
@@ -124,6 +124,8 @@ public partial class StatusRow : System.Windows.Controls.UserControl
             _ => ("DimBrush", "status.info"),
         };
         StatusWord.Text = L10n.T(labelKey);
+        // Sem problema basta o sinal; a palavra continua no nome acessível.
+        StatusWord.Visibility = Status is "warn" or "fail" or "skipped" ? Visibility.Visible : Visibility.Collapsed;
         RenderStatusIcon();
         StatusWord.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
         AutomationProperties.SetName(TestButton, L10n.T("status.testnow"));
@@ -133,98 +135,43 @@ public partial class StatusRow : System.Windows.Controls.UserControl
 
 
     /// <summary>
-    /// Os ícones são vetoriais: o triângulo cheio, o visto e a cruz não podem
-    /// depender do tipo de letra symbol instalado no PC da loja.
+    /// Os ícones são vetoriais e partilhados com os outros ecrãs
+    /// (Themes/Base.xaml): não dependem do tipo de letra do PC da loja.
     /// </summary>
     private void RenderStatusIcon()
     {
         StatusIconHost.Children.Clear();
-        switch (Status)
+        StatusIconHost.Children.Add(Status switch
         {
-            case "pass":
-            {
-                var check = new Path
-                {
-                    Data = Geometry.Parse("M 4.2,8.4 L 7,11.2 L 12,4.8"),
-                    StrokeThickness = 1.8,
-                    StrokeStartLineCap = PenLineCap.Round,
-                    StrokeEndLineCap = PenLineCap.Round,
-                };
-                check.SetResourceReference(Shape.StrokeProperty, "OnAccentBrush");
-                var circle = new Border
-                {
-                    Width = 16,
-                    Height = 16,
-                    CornerRadius = new CornerRadius(8),
-                    Child = check,
-                };
-                circle.SetResourceReference(Border.BackgroundProperty, "PassBrush");
-                StatusIconHost.Children.Add(circle);
-                break;
-            }
-            case "warn":
-            {
-                var canvas = new Canvas { Width = 16, Height = 16 };
-                var triangle = new Path { Data = Geometry.Parse("M 8,1.5 L 15,14.5 H 1 Z") };
-                triangle.SetResourceReference(Shape.FillProperty, "WarningTextBrush");
-                var mark = new Path
-                {
-                    Data = Geometry.Parse("M 8,6 V 9.6"),
-                    StrokeThickness = 1.6,
-                    StrokeStartLineCap = PenLineCap.Round,
-                };
-                mark.SetResourceReference(Shape.StrokeProperty, "PanelBrush");
-                var dot = new Ellipse { Width = 1.8, Height = 1.8 };
-                dot.SetResourceReference(Shape.FillProperty, "PanelBrush");
-                Canvas.SetLeft(dot, 7.1);
-                Canvas.SetTop(dot, 11.4);
-                canvas.Children.Add(triangle);
-                canvas.Children.Add(mark);
-                canvas.Children.Add(dot);
-                StatusIconHost.Children.Add(canvas);
-                break;
-            }
-            case "fail":
-            {
-                var cross = new Path
-                {
-                    Data = Geometry.Parse("M 4.5,4.5 L 11.5,11.5 M 11.5,4.5 L 4.5,11.5"),
-                    StrokeThickness = 2.2,
-                    StrokeStartLineCap = PenLineCap.Round,
-                    StrokeEndLineCap = PenLineCap.Round,
-                };
-                cross.SetResourceReference(Shape.StrokeProperty, "FailBrush");
-                StatusIconHost.Children.Add(cross);
-                break;
-            }
-            case "skipped":
-            {
-                var dotted = new Grid { Width = 16, Height = 16 };
-                var ellipse = new Ellipse
-                {
-                    StrokeThickness = 1.3,
-                    StrokeDashArray = new DoubleCollection { 1.4, 1.4 },
-                };
-                ellipse.SetResourceReference(Shape.StrokeProperty, "DimBrush");
-                dotted.Children.Add(ellipse);
-                StatusIconHost.Children.Add(dotted);
-                break;
-            }
-            default:
-            {
-                var info = new TextBlock
-                {
-                    Text = "i",
-                    FontSize = 12,
-                    FontWeight = FontWeights.Bold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                info.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
-                StatusIconHost.Children.Add(info);
-                break;
-            }
-        }
+            "pass" => StatusIcon("IconPass", "SuccessTextBrush"),
+            "warn" => StatusIcon("IconWarn", "WarningTextBrush"),
+            "fail" => StatusIcon("IconFail", "FailBrush"),
+            "skipped" => StatusIcon("IconSkip", "DimBrush"),
+            _ => StatusIcon(Geometry.Parse("M8,7.5 L8,12.5 M8,3.8 L8,3.9"), "DimBrush"),
+        });
+    }
+
+    internal static Path StatusIcon(string geometryKey, string brushKey)
+    {
+        var icon = StatusIcon((Geometry?)null, brushKey);
+        icon.SetResourceReference(Path.DataProperty, geometryKey);
+        return icon;
+    }
+
+    private static Path StatusIcon(Geometry? data, string brushKey)
+    {
+        var icon = new Path
+        {
+            Width = 16,
+            Height = 16,
+            Data = data,
+            StrokeThickness = 1.8,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+        };
+        icon.SetResourceReference(Shape.StrokeProperty, brushKey);
+        return icon;
     }
 
     private void Header_Click(object sender, RoutedEventArgs e)
