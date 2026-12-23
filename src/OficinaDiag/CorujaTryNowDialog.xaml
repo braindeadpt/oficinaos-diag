@@ -4,8 +4,8 @@
         Width="620" Height="620" MinWidth="540" MinHeight="520"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
-        FontFamily="{DynamicResource UiFont}">
-    <DockPanel Margin="18,12">
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
+    <DockPanel Margin="18,12" TextElement.FontSize="13">
         <DockPanel.Resources>
             <BooleanToVisibilityConverter x:Key="FailedVisibility"/>
         </DockPanel.Resources>
@@ -32,7 +32,7 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
                                                Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding Instructions}" Margin="0,4,0,8" FontSize="12" LineHeight="18"
+                                    <TextBlock Text="{Binding Instructions}" Margin="0,4,0,8" FontSize="13" LineHeight="18"
                                                Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                                     <WrapPanel>
                                         <RadioButton GroupName="{Binding GroupName}" Content="{Binding WorkedText}"
@@ -47,7 +47,7 @@
                                     </WrapPanel>
                                     <DockPanel Margin="0,4,0,0" Visibility="{Binding Failed, Converter={StaticResource FailedVisibility}}">
                                         <TextBlock Text="{Binding MotiveLabel}" VerticalAlignment="Center" Margin="0,0,8,0"
-                                                   FontSize="12" Foreground="{DynamicResource DimBrush}"/>
+                                                   FontSize="13" Foreground="{DynamicResource DimBrush}"/>
                                         <ComboBox ItemsSource="{Binding MotiveTexts}" SelectedIndex="{Binding MotiveIndex, Mode=TwoWay}"
                                                   Style="{DynamicResource TermCombo}"/>
                                     </DockPanel>

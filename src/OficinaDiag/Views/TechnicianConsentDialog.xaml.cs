@@ -15,6 +15,7 @@ public partial class TechnicianConsentDialog : Window
     public TechnicianConsentDialog()
     {
         InitializeComponent();
+        DialogFit.Attach(this);
         ApplyStrings();
         L10n.Changed += ApplyStrings;
         Closed += (_, _) => L10n.Changed -= ApplyStrings;
@@ -29,13 +30,15 @@ public partial class TechnicianConsentDialog : Window
         BulletsPanel.Children.Clear();
         foreach (var key in new[] { "techconsent.b1", "techconsent.b2", "techconsent.b3" })
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 5) };
-            line.Children.Add(new TextBlock
+            // DockPanel e não StackPanel horizontal: a frase tem de partir linha.
+            var line = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            var dot = new System.Windows.Shapes.Ellipse
             {
-                Text = "•",
-                Margin = new Thickness(0, 0, 10, 0),
-                Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("DimBrush"),
-            });
+                Width = 5, Height = 5, Margin = new Thickness(2, 8, 10, 0), VerticalAlignment = VerticalAlignment.Top,
+                Fill = (System.Windows.Media.Brush)Application.Current.FindResource("DimBrush"),
+            };
+            DockPanel.SetDock(dot, Dock.Left);
+            line.Children.Add(dot);
             line.Children.Add(new TextBlock
             {
                 Text = L10n.T(key),

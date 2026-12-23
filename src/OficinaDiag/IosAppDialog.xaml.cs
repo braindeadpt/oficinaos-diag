@@ -39,16 +39,7 @@ public sealed partial class IosAppDialog : Window
         _manager = manager;
         _udid = udid;
 
-        // O limite é o da work area do monitor onde o diálogo nasce — um
-        // secundário mais pequeno que o principal não pode ficar de fora.
-        Loaded += (_, _) =>
-        {
-            var (w, h) = WindowMonitorHelper.GetWorkAreaSize(this);
-            MaxWidth = Math.Min(MaxWidth, w);
-            MaxHeight = Math.Min(MaxHeight, h);
-            MinWidth = Math.Min(MinWidth, MaxWidth);
-            MinHeight = Math.Min(MinHeight, MaxHeight);
-        };
+        DialogFit.Attach(this);
 
         Title = L10n.T("iosapps.title");
         HeaderText.Text = L10n.Section("apps.header");
@@ -141,14 +132,14 @@ public sealed partial class IosAppDialog : Window
             Entry = e,
             BundleId = e.BundleId,
             Kind = kind,
-            Version = e.Version ?? "—",
-            Size = e.HasUsage ? IosAppDecisions.FormatSize(e.TotalBytes) : "—",
-            // Componente não reportado é "—", nunca "0 KB" — zero medido
+            Version = e.Version ?? "-",
+            Size = e.HasUsage ? IosAppDecisions.FormatSize(e.TotalBytes) : "-",
+            // Componente não reportado é "-", nunca "0 KB" — zero medido
             // pelo iOS é diferente de medição em falta.
             Note = e.HasUsage
                 ? L10n.F("iosapps.usage",
-                    e.StaticBytes is long s ? IosAppDecisions.FormatSize(s) : "—",
-                    e.DynamicBytes is long d ? IosAppDecisions.FormatSize(d) : "—")
+                    e.StaticBytes is long s ? IosAppDecisions.FormatSize(s) : "-",
+                    e.DynamicBytes is long d ? IosAppDecisions.FormatSize(d) : "-")
                 : L10n.T("iosapps.usage.none"),
             SizeSort = e.HasUsage ? e.TotalBytes : long.MaxValue,
             VersionNumber = ParseVersion(e.Version),

@@ -4,8 +4,17 @@
         Width="560" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
-        FontFamily="{DynamicResource UiFont}">
-    <StackPanel Margin="24,22" MaxWidth="490" VerticalAlignment="Center">
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
+    <DockPanel Margin="24,22" MaxWidth="490" TextElement.FontSize="13">
+        <!-- respostas fora da zona que desloca: sempre à vista, nada por omissão muda -->
+        <WrapPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,18,0,0" HorizontalAlignment="Right">
+            <Button x:Name="NoButton" Style="{DynamicResource TermButton}" Padding="18,9" IsCancel="True"
+                    Margin="0,0,10,0" Click="No_Click"/>
+            <Button x:Name="YesButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
+                    Padding="20,10" FontWeight="Bold" IsDefault="True" Click="Yes_Click"/>
+        </WrapPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
         <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Left" Margin="0,0,0,12">
             <Path Data="M1,10 H5 L8,3 L12,17 L15,10 H20" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="2"
                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" HorizontalAlignment="Center"/>
@@ -16,11 +25,7 @@
                    FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
         <TextBlock x:Name="BodyText" Margin="0,6,0,0" FontSize="14" LineHeight="21"
                    Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
-        <WrapPanel Orientation="Horizontal" Margin="0,18,0,0" HorizontalAlignment="Right">
-            <Button x:Name="NoButton" Style="{DynamicResource TermButton}" Padding="18,9" IsCancel="True"
-                    Margin="0,0,10,0" Click="No_Click"/>
-            <Button x:Name="YesButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
-                    Padding="20,10" FontWeight="Bold" IsDefault="True" Click="Yes_Click"/>
-        </WrapPanel>
-    </StackPanel>
+        </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </Window>

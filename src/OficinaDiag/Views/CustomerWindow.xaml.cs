@@ -2,10 +2,12 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using OficinaDiag.Components;
 using OficinaDiag.Presentation;
+using OficinaDiag.Ui;
 using QRCoder;
 
 namespace OficinaDiag.Views;
@@ -27,6 +29,30 @@ public partial class CustomerWindow : Window
             ApplyStrings();
         };
         Unloaded += (_, _) => L10n.Changed -= ApplyStrings;
+        SizeChanged += (_, e) =>
+        {
+            var escala = DialogMath.EscalaCliente(e.NewSize.Width, e.NewSize.Height);
+            Root.LayoutTransform = new ScaleTransform(escala, escala);
+        };
+    }
+
+    /// <summary>
+    /// Vai para um monitor que não seja o do dono, em pixéis: com escalas
+    /// diferentes, Left/Top nas unidades do dono falham o ecrã.
+    /// </summary>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        if (Owner is null || WindowState != WindowState.Normal
+            || WindowMonitorHelper.Monitor(WindowMonitorHelper.Handle(Owner)) is not { } dono)
+            return;
+        foreach (var monitor in WindowMonitorHelper.Monitores())
+        {
+            if (monitor.Trabalho == dono.Trabalho) continue;
+            WindowMonitorHelper.Mover(new WindowInteropHelper(this).Handle,
+                monitor.Trabalho.Left, monitor.Trabalho.Top);
+            return;
+        }
     }
 
     private void ApplyStrings()

@@ -5,7 +5,7 @@
         MinWidth="520" MinHeight="480"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
-        FontFamily="{DynamicResource UiFont}">
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
     <!-- Mesma estrutura do ChecklistDialog: DockPanel com ações ancoradas em
          baixo — os itens nunca pintam por cima dos botões. -->
     <Window.Resources>
@@ -40,17 +40,17 @@
             <Button x:Name="CancelBtn" IsCancel="True" Margin="10,0,0,0"/>
         </StackPanel>
 
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-            <TextBlock x:Name="RequiredLabel" Visibility="Collapsed"/>
-            <TextBlock x:Name="RequiredText" TextWrapping="Wrap" Visibility="Collapsed"/>
-            <TextBlock x:Name="MaintHint" TextWrapping="Wrap" Visibility="Collapsed"/>
-        </StackPanel>
-
         <ScrollViewer VerticalScrollBarVisibility="Auto" ClipToBounds="True">
             <StackPanel>
                 <!-- radios dos templates + linhas de itens, gerados no code-behind -->
                 <StackPanel x:Name="TemplatePanel"/>
                 <StackPanel x:Name="ItemsPanel"/>
+                <!-- o que o serviço exige rola com os itens: não rouba altura -->
+                <StackPanel Margin="0,10,0,0">
+                    <TextBlock x:Name="RequiredLabel" Visibility="Collapsed"/>
+                    <StackPanel x:Name="RequiredText" Visibility="Collapsed"/>
+                    <TextBlock x:Name="MaintHint" TextWrapping="Wrap" Visibility="Collapsed"/>
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

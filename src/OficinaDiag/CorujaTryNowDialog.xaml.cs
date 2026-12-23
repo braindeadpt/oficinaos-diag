@@ -17,6 +17,7 @@ public sealed partial class CorujaTryNowDialog : Window
     public CorujaTryNowDialog()
     {
         InitializeComponent();
+        DialogFit.Attach(this);
         Title = L10n.T("coruja.try.title");
         TitleText.Text = L10n.T("coruja.try.title");
         IntroText.Text = L10n.T("coruja.try.intro");
