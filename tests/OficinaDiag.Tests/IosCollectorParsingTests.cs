@@ -215,7 +215,7 @@ public sealed class IosCollectorParsingTests
     public void BateriaA57PorCento_EDGrauDSugereBateria() => WithCulture("pt-PT", () =>
     {
         var report = new DeviceReport { Platform = "ios" };
-        report.Device.Serial = "00008101-0002390A3600801E";
+        report.Device.Serial = "00008101-CAFEBABEDEADBEEF";
         report.Set("battery.capacity", "fail", "57%", "2450 / 4323 mAh");
         report.Set("scan", "pass", "completo");
 
@@ -226,7 +226,7 @@ public sealed class IosCollectorParsingTests
     });
 
     [Theory]
-    [InlineData("00008101-0002390A3600801E", true)]
+    [InlineData("00008101-CAFEBABEDEADBEEF", true)]
     [InlineData("00008027-001F4D123456789A", true)]
     [InlineData("0123456789abcdef0123456789abcdef01234567", true)]
     [InlineData("udid-que-nao-e-udid", false)]
