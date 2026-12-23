@@ -123,13 +123,15 @@ public sealed class AndroidCollector
         IProgress<AndroidScanProgress>? progress = null)
     {
         ct.ThrowIfCancellationRequested();
-        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        // O orçamento dispara por timer do TimeProvider — em produção o relógio
-        // do sistema; em testes um tempo falso que só avança quando a prova manda,
-        // o que torna o esgotamento determinístico em vez de uma corrida de relógio.
-        using var budgetTimer = _timeProvider.CreateTimer(
-            static state => ((CancellationTokenSource)state!).Cancel(),
-            budgetCts, TimeSpan.FromMilliseconds(_scanBudgetMs), Timeout.InfiniteTimeSpan);
+        // O orçamento é o relógio do TimeProvider — em produção o do sistema;
+        // em testes um tempo falso que só avança quando a prova manda, o que
+        // torna o esgotamento determinístico em vez de uma corrida de relógio.
+        // O construtor com TimeProvider (não um timer manual) é o que garante
+        // que o callback nunca dispara sobre um CTS já libertado — a gestão
+        // do timer fica dentro da vida do próprio CTS, como no CancelAfter.
+        using var budgetClock = new CancellationTokenSource(
+            TimeSpan.FromMilliseconds(_scanBudgetMs), _timeProvider);
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct, budgetClock.Token);
         _ct = budgetCts.Token;
         try
         {

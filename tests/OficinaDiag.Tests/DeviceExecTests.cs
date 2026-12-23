@@ -441,9 +441,14 @@ public sealed class DeviceExecTests
                 bugreportConsent: false, scanBudgetMs: 500, timeProvider: tempoFalso);
 
             var recolha = collector.CollectAsync(Serial, CancellationToken.None);
-            await primeiroHostilArrancou.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            // Os prazos aqui são só pára-quedas contra hangs — nunca sincronização.
+            // Sob paralelismo de classes no mesmo processo, os runners hostis
+            // bloqueiam threads do pool em WaitOne e o arranque do scan pode
+            // demorar segundos a conseguir threads: um prazo apertado na espera
+            // do evento recriava a flake que o tempo falso veio eliminar.
+            await primeiroHostilArrancou.Task.WaitAsync(TimeSpan.FromSeconds(30));
             tempoFalso.Advance(TimeSpan.FromMilliseconds(500));
-            var report = await recolha.WaitAsync(TimeSpan.FromSeconds(5));
+            var report = await recolha.WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.True(report.Results.ContainsKey("identity.model"));
             var scan = report.Results["scan"];
@@ -511,6 +516,13 @@ public sealed class DeviceExecTests
         File.WriteAllText(adb, "fake");
         try
         {
+            // Tempo falso como no teste do orçamento: o esgotamento só acontece
+            // quando a prova manda — depois de o comando bugreport arrancar,
+            // garantia exata de que a corrida timeout/orçamento se dá com o
+            // passo já em curso. Com o relógio real, os 1500 ms contavam desde
+            // o arranque do scan e podiam esgotar-se antes disso sob carga.
+            var tempoFalso = new FakeTimeProvider();
+            var bugreportArrancou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
             {
                 var line = string.Join(' ', arguments);
@@ -527,16 +539,19 @@ public sealed class DeviceExecTests
                     // O processo «expira» exatamente quando o orçamento se
                     // esgota: espera pelo token (que é o do orçamento ligado)
                     // e devolve timeout na corrida.
+                    bugreportArrancou.TrySetResult();
                     token.WaitHandle.WaitOne(4000);
                     return new ToolProcessResult(null, "", null, true, false, true);
                 }
                 return new ToolProcessResult("", "", 0, false, false, true);
             });
             var collector = new AndroidCollector(exec, securityAudit: false,
-                bugreportConsent: true, scanBudgetMs: 1500);
+                bugreportConsent: true, scanBudgetMs: 1500, timeProvider: tempoFalso);
 
-            var report = await collector.CollectAsync(Serial, CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(15));
+            var recolha = collector.CollectAsync(Serial, CancellationToken.None);
+            await bugreportArrancou.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            tempoFalso.Advance(TimeSpan.FromMilliseconds(1500));
+            var report = await recolha.WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.Equal("incompleto", report.Results["scan"].Value);
             Assert.True(report.Results.ContainsKey("logs.bugreport"),
