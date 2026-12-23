@@ -4,6 +4,7 @@ using System.Windows.Media;
 using OficinaDiag.Devices;
 using OficinaDiag.Grading;
 using OficinaDiag.Health;
+using OficinaDiag.Presentation;
 
 namespace OficinaDiag;
 
@@ -11,7 +12,7 @@ namespace OficinaDiag;
 public sealed class DiffRow
 {
     public required string Key { get; init; }
-    public string Label => Presentation.DeviceAreasPresenter.Label(Key);
+    public string Label => DeviceAreasPresenter.Label(Key);
     public required string Before { get; init; }
     public required string Now { get; init; }
     public required Brush Brush { get; init; }
@@ -63,15 +64,17 @@ public sealed partial class ComparePanel : UserControl
         if (ScanList.Items.Count > 0) ScanList.SelectedIndex = ScanList.Items.Count - 1;
     }
 
-    /// <summary>«87 %, Bom». O estado só aparece quando diz alguma coisa além do valor.</summary>
-    private static string Reading(string key, CheckResult check)
+    /// <summary>
+    /// O valor como aparece nas páginas do diagnóstico, com os números de identificação
+    /// tapados. O estado só se junta quando há alguma coisa a ver: «78 %, Atenção».
+    /// </summary>
+    private static string Reading(DeviceReport report, string key, CheckResult check)
     {
         var state = L10n.T($"status.{check.Status}");
-        var value = DeviceValueText.ForScreen(DeviceValueText.Simple(key, check.Value));
+        var value = key == "health.score" ? check.Value : DeviceAreasPresenter.ValueOf(report, key);
         if (string.IsNullOrWhiteSpace(value)) return state;
-        value = DeviceValueText.Sentence(value);
-        return check.Status == "info" || value.Equals(state, StringComparison.OrdinalIgnoreCase)
-            ? value : $"{value}, {state}";
+        value = DeviceValueText.Sentence(DeviceValueText.ForScreen(value) ?? "");
+        return check.Status is "warn" or "fail" && key != "health.score" ? $"{value}, {state}" : value;
     }
 
     private void ScanList_Changed(object sender, SelectionChangedEventArgs e)
@@ -96,17 +99,17 @@ public sealed partial class ComparePanel : UserControl
 
         var rows = new List<DiffRow>();
         foreach (var key in _current.Results.Keys.Union(past.Results.Keys)
-                     .Where(k => !k.StartsWith("grade.", StringComparison.Ordinal)
-                              && !k.StartsWith("suggest.", StringComparison.Ordinal))
+                     // só o que as páginas do diagnóstico mostram, mais a pontuação geral
+                     .Where(k => k == "health.score" || DeviceAreasPresenter.AreaOf(k) is not null)
                      .OrderBy(k => k))
         {
             var hasOld = past.Results.TryGetValue(key, out var old);
             var hasNew = _current.Results.TryGetValue(key, out var now);
             var before = hasOld
-                ? Reading(key, old!)
+                ? Reading(past, key, old!)
                 : DeviceValueText.Sentence(L10n.T("delivery.noReading"));
             var nowText = hasNew
-                ? Reading(key, now!)
+                ? Reading(_current, key, now!)
                 : DeviceValueText.Sentence(L10n.T("delivery.noReading"));
             Brush brush;
             if (key.StartsWith("health.", StringComparison.Ordinal))

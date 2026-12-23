@@ -7,7 +7,7 @@
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="130"/>
+            <RowDefinition Height="Auto" MaxHeight="150"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -20,12 +20,42 @@
         </StackPanel>
 
         <!-- scans anteriores deste serial -->
-        <ListBox x:Name="ScanList" Grid.Row="1" Margin="0,6,0,10"
+        <Border Grid.Row="1" Margin="0,6,0,14" Padding="4" CornerRadius="8" BorderThickness="1"
+                Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}">
+        <ListBox x:Name="ScanList" BorderThickness="0" HorizontalContentAlignment="Stretch"
                  FontSize="13"
                  Background="{DynamicResource PanelBrush}"
                  Foreground="{DynamicResource FgBrush}"
                  BorderBrush="{DynamicResource LineBrush}"
-                 SelectionChanged="ScanList_Changed"/>
+                 SelectionChanged="ScanList_Changed">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="2"
+                                        CornerRadius="6" Padding="10,7">
+                                    <ContentPresenter/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                        <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+        </ListBox>
+        </Border>
 
         <!-- diff antes → agora -->
         <Grid Grid.Row="2">

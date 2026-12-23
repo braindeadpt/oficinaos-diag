@@ -1250,6 +1250,7 @@
   "area.fact.sim": "Cartão SIM",
   "area.fact.carrier": "Operadora",
   "area.fact.id": "Número de identificação",
+  "area.reading.health.score": "Saúde geral, de 0 a 100",
   "area.reading.other": "Outra leitura",
   "area.reading.checklist": "Inspeção física",
   "area.reading.battery.capacity": "Capacidade da bateria",

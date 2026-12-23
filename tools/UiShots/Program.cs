@@ -3666,8 +3666,8 @@ internal static partial class Program
             Verificar($"botões: COMPARAR abriu a janela com o scan anterior ({r.Scans} scan(s))",
                 r.Clicou && r.Abriu && r.Scans == 1);
             Verificar($"botões: COMPARAR lista as nove chaves do diff ({r.Linhas})", r.Linhas == 9);
-            Verificar($"botões: COMPARAR mostra 78 %, Atenção → 87 %, Bom ('{r.Antes}' → '{r.Agora}')",
-                r.Antes?.Replace('\u00a0', ' ') == "78 %, Atenção" && r.Agora?.Replace('\u00a0', ' ') == "87 %, Bom");
+            Verificar($"botões: COMPARAR mostra 78 %, Atenção → 87 % ('{r.Antes}' → '{r.Agora}')",
+                r.Antes?.Replace('\u00a0', ' ') == "78 %, Atenção" && r.Agora?.Replace('\u00a0', ' ') == "87 %");
             Verificar($"botões: COMPARAR marca o que não existia antes ('{r.SemAntes}')",
                 r.SemAntes == "Sem leitura");
         }
@@ -3840,20 +3840,24 @@ internal static partial class Program
             }
             else
             {
+                // A escolha vê-se no fundo do botão; por marcar, tem o do painel.
+                static bool Marcada(Button b) =>
+                    !ReferenceEquals(b.Background, Application.Current.FindResource("PanelBrush"));
+                Verificar("checklist: por marcar, nenhum botão parece escolhido", marcas.Take(3).All(b => !Marcada(b)));
                 Verificar("clique: checklist 'ok' marca o item",
-                    Clicar(marcas[0]) && marcas[0].FontWeight == FontWeights.Bold);
+                    Clicar(marcas[0]) && Marcada(marcas[0]));
                 Verificar("clique: checklist 'defeito' troca a marca",
-                    Clicar(marcas[1]) && marcas[1].FontWeight == FontWeights.Bold
-                    && marcas[0].FontWeight == FontWeights.Normal);
+                    Clicar(marcas[1]) && Marcada(marcas[1])
+                    && !Marcada(marcas[0]));
                 Verificar("clique: checklist 'n/t' troca a marca",
-                    Clicar(marcas[2]) && marcas[2].FontWeight == FontWeights.Bold
-                    && marcas[1].FontWeight == FontWeights.Normal);
+                    Clicar(marcas[2]) && Marcada(marcas[2])
+                    && !Marcada(marcas[1]));
                 Verificar("checklist: premir outra vez desmarca",
-                    Clicar(marcas[2]) && marcas[2].FontWeight == FontWeights.Normal);
+                    Clicar(marcas[2]) && !Marcada(marcas[2]));
                 Verificar("checklist: marcar outro item não desmarca o primeiro",
                     Clicar(marcas[0]) && Clicar(marcas[5])
-                    && marcas[0].FontWeight == FontWeights.Bold
-                    && marcas[5].FontWeight == FontWeights.Bold);
+                    && Marcada(marcas[0])
+                    && Marcada(marcas[5]));
             }
         }
         finally { Fechar(checklist); }
