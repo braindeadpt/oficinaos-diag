@@ -154,4 +154,42 @@ public class DiagConfigTests : IDisposable
             DiagConfig.RedirectAppDataTo(anteriorAppData);
         }
     }
+
+    [Fact]
+    public void PerfilSobreviveAoMudarDePastaDeBuild()
+    {
+        var buildA = Path.Combine(_dir, "build-a");
+        var buildB = Path.Combine(_dir, "build-b");
+        var appDataFile = Path.Combine(_dir, "appdata", "oficinaos-diag.config.json");
+        Directory.CreateDirectory(buildA);
+        Directory.CreateDirectory(buildB);
+
+        new DiagConfig { Profile = "tecnico", Language = "en" }
+            .SaveTo(buildA, appDataFile, forcePortableRoot: false);
+
+        Assert.True(File.Exists(appDataFile));
+        Assert.False(File.Exists(Path.Combine(buildA, "oficinaos-diag.config.json")));
+
+        var loaded = DiagConfig.LoadFrom(buildB, appDataFile, forcePortableRoot: false);
+        Assert.Equal("tecnico", loaded.Profile);
+        Assert.Equal("en", loaded.Language);
+    }
+
+    [Fact]
+    public void ConfigPortatilExistenteContinuaEmModoPortatil()
+    {
+        var penDir = Path.Combine(_dir, "pen");
+        var appDataFile = Path.Combine(_dir, "appdata", "oficinaos-diag.config.json");
+        Directory.CreateDirectory(penDir);
+        var portableFile = Path.Combine(penDir, "oficinaos-diag.config.json");
+        File.WriteAllText(portableFile, "{}");
+
+        new DiagConfig { Profile = "balcao", ShopName = "Loja Pen" }
+            .SaveTo(penDir, appDataFile, forcePortableRoot: false);
+
+        Assert.False(File.Exists(appDataFile));
+        var loaded = DiagConfig.LoadFrom(penDir, appDataFile, forcePortableRoot: false);
+        Assert.Equal("balcao", loaded.Profile);
+        Assert.Equal("Loja Pen", loaded.ShopName);
+    }
 }

@@ -37,12 +37,21 @@ public sealed class DiagConfig
         _root = dir;
         return anterior;
     }
-    private static string _appDataPath =
+    private static readonly string DefaultAppDataPath =
         System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "OficinaDiag", "oficinaos-diag.config.json");
 
+    private static string _appDataPath = DefaultAppDataPath;
+
     private static string AppDataPath => _appDataPath;
+
+    private static bool IsRootRedirected =>
+        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OFICINAOS_CONFIG_DIR"))
+        || !string.Equals(_root, AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasExplicitAppDataRedirect =>
+        !string.Equals(_appDataPath, DefaultAppDataPath, StringComparison.OrdinalIgnoreCase);
 
     internal static string RedirectAppDataTo(string path)
     {
@@ -157,11 +166,24 @@ public sealed class DiagConfig
         ShopTokenScope = token is null || ShopTokenProtected is null ? null : scope;
     }
 
-    public static DiagConfig Load()
+    public static DiagConfig Load() =>
+        LoadFrom(_root,
+            IsRootRedirected && !HasExplicitAppDataRedirect ? null : AppDataPath,
+            forcePortableRoot: IsRootRedirected);
+
+    internal static DiagConfig LoadFrom(string rootDir, string? appDataPath, bool forcePortableRoot)
     {
-        var paths = File.Exists(PortablePath) && File.Exists(AppDataPath) && !CanWritePortable()
-            ? new[] { AppDataPath, PortablePath }
-            : new[] { PortablePath, AppDataPath };
+        var portablePath = System.IO.Path.Combine(rootDir, "oficinaos-diag.config.json");
+        string[] paths;
+        if (appDataPath is null)
+            paths = [portablePath];
+        else if (File.Exists(portablePath))
+            paths = File.Exists(appDataPath) && !CanWritePortable(rootDir, portablePath)
+                ? [appDataPath, portablePath]
+                : [portablePath, appDataPath];
+        else
+            paths = forcePortableRoot ? [portablePath, appDataPath] : [appDataPath];
+
         foreach (var path in paths)
         {
             try
@@ -193,16 +215,32 @@ public sealed class DiagConfig
         return new DiagConfig();
     }
 
-    public void Save()
+    public void Save() =>
+        SaveTo(_root,
+            IsRootRedirected && !HasExplicitAppDataRedirect ? null : AppDataPath,
+            forcePortableRoot: IsRootRedirected);
+
+    internal void SaveTo(string rootDir, string? appDataPath, bool forcePortableRoot)
     {
         var json = JsonSerializer.Serialize(this);
-        if (!IsReadOnlyFile(PortablePath) && TryWriteAtomic(PortablePath, json))
-            return;
-        try
+        var portablePath = System.IO.Path.Combine(rootDir, "oficinaos-diag.config.json");
+        var usePortableFirst = forcePortableRoot || File.Exists(portablePath);
+
+        if (usePortableFirst)
         {
-            if (TryWriteAtomic(AppDataPath, json)) return;
+            if (!IsReadOnlyFile(portablePath) && TryWriteAtomic(portablePath, json))
+                return;
+            if (appDataPath is not null && TryWriteAtomic(appDataPath, json))
+                return;
         }
-        catch { /* sem disco gravável — regista abaixo */ }
+        else
+        {
+            if (appDataPath is not null && TryWriteAtomic(appDataPath, json))
+                return;
+            if (!IsReadOnlyFile(portablePath) && TryWriteAtomic(portablePath, json))
+                return;
+        }
+
         // Dupla falha (disco cheio, ACLs): sem registo o técnico reemparelhava a
         // loja a cada arranque sem perceber porquê — o suporte lê-o no diag.log.
         Log.AppLog.Write("DiagConfig.Save: nem portable nem AppData graváveis — alterações perdidas nesta sessão");
@@ -214,12 +252,12 @@ public sealed class DiagConfig
         catch { return false; }
     }
 
-    private static bool CanWritePortable()
+    private static bool CanWritePortable(string rootDir, string portablePath)
     {
-        if (IsReadOnlyFile(PortablePath)) return false;
+        if (IsReadOnlyFile(portablePath)) return false;
         try
         {
-            var probe = System.IO.Path.Combine(_root, $".write-probe-{Guid.NewGuid():N}.tmp");
+            var probe = System.IO.Path.Combine(rootDir, $".write-probe-{Guid.NewGuid():N}.tmp");
             using (File.Create(probe, 1, FileOptions.DeleteOnClose)) { }
             return true;
         }
