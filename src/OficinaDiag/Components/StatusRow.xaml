@@ -20,13 +20,15 @@
                         <Grid>
                             <Border x:Name="focus" Margin="-3" BorderThickness="3" CornerRadius="8"
                                     BorderBrush="Transparent" IsHitTestVisible="False"/>
+                            <!-- recuado e redondo: na última linha do cartão não tapa o canto -->
+                            <Border x:Name="hover" Margin="3" CornerRadius="6" Background="Transparent"/>
                             <Border x:Name="HitArea" Background="Transparent">
                                 <ContentPresenter/>
                             </Border>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="HitArea" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                <Setter TargetName="hover" Property="Background" Value="{DynamicResource HoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="focus" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>

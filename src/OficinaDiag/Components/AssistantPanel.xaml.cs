@@ -143,12 +143,13 @@ public partial class AssistantPanel : UserControl
         {
             var chip = new Button
             {
-                Content = AssistantGuide.TopicText(topic, _personal),
+                Content = new TextBlock { Text = AssistantGuide.TopicText(topic, _personal), TextWrapping = TextWrapping.Wrap },
                 Padding = new Thickness(12, 6, 12, 6),
                 Margin = new Thickness(0, 0, 8, 8),
                 FontWeight = FontWeights.Normal,
             };
             chip.SetResourceReference(StyleProperty, "TermButton");
+            AutomationProperties.SetName(chip, AssistantGuide.TopicText(topic, _personal));
             chip.Click += (_, _) => Ask(topic);
             panel.Children.Add(chip);
         }

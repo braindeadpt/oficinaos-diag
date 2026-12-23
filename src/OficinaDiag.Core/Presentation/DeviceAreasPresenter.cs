@@ -143,7 +143,8 @@ public static class DeviceAreasPresenter
         void Add(string key, string? value)
         {
             if (!string.IsNullOrWhiteSpace(value))
-                facts.Add(new DeviceFact(L10n.T("area.fact." + key), Clean(value, secrets)));
+                facts.Add(new DeviceFact(L10n.T("area.fact." + key),
+                    key is "sim" or "id" ? DeviceValueText.Sentence(Clean(value, secrets)) : Clean(value, secrets)));
         }
         string? Measured(string key) =>
             report.Results.TryGetValue(key, out var c) && c.Status is not ("unavailable" or "skipped")
