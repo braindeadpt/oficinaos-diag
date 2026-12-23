@@ -17,6 +17,7 @@ public sealed class AndroidCollector
     private readonly int _scanBudgetMs;
     private readonly AndroidScanControl? _control;
     private readonly IAndroidScanFailureHandler? _failureHandler;
+    private readonly TimeProvider _timeProvider;
     private CancellationToken _ct;
     private CancellationToken _stepToken;
 
@@ -52,13 +53,14 @@ public sealed class AndroidCollector
 
     internal AndroidCollector(DeviceExec exec, bool securityAudit = true, bool bugreportConsent = false,
         int? scanBudgetMs = null, AndroidScanControl? control = null,
-        IAndroidScanFailureHandler? failureHandler = null)
+        IAndroidScanFailureHandler? failureHandler = null, TimeProvider? timeProvider = null)
     {
         _exec = exec;
         _securityAudit = securityAudit;
         _bugreportConsent = bugreportConsent;
         _control = control;
         _failureHandler = failureHandler;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _scanBudgetMs = scanBudgetMs ?? (bugreportConsent
             ? ScanWithBugreportBudgetMs
             : ScanBudgetMs);
@@ -122,7 +124,12 @@ public sealed class AndroidCollector
     {
         ct.ThrowIfCancellationRequested();
         using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        budgetCts.CancelAfter(_scanBudgetMs);
+        // O orçamento dispara por timer do TimeProvider — em produção o relógio
+        // do sistema; em testes um tempo falso que só avança quando a prova manda,
+        // o que torna o esgotamento determinístico em vez de uma corrida de relógio.
+        using var budgetTimer = _timeProvider.CreateTimer(
+            static state => ((CancellationTokenSource)state!).Cancel(),
+            budgetCts, TimeSpan.FromMilliseconds(_scanBudgetMs), Timeout.InfiniteTimeSpan);
         _ct = budgetCts.Token;
         try
         {

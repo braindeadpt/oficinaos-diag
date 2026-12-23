@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Microsoft.Extensions.Time.Testing;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
 using Xunit;
@@ -415,6 +416,14 @@ public sealed class DeviceExecTests
         File.WriteAllText(adb, "fake");
         try
         {
+            // O orçamento é tempo falso: não dispara sozinho. A prova só o
+            // esgota DEPOIS de a identidade estar registada — o pipeline é
+            // sequencial, por isso o primeiro comando hostil arrancar é a
+            // prova exata de que o passo identity terminou. Com o relógio real
+            // os 500 ms contavam desde o arranque do scan e, sob carga no CI,
+            // esgotavam-se antes de o getprop ser sequer registado.
+            var tempoFalso = new FakeTimeProvider();
+            var primeiroHostilArrancou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var exec = new DeviceExec(adb, null, (_, arguments, _, token, _) =>
             {
                 if (arguments.Contains("getprop"))
@@ -424,14 +433,17 @@ public sealed class DeviceExecTests
 
                 // Um passo hostil fica à espera do token: o orçamento do scan
                 // (não o operador) é quem o acorda antes do teto defensivo.
+                primeiroHostilArrancou.TrySetResult();
                 token.WaitHandle.WaitOne(5000);
                 return new ToolProcessResult(null, "", null, false, true, true);
             });
             var collector = new AndroidCollector(exec, securityAudit: false,
-                bugreportConsent: false, scanBudgetMs: 500);
+                bugreportConsent: false, scanBudgetMs: 500, timeProvider: tempoFalso);
 
-            var report = await collector.CollectAsync(Serial, CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(5));
+            var recolha = collector.CollectAsync(Serial, CancellationToken.None);
+            await primeiroHostilArrancou.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            tempoFalso.Advance(TimeSpan.FromMilliseconds(500));
+            var report = await recolha.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.True(report.Results.ContainsKey("identity.model"));
             var scan = report.Results["scan"];
