@@ -1990,12 +1990,13 @@ internal static partial class Program
             cfg.Save();
 
             var janela = new MainWindow();
+            // O observador arranca ANTES de Abrir(janela): Abrir chama Respirar(),
+            // que despacha o callback Background do arranque e abre o 1.º modal.
+            var obs = ObservarEAceitar(janela, () =>
+                typeof(MainWindow).GetMethod("ApplyProfile", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(janela, [UserProfile.Tecnico, false]));
             Abrir(janela);
             try
             {
-                var obs = ObservarEAceitar(janela, () =>
-                    typeof(MainWindow).GetMethod("ApplyProfile", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(janela, [UserProfile.Tecnico, false]));
-                typeof(MainWindow).GetMethod("ApplyProfile", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(janela, [UserProfile.Tecnico, false]);
                 while (!obs.IsCompleted) Pausa(20);
                 var (maximo, respondidos) = obs.GetAwaiter().GetResult();
                 Pausa(250);
