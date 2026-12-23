@@ -1,0 +1,125 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using OficinaDiag.Presentation;
+
+namespace OficinaDiag.Components;
+
+/// <summary>Página de uma área: a conclusão primeiro, depois as medições que a sustentam.</summary>
+public partial class AreaPage : UserControl
+{
+    private DeviceAreaView? _area;
+
+    public AreaPage() => InitializeComponent();
+
+    public event EventHandler<DeviceAreaView>? TestRequested;
+    public event EventHandler<AssistantTopic>? AssistantRequested;
+
+    public static AssistantTopic? TopicFor(DeviceArea area) => area switch
+    {
+        DeviceArea.Battery => AssistantTopic.BatteryDrain,
+        DeviceArea.Thermal => AssistantTopic.Hot,
+        DeviceArea.Storage or DeviceArea.Performance => AssistantTopic.Slow,
+        DeviceArea.Screen => AssistantTopic.Screen,
+        DeviceArea.Network => AssistantTopic.Network,
+        DeviceArea.Security => AssistantTopic.Selling,
+        _ => null,
+    };
+
+    /// <param name="technician">Mostra o nome técnico de cada leitura, para comparar com o registo.</param>
+    /// <param name="canTest">O aparelho do relatório está ligado, ou o teste não precisa dele.</param>
+    public void SetArea(DeviceAreaView area, bool technician, bool canTest)
+    {
+        _area = area;
+        var problem = area.Status is "warn" or "fail" or "skipped";
+        AreaName.Text = area.Title;
+        HeadlineText.Text = area.Headline;
+        StatusLine.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
+        StatusIcon.Status = area.Status;
+        StatusWord.Text = problem ? L10n.T("status." + area.Status) : "";
+        ExplanationText.Text = area.Explanation;
+        ExplanationText.Visibility = area.Explanation.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        AssistantButton.Content = L10n.T("area.ask");
+        AssistantButton.Visibility = area.Status is "warn" or "fail" && TopicFor(area.Area) is not null
+            ? Visibility.Visible : Visibility.Collapsed;
+        TestButton.Content = L10n.T(area.Area == DeviceArea.Exterior ? "area.inspect" : "status.testnow");
+        TestButton.Visibility = area.CanTest && canTest ? Visibility.Visible : Visibility.Collapsed;
+        Actions.Visibility = AssistantButton.Visibility == Visibility.Visible || TestButton.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        Chart.SetChart(area.Chart);
+        ReadingsTitle.Text = L10n.T("area.readings");
+        Readings.Children.Clear();
+        for (var i = 0; i < area.Readings.Count; i++) Readings.Children.Add(Row(area.Readings[i], technician, i > 0));
+        ReadingsTitle.Visibility = ((FrameworkElement)Readings.Parent).Visibility =
+            area.Readings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(this, area.Title);
+    }
+
+    private static Border Row(AreaReading reading, bool technician, bool separator)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 120 });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var name = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
+        name.Children.Add(Text(reading.Label, 14, "BodyDimBrush"));
+        if (technician)
+        {
+            var key = Text(reading.Key, 12.5, "DimBrush");
+            key.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
+            name.Children.Add(key);
+        }
+        grid.Children.Add(name);
+
+        var value = new StackPanel();
+        value.Children.Add(Text(reading.Value, 14, "FgBrush", FontWeights.SemiBold));
+        if (reading.Note.Length > 0) value.Children.Add(Text(reading.Note, 13, "BodyDimBrush"));
+        Grid.SetColumn(value, 1);
+        grid.Children.Add(value);
+
+        var problem = reading.Status is "warn" or "fail" or "skipped";
+        if (problem || reading.Status == "pass")
+        {
+            var icon = new StatusGlyph { Status = reading.Status, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 2, 0, 0) };
+            Grid.SetColumn(icon, 2);
+            grid.Children.Add(icon);
+        }
+
+        var row = new Border { Padding = new Thickness(0, 9, 0, 9), Child = grid };
+        if (separator)
+        {
+            row.BorderThickness = new Thickness(0, 1, 0, 0);
+            row.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        }
+        var word = problem ? L10n.T("status." + reading.Status) + ". " : "";
+        AutomationProperties.SetName(row, $"{reading.Label}: {word}{reading.Value}");
+        return row;
+    }
+
+    private static TextBlock Text(string text, double size, string brush, FontWeight? weight = null)
+    {
+        var block = new TextBlock
+        {
+            Text = text,
+            FontSize = size,
+            FontWeight = weight ?? FontWeights.Normal,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        block.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        return block;
+    }
+
+    private void Test_Click(object sender, RoutedEventArgs e)
+    {
+        if (_area is not null) TestRequested?.Invoke(this, _area);
+    }
+
+    private void Assistant_Click(object sender, RoutedEventArgs e)
+    {
+        if (_area is not null && TopicFor(_area.Area) is { } topic) AssistantRequested?.Invoke(this, topic);
+    }
+}

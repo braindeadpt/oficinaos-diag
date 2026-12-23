@@ -2,82 +2,95 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:components="clr-namespace:OficinaDiag.Components">
-    <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid x:Name="ContentLayout" Margin="18,12" MaxWidth="1160">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="24"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="AreasColumn" Width="236"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
 
-            <StackPanel x:Name="MapPanel" Width="184">
-                <Viewbox x:Name="PhoneViewport" Width="154" HorizontalAlignment="Center" Stretch="Uniform">
-                    <components:PhoneMap x:Name="Map" ShowLegend="False"/>
-                </Viewbox>
-                <ItemsControl x:Name="FactsList" Margin="0,8,0,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" MinWidth="100"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Label}" FontSize="13" TextWrapping="Wrap"
-                                           Margin="0,0,8,0" Foreground="{DynamicResource DimBrush}"/>
-                                <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <StackPanel Margin="0,6,0,0">
-                    <Button x:Name="RescanButton" Style="{DynamicResource TermButton}" MinHeight="35"
-                            Padding="6,5" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4" Click="Rescan_Click"/>
-                    <Button x:Name="WorkbenchButton" Style="{DynamicResource TermButton}" MinHeight="35"
-                            Padding="6,5" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,4"
-                            Visibility="Collapsed" Click="Workbench_Click"/>
+        <!-- As áreas e o conteúdo deslocam em separado: a lista fica sempre à mão. -->
+        <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="10,8,10,10">
+                    <Button x:Name="RescanButton" Style="{DynamicResource TermButton}" Padding="8,7"
+                            Margin="0" Click="Rescan_Click"/>
+                    <Button x:Name="WorkbenchButton" Style="{DynamicResource TermButton}" Padding="8,7"
+                            Margin="0,6,0,0" Visibility="Collapsed" Click="Workbench_Click"/>
                 </StackPanel>
-            </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <components:AreaList x:Name="Areas" Margin="8,10,8,4"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
 
-            <StackPanel x:Name="DetailPanel" Grid.Column="2">
-                <components:VerdictHeader x:Name="Verdict"/>
+        <ScrollViewer x:Name="PageScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <Grid x:Name="ContentLayout" Margin="22,18" MaxWidth="1480">
+                <components:AreaPage x:Name="AreaDetail" Visibility="Collapsed"/>
 
-                <WrapPanel Margin="0,12,0,0">
-                    <Button x:Name="NextButton" Style="{DynamicResource TermStageButton}" Tag="ativo" MinHeight="44"
-                            Padding="18,9" FontSize="15" FontWeight="SemiBold" Click="Next_Click">
-                        <TextBlock x:Name="NextLabel" VerticalAlignment="Center"/>
-                    </Button>
-                    <Button x:Name="RepairButton" Style="{DynamicResource TermButton}" MinHeight="44"
-                            Padding="16,9" FontSize="14" FontWeight="SemiBold" Click="Repair_Click"/>
-                    <Button x:Name="SaveButton" Style="{DynamicResource TermButton}" MinHeight="43"
-                            Padding="16,9" FontSize="14" FontWeight="SemiBold" Click="Save_Click"/>
-                </WrapPanel>
-                <components:StatusGrid x:Name="Statuses" Margin="0,8,0,0"/>
+                <StackPanel x:Name="SummaryPanel">
+                    <Grid x:Name="SummaryTop">
+                        <StackPanel x:Name="MapPanel" VerticalAlignment="Top">
+                            <Viewbox x:Name="PhoneViewport" Width="164" HorizontalAlignment="Center" Stretch="Uniform">
+                                <components:PhoneMap x:Name="Map" ShowLegend="False"/>
+                            </Viewbox>
+                        </StackPanel>
 
-
-                <Expander x:Name="MoreDetails" Margin="0,6,0,0" FontSize="13" Foreground="{DynamicResource BodyDimBrush}">
-                    <StackPanel>
-                        <components:OfferCard x:Name="AiOffer" Margin="0,16,0,0" Visibility="Collapsed"/>
-
-                        <components:TechDetails x:Name="TechnicalDetails" Margin="0,16,0,0"/>
-                        <components:TechDetails x:Name="LogDetails" Margin="0,8,0,0" Visibility="Collapsed"/>
-
-                        <Border Margin="0,18,0,8" Padding="0,11,0,0" BorderBrush="{DynamicResource FaintBrush}"
-                                BorderThickness="0,1,0,0">
-                            <WrapPanel>
-                                <TextBlock x:Name="ReportIdText" Margin="0,0,22,4" FontSize="12.5"
-                                           Foreground="{DynamicResource DimBrush}"/>
-                                <TextBlock x:Name="OperatorText" Margin="0,0,22,4" FontSize="12.5"
-                                           Foreground="{DynamicResource DimBrush}"/>
-                                <TextBlock x:Name="DateText" Margin="0,0,22,4" FontSize="12.5"
-                                           Foreground="{DynamicResource DimBrush}"/>
-                                <TextBlock x:Name="VersionText" Margin="0,0,0,4" FontSize="12.5"
-                                           Foreground="{DynamicResource DimBrush}"/>
+                        <StackPanel x:Name="DetailPanel">
+                            <components:VerdictHeader x:Name="Verdict"/>
+                            <WrapPanel Margin="0,14,0,0">
+                                <Button x:Name="NextButton" Style="{DynamicResource TermStageButton}" Tag="ativo" MinHeight="44"
+                                        Padding="18,9" FontSize="15" FontWeight="SemiBold" Click="Next_Click">
+                                    <TextBlock x:Name="NextLabel" VerticalAlignment="Center"/>
+                                </Button>
+                                <Button x:Name="RepairButton" Style="{DynamicResource TermButton}" MinHeight="44"
+                                        Padding="16,9" Click="Repair_Click"/>
+                                <Button x:Name="SaveButton" Style="{DynamicResource TermButton}" MinHeight="44"
+                                        Padding="16,9" Click="Save_Click"/>
                             </WrapPanel>
-                        </Border>
+                            <components:StatusGrid x:Name="Statuses" Margin="0,14,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="FactsPanel" VerticalAlignment="Top">
+                            <TextBlock x:Name="FactsTitle" Style="{DynamicResource DiagSectionTitle}" Margin="0,0,0,6"/>
+                            <ItemsControl x:Name="FactsList" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,7">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2*"/>
+                                                <ColumnDefinition Width="3*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" FontSize="14" TextWrapping="Wrap"
+                                                       Margin="0,0,10,0" Foreground="{DynamicResource BodyDimBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="14" FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel x:Name="MeasuresPanel" Margin="0,8,0,0">
+                        <TextBlock x:Name="MeasuresTitle" Style="{DynamicResource DiagSectionTitle}"/>
+                        <UniformGrid x:Name="Measures" Columns="2"/>
                     </StackPanel>
-                </Expander>
-            </StackPanel>
-        </Grid>
-    </ScrollViewer>
+
+                    <Expander x:Name="MoreDetails" Margin="0,14,0,0" FontSize="14" Foreground="{DynamicResource BodyDimBrush}">
+                        <StackPanel>
+                            <components:TechDetails x:Name="TechnicalDetails" Margin="0,16,0,0"/>
+                            <components:TechDetails x:Name="LogDetails" Margin="0,8,0,0" Visibility="Collapsed"/>
+                            <WrapPanel Margin="0,16,0,8">
+                                <TextBlock x:Name="ReportIdText" Margin="0,0,22,4" FontSize="13" Foreground="{DynamicResource DimBrush}"/>
+                                <TextBlock x:Name="OperatorText" Margin="0,0,22,4" FontSize="13" Foreground="{DynamicResource DimBrush}"/>
+                                <TextBlock x:Name="DateText" Margin="0,0,22,4" FontSize="13" Foreground="{DynamicResource DimBrush}"/>
+                                <TextBlock x:Name="VersionText" Margin="0,0,0,4" FontSize="13" Foreground="{DynamicResource DimBrush}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

@@ -148,6 +148,7 @@ public partial class MainWindow : Window
         UpdateSessionBar();
         if (_statePresentation is not null)
             StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile);
+        SyncAssistantContext();
         if (ResolverScreen.Visibility == Visibility.Visible) ShowResolver();
         var busy = _busy;
         // O espelho é Android-only e precisa de OS completo — a regra vive

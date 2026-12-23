@@ -262,7 +262,7 @@ public partial class MainWindow : Window
         var can = _report is not null && !_aiBusy && !_busy;
         AiButton.IsEnabled = can;
         MaintenanceAiButton.IsEnabled = can;
-        StateScreen.SetAiEnabled(can);
+        AssistantScreen.SetAiEnabled(can);
     }
 
     private async Task GenerateAiReportForPurposeAsync(string? purpose)
@@ -277,7 +277,7 @@ public partial class MainWindow : Window
         _aiBusy = true;
         AiButton.IsEnabled = false;
         MaintenanceAiButton.IsEnabled = false; // relatório IA é pago — sem double-submit
-        StateScreen.SetAiEnabled(false);
+        AssistantScreen.SetAiEnabled(false);
         try
         {
             string lang;

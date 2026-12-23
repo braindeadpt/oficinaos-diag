@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace OficinaDiag.Components;
 
-/// <summary>Separadores do aparelho — Estado, Resolver, Instalar e Entregar.</summary>
+/// <summary>Faixa do aparelho e secções: Diagnóstico, Reparar, Instalar e Entregar.</summary>
 public partial class DeviceNav : System.Windows.Controls.UserControl
 {
     public static readonly DependencyProperty DeviceNameProperty =
@@ -18,9 +18,14 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         DependencyProperty.Register(nameof(CurrentTab), typeof(string), typeof(DeviceNav),
             new PropertyMetadata("estado", OnContentChanged));
 
+    public static readonly DependencyProperty DeviceReadingProperty =
+        DependencyProperty.Register(nameof(DeviceReading), typeof(string), typeof(DeviceNav),
+            new PropertyMetadata("", OnContentChanged));
+
     public DeviceNav()
     {
         InitializeComponent();
+        SizeChanged += (_, _) => FitWidth();
         Loaded += (_, _) =>
         {
             L10n.Changed -= UpdateContent;
@@ -42,6 +47,23 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
     {
         get => (string)GetValue(DeviceStatusProperty);
         set => SetValue(DeviceStatusProperty, value);
+    }
+
+    /// <summary>Carga e temperatura lidas no diagnóstico; só aparece quando sobra espaço.</summary>
+    public string DeviceReading
+    {
+        get => (string)GetValue(DeviceReadingProperty);
+        set => SetValue(DeviceReadingProperty, value);
+    }
+
+    private void FitWidth()
+    {
+        DeviceReadingText.Visibility = ActualWidth >= 1000 ? Visibility.Visible : Visibility.Collapsed;
+        var padding = ActualWidth > 0 && ActualWidth < 780 ? new Thickness(9, 9, 9, 9) : new Thickness(12, 9, 12, 9);
+        foreach (var tab in new[] { EstadoButton, ResolverButton, InstalarButton, EntregarButton, BancadaButton })
+            tab.Padding = padding;
+        DeviceNameText.MaxWidth = ActualWidth is > 0 and < 780 ? 150 : 240;
+        DeviceStatusText.MaxWidth = DeviceNameText.MaxWidth;
     }
 
     public string CurrentTab
@@ -74,6 +96,8 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
     {
         DeviceNameText.Text = DeviceName;
         DeviceStatusText.Text = DeviceStatus;
+        DeviceStatusText.Visibility = string.IsNullOrEmpty(DeviceStatus) ? Visibility.Collapsed : Visibility.Visible;
+        DeviceReadingText.Text = DeviceReading;
         EstadoButton.Content = L10n.T("nav.estado");
         ResolverButton.Content = L10n.T("nav.resolver");
         InstalarButton.Content = L10n.T("nav.instalar");

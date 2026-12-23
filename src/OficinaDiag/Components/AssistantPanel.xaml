@@ -1,0 +1,55 @@
+<UserControl x:Class="OficinaDiag.Components.AssistantPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Padding="18,12,12,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                <DockPanel>
+                    <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{DynamicResource TermButton}"
+                            Margin="8,0,0,0" VerticalAlignment="Top" Visibility="Collapsed" Click="Close_Click"/>
+                    <StackPanel>
+                        <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="19" FontWeight="Bold"
+                                   Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="SubtitleText" FontSize="13" Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Padding="14,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <Button x:Name="SendButton" DockPanel.Dock="Right" Style="{DynamicResource TermStageButton}" Tag="ativo"
+                            Margin="8,0,0,0" Click="Send_Click"/>
+                    <Grid>
+                        <TextBox x:Name="QuestionBox" MinHeight="40" Padding="9,8" FontSize="14" MaxLength="300"
+                                 TextWrapping="Wrap" MaxHeight="88" VerticalScrollBarVisibility="Auto"
+                                 FontFamily="{DynamicResource UiFont}" Background="{DynamicResource PanelBrush}"
+                                 Foreground="{DynamicResource FgBrush}" CaretBrush="{DynamicResource FgBrush}"
+                                 BorderBrush="{DynamicResource FaintBrush}" FocusVisualStyle="{DynamicResource FocusRing}"
+                                 TextChanged="Question_TextChanged" PreviewKeyDown="Question_KeyDown"/>
+                        <TextBlock x:Name="PlaceholderText" Margin="13,10,8,0" FontSize="14" IsHitTestVisible="False"
+                                   Foreground="{DynamicResource DimBrush}" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer x:Name="ConversationScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="18,16">
+                    <StackPanel x:Name="Conversation" AutomationProperties.LiveSetting="Polite"/>
+                    <!-- O relatório completo é o único passo que sai do PC e o único pago: fica à parte das respostas locais. -->
+                    <Border x:Name="AiOffer" Margin="0,18,0,0" Padding="14,12" CornerRadius="8"
+                            Background="{DynamicResource SubtleBrush}">
+                        <StackPanel>
+                            <TextBlock x:Name="OfferTitle" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource FgBrush}"/>
+                            <TextBlock x:Name="OfferText" Margin="0,4,0,0" FontSize="13" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource BodyDimBrush}"/>
+                            <Button x:Name="OfferButton" Style="{DynamicResource TermButton}" Margin="0,10,0,0"
+                                    HorizontalAlignment="Left" Foreground="{DynamicResource AccentTextBrush}"
+                                    BorderBrush="{DynamicResource AccentTextBrush}" Click="Offer_Click"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</UserControl>

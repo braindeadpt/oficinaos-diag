@@ -97,7 +97,6 @@ public partial class MainWindow : Window
         StateScreen.SaveRequested += (_, _) => Export_Click(this, new RoutedEventArgs());
         StateScreen.RescanRequested += (_, _) => RescanFromState();
         StateScreen.WorkbenchRequested += (_, _) => ShowWorkbench();
-        StateScreen.AiRequested += (_, _) => Ai_Click(this, new RoutedEventArgs());
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
         {
@@ -143,6 +142,7 @@ public partial class MainWindow : Window
             OpenSettingsThen(ShowInstall);
         };
         InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
+        InitializeAssistant();
         FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);
         UpdateHomeFooter();
         _ = VerifyToolsForHomeAsync();
@@ -512,6 +512,7 @@ public partial class MainWindow : Window
         if (_report is null)
         {
             _statePresentation = null;
+            SyncAssistantContext();
             SyncRedesignConnection();
             HomeScreen.Visibility = Visibility.Visible;
             StateScreen.Visibility = Visibility.Collapsed;
@@ -544,9 +545,12 @@ public partial class MainWindow : Window
         _statePresentation = DeviceStatePresenter.Build(_report);
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
         var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
-        StateScreen.SetState(_statePresentation, Console.Text, _config.AttendantName, version,
+        StateScreen.SetState(_statePresentation, DeviceAreasPresenter.Build(_report, _statePresentation),
+            DeviceAreasPresenter.Identity(_report), Console.Text, _config.AttendantName, version,
             family, _profile == UserProfile.Tecnico);
         StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile);
+        SyncAssistantContext();
+        RedesignNav.DeviceReading = DeviceReadingText(_report);
         RedesignNav.DeviceName = _statePresentation.DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "estado";

@@ -410,6 +410,31 @@ internal static partial class Program
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
                 Path.Combine(destino, $"estado-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal);
+            // Diagnóstico por áreas e Assistente IA, nos tamanhos em que a
+            // disposição muda: 911×440 é um portátil de 1366×768 a 150 %.
+            foreach (var (nome, largura, altura, perfil, preparar) in new (string, double, double, UserProfile, Action<MainWindow>?)[]
+            {
+                ("diagnostico-resumo-1920", 1920, 1040, UserProfile.Balcao, null),
+                ("diagnostico-resumo-1440", 1440, 860, UserProfile.Balcao, null),
+                ("diagnostico-resumo-911", 911, 440, UserProfile.Balcao, null),
+                ("diagnostico-particular", 1280, 800, UserProfile.Particular, null),
+                ("diagnostico-bateria", 1280, 800, UserProfile.Balcao, w => AbrirArea(w, DeviceArea.Battery)),
+                ("diagnostico-temperatura-tecnico", 1440, 860, UserProfile.Tecnico, w => AbrirArea(w, DeviceArea.Thermal)),
+                ("diagnostico-seguranca-min", 700, 480, UserProfile.Tecnico, w => AbrirArea(w, DeviceArea.Security)),
+                ("assistente-resposta", 1440, 860, UserProfile.Balcao, w => Perguntar(w, AssistantTopic.Hot)),
+                ("assistente-aberto-960", 960, 640, UserProfile.Balcao, w => { AbrirAssistente(w); Perguntar(w, AssistantTopic.Slow); }),
+                ("assistente-aberto-min", 700, 480, UserProfile.Particular, AbrirAssistente),
+            })
+                Capturar(() =>
+                    {
+                        var w = ComRelatorio(new MainWindow(), RelatorioCompleto());
+                        Definir(w, "_profile", perfil);
+                        ((AppHeader)w.FindName("RedesignHeader")).CurrentProfile = perfil;
+                        return w;
+                    },
+                    Path.Combine(destino, $"{nome}-{tema}.png"), largura, altura,
+                    areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 1920, 1080),
+                    ajustar: w => { Respirar(); preparar?.Invoke((MainWindow)w); });
             // DG-UX3: os três ecrãs novos dentro da janela real, não como
             // controlos soltos — assim a captura inclui header/nav/estado.
             Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
@@ -676,6 +701,7 @@ internal static partial class Program
         ProvarLigacaoDoRedesenho();
         Marcar("bancada técnica acessível no redesenho");
         ProvarBancadaTecnica();
+        ProvarDiagnosticoEAssistente();
         Marcar("consentimento único na corrida do scan");
         ProvarConsentimentoUnicoDeScan();
         Marcar("consentimento único no modo técnico");
@@ -1975,8 +2001,9 @@ internal static partial class Program
         try
         {
             var estadoLimpo = janelaLimpa.FindName("StateScreen") as StateView;
-            var ofertaIa = estadoLimpo?.FindName("AiOffer") as FrameworkElement;
-            Verificar("bancada: relatório IA geral visível no Estado sem avisos",
+            var assistenteLimpo = janelaLimpa.FindName("AssistantScreen") as AssistantPanel;
+            var ofertaIa = assistenteLimpo?.FindName("AiOffer") as FrameworkElement;
+            Verificar("bancada: relatório IA geral visível no assistente sem avisos",
                 ofertaIa is { Visibility: Visibility.Visible, IsEnabled: true });
 
             var entrar = estadoLimpo?.FindName("WorkbenchButton") as Button;
@@ -4661,6 +4688,145 @@ internal static partial class Program
         }
         catch (Exception ex) { Console.WriteLine($"  injeção do relatório: {ex.GetType().Name}"); }
         return janela;
+    }
+
+    private static void AbrirArea(MainWindow janela, DeviceArea area) =>
+        (janela.FindName("StateScreen") as StateView)?.ShowArea(area);
+
+    private static void AbrirAssistente(MainWindow janela)
+    {
+        typeof(MainWindow).GetMethod("OpenAssistant", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(janela, null);
+        Respirar();
+    }
+
+    private static void Perguntar(MainWindow janela, AssistantTopic tema)
+    {
+        (janela.FindName("AssistantScreen") as AssistantPanel)?.Ask(tema);
+        Respirar();
+    }
+
+    /// <summary>
+    /// O diagnóstico por áreas e o assistente: chega-se a todas as áreas e a
+    /// todas as funções antigas, e o assistente nunca age sozinho.
+    /// </summary>
+    private static void ProvarDiagnosticoEAssistente()
+    {
+        Console.WriteLine("== diagnóstico por áreas e Assistente IA ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        MainWindow Janela(double largura, double altura)
+        {
+            var w = ComRelatorio(new MainWindow(), RelatorioCompleto());
+            typeof(MainWindow).GetProperty("GerirCaixaDaJanela", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(w, false);
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.Width = largura;
+            w.Height = altura;
+            Abrir(w);
+            Respirar();
+            return w;
+        }
+
+        var larga = Janela(1440, 860);
+        try
+        {
+            var estado = (StateView)larga.FindName("StateScreen");
+            var assistente = (AssistantPanel)larga.FindName("AssistantScreen");
+            var cabecalho = (AppHeader)larga.FindName("RedesignHeader");
+            var lista = (AreaList)estado.FindName("Areas");
+            var pagina = (AreaPage)estado.FindName("AreaDetail");
+            var resumo = (FrameworkElement)estado.FindName("SummaryPanel");
+            Verificar("assistente: numa janela larga está sempre à vista e sem botão para o abrir",
+                assistente.Visibility == Visibility.Visible && !assistente.ShowClose && !cabecalho.AssistantAvailable);
+
+            var botoes = Descendentes<Button>(lista).ToList();
+            var falhou = new List<string>();
+            foreach (var botao in botoes.Skip(1))
+            {
+                Clicar(botao);
+                Respirar();
+                if (pagina.Visibility != Visibility.Visible || resumo.Visibility == Visibility.Visible
+                    || estado.SelectedArea is null)
+                    falhou.Add(System.Windows.Automation.AutomationProperties.GetName(botao));
+            }
+            Verificar($"diagnóstico: cada área da lista abre a sua página ({string.Join("; ", falhou)})",
+                botoes.Count > 8 && falhou.Count == 0);
+            Clicar(botoes[0]);
+            Respirar();
+            Verificar("diagnóstico: o resumo volta a abrir",
+                resumo.Visibility == Visibility.Visible && estado.SelectedArea is null);
+
+            foreach (var nome in new[] { "NextButton", "RepairButton", "SaveButton", "RescanButton" })
+                Verificar($"diagnóstico: a função {nome} continua no ecrã",
+                    estado.FindName(nome) is Button { Visibility: Visibility.Visible });
+
+            var conversa = (Panel)assistente.FindName("Conversation");
+            var antes = conversa.Children.Count;
+            Perguntar(larga, AssistantTopic.Hot);
+            Verificar("assistente: uma queixa junta pergunta e resposta", conversa.Children.Count == antes + 2);
+            Verificar("assistente: responder não muda de ecrã nem começa nada",
+                estado.Visibility == Visibility.Visible && ((FrameworkElement)larga.FindName("BusyBar")).Visibility != Visibility.Visible);
+
+            ((TextBox)assistente.FindName("QuestionBox")).Text = "zzz qqq";
+            Clicar((Button)assistente.FindName("SendButton"));
+            Respirar();
+            Verificar("assistente: uma queixa desconhecida mostra os temas em vez de inventar",
+                Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("assistant.nomatch")));
+
+            larga.Width = 1000;
+            larga.UpdateLayout();
+            Respirar();
+            Verificar("assistente: ao estreitar a janela recolhe e o cabeçalho passa a abri-lo",
+                assistente.Visibility != Visibility.Visible && cabecalho.AssistantAvailable);
+        }
+        finally { Fechar(larga); }
+
+        var estreita = Janela(700, 480);
+        try
+        {
+            var assistente = (AssistantPanel)estreita.FindName("AssistantScreen");
+            var cabecalho = (AppHeader)estreita.FindName("RedesignHeader");
+            Clicar((Button)cabecalho.FindName("AssistantButton"));
+            Respirar();
+            Verificar("assistente: na janela mínima abre por cima e pode fechar-se",
+                assistente.Visibility == Visibility.Visible && assistente.ShowClose
+                && assistente.ActualWidth <= estreita.ActualWidth);
+            Clicar((Button)assistente.FindName("CloseButton"));
+            Respirar();
+            Verificar("assistente: fechar devolve o diagnóstico",
+                assistente.Visibility != Visibility.Visible
+                && ((FrameworkElement)estreita.FindName("AssistantScrim")).Visibility != Visibility.Visible);
+
+            var perfis = (ComboBox)cabecalho.FindName("ProfileList");
+            Verificar("cabeçalho: na janela mínima os três perfis continuam acessíveis",
+                perfis.Visibility == Visibility.Visible && perfis.Items.Count == 3 && perfis.SelectedIndex == 1);
+        }
+        finally { Fechar(estreita); }
+    }
+
+    /// <summary>Leitura fictícia completa, nos formatos que o coletor Android devolve.</summary>
+    private static DeviceReport RelatorioCompleto()
+    {
+        var r = RelatorioAtual();
+        r.Set("battery.level", "info", "82%");
+        r.Set("battery.cycles", "info", "412", "ciclos de carga");
+        r.Set("battery.temperature", "pass", "31.4 °C");
+        r.Set("battery.voltage", "info", "4112 mV");
+        r.Set("test.screen", "pass", "sem manchas nem linhas", "cores confirmadas");
+        r.Set("memory", "info", "8 GB");
+        r.Set("sensors", "pass", "18", "sensores encontrados");
+        r.Set("sensor.speaker", "pass", "sim", "som ouvido");
+        r.Set("sensor.vibrate", "pass", "sim", "vibração sentida");
+        r.Set("device.sim", "info", "MEO", "SIM presente");
+        r.Set("security.accounts", "warn", "1 conta", "conta Google ativa");
+        r.Set("security.bootloader", "pass", "bloqueado");
+        r.Set("security.root", "pass", "não");
+        r.Set("os.version", "info", "Android 14", "SDK 34, patch 2024-09-01");
+        r.Set("logs.crashes", "info", "2", "falhas nos últimos dias");
+        r.Set("identity.imei", "info", "000000000000004");
+        return r;
     }
 
     private static DeviceReport RelatorioAtual()

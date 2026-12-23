@@ -34,6 +34,11 @@
                                    Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
                     </DockPanel>
                 </Border>
+                <Grid x:Name="WorkArea" SizeChanged="WorkArea_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
                 <Grid x:Name="Workspace">
                     <views:HomeView x:Name="HomeScreen"/>
                     <views:StateView x:Name="StateScreen" Visibility="Collapsed"/>
@@ -280,6 +285,11 @@
                             <ContentPresenter x:Name="InteractiveContent" Grid.Row="1"/>
                         </Grid>
                     </Border>
+                </Grid>
+                <!-- Assistente IA: fixo na segunda coluna quando há largura, por cima do conteúdo quando não há. -->
+                <Border x:Name="AssistantScrim" Grid.ColumnSpan="2" Background="{DynamicResource OverlayBrush}"
+                        Visibility="Collapsed" MouseLeftButtonDown="AssistantScrim_Click"/>
+                <components:AssistantPanel x:Name="AssistantScreen" HorizontalAlignment="Right" Visibility="Collapsed"/>
                 </Grid>
             </DockPanel>
         </Grid>
