@@ -530,7 +530,7 @@ public static class DeviceStatePresenter
             return (L10n.T("state.ai.battery.title"), L10n.T("state.ai.battery.desc"));
         if (attention.Contains(GroupTitle(GroupId.Storage)))
             return (L10n.T("state.ai.storage.title"), L10n.T("state.ai.storage.desc"));
-        return (null, null);
+        return (L10n.T("state.ai.general.title"), L10n.T("state.ai.general.desc"));
     }
 
     private static List<DeviceFact> Facts(DeviceReport report)

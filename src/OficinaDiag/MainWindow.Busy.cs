@@ -46,6 +46,7 @@ public partial class MainWindow
         DeviceSelector.IsEnabled = false;
 
         foreach (var b in BusyBlockedButtons()) b.IsEnabled = false;
+        UpdateAiButtons();
     }
 
     /// <summary>
@@ -176,6 +177,7 @@ public partial class MainWindow
         yield return ChecklistButton;
         yield return ServiceButton;
         yield return CompareButton;
+        yield return AiButton;
         yield return MaintenanceAiButton;
     }
 }
