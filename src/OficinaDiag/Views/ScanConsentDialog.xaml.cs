@@ -18,6 +18,7 @@ public partial class ScanConsentDialog : Window
     {
         _profile = profile;
         InitializeComponent();
+        DialogFit.Attach(this);
         ApplyStrings();
         L10n.Changed += ApplyStrings;
         Closed += (_, _) => Release();

@@ -35,16 +35,7 @@ public sealed partial class AppManagerDialog : Window
         _manager = manager;
         _serial = serial;
 
-        // O limite é o da work area do monitor onde o diálogo nasce — um
-        // secundário mais pequeno que o principal não pode ficar de fora.
-        Loaded += (_, _) =>
-        {
-            var (w, h) = WindowMonitorHelper.GetWorkAreaSize(this);
-            MaxWidth = Math.Min(MaxWidth, w);
-            MaxHeight = Math.Min(MaxHeight, h);
-            MinWidth = Math.Min(MinWidth, MaxWidth);
-            MinHeight = Math.Min(MinHeight, MaxHeight);
-        };
+        DialogFit.Attach(this);
 
         Title = L10n.T("apps.title");
         HeaderText.Text = L10n.T("apps.header");
@@ -143,7 +134,7 @@ public sealed partial class AppManagerDialog : Window
             Package = e.PackageName,
             Kind = kind,
             State = state,
-            Installer = e.InstallerPackageName ?? "—",
+            Installer = e.InstallerPackageName ?? "-",
             Protection = protection,
             Actions = e.Actions,
         };
@@ -193,7 +184,7 @@ public sealed partial class AppManagerDialog : Window
         if (_selected is null) { DetailsText.Text = ""; return; }
         var e = _selected.Entry;
         DetailsText.Text = L10n.F("apps.details", e.PackageName, _selected.Kind, _selected.State,
-            _selected.Installer, _selected.Protection.Length > 0 ? _selected.Protection : "—");
+            _selected.Installer, _selected.Protection.Length > 0 ? _selected.Protection : "-");
     }
 
     private void UpdateActions()

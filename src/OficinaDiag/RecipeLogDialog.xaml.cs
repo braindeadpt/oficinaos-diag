@@ -17,6 +17,7 @@ public sealed partial class RecipeLogDialog : Window
     public RecipeLogDialog(IReadOnlyList<string> lines, string auditDir, bool technicianMode)
     {
         InitializeComponent();
+        DialogFit.Attach(this);
         _auditDir = auditDir;
         Title = L10n.T("recipe.log.title");
         Caption.Text = L10n.T("recipe.log.title");

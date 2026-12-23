@@ -4,7 +4,7 @@
         Title="Insurer report" Width="480" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
-        FontFamily="{DynamicResource UiFont}">
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
     <Window.Resources>
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>

@@ -24,6 +24,9 @@ public sealed class AppConfirmDialog : Window
         SizeToContent = SizeToContent.Height;
         Width = 460;
         MinWidth = 340;
+        MaxWidth = 540;
+        FontSize = 13;
+        DialogFit.Attach(this);
         ShowInTaskbar = false;
 
         if (owner is not null && owner.IsLoaded && owner.IsVisible)
@@ -133,13 +136,6 @@ public sealed class AppConfirmDialog : Window
 
         Content = root;
         Loaded += (_, _) => defaultButton.Focus();
-        SourceInitialized += (_, _) =>
-        {
-            var (w, h) = WindowMonitorHelper.GetWorkAreaSize(this);
-            MaxWidth = Math.Min(540, Math.Max(340, w - 40));
-            MaxHeight = Math.Max(260, h - 80);
-            bodyScroller.MaxHeight = Math.Max(140, MaxHeight - 160);
-        };
     }
 
     private Button MakeButton(string label, MessageBoxResult value, bool primary, bool isDefault, bool isCancel)

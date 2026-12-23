@@ -5,7 +5,8 @@
         Title="OficinaOS Diag" WindowStyle="None" ResizeMode="NoResize"
         WindowState="Maximized" Background="{DynamicResource BgBrush}"
         KeyDown="Window_KeyDown">
-    <Grid>
+    <!-- Root leva a escala calculada no code-behind (cresce com o ecrã) -->
+    <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -26,7 +27,9 @@
                     Click="Back_Click"/>
         </Grid>
 
-        <Grid Grid.Row="1" Margin="48,0,48,34" VerticalAlignment="Center">
+        <!-- centrado na vertical quando cabe; desloca quando o ecrã é baixo -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="48,0,48,34" VerticalAlignment="Center" MaxWidth="1180">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="64"/>
@@ -102,5 +105,6 @@
                 </Grid>
             </StackPanel>
         </Grid>
+        </ScrollViewer>
     </Grid>
 </Window>

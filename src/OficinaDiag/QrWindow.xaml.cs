@@ -14,9 +14,9 @@ public sealed class QrWindow : Window
     {
         Title = L10n.T(report ? "share.current" : "ux.tests");
         Width = 370; Height = 460;
-        MaxWidth = SystemParameters.WorkArea.Width;
-        MaxHeight = SystemParameters.WorkArea.Height;
+        // Com dono, o DialogFit centra no monitor dele; a imagem encolhe com a janela.
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        DialogFit.Attach(this);
         Topmost = true;
 
         var fg = ThemeColor("FgBrush");

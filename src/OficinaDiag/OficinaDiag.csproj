@@ -21,6 +21,7 @@
     <Version>0.4.0</Version>
     <Description>USB phone diagnostics — free local scan, Pro reports via oficinaos-cloud</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>OficinaOS</Product>
     <FileDescription>OficinaOS Diag</FileDescription>
     <Company>Oficina de Sistemas</Company>

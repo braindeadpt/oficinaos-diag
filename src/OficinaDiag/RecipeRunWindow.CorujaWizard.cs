@@ -139,18 +139,31 @@ public sealed partial class RecipeRunWindow
         {
             var active = index == phase;
             var done = index < phase;
-            var circle = new Border
+            FrameworkElement mark;
+            if (done)
             {
-                Width = 26, Height = 26, CornerRadius = new CornerRadius(13),
-                Child = new TextBlock
+                var check = new System.Windows.Shapes.Path
                 {
-                    Text = done ? "✓" : index.ToString(), FontSize = 13, FontWeight = FontWeights.SemiBold,
+                    Data = Geometry.Parse("M1,5 L4.5,8.5 L11,1.5"), StrokeThickness = 2,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                };
+                check.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "FgBrush");
+                mark = check;
+            }
+            else
+            {
+                var number = new TextBlock
+                {
+                    Text = index.ToString(), FontSize = 13, FontWeight = FontWeights.SemiBold,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0)
-                }
-            };
+                };
+                number.SetResourceReference(TextBlock.ForegroundProperty, active ? "OnAccentBrush" : "FgBrush");
+                mark = number;
+            }
+            var circle = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Child = mark };
             circle.SetResourceReference(Border.BackgroundProperty, active ? "AccentBrush" : "PanelBrush");
-            ((TextBlock)circle.Child).SetResourceReference(TextBlock.ForegroundProperty, active ? "OnAccentBrush" : "FgBrush");
             var label = new TextBlock
             {
                 Text = L10n.T(index switch { 1 => "ux6.phase1", 2 => "ux6.phase2", 3 => "ux6.phase3", _ => "ux6.phase4" }), FontSize = 13, FontWeight = FontWeights.SemiBold,
@@ -158,6 +171,9 @@ public sealed partial class RecipeRunWindow
                 Margin = new Thickness(7, 0, 3, 0)
             };
             label.SetResourceReference(TextBlock.ForegroundProperty, active ? "FgBrush" : "DimBrush");
+            // A marca de feito é só desenho: quem usa leitor de ecrã ouve-a no nome.
+            if (done && L10n.T("janelas.step.done") != "janelas.step.done")
+                System.Windows.Automation.AutomationProperties.SetName(label, L10n.F("janelas.step.done", label.Text));
             var item = new DockPanel { Margin = new Thickness(0, 4, 4, 4) };
             item.Children.Add(circle);
             item.Children.Add(label);

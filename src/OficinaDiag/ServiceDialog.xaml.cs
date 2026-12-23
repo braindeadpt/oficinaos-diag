@@ -62,17 +62,7 @@ public sealed partial class ServiceDialog : Window
             ?? TemplatePanel.Children.OfType<RadioButton>().FirstOrDefault();
         if (initial is not null) initial.IsChecked = true;
 
-        // Mesma moldura do ChecklistDialog: a janela nunca excede a work area.
-        Loaded += (_, _) =>
-        {
-            var wa = SystemParameters.WorkArea;
-            MaxWidth = Math.Min(MaxWidth, wa.Width);
-            MaxHeight = Math.Min(MaxHeight, wa.Height);
-            MinWidth = Math.Min(MinWidth, MaxWidth);
-            MinHeight = Math.Min(MinHeight, MaxHeight);
-            if (Width > wa.Width) Width = wa.Width;
-            if (Height > wa.Height) Height = wa.Height;
-        };
+        DialogFit.Attach(this);
     }
 
     private RadioButton BuildTemplateRadio(ServiceTemplate tpl)
@@ -130,7 +120,8 @@ public sealed partial class ServiceDialog : Window
         {
             RequiredLabel.Text = L10n.T("svc.required");
             RequiredLabel.Visibility = Visibility.Visible;
-            RequiredText.Text = string.Join("\n", required.Select(RequiredLine));
+            RequiredText.Children.Clear();
+            foreach (var line in required.Select(RequiredLine)) RequiredText.Children.Add(Bulleted(line));
             RequiredText.Visibility = Visibility.Visible;
         }
         else
@@ -153,7 +144,7 @@ public sealed partial class ServiceDialog : Window
     private string RequiredLine(string key)
     {
         if (_report.Results.TryGetValue(key, out var c))
-            return $"• {key}, {c.Value ?? c.Status}";
+            return $"{key}, {c.Value ?? c.Status}";
         // A dica aponta a ação certa: test.* vem do ECRÃ+TOQUE (teste no
         // dispositivo), não do scan; grade.* deriva-se do scan+checklist.
         var msg = ServiceTemplates.RequiredSource(key) switch
@@ -162,7 +153,21 @@ public sealed partial class ServiceDialog : Window
             "auto" => L10n.T("svc.missing.auto"),
             _ => L10n.T("svc.missing"),
         };
-        return $"• {key}, {msg}";
+        return $"{key}, {msg}";
+    }
+
+    private static DockPanel Bulleted(string text)
+    {
+        var line = new DockPanel();
+        var dot = new System.Windows.Shapes.Ellipse
+        {
+            Width = 5, Height = 5, Margin = new Thickness(2, 7, 8, 0), VerticalAlignment = VerticalAlignment.Top,
+        };
+        dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DimBrush");
+        DockPanel.SetDock(dot, Dock.Left);
+        line.Children.Add(dot);
+        line.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 3) });
+        return line;
     }
 
     private Grid BuildRow(ServiceTemplate tpl, ServiceTemplateItem item)

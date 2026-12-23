@@ -41,23 +41,7 @@ public sealed partial class ChecklistDialog : Window
         RefreshProgress();
         RefreshPhotoCount();
 
-        // Nunca maior que o ecrã: a 620 DIP num portátil 1366×768 a 125% (614
-        // DIP úteis) a janela excedia a work area e voltava a cortar as ações.
-        Loaded += (_, _) =>
-        {
-            // Min(): um limite mais apertado já definido manda — é assim que as
-            // capturas simulam um ecrã de 614 DIP sem tocar no código da app.
-            var wa = SystemParameters.WorkArea;
-            MaxWidth = Math.Min(MaxWidth, wa.Width);
-            MaxHeight = Math.Min(MaxHeight, wa.Height);
-            // MinHeight ganha ao MaxHeight no WPF: com a work area abaixo dos
-            // 480, a janela ficava em 480 e as ações saíam pelo ecrã (visto em
-            // checklist-*-400). O piso também tem de ceder ao limite.
-            MinWidth = Math.Min(MinWidth, MaxWidth);
-            MinHeight = Math.Min(MinHeight, MaxHeight);
-            if (Width > wa.Width) Width = wa.Width;
-            if (Height > wa.Height) Height = wa.Height;
-        };
+        DialogFit.Attach(this);
     }
 
     private Grid BuildRow(ChecklistItem item)

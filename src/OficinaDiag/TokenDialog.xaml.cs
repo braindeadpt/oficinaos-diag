@@ -11,6 +11,7 @@ public partial class TokenDialog : Window
     public TokenDialog()
     {
         InitializeComponent();
+        DialogFit.Attach(this);
         Title = L10n.T("dlg.ai.token.title");
         TokenLabel.Text = L10n.T("dlg.ai.token");
         RememberBox.Content = L10n.T("dlg.token.remember");
