@@ -40,10 +40,23 @@ internal static class AndroidDecisions
     /// MDM a partir do `dumpsys device_policy`. `security.mdm` está nos
     /// HardLocks do Grader: qualquer falso positivo capa o grau em D.
     /// </summary>
-    internal static Reading Mdm(bool hasDeviceOwner) => hasDeviceOwner
-        ? new Reading("warn", "gestão remota ativa",
-            "device/profile owner definido — pode estar bloqueado a empresa ou contrato de leasing")
-        : new Reading("pass", "sem gestão remota", null);
+    internal static Reading Mdm(bool? hasDeviceOwner) => hasDeviceOwner switch
+    {
+        true => new Reading("warn", "gestão remota ativa",
+            "device/profile owner definido — pode estar bloqueado a empresa ou contrato de leasing"),
+        false => new Reading("pass", "sem gestão remota", null),
+        null => new Reading("skipped", "não lido",
+            "a gestão remota não foi lida neste aparelho, confirma nas Definições antes de comprar ou vender"),
+    };
+
+    /// <summary>
+    /// Tensão da célula em mV. As células atuais carregam até perto de 4,5 V:
+    /// o limite antigo de 4,4 V dava aviso a baterias boas com a carga cheia.
+    /// </summary>
+    internal static Reading BatteryVoltage(double millivolts) => new(
+        millivolts is < 3400 or > 4600 ? "warn" : "info",
+        $"{millivolts / 1000:0.00} V",
+        millivolts is < 3400 or > 4600 ? "fora da faixa normal, 3.4 a 4.6 V" : null);
 
     /// <summary>
     /// Bateria ausente (`present: false`, bancada/emulador): nada de nível,

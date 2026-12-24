@@ -66,7 +66,8 @@ public sealed class AndroidCollector
             : ScanBudgetMs);
     }
 
-    private async Task<string?> AdbAsync(string serial, DeviceCommand command, int timeoutMs = 8000)
+    private async Task<string?> AdbAsync(string serial, DeviceCommand command, int timeoutMs = 8000,
+        bool allowPartial = false)
     {
         var activeToken = _stepToken == CancellationToken.None ? _ct : _stepToken;
         var result = await _exec.ExecuteAsync(serial, command, timeoutMs, activeToken);
@@ -74,8 +75,25 @@ public sealed class AndroidCollector
         // pode fingir uma leitura vazia e gravar checks skipped. Em passo o
         // token próprio ganha — é ele que transporta «saltar só este passo».
         activeToken.ThrowIfCancellationRequested();
-        return result.StandardOutput;
+        return ReadableOutput(result, allowPartial);
     }
+
+    /// <summary>
+    /// A saída só conta quando o comando acabou bem. Com erro, tempo esgotado
+    /// ou um serviço que não respondeu, o texto vem vazio ou a meio, e lê-lo
+    /// como resposta dava «sem gestão remota» sem se ter lido nada.
+    /// <paramref name="allowPartial"/> é para ciclos em que cada linha vale
+    /// por si e o código de saída é só o do último ficheiro.
+    /// </summary>
+    internal static string? ReadableOutput(DeviceExecResult result, bool allowPartial = false)
+    {
+        if (!result.Completed || (!allowPartial && result.ExitCode != 0)) return null;
+        return result.StandardOutput is { } output && !DumpTimeout.IsMatch(output) ? output : null;
+    }
+
+    /// <summary>O dumpsys sai com código 0 mesmo quando o serviço não respondeu a tempo.</summary>
+    private static readonly Regex DumpTimeout = new(
+        @"\*\*\* SERVICE '[^']*' DUMP TIMEOUT", RegexOptions.Compiled);
 
     /// <summary>
     /// Todas as props do Android numa só chamada: `getprop` sem argumentos
@@ -608,26 +626,20 @@ public sealed class AndroidCollector
         // cliente as tem), mas um factory reset dispara FRP e o aparelho fica
         // preso à conta — bloqueia revenda até serem desvinculadas.
         var accounts = await AdbAsync(serial, AdbCommands.DumpsysAccount());
-        if (accounts is not null)
-        {
-            // «Não sei» é skipped, nunca warn (capava a nota em C com
-            // «conta(s) ativas» inventadas em todo o Samsung) nem pass
-            // (tranquilizava às cegas o veredicto que tranca a revenda).
-            var acc = AndroidDecisions.SecurityAccounts(AdbParsing.ParseAccountCount(accounts));
-            r.Set("security.accounts", acc.Status, acc.Value, acc.Note);
-        }
+        // «Não sei» é skipped, nunca warn (capava a nota em C com
+        // «conta(s) ativas» inventadas em todo o Samsung) nem pass
+        // (tranquilizava às cegas o veredicto que tranca a revenda).
+        var acc = AndroidDecisions.SecurityAccounts(AdbParsing.ParseAccountCount(accounts));
+        r.Set("security.accounts", acc.Status, acc.Value, acc.Note);
 
         // MDM: device/profile owner = gerido por empresa ou preso a leasing —
         // red flag máxima para retoma.
         var policy = await AdbAsync(serial, AdbCommands.DumpsysDevicePolicy());
-        if (policy is not null)
-        {
-            // "Device Owner Type: -1" é o dump de um Android SEM gestão: a
-            // substring "Device Owner" dava falso positivo e, como security.mdm
-            // está nos HardLocks do Grader, capava o grau em D.
-            var mdm = AndroidDecisions.Mdm(AdbParsing.HasDeviceOwner(policy));
-            r.Set("security.mdm", mdm.Status, mdm.Value, mdm.Note);
-        }
+        // "Device Owner Type: -1" é o dump de um Android SEM gestão: a
+        // substring "Device Owner" dava falso positivo e, como security.mdm
+        // está nos HardLocks do Grader, capava o grau em D.
+        var mdm = AndroidDecisions.Mdm(AdbParsing.HasDeviceOwner(policy));
+        r.Set("security.mdm", mdm.Status, mdm.Value, mdm.Note);
 
         // Knox / warranty bit + OEM unlock — o que o fabricante usa para
         // recusar garantia numa retoma.
@@ -700,7 +712,11 @@ public sealed class AndroidCollector
         // Sensors inventory
         var sensors = await AdbAsync(serial, AdbCommands.DumpsysSensorService());
         var sensorCount = sensors?.Split('\n').Count(l => Regex.IsMatch(l, @"^\s*0x[0-9a-f]+\)")) ?? 0;
-        r.Set("sensors", "info", $"{sensorCount} detetados", "Inventário — falhas individuais só em teste manual");
+        // Todos os telemóveis têm sensores: zero é uma lista que não se leu.
+        if (sensorCount > 0)
+            r.Set("sensors", "info", $"{sensorCount} detetados", "Inventário — falhas individuais só em teste manual");
+        else
+            r.Set("sensors", "skipped", "não lido", "a lista de sensores não foi lida neste aparelho");
 
         // Uptime / last reboot
         var uptime = (await AdbAsync(serial, AdbCommands.Uptime()))?.Trim();
@@ -723,19 +739,19 @@ public sealed class AndroidCollector
             return;
         }
 
-        var level = Match(batt, @"level: (\d+)");
+        var level = AdbParsing.BatteryField(batt, "level");
         if (level is not null)
             r.Set("battery.level", "info", $"{level}%");
 
         // 0 é ausência de leitura, não 0 °C.
-        var temp = Match(batt, @"temperature: (\d+)");
+        var temp = AdbParsing.BatteryField(batt, "temperature");
         var tempOk = AdbParsing.TryDouble(temp, out var t) && t > 0;
         if (tempOk)
             r.Set("battery.temperature",
                 t / 10 > 40 ? "warn" : "info", $"{t / 10:0.#}°C");
 
         // `health: 1` é BATTERY_HEALTH_UNKNOWN — ausência de dado, não defeito.
-        var health = Match(batt, @"health: (\d+)");
+        var health = AdbParsing.BatteryField(batt, "health");
         var healthText = health switch
         {
             "2" => "good", "3" => "overheat", "4" => "dead",
@@ -749,7 +765,7 @@ public sealed class AndroidCollector
 
         // Estado de carga + fonte — "a carregar por USB a X%" distingue
         // porta lenta de carregador de parede quando o cliente diz "não carrega".
-        var battStatus = Match(batt, @"status: (\d+)");
+        var battStatus = AdbParsing.BatteryField(batt, "status");
         var battStatusText = battStatus switch
         {
             "2" => "a carregar", "3" => "a descarregar",
@@ -764,14 +780,12 @@ public sealed class AndroidCollector
             r.Set("battery.status", "info", battStatusText,
                 pluggedText is null ? null : $"fonte: {pluggedText}");
 
-        var voltage = Match(batt, @"voltage: (\d+)");
+        var voltage = AdbParsing.BatteryField(batt, "voltage");
         if (AdbParsing.TryDouble(voltage, out var mv) && mv > 0)
-            r.Set("battery.voltage",
-                mv is < 3400 or > 4400 ? "warn" : "info",
-                $"{mv / 1000:0.00} V",
-                mv is < 3400 or > 4400
-                    ? "fora da faixa normal 3.4–4.4V"
-                    : null);
+        {
+            var volts = AndroidDecisions.BatteryVoltage(mv);
+            r.Set("battery.voltage", volts.Status, volts.Value, volts.Note);
+        }
 
         var tech = Match(batt, @"technology: (.+)");
         if (!string.IsNullOrWhiteSpace(tech))
@@ -1026,7 +1040,7 @@ public sealed class AndroidCollector
     /// </summary>
     public async Task<double?> ProbeCpuFreqAsync(string serial)
     {
-        var o = await AdbAsync(serial, AdbCommands.ProbeCpuFrequencies(), 5000);
+        var o = await AdbAsync(serial, AdbCommands.ProbeCpuFrequencies(), 5000, allowPartial: true);
         return AdbParsing.ParseCpuFreqMhz(o);
     }
 
@@ -1102,21 +1116,25 @@ public sealed class AndroidCollector
         // no dropbox a seguir, o relatório parcial fica com os crashes de
         // apps em vez de deitar fora o que já estava na mão. A contagem
         // completa sobrescreve esta entrada quando o dropbox responde.
-        r.Set("logs.crashes", "info",
-            DeviceValueText.CrashCountsPartialText(appCrashes),
-            "crashes de apps = software, informativo — não é defeito de hardware");
+        if (crashBuf is not null)
+            r.Set("logs.crashes", "info",
+                DeviceValueText.CrashCountsPartialText(appCrashes),
+                "crashes de apps = software, informativo — não é defeito de hardware");
+        else
+            r.Set("logs.crashes", "skipped", "não lido", "o registo de falhas não foi lido neste aparelho");
 
         var drop = await AdbAsync(serial, AdbCommands.ReadDropboxCrashCounts(), 10000);
-        var anrs = 0; var sysCrashes = 0;
-        if (drop is not null)
-        {
-            anrs = drop.Split('\n')
-                .Where(l => l.Contains("anr"))
-                .Sum(l => int.TryParse(l.Trim().Split(' ')[0], out var n) ? n : 0);
-            sysCrashes = drop.Split('\n')
-                .Where(l => l.Contains("system_"))
-                .Sum(l => int.TryParse(l.Trim().Split(' ')[0], out var n) ? n : 0);
-        }
+        // Sem esta leitura fica o que já se escreveu acima: zeros aqui
+        // diriam que não houve falhas de sistema.
+        if (drop is null) return;
+        var dropLines = drop.Split('\n');
+        int Count(string kind) => dropLines
+            .Where(l => l.Contains(kind))
+            .Sum(l => int.TryParse(l.Trim().Split(' ')[0], out var n) ? n : 0);
+        var anrs = Count("anr");
+        var sysCrashes = Count("system_");
+        // Sem logcat, as falhas de apps vêm da mesma lista que as outras.
+        if (crashBuf is null) appCrashes = Count("data_app_crash");
 
         r.Set("logs.crashes",
             sysCrashes > 3 ? "warn" : "info",
