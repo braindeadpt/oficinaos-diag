@@ -152,6 +152,14 @@ public sealed class ClientConclusionsTests
         Assert.Equal(
             L10n.F("state.summary.failOne", L10n.T("state.summary.area.graphics")),
             stateGpu.Headline);
+
+        // Segurança coberta pela regra de prefixo: security.mdm não cai no genérico.
+        var rsec = RelatorioBase();
+        rsec.Set("security.mdm", "fail", "ativo", "perfil de gestão detetado");
+        var stateSec = DeviceStatePresenter.Build(rsec);
+        Assert.Equal(
+            L10n.F("state.summary.failOne", L10n.T("state.summary.area.security")),
+            stateSec.Headline);
     }
 
     // ── ponto 6: nota «—» grava skipped, não pass ──
