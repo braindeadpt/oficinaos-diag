@@ -50,6 +50,12 @@ public sealed class ClientConclusionsTests
         r.Set("battery.capacity", "warn", "72%", "capacidade reduzida");
         var customer2 = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Teste");
         Assert.Equal(72, customer2.BatteryPercent);
+
+        // O valor é só a percentagem — um texto composto não é parseado:
+        // o painel esconde-se em vez de arriscar o número errado.
+        r.Set("battery.capacity", "warn", "80% de carga, capacidade 72%", "capacidade reduzida");
+        var customer3 = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Teste");
+        Assert.Null(customer3.BatteryPercent);
     }
 
     // ── ponto 2: a faixa do health score não pode ser melhor que a nota ──

@@ -220,14 +220,15 @@ public static class DeviceStatePresenter
     /// fábrica (battery.capacity com veredicto). A carga do momento
     /// (battery.level) não é saúde, e a percentagem na nota dos ciclos é
     /// a garantia da Apple, não uma leitura — sem capacidade medida o
-    /// painel do cliente não existe.
+    /// painel do cliente não existe. O valor é só a percentagem — se o
+    /// formato mudar, o painel esconde-se em vez de mostrar o número errado.
     /// </summary>
     private static int? MeasuredBatteryCapacity(DeviceReport report)
     {
         if (!report.Results.TryGetValue("battery.capacity", out var check)
             || check.Status is not ("pass" or "warn" or "fail"))
             return null;
-        var match = System.Text.RegularExpressions.Regex.Match(check.Value ?? "", @"(\d{1,3})\s*%");
+        var match = System.Text.RegularExpressions.Regex.Match(check.Value ?? "", @"^\s*(\d{1,3})\s*%\s*$");
         if (!match.Success) return null;
         var pct = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
         return pct is >= 0 and <= 100 ? pct : null;
