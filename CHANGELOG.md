@@ -141,3 +141,6 @@ Versões seguem o tag `v*` do release.
 - Updater: os ficheiros do pacote (exe, `adb`, `models.json`, página do teste)
   vêm de `PackagePaths` (verificado contra a lista do pacote e o `AssemblyName`
   do csproj) em vez de caminhos escritos à mão.
+- Limpar a cache de aplicações escolhidas passa a exigir Android 13 ou superior. Antes disso
+  o Android ignora a opção «só cache» e apagaria todos os dados da aplicação; o Diag deixa
+  de propor a ação e o próprio telemóvel recusa o comando.

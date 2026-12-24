@@ -293,11 +293,18 @@ public static class AdbCommands
     public static DeviceCommand TrimCaches() =>
         Shell("android.trim-caches", DeviceRisk.Reversivel, "pm trim-caches 512G");
 
+    /// <summary>
+    /// O `--cache-only` só existe a partir do Android 13 (SDK 33). Antes disso o `pm clear`
+    /// ignora a opção, apaga TODOS os dados da app e responde «Success». A versão é lida no
+    /// próprio telemóvel, na mesma linha do comando; por ler ou antiga, não se limpa nada.
+    /// </summary>
     public static DeviceCommand ClearCacheOnly(string package)
     {
         package = RequirePackage(package);
-        return Cmd("android.clear-cache-only", DeviceRisk.Reversivel,
-            ShellTokens("pm", "clear", "--cache-only", package), Audit(("package", package)));
+        return Shell("android.clear-cache-only", DeviceRisk.Reversivel,
+            "if [ \"$(getprop ro.build.version.sdk)\" -ge 33 ]; then pm clear --cache-only " + package
+            + "; else echo 'precisa de Android 13 ou superior, nada foi apagado'; exit 1; fi",
+            Audit(("package", package)));
     }
 
     public static DeviceCommand SettingsPut(string ns, string key, string value)
