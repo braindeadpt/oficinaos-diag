@@ -1417,6 +1417,7 @@
   "area.value.sim.pin": "demande le code de la carte",
   "area.value.sim.puk": "demande le code de déblocage de la carte",
   "area.value.sim.locked": "bloqué chez un opérateur",
+  "area.value.sim.disabled": "carte bloquée définitivement, à remplacer",
   "area.value.sim.notready": "pas encore prête",
   "area.value.sim.unknown": "inconnu",
   "area.value.wifionly": "Wi-Fi uniquement",

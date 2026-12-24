@@ -429,7 +429,8 @@ public static class DeviceAreasPresenter
         "ABSENT" or "NO_SIM" or "NOSIM" => "area.value.sim.none",
         "PIN_REQUIRED" or "PINLOCKED" => "area.value.sim.pin",
         "PUK_REQUIRED" or "PUKLOCKED" => "area.value.sim.puk",
-        "NETWORK_LOCKED" or "PERM_DISABLED" => "area.value.sim.locked",
+        "NETWORK_LOCKED" or "CARD_RESTRICTED" => "area.value.sim.locked",
+        "PERM_DISABLED" => "area.value.sim.disabled",
         "NOT_READY" or "NOTREADY" => "area.value.sim.notready",
         _ => "area.value.sim.unknown",
     });

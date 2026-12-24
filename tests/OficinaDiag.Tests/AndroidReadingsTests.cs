@@ -131,6 +131,75 @@ public sealed class AndroidReadingsTests
         Assert.Equal(DeviceValueText.CrashCountsText(2, 3, 5), crashes.Value);
     }
 
+    // ── cartão SIM ──────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("LOADED,ABSENT", "info")]
+    [InlineData("PIN_REQUIRED", "warn")]
+    [InlineData("PERM_DISABLED", "warn")]
+    [InlineData("NETWORK_LOCKED", "fail")]
+    [InlineData("LOADED, CARD_RESTRICTED", "fail")]
+    [InlineData("PERM_DISABLED,NETWORK_LOCKED", "fail")]
+    public void SoOBloqueioDeOperadoraReprovaOTelemovel(string state, string status) =>
+        Assert.Equal(status, AndroidDecisions.Sim(state, null)!.Value.Status);
+
+    [Fact]
+    public void CartaoInutilizadoNaoSeConfundeComOperadora()
+    {
+        Assert.Contains("trocado", AndroidDecisions.Sim("PERM_DISABLED", null)!.Value.Note);
+        Assert.Equal("cartão bloqueado de vez", DeviceValueText.Simple("device.sim", "PERM_DISABLED"));
+        Assert.Null(AndroidDecisions.Sim(null, "Operadora"));
+        Assert.Null(AndroidDecisions.Sim(",", "Operadora"));
+    }
+
+    [Theory]
+    [InlineData(",", "")]
+    [InlineData("Rede A,", "operadora: Rede A")]
+    [InlineData("Rede A,Rede B", "operadora: Rede A, Rede B")]
+    public void OperadoraComDoisCartoesNaoFicaVazia(string carrier, string note) =>
+        Assert.Equal(note, AndroidDecisions.Sim("LOADED,ABSENT", carrier)!.Value.Note);
+
+    // ── gestão remota ───────────────────────────────────────────────────
+
+    private static string Policy(string owner, bool organization) => $"""
+        Current Device Policy Manager state:
+          {owner}
+            admin=ComponentInfo{"{"}com.exemplo.gestao/com.exemplo.gestao.Admin{"}"}
+            isOrganizationOwnedDevice={(organization ? "true" : "false")}
+        """;
+
+    [Theory]
+    [InlineData("Device Owner: ", true, "warn")]
+    [InlineData("Profile Owner (User 10): ", true, "warn")]      // da empresa, com perfil pessoal
+    [InlineData("Profile Owner (User 10): ", false, "skipped")]  // perfil de trabalho num pessoal
+    [InlineData("Pending System Update: ", false, "pass")]
+    public void GestaoDistingueEmpresaDePerfilPessoal(string owner, bool organization, string status)
+    {
+        var dump = Policy(owner, organization);
+        Assert.Equal(status, AndroidDecisions.Mdm(
+            AdbParsing.HasDeviceOwner(dump), AdbParsing.HasProfileOwner(dump)).Status);
+    }
+
+    // ── temperaturas ────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("soc:88\ncpu-0-0:38500\n", 38.5)]
+    [InlineData("socd:12\n", null)]
+    [InlineData("soc:40250\n", 40.25)]
+    [InlineData("soc-thermal:41000\n", 41.0)]
+    public void PercentagemDeCargaNaoETemperatura(string zones, double? expected) =>
+        Assert.Equal(expected, AdbParsing.ParseSocTemp(zones));
+
+    [Theory]
+    [InlineData("148", 14.8)]
+    [InlineData("350", 35.0)]
+    [InlineData("99", 9.9)]
+    [InlineData("71", 7.1)]
+    [InlineData("70", 70.0)]
+    [InlineData("28", 28.0)]
+    public void TemperaturaBaixaDaBateriaNaoSobeDezVezes(string raw, double expected) =>
+        Assert.Equal(expected, AdbParsing.ParseBatteryProbe($"_\n_\n{raw}\n_\n_\n").TempC);
+
     // ── bateria cheia ───────────────────────────────────────────────────
 
     private static PowerSessionResult Charge(int percent, int ma, bool charging) =>

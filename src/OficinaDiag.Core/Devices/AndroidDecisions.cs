@@ -37,11 +37,43 @@ internal static class AndroidDecisions
     };
 
     /// <summary>
+    /// SIM a partir de <c>gsm.sim.state</c>, um estado por ranhura. Só
+    /// NETWORK_LOCKED e CARD_RESTRICTED prendem o telemóvel a uma operadora.
+    /// PERM_DISABLED é o cartão inutilizado por códigos PUK errados: troca-se
+    /// o cartão e o telemóvel fica bom.
+    /// </summary>
+    internal static Reading? Sim(string? state, string? carrier)
+    {
+        const StringSplitOptions clean = StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries;
+        var slots = (state ?? "").Split(',', clean);
+        if (state is null || slots.Length == 0) return null;
+        var carriers = string.Join(", ", (carrier ?? "").Split(',', clean).Distinct());
+        (string Status, string? Note) verdict =
+            slots.Any(s => s is "NETWORK_LOCKED" or "CARD_RESTRICTED")
+                ? ("fail", "lock de operadora — não aceita SIM de outras redes")
+            : slots.Contains("PERM_DISABLED")
+                ? ("warn", "cartão SIM bloqueado de vez, precisa de ser trocado — não é defeito do telefone")
+            : slots.Any(s => s is "PIN_REQUIRED" or "PUK_REQUIRED")
+                ? ("warn", "cartão pede PIN/PUK — não é defeito do telefone")
+            : ("info", null);
+        return new Reading(verdict.Status, state, string.Join(" — ", new[]
+        {
+            verdict.Note, carriers.Length == 0 ? null : $"operadora: {carriers}",
+        }.Where(n => n is not null)));
+    }
+
+    /// <summary>
     /// MDM a partir do `dumpsys device_policy`. `security.mdm` está nos
     /// HardLocks do Grader: qualquer falso positivo capa o grau em D.
     /// </summary>
-    internal static Reading Mdm(bool? hasDeviceOwner) => hasDeviceOwner switch
+    /// <remarks>
+    /// Um perfil de trabalho ou de supervisão parental não prova que o
+    /// aparelho é de uma empresa, mas também não deixa dizer «sem gestão».
+    /// </remarks>
+    internal static Reading Mdm(bool? hasDeviceOwner, bool hasProfileOwner = false) => hasDeviceOwner switch
     {
+        not true when hasProfileOwner => new Reading("skipped", "perfil gerido, por confirmar",
+            "há um perfil de trabalho ou de supervisão, confirma nas Definições se é do dono e se pode ser retirado"),
         true => new Reading("warn", "gestão remota ativa",
             "device/profile owner definido — pode estar bloqueado a empresa ou contrato de leasing"),
         false => new Reading("pass", "sem gestão remota", null),
