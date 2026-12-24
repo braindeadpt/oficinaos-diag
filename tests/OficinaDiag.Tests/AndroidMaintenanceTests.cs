@@ -52,6 +52,9 @@ public class AndroidMaintenanceTests
         }
     }
 
+    private static string LimparCache(string package) =>
+        FakeShell.Text(AdbCommands.ClearCacheOnly(package));
+
     private static string? SnapshotResponder(string cmd) => cmd switch
     {
         "df /data" => "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-7 115296000 82345678 30472322 74% /data\n",
@@ -104,7 +107,7 @@ public class AndroidMaintenanceTests
         // O primeiro e o último bloco de medições são os snapshots.
         Assert.Equal("df /data", cmds.First());
         Assert.Equal("pm trim-caches 512G", cmds[6]);
-        Assert.Contains("pm clear --cache-only com.whatsapp", cmds);
+        Assert.Contains(LimparCache("com.whatsapp"), cmds);
         Assert.Contains("settings put global window_animation_scale 0", cmds);
         Assert.Contains("settings put global transition_animation_scale 0", cmds);
         Assert.Contains("settings put global animator_duration_scale 0", cmds);
@@ -127,8 +130,8 @@ public class AndroidMaintenanceTests
         var fake = new FakeShell(cmd => cmd switch
         {
             "pm trim-caches 512G" => "Error: nope",
-            "pm clear --cache-only com.a" => "Error: Failed to clear package",
-            "pm clear --cache-only com.b" => "Success",
+            _ when cmd == LimparCache("com.a") => "Error: Failed to clear package",
+            _ when cmd == LimparCache("com.b") => "Success",
             _ => SnapshotResponder(cmd),
         });
         var maint = new AndroidMaintenance(fake.Run);
@@ -160,7 +163,7 @@ public class AndroidMaintenanceTests
             ClearCachePackages = ["com.ok", "com.evil; rm -rf /", "com.evil$(id)"],
         });
         var cmds = fake.Commands.ToList();
-        Assert.Contains("pm clear --cache-only com.ok", cmds);
+        Assert.Contains(LimparCache("com.ok"), cmds);
         Assert.DoesNotContain(cmds, c => c.Contains("rm -rf"));
         Assert.DoesNotContain(cmds, c => c.Contains("$(id)"));
         var clear = report.Actions.Single(a => a.Key == "clear-cache");
@@ -180,7 +183,7 @@ public class AndroidMaintenanceTests
         });
 
         var cmds = fake.Commands.ToList();
-        Assert.Contains("pm clear --cache-only com.ok", cmds);
+        Assert.Contains(LimparCache("com.ok"), cmds);
         Assert.Contains("am force-stop com.ok", cmds);
         Assert.DoesNotContain(cmds, c => c.Contains("com.1app"));
         Assert.Equal("ok", report.Actions.Single(a => a.Key == "clear-cache").Status);
@@ -325,7 +328,7 @@ public class AndroidMaintenanceTests
     {
         // stdout vazio: a falha ficou só no stderr, que o adb deita fora —
         // o genérico IsSuccess contaria "" como sucesso.
-        var fake = new FakeShell(cmd => cmd.StartsWith("pm clear", StringComparison.Ordinal)
+        var fake = new FakeShell(cmd => cmd == LimparCache("com.a")
             ? ""
             : SnapshotResponder(cmd));
         var maint = new AndroidMaintenance(fake.Run);

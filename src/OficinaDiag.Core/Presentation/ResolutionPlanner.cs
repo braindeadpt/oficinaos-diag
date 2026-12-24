@@ -119,7 +119,8 @@ public static class ResolutionPlanner
             }
             if (software.Count > 0)
             {
-                ResolverActionPlan[] extra = software[0].Key == "storage" ? [Animations, ClearCaches] : [ClearCaches];
+                ResolverActionPlan[] caches = CanClearSelectedCaches(report) ? [ClearCaches] : [];
+                ResolverActionPlan[] extra = software[0].Key == "storage" ? [Animations, ..caches] : caches;
                 software[0] = software[0] with
                 {
                     Actions = [..software[0].Actions, ..extra],
@@ -138,7 +139,7 @@ public static class ResolutionPlanner
             hardware.Add(new ResolverHardwareFinding("battery",
                 "resolver.hardware.battery.title", "resolver.evidence.battery"));
 
-        return new ResolutionPlan(software, hardware, software.Count > 0);
+        return new ResolutionPlan(software, hardware, software.Count > 0 && CanClearSelectedCaches(report));
     }
 
     /// <summary>Chave manual preservada no relatório para um item físico proposto ao orçamento.</summary>
@@ -160,6 +161,10 @@ public static class ResolutionPlanner
             ["saver"] = set.Contains(ResolverAction.BatterySaver) ? "on" : "keep",
         };
     }
+
+    // Antes do Android 13 não há forma de limpar só a cache de uma app por USB.
+    private static bool CanClearSelectedCaches(DeviceReport report) =>
+        int.TryParse(report.Device.OsVersion?.Split('.')[0], out var major) && major >= 13;
 
     private static bool PercentLow(DeviceReport report)
     {

@@ -36,7 +36,7 @@ public sealed class ResolutionPlannerTests
     [Fact]
     public void CalorMedidoPropoePassosReversiveis()
     {
-        var report = new DeviceReport();
+        var report = new DeviceReport { Device = { OsVersion = "14" } };
         report.Set("perf.thermal", "warn", "aqueceu");
 
         var plan = ResolutionPlanner.Build(report);
@@ -46,6 +46,26 @@ public sealed class ResolutionPlannerTests
         Assert.Contains(finding.Actions, a => a.Action == ResolverAction.CloseBackgroundApps);
         Assert.Contains(finding.Actions, a => a.Action == ResolverAction.BatterySaver);
         Assert.Contains(finding.Actions, a => a.Action == ResolverAction.ClearSelectedCaches && a.TechnicianOnly);
+    }
+
+    // Antes do Android 13 o `pm clear --cache-only` apaga todos os dados da app.
+    [Theory]
+    [InlineData("9", false)]
+    [InlineData("12", false)]
+    [InlineData("8.1.0", false)]
+    [InlineData(null, false)]
+    [InlineData("13", true)]
+    [InlineData("16", true)]
+    public void LimparCacheDeAppsSoEPropostoDesdeOAndroid13(string? versao, bool esperado)
+    {
+        var report = new DeviceReport { Device = { OsVersion = versao } };
+        report.Set("storage", "warn", "97% usado");
+
+        var plan = ResolutionPlanner.Build(report);
+
+        Assert.Equal(esperado, Assert.Single(plan.Software).Actions
+            .Any(a => a.Action == ResolverAction.ClearSelectedCaches));
+        Assert.Equal(esperado, plan.HasTechnicianOnlySuggestion);
     }
 
     [Fact]

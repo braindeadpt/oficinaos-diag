@@ -89,7 +89,9 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.ForceStop(Pkg), Targeted("shell", "am", "force-stop", "--user", "0", Pkg));
         yield return Case(AdbCommands.ForceStop(Pkg, userZero: false), Targeted("shell", "am", "force-stop", Pkg));
         yield return Case(AdbCommands.TrimCaches(), Targeted("shell", "pm trim-caches 512G"));
-        yield return Case(AdbCommands.ClearCacheOnly(Pkg), Targeted("shell", "pm", "clear", "--cache-only", Pkg));
+        yield return Case(AdbCommands.ClearCacheOnly(Pkg), Targeted("shell",
+            "if [ \"$(getprop ro.build.version.sdk)\" -ge 33 ]; then pm clear --cache-only " + Pkg
+            + "; else echo 'precisa de Android 13 ou superior, nada foi apagado'; exit 1; fi"));
         yield return Case(AdbCommands.SettingsPut("global", "low_power", "1"),
             Targeted("shell", "settings", "put", "global", "low_power", "1"));
         yield return Case(AdbCommands.SettingsDelete("global", "window_animation_scale"),
