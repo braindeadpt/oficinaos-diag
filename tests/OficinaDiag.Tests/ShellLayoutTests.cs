@@ -56,6 +56,7 @@ public sealed class ShellLayoutTests
     [Theory]
     [InlineData(492, true, false)]   // 1366×768
     [InlineData(552, true, false)]   // 1920×1080 a 125 %
+    [InlineData(712, true, false)]   // janela de 1440×860
     [InlineData(736, false, false)]  // 1920×1080 a 100 %
     [InlineData(1042, false, true)]  // 2560×1440
     public void AlturaDecideQuantoSeAperta(double altura, bool baixa, bool alta)
