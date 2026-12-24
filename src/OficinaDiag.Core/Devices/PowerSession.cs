@@ -105,7 +105,7 @@ public sealed class PowerSessionResult
         r.Set("power.session", SampleCount == 0 ? "skipped" : "info",
             $"{SampleCount} amostras, {DurationSec}s",
             SampleCount == 0
-                ? "bancada inconclusiva — repita a sessão"
+                ? "bancada inconclusiva — repete a sessão"
                 : "sessão SCAN+ — base, carga de ecrã e recuperação");
     }
 }

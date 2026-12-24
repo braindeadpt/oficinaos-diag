@@ -282,10 +282,12 @@ public sealed class RecipeRunViewModelTests
 
         Assert.Equal(RecipeRunViewState.End, vm.State);
         Assert.True(vm.Result!.Success, vm.Result.Error);
-        // o antes→depois que a janela antiga mostrava: «rótulo: antes → depois (delta)»
+        // o antes→depois que a janela antiga mostrava: «rótulo: antes X, agora Y (delta)»
         Assert.True(vm.HasEndDeltas);
         var ram = Assert.Single(vm.EndDeltaLines, l => l.StartsWith("RAM disponível:", StringComparison.Ordinal));
-        Assert.Contains("→", ram);
+        Assert.Contains("antes ", ram);
+        Assert.Contains(", agora ", ram);
+        Assert.DoesNotContain("→", ram);
         Assert.Contains("(", ram);
         // o aparelho falso mede 1200000 kB antes e 1500000 kB depois — o delta é real
         Assert.DoesNotContain("(+0", ram);

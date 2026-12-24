@@ -17,6 +17,7 @@
         </Grid.RowDefinitions>
 
         <Canvas x:Name="MapHost" Width="228" Height="440" HorizontalAlignment="Center">
+            <Canvas.RenderTransform><TranslateTransform x:Name="Nudge"/></Canvas.RenderTransform>
             <Path Data="{StaticResource PhoneVolumeUpGeometry}" Fill="{DynamicResource DeviceBodyBrush}"/>
             <Path Data="{StaticResource PhoneVolumeDownGeometry}" Fill="{DynamicResource DeviceBodyBrush}"/>
             <Path Data="{StaticResource PhonePowerGeometry}" Fill="{DynamicResource DeviceBodyBrush}"/>
@@ -36,16 +37,34 @@
                       Stroke="{DynamicResource FaintBrush}" StrokeThickness="1"/>
                 <!-- Vidro e camadas vetoriais. As zonas continuam em coordenadas reais do mapa. -->
                 <Canvas Clip="{StaticResource PhoneScreenGeometry}" Width="220" Height="440" IsHitTestVisible="False">
-                    <Ellipse Canvas.Left="-110" Canvas.Top="178" Width="380" Height="380"
-                             Fill="{DynamicResource AccentTextBrush}" Opacity="0.08"/>
-                    <Path Data="M0,338 C54,224 140,334 220,177 V440 H0 Z"
-                          Fill="{DynamicResource AccentTextBrush}" Opacity="0.13"/>
-                    <Path Data="M0,382 C115,253 157,395 220,250 V440 H0 Z"
-                          Fill="{DynamicResource AccentTextBrush}" Opacity="0.14"/>
-                    <Path Data="M0,383 C115,254 157,396 220,251"
-                          Stroke="{DynamicResource OnAccentBrush}" Opacity="0.42" StrokeThickness="1.5"/>
-                    <Path Data="M52,279 H76 L85,262 L99,298 L111,237 L126,283 L135,270 L143,279 H168"
-                          Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="3" Opacity=".7"
+                    <Canvas x:Name="RestWaves">
+                        <Ellipse Canvas.Left="-110" Canvas.Top="178" Width="380" Height="380"
+                                 Fill="{DynamicResource AccentTextBrush}" Opacity="0.08"/>
+                        <Path Data="M0,338 C54,224 140,334 220,177 V440 H0 Z"
+                              Fill="{DynamicResource AccentTextBrush}" Opacity="0.13"/>
+                        <Path Data="M0,382 C115,253 157,395 220,250 V440 H0 Z"
+                              Fill="{DynamicResource AccentTextBrush}" Opacity="0.14"/>
+                        <Path Data="M0,383 C115,254 157,396 220,251"
+                              Stroke="{DynamicResource OnAccentBrush}" Opacity="0.42" StrokeThickness="1.5"/>
+                    </Canvas>
+                    <!-- Nível da leitura: a altura das ondas é a percentagem lida. -->
+                    <Canvas x:Name="LevelWaves" Visibility="Collapsed">
+                        <Canvas.RenderTransform><TranslateTransform x:Name="Level"/></Canvas.RenderTransform>
+                        <Path Fill="{DynamicResource AccentTextBrush}" Opacity="0.13"
+                              Data="M-220,0 C-165,-26 -165,-26 -110,0 S-55,26 0,0 S55,-26 110,0 S165,26 220,0 S275,-26 330,0 S385,26 440,0 V470 H-220 Z">
+                            <Path.RenderTransform><TranslateTransform x:Name="WaveBack"/></Path.RenderTransform>
+                        </Path>
+                        <Path Fill="{DynamicResource AccentTextBrush}" Opacity="0.17"
+                              Data="M-220,14 C-165,36 -165,36 -110,14 S-55,-8 0,14 S55,36 110,14 S165,-8 220,14 S275,36 330,14 S385,-8 440,14 V470 H-220 Z">
+                            <Path.RenderTransform><TranslateTransform x:Name="WaveFront"/></Path.RenderTransform>
+                        </Path>
+                    </Canvas>
+                    <!-- O traço cobre o pulso inteiro; ao ligar, corre desde o início. -->
+                    <Path x:Name="Pulse" Data="M52,279 H76 L85,262 L99,298 L111,237 L126,283 L135,270 L143,279 H168"
+                          Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="3" Opacity=".7" StrokeDashArray="84 84"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    <Path x:Name="IrregularPulse" Data="M38,279 H56 L66,244 L80,316 L96,214 L114,322 L130,240 L146,300 L158,279 H182"
+                          Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="3" Opacity="0"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                     <Border Canvas.Top="415" Canvas.Left="78" Width="64" Height="4" CornerRadius="2"
                             Background="{DynamicResource FgBrush}" Opacity=".48"/>
@@ -65,8 +84,12 @@
                         <Rectangle.RenderTransform><TranslateTransform x:Name="Sweep"/></Rectangle.RenderTransform>
                     </Rectangle>
                 </Canvas>
+                <!-- Sem telemóvel ligado, o ecrã está apagado. -->
+                <Path x:Name="Sleep" Data="{StaticResource PhoneScreenGeometry}" Fill="{DynamicResource DeviceLensBrush}" Visibility="Collapsed"/>
+                <Canvas x:Name="Glass">
                 <Path Data="{StaticResource PhoneGlassReflectionGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="{DynamicResource PhoneGlassReflectionOpacity}"/>
                 <Path Data="{StaticResource PhoneGlassReflectionSoftGeometry}" Fill="{DynamicResource OnAccentBrush}" Opacity="{DynamicResource PhoneGlassReflectionSoftOpacity}"/>
+                </Canvas>
                 <Path Data="{StaticResource PhoneEarpieceGeometry}" Fill="{DynamicResource DeviceScreenBrush}" Opacity="0.45"/>
                 <Path x:Name="FrontCameraPath" Data="{StaticResource HolePunchCameraGeometry}"
                       Fill="{DynamicResource DeviceBodyBrush}"/>
@@ -95,6 +118,75 @@
                 <Path Data="{StaticResource PhonePortGeometry}" Fill="{DynamicResource DeviceScreenBrush}" Opacity="0.35"/>
             </Canvas>
 
+            <!-- Raio-X: desenho ilustrativo do interior com os valores medidos. -->
+            <Canvas x:Name="InsideDetails" Visibility="Collapsed" Clip="{StaticResource PhoneScreenGeometry}" Width="220" Height="440">
+                <Rectangle Canvas.Left="9" Canvas.Top="9" Width="202" Height="422" Fill="{DynamicResource InsideBrush}"/>
+                <Path Data="M24,34 Q24,24 34,24 H186 Q196,24 196,34 V152 Q196,160 188,160 H120 V146 H60 V160 H32 Q24,160 24,152 Z"
+                      Fill="{DynamicResource InsideBoardBrush}"/>
+                <Path Data="M96,64 H70 V40 M96,76 H52 V128 M152,70 H182 V48 M152,86 H178 V132 M110,106 V138 M124,106 V130 H158 V146"
+                      Stroke="{DynamicResource InsideTraceBrush}" StrokeThickness="1" Opacity="0.4"/>
+                <Path Data="M96,54 H152 A4,4 0 0 1 156,58 V102 A4,4 0 0 1 152,106 H96 A4,4 0 0 1 92,102 V58 A4,4 0 0 1 96,54 Z M167,98 H183 A3,3 0 0 1 186,101 V125 A3,3 0 0 1 183,128 H167 A3,3 0 0 1 164,125 V101 A3,3 0 0 1 167,98 Z M69,112 H97 A3,3 0 0 1 100,115 V131 A3,3 0 0 1 97,134 H69 A3,3 0 0 1 66,131 V115 A3,3 0 0 1 69,112 Z"
+                      Fill="{DynamicResource InsideChipBrush}" Stroke="{DynamicResource InsideTraceBrush}" StrokeThickness="0.8"/>
+                <Path Data="M36,52 A14,14 0 1 0 64,52 A14,14 0 1 0 36,52 Z M36,90 A14,14 0 1 0 64,90 A14,14 0 1 0 36,90 Z"
+                      Fill="{DynamicResource InsideChipBrush}" Stroke="{DynamicResource InsideTraceBrush}" StrokeThickness="2"/>
+                <Path Data="M44.5,52 A5.5,5.5 0 1 0 55.5,52 A5.5,5.5 0 1 0 44.5,52 Z M44.5,90 A5.5,5.5 0 1 0 55.5,90 A5.5,5.5 0 1 0 44.5,90 Z"
+                      Fill="{DynamicResource DeviceLensRingBrush}"/>
+                <Path Data="M150,196 H172 Q180,196 180,188 V160" Stroke="{DynamicResource InsideFlexBrush}" StrokeThickness="7" Opacity="0.85"/>
+                <Rectangle Canvas.Left="34" Canvas.Top="176" Width="116" Height="184" RadiusX="9" RadiusY="9"
+                           Fill="{DynamicResource InsideCellBrush}" Stroke="{DynamicResource InsideCellEdgeBrush}" StrokeThickness="1.5"/>
+                <StackPanel x:Name="CellText" Canvas.Left="34" Canvas.Top="236" Width="116">
+                    <TextBlock x:Name="CellValue" HorizontalAlignment="Center" FontFamily="{DynamicResource TitleFont}" FontSize="36"
+                               FontWeight="Bold" Foreground="{DynamicResource FgBrush}"/>
+                    <TextBlock x:Name="CellCaption" HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{DynamicResource FgBrush}"/>
+                </StackPanel>
+                <!-- A mesma escrita a branco, recortada pela carga: lê-se bem a qualquer altura. -->
+                <Canvas x:Name="ChargeLayer">
+                    <Canvas.Clip><RectangleGeometry Rect="35,177,114,182" RadiusX="8" RadiusY="8"/></Canvas.Clip>
+                    <Canvas>
+                        <Canvas.Clip>
+                            <PathGeometry Figures="M-60,0 C-40,-7 -20,-7 0,0 S40,7 60,0 S100,-7 120,0 S160,7 180,0 S220,-7 240,0 V400 H-60 Z">
+                                <PathGeometry.Transform><TranslateTransform x:Name="ChargeLevel" Y="360"/></PathGeometry.Transform>
+                            </PathGeometry>
+                        </Canvas.Clip>
+                        <Rectangle Canvas.Left="34" Canvas.Top="160" Width="116" Height="202" Fill="{DynamicResource InsideChargeBrush}"/>
+                        <StackPanel Canvas.Left="34" Canvas.Top="236" Width="116">
+                            <TextBlock Text="{Binding Text, ElementName=CellValue}" HorizontalAlignment="Center" FontFamily="{DynamicResource TitleFont}"
+                                       FontSize="36" FontWeight="Bold" Foreground="{DynamicResource OnAccentBrush}"/>
+                            <TextBlock Text="{Binding Text, ElementName=CellCaption}" HorizontalAlignment="Center" FontSize="16"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}"/>
+                        </StackPanel>
+                    </Canvas>
+                </Canvas>
+                <Path Data="M168,214 H188 A6,6 0 0 1 194,220 V354 A6,6 0 0 1 188,360 H168 A6,6 0 0 1 162,354 V220 A6,6 0 0 1 168,214 Z M99,384 H185 A5,5 0 0 1 190,389 V409 A5,5 0 0 1 185,414 H99 A5,5 0 0 1 94,409 V389 A5,5 0 0 1 99,384 Z"
+                      Fill="{DynamicResource InsideBoardBrush}"/>
+                <Path Data="M169,226 H187 V244 H169 Z M169,254 H187 V282 H169 Z M36,378 H78 A6,6 0 0 1 84,384 V408 A6,6 0 0 1 78,414 H36 A6,6 0 0 1 30,408 V384 A6,6 0 0 1 36,378 Z"
+                      Fill="{DynamicResource InsideChipBrush}"/>
+                <Path Data="M38,388 H76 M38,396 H76 M38,404 H76" Stroke="{DynamicResource InsideTraceBrush}" StrokeThickness="2" Opacity="0.7"/>
+                <Rectangle Canvas.Left="98" Canvas.Top="414" Width="24" Height="17" RadiusX="3" RadiusY="3" Fill="{DynamicResource PlugMetalBrush}"/>
+                <Path Data="M187,372 A3,3 0 1 0 193,372 A3,3 0 1 0 187,372 Z M21,168 A3,3 0 1 0 27,168 A3,3 0 1 0 21,168 Z M187,40 A3,3 0 1 0 193,40 A3,3 0 1 0 187,40 Z M21,368 A3,3 0 1 0 27,368 A3,3 0 1 0 21,368 Z"
+                      Fill="{DynamicResource InsideCellEdgeBrush}"/>
+                <Ellipse x:Name="BatteryGlow" Canvas.Left="2" Canvas.Top="178" Width="180" Height="180" Fill="{DynamicResource HeatBrush}"
+                         RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><ScaleTransform x:Name="BatteryGlowScale"/></Ellipse.RenderTransform>
+                </Ellipse>
+                <Ellipse x:Name="ProcessorGlow" Canvas.Left="12" Canvas.Top="-32" Width="224" Height="224" Fill="{DynamicResource HeatBrush}"
+                         RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><ScaleTransform x:Name="ProcessorGlowScale"/></Ellipse.RenderTransform>
+                </Ellipse>
+                <!-- Por cima do brilho, para o valor se ler sempre. -->
+                <Border x:Name="ProcessorTag" Canvas.Left="84" Canvas.Top="62" Width="80" Height="36" CornerRadius="6"
+                        Background="{DynamicResource InsideChipBrush}">
+                    <TextBlock x:Name="ProcessorValue" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               FontFamily="{DynamicResource TitleFont}" FontSize="25" FontWeight="Bold" Foreground="{DynamicResource OnAccentBrush}"/>
+                </Border>
+                <Border x:Name="BatteryTag" Canvas.Left="52" Canvas.Top="250" Width="80" Height="36" CornerRadius="6"
+                        Background="{DynamicResource InsideChipBrush}">
+                    <TextBlock x:Name="BatteryValue" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               FontFamily="{DynamicResource TitleFont}" FontSize="25" FontWeight="Bold" Foreground="{DynamicResource OnAccentBrush}"/>
+                </Border>
+            </Canvas>
+
             <Canvas x:Name="MarkerLayer" Width="220" Height="440"/>
         </Canvas>
 
@@ -105,7 +197,7 @@
                         <Border Width="20" Height="20" CornerRadius="5"
                                 Background="{DynamicResource MarkerBrush}">
                             <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MarkerTextBrush}"/>
+                                       FontSize="13" FontWeight="Bold" Foreground="{DynamicResource MarkerTextBrush}"/>
                         </Border>
                         <TextBlock Text="{Binding Label}" Margin="8,0,0,0" VerticalAlignment="Center"
                                    FontSize="13" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>

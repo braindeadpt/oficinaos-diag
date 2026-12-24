@@ -128,12 +128,9 @@ public sealed partial class ChecklistView : UserControl
         ShortcutsText.Text = L10n.T("chk.zone.shortcuts");
         if (_exteriorHeader is not null) _exteriorHeader.Text = L10n.T("chk.zone.sec.exterior");
         if (_interiorHeader is not null) _interiorHeader.Text = L10n.T("chk.zone.sec.interior");
-        SaleBox.Content = new TextBlock
-        {
-            Text = L10n.T("chk.zone.sale"),
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)FindResource("TextBrush"),
-        };
+        var sale = new TextBlock { Text = L10n.T("chk.zone.sale"), TextWrapping = TextWrapping.Wrap };
+        sale.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        SaleBox.Content = sale;
         AutomationProperties.SetName(MarkRestButton, L10n.T("chk.zone.restgood"));
         AutomationProperties.SetName(PhotoButton, L10n.T("chk.zone.photo"));
         AutomationProperties.SetName(SaveButton, L10n.T("chk.zone.save"));
@@ -156,7 +153,7 @@ public sealed partial class ChecklistView : UserControl
     {
         var label = new TextBlock
         {
-            FontSize = 12,
+            FontSize = 13,
             FontWeight = FontWeights.SemiBold,
         };
         label.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
@@ -203,7 +200,7 @@ public sealed partial class ChecklistView : UserControl
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
         title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
-        var hint = new TextBlock { FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
+        var hint = new TextBlock { FontSize = 13, Margin = new Thickness(0, 2, 0, 0) };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
         labels.Children.Add(title);
         labels.Children.Add(hint);
@@ -232,6 +229,7 @@ public sealed partial class ChecklistView : UserControl
             Grid.SetColumn(buttons, narrow ? 0 : 1);
             Grid.SetColumnSpan(buttons, narrow ? 2 : 1);
             buttons.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            buttons.Margin = narrow ? new Thickness(-5, 6, 0, 0) : default;
         };
         root.Child = grid;
 
@@ -258,12 +256,13 @@ public sealed partial class ChecklistView : UserControl
 
     private static Button MarkButton(string key) => new()
     {
+        Style = (Style)Application.Current.FindResource("TermButton"),
         Content = L10n.T(key),
         MinWidth = key == "chk.notapp" ? 98 : 76,
         MinHeight = 34,
         Margin = new Thickness(5, 2, 0, 2),
         Padding = new Thickness(9, 5, 9, 5),
-        FontSize = 12.5,
+        FontSize = 13,
         FontWeight = FontWeights.SemiBold,
     };
 
@@ -350,35 +349,34 @@ public sealed partial class ChecklistView : UserControl
         var selected = _rows.IndexOf(row) == _selectedIndex;
         row.Root.BorderThickness = new Thickness(selected ? 3 : 0,
             row.FirstInSection ? 0 : 1, 0, 0);
-        row.Root.BorderBrush = selected
-            ? (Brush)FindResource("AccentTextBrush")
-            : (Brush)FindResource("LineBrush");
-        row.Root.Background = state == ChecklistMarks.Defect
-            ? (Brush)FindResource("HoverBrush")
-            : Brushes.Transparent;
+        // A marca lateral ocupa parte da margem: o texto não se desloca.
+        row.Root.Padding = new Thickness(selected ? 11 : 14, 10, 14, 10);
+        row.Root.SetResourceReference(Border.BorderBrushProperty, selected ? "AccentTextBrush" : "LineBrush");
+        if (state == ChecklistMarks.Defect) row.Root.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        else row.Root.Background = Brushes.Transparent;
     }
 
     private void PaintMark(Button button, bool active, string brushKey)
     {
         if (active)
         {
-            button.Background = (Brush)FindResource(brushKey);
-            button.BorderBrush = (Brush)FindResource(brushKey);
-            button.Foreground = (Brush)FindResource("OnAccentBrush");
+            button.SetResourceReference(Control.BackgroundProperty, brushKey);
+            button.SetResourceReference(Control.BorderBrushProperty, brushKey);
+            button.SetResourceReference(Control.ForegroundProperty, "OnAccentBrush");
         }
         else
         {
-            button.Background = (Brush)FindResource("PanelBrush");
-            button.BorderBrush = (Brush)FindResource("FaintBrush");
-            button.Foreground = (Brush)FindResource("BodyDimBrush");
+            button.SetResourceReference(Control.BackgroundProperty, "PanelBrush");
+            button.SetResourceReference(Control.BorderBrushProperty, "FaintBrush");
+            button.SetResourceReference(Control.ForegroundProperty, "BodyDimBrush");
         }
     }
 
     private void PaintNeutral(Button button, bool active)
     {
-        button.Background = (Brush)FindResource(active ? "AccentSoftBrush" : "PanelBrush");
-        button.BorderBrush = (Brush)FindResource(active ? "AccentTextBrush" : "FaintBrush");
-        button.Foreground = (Brush)FindResource(active ? "AccentTextBrush" : "BodyDimBrush");
+        button.SetResourceReference(Control.BackgroundProperty, active ? "AccentSoftBrush" : "PanelBrush");
+        button.SetResourceReference(Control.BorderBrushProperty, active ? "AccentTextBrush" : "FaintBrush");
+        button.SetResourceReference(Control.ForegroundProperty, active ? "AccentTextBrush" : "BodyDimBrush");
     }
 
     private void RefreshProgress()
@@ -407,7 +405,7 @@ public sealed partial class ChecklistView : UserControl
                     (AspectDefectSeverity)row.Item.Weight));
         }
         var grade = GradeCalculator.Aspect(marks);
-        AspectGradeText.Text = L10n.F("chk.zone.aspect", grade.Letter);
+        AspectGradeText.Text = L10n.F("chk.zone.aspect", grade.Letter == "—" ? "?" : grade.Letter);
         var missing = ZoneChecklist.ExteriorItems.Length - ZoneChecklist.EvaluatedExteriorCount(_state);
         var note = _rows.Select(r => r.Item.Key)
             .Where(k => _state.GetValueOrDefault(k) == ChecklistMarks.Defect)

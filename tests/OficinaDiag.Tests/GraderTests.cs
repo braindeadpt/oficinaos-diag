@@ -54,7 +54,7 @@ public sealed class GraderTests
             AdbParsing.ParseAccountCount(dumpSamsungReal));
 
         Assert.Equal("skipped", leitura.Status);
-        Assert.Contains("confirme em Definições › Contas", leitura.Note);
+        Assert.Contains("confirma em Definições › Contas", leitura.Note);
 
         var r = Report();
         r.Set("security.accounts", leitura.Status, leitura.Value, leitura.Note);

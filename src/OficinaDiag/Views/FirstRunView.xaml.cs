@@ -1,18 +1,24 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
+using OficinaDiag.Components;
+using OficinaDiag.Presentation;
 using OficinaDiag.Profiles;
+using OficinaDiag.Zones;
 
 namespace OficinaDiag.Views;
 
 /// <summary>
-/// Primeira utilização (ecrã 8) — aparece só uma vez, quando ainda não há
-/// perfil guardado. Escolhe-se a língua no topo e um dos três cartões; o
-/// «Continuar» grava o perfil e entra na app. Os ecrãs são os mesmos para
-/// todos os perfis — a escolha muda vocabulário, abertura e ações.
+/// Primeira utilização: aparece só uma vez, quando ainda não há perfil guardado.
+/// Escolhe-se a língua e uma das três opções; o «Continuar» grava o perfil e entra
+/// na app. Os ecrãs são os mesmos para todos os perfis: a escolha muda vocabulário,
+/// abertura e ações.
 /// </summary>
 public partial class FirstRunView : UserControl
 {
+    /// <summary>Uma pergunta só não precisa da janela inteira do programa.</summary>
+    public const double WindowWidth = 940, WindowHeight = 600;
+
     public event EventHandler<UserProfile>? Completed;
 
     private UserProfile _selected = UserProfile.Particular;
@@ -20,16 +26,17 @@ public partial class FirstRunView : UserControl
     public FirstRunView()
     {
         InitializeComponent();
-        BuildCards();
+        foreach (var (code, name) in Languages)
+            LangBox.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+        LangBox.SelectedItem = LangBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == L10n.Current) ?? LangBox.Items[0];
+        _langReady = true;
+        Cable.SetConnected(true);
         ApplyStrings();
-        SizeChanged += (_, _) =>
-        {
-            var columns = ActualWidth < 840 ? 1 : 3;
-            TitleText.FontSize = columns == 1 ? 26 : 32;
-            SubText.Visibility = columns == 1 && ActualHeight < 525 ? Visibility.Collapsed : Visibility.Visible;
-            CardsGrid.Margin = new Thickness(0, columns == 1 ? 9 : 16, 0, 0);
-            if (CardsGrid.Columns != columns) { CardsGrid.Columns = columns; ApplyStrings(); }
-        };
+        ShowPreview();
+        SizeChanged += (_, _) => ApplyResponsiveLayout();
+        Cable.SizeChanged += (_, _) => Cable.AlignTo(Phone);
+        PhoneViewport.SizeChanged += (_, _) => Cable.AlignTo(Phone);
         Loaded += (_, _) =>
         {
             L10n.Changed -= ApplyStrings;
@@ -47,102 +54,76 @@ public partial class FirstRunView : UserControl
         ("fr", "Français"),
     };
 
-    private bool _langReady;
+    private readonly bool _langReady;
 
-    private void BuildCards()
+    private void ApplyResponsiveLayout()
     {
-        foreach (var (code, name) in Languages)
-            LangBox.Items.Add(new ComboBoxItem { Content = name, Tag = code });
-        LangBox.SelectedItem = LangBox.Items.Cast<ComboBoxItem>()
-            .FirstOrDefault(i => (string)i.Tag == L10n.Current) ?? LangBox.Items[0];
-        _langReady = true;
+        var low = ActualHeight < 520;
+        // Sem espaço para os dois, a pergunta ganha ao desenho.
+        var stage = ActualWidth >= 780;
+        Stage.Visibility = stage ? Visibility.Visible : Visibility.Collapsed;
+        StageColumn.Width = new GridLength(stage ? Math.Clamp(ActualWidth * 0.35, 280, 520) : 0);
+        PhoneViewport.Height = Math.Clamp(ActualHeight - 220, 230, 460);
+        Choices.Margin = low ? new Thickness(28, 10, 28, 12) : new Thickness(36, 18, 36, 22);
+        TitleText.FontSize = low ? 24 : 30;
+        SubText.Visibility = low ? Visibility.Collapsed : Visibility.Visible;
+        Options.Margin = new Thickness(0, low ? 10 : 16, 0, 3);
+        foreach (var option in Options.Children.OfType<RadioButton>())
+        {
+            option.Padding = low ? new Thickness(14, 7, 14, 7) : new Thickness(16, 12, 16, 12);
+            option.Margin = new Thickness(0, 3, 0, low ? 4 : 7);
+        }
     }
 
     private void ApplyStrings()
     {
         LangLabel.Text = L10n.T("firstrun.lang");
+        AutomationProperties.SetName(LangBox, LangLabel.Text);
         TitleText.Text = L10n.T("firstrun.title");
         SubText.Text = L10n.T("firstrun.sub");
         ContinueButton.Content = L10n.T("firstrun.continue");
         NoteText.Text = L10n.T("firstrun.note");
-        PaintCard(CardPersonal, "M5,1 H17 Q19,1 19,3 V21 Q19,23 17,23 H5 Q3,23 3,21 V3 Q3,1 5,1 Z M9,19 H13", "firstrun.card.personal.title", "firstrun.card.personal.desc");
-        PaintCard(CardShop, "M2,9 L5,2 H19 L22,9 Q19,14 15,9 Q12,14 9,9 Q5,14 2,9 M4,12 V22 H20 V12 M10,22 V15 H15 V22", "firstrun.card.shop.title", "firstrun.card.shop.desc");
-        PaintCard(CardTech, "M14,3 A6,6 0 0 0 7,10 L1,17 Q0,19 2,21 Q4,23 6,22 L13,15 A6,6 0 0 0 21,7 L17,11 L13,10 L11,6 Z", "firstrun.card.tech.title", "firstrun.card.tech.desc");
-        PaintSelection();
+        Describe(CardPersonal, "personal");
+        Describe(CardShop, "shop");
+        Describe(CardTech, "tech");
     }
 
-    private void PaintCard(Button card, string icon, string titleKey, string descKey)
+    private static void Describe(RadioButton option, string key)
     {
-        var compact = CardsGrid.Columns == 1;
-        card.Margin = compact ? new Thickness(0, 3, 0, 3) : new Thickness(6, 0, 6, 0);
-        card.Padding = compact ? new Thickness(10, 5, 10, 5) : new Thickness(18);
-        var panel = new StackPanel();
-        var body = new DockPanel { MinWidth = compact ? 480 : 0 };
-        System.Windows.Automation.AutomationProperties.SetName(card, L10n.T(titleKey));
-        var iconBox = new Border
+        var title = new TextBlock
         {
-            Width = 46,
-            Height = 46,
-            CornerRadius = new CornerRadius(8),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Child = new System.Windows.Shapes.Path
-            {
-                Data = Geometry.Parse(icon),
-                Width = 23, Height = 23, Stretch = Stretch.Uniform,
-                Stroke = (Brush)FindResource("OnAccentBrush"),
-                StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round,
-                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-            },
+            Text = L10n.T($"firstrun.card.{key}.title"), FontSize = 16, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap,
         };
-        iconBox.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
-        DockPanel.SetDock(iconBox, compact ? Dock.Left : Dock.Top);
-        if (compact) iconBox.Margin = new Thickness(0, 0, 14, 0);
-        body.Children.Add(iconBox);
-        body.Children.Add(panel);
-        panel.Children.Add(new TextBlock
+        title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
+        var description = new TextBlock
         {
-            Text = L10n.T(titleKey),
-            Margin = new Thickness(0, compact ? 0 : 14, 0, 0),
-            FontSize = compact ? 16 : 18,
-            FontWeight = FontWeights.Bold,
+            Text = L10n.T($"firstrun.card.{key}.desc"), Margin = new Thickness(0, 2, 0, 0), FontSize = 13, LineHeight = 19,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.FindResource("FgBrush"),
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = L10n.T(descKey),
-            Margin = new Thickness(0, compact ? 2 : 6, 0, 0),
-            FontWeight = FontWeights.Normal,
-            FontSize = 13,
-            LineHeight = 19,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.FindResource("BodyDimBrush"),
-        });
-        card.Content = body;
+        };
+        description.SetResourceReference(TextBlock.ForegroundProperty, "BodyDimBrush");
+        option.Content = new StackPanel { Children = { title, description } };
+        AutomationProperties.SetName(option, title.Text);
+        AutomationProperties.SetHelpText(option, description.Text);
     }
 
-    private void PaintSelection()
+    private void Choice_Checked(object sender, RoutedEventArgs e)
     {
-        foreach (var (card, profile) in new[]
-        {
-            (CardPersonal, UserProfile.Particular),
-            (CardShop, UserProfile.Balcao),
-            (CardTech, UserProfile.Tecnico),
-        })
-        {
-            var on = profile == _selected;
-            System.Windows.Automation.AutomationProperties.SetItemStatus(card, on ? L10n.T("firstrun.continue") : "");
-            card.BorderThickness = new Thickness(2);
-            card.BorderBrush = (Brush)Application.Current.FindResource(on ? "AccentBrush" : "LineBrush");
-            card.Background = (Brush)Application.Current.FindResource(on ? "AccentSoftBrush" : "PanelBrush");
-        }
+        if (!IsInitialized) return;
+        _selected = sender == CardShop ? UserProfile.Balcao : sender == CardTech ? UserProfile.Tecnico : UserProfile.Particular;
+        ShowPreview();
     }
 
-    private void Card_Click(object sender, RoutedEventArgs e)
+    /// <summary>Em casa o pulso, na loja os problemas assinalados, na bancada o interior. Sem valores: nada foi medido.</summary>
+    private void ShowPreview()
     {
-        if (sender is not Button { Tag: string tag }) return;
-        _selected = ProfileStore.TryParse(tag, out var profile) ? profile : UserProfile.Particular;
-        PaintSelection();
+        // A nota fala da loja; escondida guarda o lugar, para o botão não saltar.
+        NoteText.Visibility = _selected == UserProfile.Particular ? Visibility.Hidden : Visibility.Visible;
+        Phone.Markers = _selected == UserProfile.Balcao
+            ? new[] { new PhoneMapMarker(DeviceZone.Screen, 1, "", 0.72, 0.33), new PhoneMapMarker(DeviceZone.Screen, 2, "", 0.3, 0.78) }
+            : null;
+        Phone.ShowInside(_selected == UserProfile.Tecnico ? new DeviceXRay(null, "", null, null) : null);
+        if (_selected == UserProfile.Balcao) Phone.PlayMarkers(new Dictionary<int, double> { [1] = 60, [2] = 260 });
+        else if (_selected == UserProfile.Tecnico) Phone.PlayInside();
     }
 
     private void Lang_Changed(object sender, SelectionChangedEventArgs e)

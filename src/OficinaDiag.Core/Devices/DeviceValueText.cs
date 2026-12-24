@@ -28,6 +28,36 @@ public static class DeviceValueText
         @"(?<![A-Za-z0-9_])([a-z][a-z0-9_]*(?:\.[A-Za-z0-9_]+)+)(?:/[^\s,;)]+)?",
         RegexOptions.Compiled);
 
+    /// <summary>O número e a unidade ficam na mesma linha («62 °C» nunca parte a meio).</summary>
+    public static string KeepUnits(string text) => text
+        .Replace(" °C", "\u00A0°\u2060C").Replace(" %", "\u00A0%")
+        .Replace(" GB", "\u00A0GB").Replace(" Go", "\u00A0Go");
+
+    /// <summary>
+    /// Frase com maiúscula inicial. Nomes como «iOS» ou «eSIM» e códigos como
+    /// «arm64-v8a» ficam como são.
+    /// </summary>
+    public static string Sentence(string text)
+    {
+        if (text.Length < 2 || !char.IsLower(text[0]) || char.IsUpper(text[1])) return text;
+        var word = text.Split(' ', ',', ':', ';')[0];
+        return word.All(char.IsLetter) ? char.ToUpper(text[0], System.Globalization.CultureInfo.InvariantCulture) + text[1..] : text;
+    }
+
+    private static readonly Regex TightUnit = new(@"(?<=\d) ?(%|°C)", RegexOptions.Compiled);
+    private static readonly Regex PointDecimal = new(@"(?<=\d)\.(?=\d+[ \u00A0]?(?:%|°|V\b|A\b|W\b|[KMGT]B\b))", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Medição como se escreve na língua do ecrã: «81,2 GB», «94 %». O relatório
+    /// guarda sempre o valor original.
+    /// </summary>
+    public static string? ForScreen(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        var spaced = TightUnit.Replace(text, " $1");
+        return KeepUnits(L10n.Current == "en" ? spaced : PointDecimal.Replace(spaced, ","));
+    }
+
     /// <summary>
     /// Valor para as camadas simples. Só se traduzem enumerados estáveis do
     /// sistema; identificadores, endereços, contagens já formatadas e texto
@@ -53,6 +83,8 @@ public static class DeviceValueText
             "device.telephony" => Telephony(v),
             "logs.crashes" => CrashLogCounts(v),
             "identity.model" => WithoutIdentityCode(v),
+            "perf.thermal" => v.Replace("SoC pico", "processador até").Replace("célula pico", "bateria até")
+                .Replace(" °C", "°C").Replace("°C", " °C"),
             _ => value,
         };
     }

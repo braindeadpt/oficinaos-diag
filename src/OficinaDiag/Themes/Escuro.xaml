@@ -50,6 +50,38 @@
     <SolidColorBrush x:Key="DeviceLensRingBrush" Color="#53668F"/>
     <SolidColorBrush x:Key="DeviceFlashBrush" Color="#E8D9A8"/>
     <SolidColorBrush x:Key="DeviceContactBrush" Color="#3A2A10"/>
+    <!-- Interior do telemóvel no raio-X e luz da leitura no cabo. -->
+    <SolidColorBrush x:Key="InsideBrush" Color="#101B33"/>
+    <SolidColorBrush x:Key="InsideBoardBrush" Color="#1C3A5E"/>
+    <SolidColorBrush x:Key="InsideChipBrush" Color="#0B1427"/>
+    <SolidColorBrush x:Key="InsideTraceBrush" Color="#7FA8D8"/>
+    <SolidColorBrush x:Key="InsideCellBrush" Color="#22335A"/>
+    <SolidColorBrush x:Key="InsideCellEdgeBrush" Color="#3A4D77"/>
+    <SolidColorBrush x:Key="InsideFlexBrush" Color="#C98B2E"/>
+    <SolidColorBrush x:Key="InsideChargeBrush" Color="#157A52"/>
+    <SolidColorBrush x:Key="CableLightBrush" Color="#A9D0FF"/>
+    <RadialGradientBrush x:Key="HeatBrush">
+        <GradientStop Offset="0" Color="#F2FF5A2B"/>
+        <GradientStop Offset="0.38" Color="#9EFF8A1F"/>
+        <GradientStop Offset="0.7" Color="#40FFC04A"/>
+        <GradientStop Offset="1" Color="#00FFC04A"/>
+    </RadialGradientBrush>
+    <LinearGradientBrush x:Key="PlugBodyBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Offset="0" Color="#25345A"/>
+        <GradientStop Offset="0.28" Color="#4C6294"/>
+        <GradientStop Offset="0.62" Color="#374A78"/>
+        <GradientStop Offset="1" Color="#1D2A4A"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="CableEdgeBrush" Color="#18233F"/>
+    <SolidColorBrush x:Key="CableBrush" Color="#3B4F7E"/>
+    <SolidColorBrush x:Key="CableShineBrush" Color="#8198CC"/>
+    <LinearGradientBrush x:Key="PlugMetalBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Offset="0" Color="#6E7C96"/>
+        <GradientStop Offset="0.3" Color="#DDE4F0"/>
+        <GradientStop Offset="0.65" Color="#A3B0C6"/>
+        <GradientStop Offset="1" Color="#66738D"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="PlugMetalEdgeBrush" Color="#4A5670"/>
     <SolidColorBrush x:Key="TechBgBrush" Color="#0E1B33"/>
     <SolidColorBrush x:Key="TechFgBrush" Color="#C9D6F2"/>
     <SolidColorBrush x:Key="OverlayBrush" Color="#8C0E1B33"/>

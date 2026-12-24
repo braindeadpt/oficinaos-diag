@@ -25,7 +25,7 @@ public partial class MainWindow : Window
         var mismatch = !Devices.DeviceIds.Same(_reportDeviceId, _current?.Id);
         var identidade = Devices.DeviceNames.Full(_report.Device);
         if (!string.IsNullOrWhiteSpace(_report.Device.Serial))
-            identidade += $" — {_report.Device.Serial}";
+            identidade += $", {_report.Device.Serial}";
         var dlg = new SendDialog(_report.Purpose, identidade, mismatch) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         if (!ReferenceEquals(sending, _report)) return;
@@ -262,7 +262,7 @@ public partial class MainWindow : Window
         var can = _report is not null && !_aiBusy && !_busy;
         AiButton.IsEnabled = can;
         MaintenanceAiButton.IsEnabled = can;
-        StateScreen.SetAiEnabled(can);
+        AssistantScreen.SetAiEnabled(can);
     }
 
     private async Task GenerateAiReportForPurposeAsync(string? purpose)
@@ -277,7 +277,7 @@ public partial class MainWindow : Window
         _aiBusy = true;
         AiButton.IsEnabled = false;
         MaintenanceAiButton.IsEnabled = false; // relatório IA é pago — sem double-submit
-        StateScreen.SetAiEnabled(false);
+        AssistantScreen.SetAiEnabled(false);
         try
         {
             string lang;

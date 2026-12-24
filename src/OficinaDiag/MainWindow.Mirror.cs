@@ -79,7 +79,7 @@ public partial class MainWindow : Window
                 Log(codigo == 0
                     ? L10n.T("log.mirror.closed")
                     : L10n.F("log.mirror.exiterr", codigo,
-                        ultima.Length > 0 ? $" — {ultima}" : ""));
+                        ultima.Length > 0 ? $": {ultima}" : ""));
             }).Task.ConfigureAwait(false);
         }
         catch

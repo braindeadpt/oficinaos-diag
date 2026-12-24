@@ -1,0 +1,295 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
+
+namespace OficinaDiag.Components;
+
+/// <summary>
+/// Assistente IA. Recebe a queixa, mostra as medições que a explicam e propõe
+/// uma solução. As respostas rápidas são regras locais sobre o relatório
+/// aberto; só a análise completa sai do computador, e essa pede confirmação.
+/// O painel nunca executa nada: pede à janela, que passa pelos ecrãs de sempre.
+/// </summary>
+public partial class AssistantPanel : UserControl
+{
+    /// <summary>Uma pergunta feita: guarda-se o tema e não a resposta, para ela seguir a língua e o relatório.</summary>
+    private sealed record Turn(string? Written, AssistantTopic? Topic);
+
+    private readonly List<Turn> _turns = [];
+    private DeviceReport? _report;
+    private DeviceStatePresentation? _state;
+    private string? _reportId;
+    private bool _canApply;
+    private bool _canTest;
+    private bool _personal;
+
+    public AssistantPanel()
+    {
+        InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            L10n.Changed -= Render;
+            L10n.Changed += Render;
+            Render();
+        };
+        Unloaded += (_, _) => L10n.Changed -= Render;
+    }
+
+    public event EventHandler? CloseRequested;
+    public event EventHandler? AiRequested;
+    public event EventHandler<DeviceArea>? AreaRequested;
+    public event EventHandler<AssistantAction>? ActionRequested;
+
+    /// <summary>Aberto por cima do conteúdo precisa de se poder fechar; fixo ao lado, não.</summary>
+    public bool ShowClose
+    {
+        get => CloseButton.Visibility == Visibility.Visible;
+        set => CloseButton.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void SetContext(DeviceReport? report, DeviceStatePresentation? state, bool canApply, bool canTest, bool personal)
+    {
+        // Outro telemóvel é outra conversa: uma resposta antiga ficava a falar
+        // das medições do aparelho anterior.
+        if (state?.ReportId != _reportId)
+        {
+            _turns.Clear();
+            QuestionBox.Clear();
+            ConversationScroll.ScrollToTop();
+        }
+        _reportId = state?.ReportId;
+        _report = report;
+        _state = state;
+        _canApply = canApply;
+        _canTest = canTest;
+        _personal = personal;
+        Render();
+    }
+
+    public void SetAiEnabled(bool enabled) => AiOffer.IsEnabled = enabled;
+
+    public void FocusQuestion() => QuestionBox.Focus();
+
+    public void Ask(AssistantTopic topic) => Add(new Turn(null, topic));
+
+    private void Add(Turn turn)
+    {
+        if (_report is null) return;
+        _turns.Add(turn);
+        Render();
+        // A pergunta fica no topo e a resposta lê-se para baixo; ir para o fim
+        // escondia o princípio de uma resposta longa.
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (Conversation.Children.Count >= 2 && Conversation.Children[^2] is FrameworkElement question)
+            {
+                var top = question.TranslatePoint(new Point(0, 0), Conversation).Y;
+                ConversationScroll.ScrollToVerticalOffset(Math.Max(0, top));
+            }
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void Render()
+    {
+        TitleText.Text = L10n.T("assistant.title");
+        SubtitleText.Text = L10n.T("assistant.subtitle");
+        CloseButton.Content = L10n.T("btn.close");
+        SendButton.Content = L10n.T("assistant.send");
+        var placeholder = L10n.T(_personal ? "assistant.placeholder.personal" : "assistant.placeholder.shop");
+        PlaceholderText.Text = placeholder;
+        AutomationProperties.SetName(QuestionBox, placeholder);
+        AutomationProperties.SetName(this, TitleText.Text);
+
+        OfferTitle.Text = L10n.T("assistant.full.title");
+        OfferText.Text = L10n.T("assistant.full.desc");
+        OfferButton.Content = L10n.T("assistant.full.action");
+
+        Conversation.Children.Clear();
+        AddIntro();
+        foreach (var turn in _turns)
+        {
+            Conversation.Children.Add(Question(turn.Topic is { } asked && turn.Written is null
+                ? AssistantGuide.TopicText(asked, _personal) : turn.Written ?? ""));
+            Conversation.Children.Add(turn.Topic is { } topic ? Answer(topic) : NoMatch());
+        }
+    }
+
+    private void AddIntro()
+    {
+        Conversation.Children.Add(Text(L10n.T(_personal ? "assistant.start.personal" : "assistant.start.shop"),
+            15, "FgBrush", FontWeights.SemiBold));
+        for (var step = 1; step <= 3; step++)
+        {
+            var row = new Grid { Margin = new Thickness(0, step == 1 ? 10 : 6, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(Text(step + ".", 14, "BodyDimBrush", FontWeights.SemiBold));
+            var text = Text(L10n.T("assistant.step." + step), 14, "BodyDimBrush");
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+            Conversation.Children.Add(row);
+        }
+        Conversation.Children.Add(Text(L10n.T("assistant.safe"), 13, "BodyDimBrush", margin: new Thickness(0, 10, 0, 0)));
+        if (_report is null) return;
+        Conversation.Children.Add(Text(L10n.T("assistant.try"), 13, "FgBrush", FontWeights.SemiBold, new Thickness(0, 16, 0, 6)));
+        Conversation.Children.Add(Topics(AssistantGuide.SuggestedTopics(_report)));
+    }
+
+    private WrapPanel Topics(IEnumerable<AssistantTopic> topics)
+    {
+        var panel = new WrapPanel();
+        foreach (var topic in topics)
+        {
+            var chip = new Button
+            {
+                Content = new TextBlock { Text = AssistantGuide.TopicText(topic, _personal), TextWrapping = TextWrapping.Wrap },
+                Padding = new Thickness(12, 6, 12, 6),
+                Margin = new Thickness(0, 0, 8, 8),
+                FontWeight = FontWeights.Normal,
+            };
+            chip.SetResourceReference(StyleProperty, "TermButton");
+            AutomationProperties.SetName(chip, AssistantGuide.TopicText(topic, _personal));
+            chip.Click += (_, _) => Ask(topic);
+            panel.Children.Add(chip);
+        }
+        return panel;
+    }
+
+    private static Border Question(string text)
+    {
+        var bubble = new Border
+        {
+            Margin = new Thickness(36, 20, 0, 0),
+            Padding = new Thickness(12, 8, 12, 8),
+            CornerRadius = new CornerRadius(8),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Child = Text(text, 14, "FgBrush"),
+        };
+        bubble.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
+        return bubble;
+    }
+
+    private StackPanel NoMatch()
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        panel.Children.Add(Text(L10n.T("assistant.nomatch"), 14, "FgBrush", margin: new Thickness(0, 0, 0, 10)));
+        panel.Children.Add(Topics(Enum.GetValues<AssistantTopic>()));
+        return panel;
+    }
+
+    private StackPanel Answer(AssistantTopic topic)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        if (_report is null) return panel;
+        var answer = AssistantGuide.Answer(topic, _report, _canApply, _canTest);
+        panel.Children.Add(Text(answer.Text, 14, "FgBrush"));
+
+        if (answer.Evidence.Count > 0)
+        {
+            panel.Children.Add(Text(L10n.T("assistant.evidence.title"), 13, "FgBrush", FontWeights.SemiBold, new Thickness(0, 12, 0, 4)));
+            foreach (var evidence in answer.Evidence) panel.Children.Add(Evidence(evidence));
+        }
+        // Juntar uma peça ao orçamento é trabalho de loja: a um particular
+        // explica-se o que é preciso, sem um botão que não lhe serve.
+        if (answer.Proposal is { } proposal) panel.Children.Add(Proposal(proposal));
+        return panel;
+    }
+
+    private Button Evidence(AssistantEvidence evidence)
+    {
+        var content = new Grid();
+        content.ColumnDefinitions.Add(new ColumnDefinition());
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.Children.Add(Text(evidence.Text, 14, "FgBrush"));
+        var see = Text(L10n.T("assistant.see"), 13, "AccentTextBrush", FontWeights.SemiBold, new Thickness(10, 0, 0, 0));
+        see.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(see, 1);
+        content.Children.Add(see);
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(12, 8, 12, 8),
+            Margin = new Thickness(0, 0, 0, 6),
+        };
+        button.SetResourceReference(StyleProperty, "TermWideButton");
+        AutomationProperties.SetName(button, evidence.Text + ". " + L10n.T("assistant.see"));
+        button.Click += (_, _) => AreaRequested?.Invoke(this, evidence.Area);
+        return button;
+    }
+
+    private Border Proposal(AssistantProposal proposal)
+    {
+        var body = new StackPanel();
+        var fixes = proposal.Action is not (AssistantAction.RunTests or AssistantAction.InspectExterior or AssistantAction.SaveReport);
+        body.Children.Add(Text(L10n.T(fixes ? "assistant.proposal" : "assistant.next"), 13, "BodyDimBrush"));
+        body.Children.Add(Text(proposal.Title, 15, "FgBrush", FontWeights.SemiBold, new Thickness(0, 2, 0, 0)));
+        if (proposal.Explanation.Length > 0)
+            body.Children.Add(Text(proposal.Explanation, 14, "BodyDimBrush", margin: new Thickness(0, 4, 0, 0)));
+        var shopOnly = proposal.Action is AssistantAction.AddScreenToQuote or AssistantAction.AddPortToQuote
+            or AssistantAction.AddBatteryToQuote or AssistantAction.InspectExterior;
+        if (proposal.ButtonText.Length > 0 && !(_personal && shopOnly))
+        {
+            var button = new Button
+            {
+                Content = proposal.ButtonText,
+                Tag = "ativo",
+                Margin = new Thickness(0, 12, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            button.SetResourceReference(StyleProperty, "TermStageButton");
+            button.Click += (_, _) => ActionRequested?.Invoke(this, proposal.Action);
+            body.Children.Add(button);
+        }
+        var card = new Border
+        {
+            Margin = new Thickness(0, 10, 0, 0),
+            Padding = new Thickness(14, 12, 14, 14),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Child = body,
+        };
+        card.SetResourceReference(Border.BorderBrushProperty, "AccentTextBrush");
+        return card;
+    }
+
+    private static TextBlock Text(string text, double size, string brush, FontWeight? weight = null, Thickness margin = default)
+    {
+        var block = new TextBlock
+        {
+            Text = DeviceValueText.KeepUnits(text),
+            FontSize = size,
+            FontWeight = weight ?? FontWeights.Normal,
+            Margin = margin,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        block.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        return block;
+    }
+
+    private void Question_TextChanged(object sender, TextChangedEventArgs e) =>
+        PlaceholderText.Visibility = QuestionBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void Question_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        e.Handled = true;
+        Submit();
+    }
+
+    private void Send_Click(object sender, RoutedEventArgs e) => Submit();
+
+    private void Submit()
+    {
+        var text = QuestionBox.Text.Trim();
+        if (text.Length == 0 || _report is null) { QuestionBox.Focus(); return; }
+        QuestionBox.Clear();
+        Add(new Turn(text, AssistantGuide.Match(text)));
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
+
+    private void Offer_Click(object sender, RoutedEventArgs e) => AiRequested?.Invoke(this, EventArgs.Empty);
+}

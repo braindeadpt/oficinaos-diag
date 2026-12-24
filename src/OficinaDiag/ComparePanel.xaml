@@ -7,25 +7,55 @@
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="130"/>
+            <RowDefinition Height="Auto" MaxHeight="150"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0">
-            <TextBlock x:Name="HeaderText" FontSize="14" Foreground="{DynamicResource FgBrush}"
+            <TextBlock x:Name="HeaderText" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}"
                        Margin="0,0,0,4"/>
             <TextBlock x:Name="DescText" TextWrapping="Wrap" Foreground="{DynamicResource DimBrush}"
                        Margin="0,0,0,4"/>
         </StackPanel>
 
         <!-- scans anteriores deste serial -->
-        <ListBox x:Name="ScanList" Grid.Row="1" Margin="0,6,0,10"
-                 FontFamily="{DynamicResource MonoFont}" FontSize="12"
+        <Border Grid.Row="1" Margin="0,6,0,14" Padding="4" CornerRadius="8" BorderThickness="1"
+                Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}">
+        <ListBox x:Name="ScanList" BorderThickness="0" HorizontalContentAlignment="Stretch"
+                 FontSize="13"
                  Background="{DynamicResource PanelBrush}"
                  Foreground="{DynamicResource FgBrush}"
                  BorderBrush="{DynamicResource LineBrush}"
-                 SelectionChanged="ScanList_Changed"/>
+                 SelectionChanged="ScanList_Changed">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="2"
+                                        CornerRadius="6" Padding="10,7">
+                                    <ContentPresenter/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                        <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+        </ListBox>
+        </Border>
 
         <!-- diff antes → agora -->
         <Grid Grid.Row="2">
@@ -35,28 +65,28 @@
             </Grid.RowDefinitions>
             <Grid Margin="0,0,0,4">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="180"/>
+                    <ColumnDefinition Width="230"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="ColCheck" FontFamily="{DynamicResource MonoFont}" FontSize="11"
+                <TextBlock x:Name="ColCheck" FontSize="13"
                            Foreground="{DynamicResource DimBrush}"/>
-                <TextBlock x:Name="ColBefore" Grid.Column="1" FontFamily="{DynamicResource MonoFont}"
-                           FontSize="11" Foreground="{DynamicResource DimBrush}"/>
-                <TextBlock x:Name="ColNow" Grid.Column="2" FontFamily="{DynamicResource MonoFont}"
-                           FontSize="11" Foreground="{DynamicResource DimBrush}"/>
+                <TextBlock x:Name="ColBefore" Grid.Column="1"
+                           FontSize="13" Foreground="{DynamicResource DimBrush}"/>
+                <TextBlock x:Name="ColNow" Grid.Column="2"
+                           FontSize="13" Foreground="{DynamicResource DimBrush}"/>
             </Grid>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <ItemsControl x:Name="DiffList" FontFamily="{DynamicResource MonoFont}" FontSize="12">
+                <ItemsControl x:Name="DiffList" FontSize="13">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="0,2">
+                            <Grid Margin="0,4">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="180"/>
+                                    <ColumnDefinition Width="230"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Key}" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,12,0"/>
                                 <TextBlock Grid.Column="1" Text="{Binding Before}"
                                            Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Grid.Column="2" Text="{Binding Now}"

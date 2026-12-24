@@ -45,6 +45,14 @@ public sealed partial class ResolverView : UserControl
     {
         InitializeComponent();
         ApplyStaticTexts();
+        SizeChanged += (_, _) =>
+        {
+            var low = Ui.ShellLayout.Low(ActualHeight);
+            PageContent.Margin = new Thickness(22, low ? 6 : 14, 22, low ? 4 : 14);
+            TitleText.FontSize = low ? 25 : 30;
+            DescText.Margin = new Thickness(0, low ? 1 : 4, 0, low ? 6 : 12);
+            Footer.Margin = new Thickness(0, low ? 4 : 10, 0, 0);
+        };
         Loaded += (_, _) =>
         {
             L10n.Changed -= ApplyStaticTexts;
@@ -104,15 +112,22 @@ public sealed partial class ResolverView : UserControl
         }
         else
         {
-            foreach (var finding in _plan.Software)
-                FindingsPanel.Children.Add(SoftwareCard(finding));
-            foreach (var finding in _plan.Hardware)
-                FindingsPanel.Children.Add(HardwareCard(finding));
+            // A ordem é a dos números no desenho do telemóvel; o que não tem número vai no fim.
+            var cards = _plan.Software.Select(f => (f.Key, Card: SoftwareCard(f)))
+                .Concat(_plan.Hardware.Select(f => (f.Key, Card: HardwareCard(f))));
+            foreach (var (_, card) in cards.OrderBy(c => MarkerNumber(c.Key) ?? int.MaxValue))
+                FindingsPanel.Children.Add(card);
             var actions = ResolutionPlanner.ActionGroups(_plan, _technician);
             if (actions.Count > 0)
             {
                 var card = Card();
                 var panel = (StackPanel)card.Child;
+                panel.Children.Add(new TextBlock
+                {
+                    Text = L10n.T("resolver.actions.title"),
+                    Style = (Style)FindResource("DiagSectionTitle"),
+                    Margin = new Thickness(0, 0, 0, 6),
+                });
                 foreach (var group in actions)
                 {
                     var names = string.Join(", ", group.Findings.Select(x => L10n.T(x.TitleKey)).Distinct());
@@ -172,15 +187,12 @@ public sealed partial class ResolverView : UserControl
         var card = Card();
         var panel = (StackPanel)card.Child;
         panel.Children.Add(HeaderLine(finding.TitleKey, MarkerNumber(finding.Key)));
-        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(new TextBlock
+        panel.Children.Add(new TextBlock
         {
             Text = L10n.T(finding.SummaryKey),
             FontSize = 13.5,
             TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 8, 0, 0),
             Foreground = (Brush)FindResource("DimBrush"),
         });
         var budget = new Button
@@ -188,20 +200,18 @@ public sealed partial class ResolverView : UserControl
             Content = L10n.T(_report?.Results.ContainsKey(ResolutionPlanner.QuoteKey(finding.Key)) == true
                 ? "resolver.budget.remove" : "resolver.hardware.budget"),
             Style = (Style)FindResource("TermButton"),
-            Margin = new Thickness(16, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 10, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
         };
         budget.Click += (_, _) => BudgetRequested?.Invoke(this, finding.Key);
-        Grid.SetColumn(budget, 1);
-        grid.Children.Add(budget);
-        panel.Children.Add(grid);
+        panel.Children.Add(budget);
         return card;
     }
 
     private Border Card() => new()
     {
         Margin = new Thickness(0, 0, 0, 10),
-        Padding = new Thickness(12, 10, 12, 10),
+        Padding = new Thickness(14, 12, 14, 12),
         CornerRadius = new CornerRadius(8),
         Background = (Brush)FindResource("PanelBrush"),
         BorderBrush = (Brush)FindResource("LineBrush"),
@@ -234,7 +244,7 @@ public sealed partial class ResolverView : UserControl
             Width = 28,
             Height = 28,
             CornerRadius = new CornerRadius(6),
-            Background = (Brush)FindResource("WarnBrush"),
+            Background = (Brush)FindResource("MarkerBrush"),
             Margin = new Thickness(0, 0, 10, 0),
             Child = new TextBlock
             {
@@ -242,7 +252,7 @@ public sealed partial class ResolverView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 FontWeight = FontWeights.Bold,
-                Foreground = (Brush)FindResource("OnAccentBrush"),
+                Foreground = (Brush)FindResource("MarkerTextBrush"),
             },
         };
         badge.Visibility = number is null ? Visibility.Collapsed : Visibility.Visible;
@@ -263,8 +273,7 @@ public sealed partial class ResolverView : UserControl
     {
         var border = new Border
         {
-            Margin = new Thickness(0, 4, 0, 0),
-            Padding = new Thickness(0, 8, 0, 8),
+            Padding = new Thickness(0, 7, 0, 7),
             BorderThickness = new Thickness(0, 1, 0, 0),
             BorderBrush = (Brush)FindResource("LineBrush"),
         };
@@ -289,7 +298,7 @@ public sealed partial class ResolverView : UserControl
         });
         text.Children.Add(new TextBlock
         {
-            Text = L10n.T(action.SummaryKey) + Environment.NewLine + findings,
+            Text = L10n.T(action.SummaryKey) + Environment.NewLine + L10n.F("resolver.action.for", findings),
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),
@@ -302,7 +311,7 @@ public sealed partial class ResolverView : UserControl
         var reversible = new TextBlock
         {
             Text = action.TechnicianOnly ? L10n.T("resolver.notreversible") : L10n.T("resolver.reversible"),
-            FontSize = 12.5,
+            FontSize = 13,
             Margin = new Thickness(16, 2, 0, 0),
             VerticalAlignment = VerticalAlignment.Top,
             Foreground = (Brush)FindResource(action.TechnicianOnly ? "WarnBrush" : "SuccessTextBrush"),

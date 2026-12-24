@@ -34,6 +34,11 @@
                                    Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
                     </DockPanel>
                 </Border>
+                <Grid x:Name="WorkArea" SizeChanged="WorkArea_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
                 <Grid x:Name="Workspace">
                     <views:HomeView x:Name="HomeScreen"/>
                     <views:StateView x:Name="StateScreen" Visibility="Collapsed"/>
@@ -65,7 +70,7 @@
                                                    FontSize="18" FontWeight="Bold" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource FgBrush}" Margin="0,0,16,0"/>
                                         <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,14,0"
-                                                   FontFamily="{DynamicResource UiFont}" FontSize="12.5"
+                                                   FontFamily="{DynamicResource UiFont}" FontSize="13"
                                                    Foreground="{DynamicResource DimBrush}"/>
                                         <!-- dois telemóveis na bancada: escolhe qual está ativo -->
                                         <ComboBox x:Name="DeviceSelector" VerticalAlignment="Center"
@@ -77,13 +82,13 @@
                                                 <DataTemplate>
                                                     <TextBlock Text="{Binding Label}" MaxWidth="210"
                                                                TextTrimming="CharacterEllipsis"
-                                                               FontFamily="{DynamicResource UiFont}" FontSize="12"/>
+                                                               FontFamily="{DynamicResource UiFont}" FontSize="13"/>
                                                 </DataTemplate>
                                             </ComboBox.ItemTemplate>
                                         </ComboBox>
                                         <!-- instrumento vivo: corrente/tensão/temp/carga enquanto a bancada está aberta -->
                                         <TextBlock x:Name="TelemetryText" VerticalAlignment="Center"
-                                                   FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                   FontFamily="{DynamicResource MonoFont}" FontSize="13"
                                                    Foreground="{DynamicResource AccentTextBrush}" Text=""/>
                                     </WrapPanel>
                                 </DockPanel>
@@ -96,10 +101,10 @@
                                     Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock x:Name="StageModeHint" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
                                                Foreground="{DynamicResource WarnBrush}" Margin="0,0,0,4" Text=""/>
                                     <TextBlock x:Name="RepararFirmwareText" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" TextWrapping="Wrap"
+                                               FontSize="13" TextWrapping="Wrap"
                                                Foreground="{DynamicResource FgBrush}"/>
                                 </StackPanel>
                             </Border>
@@ -110,7 +115,7 @@
                                     CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
                                 <StackPanel>
                                     <TextBlock x:Name="GroupDeviceText" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" FontWeight="SemiBold"
+                                               FontSize="13" FontWeight="SemiBold"
                                                Foreground="{DynamicResource DimBrush}" Margin="0,0,0,8"/>
                                     <WrapPanel>
                                         <Button Style="{DynamicResource TermStageButton}" Tag="ativo" x:Name="ScanButton"
@@ -141,7 +146,7 @@
                                     CornerRadius="8" Padding="14,12" Margin="0,0,0,12">
                                 <StackPanel>
                                     <TextBlock x:Name="RepararActionsText" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" TextWrapping="Wrap"
+                                               FontSize="13" TextWrapping="Wrap"
                                                Foreground="{DynamicResource DimBrush}" Margin="0,0,0,8"/>
                                     <WrapPanel>
                                         <Button Style="{DynamicResource TermButton}" x:Name="MaintenanceButton"
@@ -161,14 +166,14 @@
                                                FontSize="13.5" FontWeight="SemiBold"
                                                Foreground="{DynamicResource FgBrush}" Margin="0,0,0,4"/>
                                     <TextBlock x:Name="VerificarDesc" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" TextWrapping="Wrap"
+                                               FontSize="13" TextWrapping="Wrap"
                                                Foreground="{DynamicResource DimBrush}" Margin="0,0,0,8"/>
                                     <WrapPanel Margin="0,0,0,4">
                                         <Button Style="{DynamicResource TermButton}" x:Name="CompareButton"
                                                 Click="Compare_Click" IsEnabled="False"/>
                                     </WrapPanel>
                                     <TextBlock x:Name="VerificarStatus" FontFamily="{DynamicResource UiFont}"
-                                               FontSize="12" TextWrapping="Wrap"
+                                               FontSize="13" TextWrapping="Wrap"
                                                Foreground="{DynamicResource WarnBrush}" Margin="0,4,0,6" Text=""/>
                                     <ContentPresenter x:Name="CompareHost"/>
                                 </StackPanel>
@@ -203,7 +208,7 @@
                                                      VerticalScrollBarVisibility="Auto"
                                                      Background="{DynamicResource SubtleBrush}" BorderThickness="0"
                                                      Foreground="{DynamicResource FgBrush}" CaretBrush="{DynamicResource FgBrush}"
-                                                     FontFamily="{DynamicResource MonoFont}" FontSize="12" Padding="10,8"
+                                                     FontFamily="{DynamicResource MonoFont}" FontSize="13" Padding="10,8"
                                                      Text=""/>
                                         </Border>
                                         <Border Grid.Column="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
@@ -211,20 +216,20 @@
                                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                                 <StackPanel>
                                                     <TextBlock x:Name="ResultsHeader" FontFamily="{DynamicResource UiFont}"
-                                                               Foreground="{DynamicResource DimBrush}" FontSize="11"
+                                                               Foreground="{DynamicResource DimBrush}" FontSize="13"
                                                                Margin="0,0,0,6"/>
                                                     <TextBlock x:Name="HealthText" FontFamily="{DynamicResource UiFont}"
-                                                               FontSize="12" Margin="0,0,0,8"
+                                                               FontSize="13" Margin="0,0,0,8"
                                                                Foreground="{DynamicResource DimBrush}"
                                                                Visibility="Collapsed"/>
-                                                    <ItemsControl x:Name="ResultsList" FontFamily="{DynamicResource MonoFont}" FontSize="11.5">
+                                                    <ItemsControl x:Name="ResultsList" FontFamily="{DynamicResource MonoFont}" FontSize="13">
                                                         <ItemsControl.GroupStyle>
                                                             <GroupStyle>
                                                                 <GroupStyle.HeaderTemplate>
                                                                     <DataTemplate>
                                                                         <TextBlock Text="{Binding Name}"
                                                                                    FontFamily="{DynamicResource UiFont}"
-                                                                                   FontSize="12" FontWeight="SemiBold"
+                                                                                   FontSize="13" FontWeight="SemiBold"
                                                                                    Foreground="{DynamicResource DimBrush}"
                                                                                    Margin="0,8,0,3"/>
                                                                     </DataTemplate>
@@ -243,7 +248,7 @@
                                                                             VerticalAlignment="Center" HorizontalAlignment="Left">
                                                                         <TextBlock Text="{Binding StatusLabel}"
                                                                                    Foreground="{Binding Status, Converter={StaticResource StatusBrush}}"
-                                                                                   FontSize="10.5"/>
+                                                                                   FontSize="13"/>
                                                                     </Border>
                                                                     <TextBlock Grid.Column="1" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap">
                                                                         <Run Text="{Binding Key}"/><Run Text="  "/>
@@ -281,6 +286,11 @@
                         </Grid>
                     </Border>
                 </Grid>
+                <!-- Assistente IA: fixo na segunda coluna quando há largura, por cima do conteúdo quando não há. -->
+                <Border x:Name="AssistantScrim" Grid.ColumnSpan="2" Background="{DynamicResource OverlayBrush}"
+                        Visibility="Collapsed" MouseLeftButtonDown="AssistantScrim_Click"/>
+                <components:AssistantPanel x:Name="AssistantScreen" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                </Grid>
             </DockPanel>
         </Grid>
 
@@ -302,7 +312,7 @@
                              Foreground="{DynamicResource AccentBrush}"/>
                 <TextBlock x:Name="BusyText" Grid.Column="1" VerticalAlignment="Center"
                            Margin="10,0,0,0" FontFamily="{DynamicResource UiFont}"
-                           FontSize="12" Foreground="{DynamicResource DimBrush}"/>
+                           FontSize="13" Foreground="{DynamicResource DimBrush}"/>
                 <Button x:Name="BusyCancelButton" Grid.Column="2" VerticalAlignment="Center"
                         Style="{DynamicResource TermButton}" Click="BusyCancel_Click"
                         Margin="10,0,0,0"/>

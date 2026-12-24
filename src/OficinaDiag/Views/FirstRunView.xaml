@@ -1,23 +1,82 @@
 <UserControl x:Class="OficinaDiag.Views.FirstRunView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:components="clr-namespace:OficinaDiag.Components"
              Background="{DynamicResource BgBrush}">
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <UserControl.Resources>
+        <!-- O rato por cima só escurece o contorno; fundo, contorno azul e visto são da escolhida. -->
+        <Style x:Key="ChoiceStyle" TargetType="RadioButton">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="GroupName" Value="FirstRunProfile"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Border x:Name="focus" Margin="-3" BorderThickness="3" CornerRadius="12" BorderBrush="Transparent"
+                                    IsHitTestVisible="False"/>
+                            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="2" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Path x:Name="icon" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Width="26" Height="26" Stretch="Uniform" Margin="2,0,16,0" VerticalAlignment="Center"
+                                          Stroke="{DynamicResource BodyDimBrush}" StrokeThickness="1.8" StrokeLineJoin="Round"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
+                                    <Grid Grid.Column="2" Width="22" Height="22" Margin="14,0,0,0" VerticalAlignment="Center">
+                                        <Ellipse x:Name="ring" Stroke="{DynamicResource DimBrush}" StrokeThickness="1.5"/>
+                                        <Path x:Name="tick" Data="M6.5,11.5 L9.8,14.8 L15.8,8" Stroke="{DynamicResource OnAccentBrush}"
+                                              StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" Visibility="Collapsed"/>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource FaintBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="icon" Property="Stroke" Value="{DynamicResource AccentTextBrush}"/>
+                                <Setter TargetName="ring" Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="ring" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="focus" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
 
-        <!-- cabeçalho próprio: o shell normal ainda não existe para quem entra -->
-        <Border Grid.Row="0" Background="{DynamicResource PanelBrush}" Padding="22,10"
-                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="StageColumn" Width="330"/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+
+        <!-- O telemóvel mostra o que a opção escolhida oferece. -->
+        <Border x:Name="Stage" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="0,0,1,0" ClipToBounds="True" IsHitTestVisible="False">
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="72"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*" MinHeight="84"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="24,20,0,0">
                     <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource AccentBrush}">
                         <Border Width="11" Height="19" CornerRadius="3" BorderThickness="2"
                                 BorderBrush="{DynamicResource OnAccentBrush}"/>
@@ -26,44 +85,49 @@
                                FontFamily="{DynamicResource TitleFont}" FontSize="17" FontWeight="Bold"
                                Foreground="{DynamicResource FgBrush}"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="LangLabel" VerticalAlignment="Center" Margin="0,0,8,0"
-                               FontSize="13" Foreground="{DynamicResource BodyDimBrush}"/>
-                    <ComboBox x:Name="LangBox" MinWidth="130" MinHeight="36" VerticalContentAlignment="Center"
-                              Style="{DynamicResource TermCombo}" SelectionChanged="Lang_Changed"/>
-                </StackPanel>
+                <components:UsbCable x:Name="Cable" Grid.Row="2"/>
+                <Viewbox x:Name="PhoneViewport" Grid.Row="1" Height="340" Stretch="Uniform">
+                    <components:PhoneMap x:Name="Phone" ShowLegend="False"/>
+                </Viewbox>
             </Grid>
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel MaxWidth="980" Margin="24,16" VerticalAlignment="Center">
-                <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="32"
-                           FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-                <TextBlock x:Name="SubText" Margin="0,8,0,0" FontSize="15" LineHeight="22"
-                           Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
-
-                <UniformGrid x:Name="CardsGrid" Columns="3" Margin="0,16,0,0">
-                    <Button x:Name="CardPersonal" Margin="0,0,9,0" Style="{DynamicResource TermButton}"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                            Click="Card_Click" Tag="particular"/>
-                    <Button x:Name="CardShop" Margin="9,0" Style="{DynamicResource TermButton}"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                            Click="Card_Click" Tag="balcao"/>
-                    <Button x:Name="CardTech" Margin="9,0,0,0" Style="{DynamicResource TermButton}"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                            Click="Card_Click" Tag="tecnico"/>
-                </UniformGrid>
-
+        <DockPanel x:Name="Choices" Grid.Column="1" MaxWidth="620" Margin="36,18,36,22">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Right">
+                <TextBlock x:Name="LangLabel" VerticalAlignment="Center" Margin="0,0,8,0"
+                           FontSize="13" Foreground="{DynamicResource BodyDimBrush}"/>
+                <ComboBox x:Name="LangBox" MinWidth="130" MinHeight="36" VerticalContentAlignment="Center"
+                          Style="{DynamicResource TermCombo}" SelectionChanged="Lang_Changed"/>
             </StackPanel>
-        </ScrollViewer>
-        <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" Padding="24,10" BorderThickness="0,1,0,0"
-                BorderBrush="{DynamicResource LineBrush}">
-            <DockPanel MaxWidth="980">
-                <Button x:Name="ContinueButton" Style="{DynamicResource TermStageButton}" Tag="ativo" DockPanel.Dock="Right"
-                        Padding="24,10" FontSize="15" FontWeight="SemiBold" Click="Continue_Click"/>
-                <TextBlock x:Name="NoteText" VerticalAlignment="Center" Margin="0,0,16,0" FontSize="14"
-                           Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-            </DockPanel>
-        </Border>
+            <!-- O botão fica junto das opções; em janelas baixas são elas que rolam. -->
+            <Grid VerticalAlignment="Center">
+                <Grid.RowDefinitions>
+                    <RowDefinition/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="-4,0">
+                    <StackPanel Margin="4,0">
+                        <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
+                                   FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="SubText" Margin="0,6,0,0" FontSize="14" LineHeight="21"
+                                   Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
+                        <StackPanel x:Name="Options" Margin="0,16,0,3">
+                            <RadioButton x:Name="CardPersonal" Style="{StaticResource ChoiceStyle}" IsChecked="True" Checked="Choice_Checked"
+                                         Tag="M5,1 H17 Q19,1 19,3 V21 Q19,23 17,23 H5 Q3,23 3,21 V3 Q3,1 5,1 Z M9,19 H13"/>
+                            <RadioButton x:Name="CardShop" Style="{StaticResource ChoiceStyle}" Checked="Choice_Checked"
+                                         Tag="M2,9 L5,2 H19 L22,9 Q19,14 15,9 Q12,14 9,9 Q5,14 2,9 M4,12 V22 H20 V12 M10,22 V15 H15 V22"/>
+                            <RadioButton x:Name="CardTech" Style="{StaticResource ChoiceStyle}" Checked="Choice_Checked"
+                                         Tag="M14,3 A6,6 0 0 0 7,10 L1,17 Q0,19 2,21 Q4,23 6,22 L13,15 A6,6 0 0 0 21,7 L17,11 L13,10 L11,6 Z"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+                <DockPanel Grid.Row="1" Margin="0,14,0,0">
+                    <Button x:Name="ContinueButton" Style="{DynamicResource TermStageButton}" Tag="ativo" DockPanel.Dock="Right"
+                            Margin="0" MinHeight="44" Padding="26,10" FontSize="15" FontWeight="SemiBold" IsDefault="True" Click="Continue_Click"/>
+                    <TextBlock x:Name="NoteText" VerticalAlignment="Center" Margin="0,0,18,0" FontSize="13" LineHeight="19"
+                               Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
+                </DockPanel>
+            </Grid>
+        </DockPanel>
     </Grid>
 </UserControl>

@@ -200,13 +200,18 @@ public sealed partial class BenchPanel : UserControl, IInteractiveSession
     {
         var parts = new List<string>();
         if (t.Milliamps is { } m)
-            parts.Add($"{m}mA{(t.Charging == true ? "↑" : t.Charging == false ? "↓" : "")}");
+            parts.Add(t.Charging switch
+            {
+                true => $"{m} mA {L10n.T("power.charging")}",
+                false => $"{m} mA {L10n.T("power.discharging")}",
+                _ => $"{m} mA",
+            });
         if (t.Volts is { } v) parts.Add($"{v:0.00}V");
         if (t.TempC is { } c) parts.Add($"{c:0.#}°C");
         if (t.SocTempC is { } sc) parts.Add($"SoC {sc:0.#}°C");
         if (t.Percent is { } p) parts.Add($"batt {p}%");
         if (t.NegotiatedWatts is { } w) parts.Add($"neg {w:0}W");
-        return parts.Count > 0 ? string.Join(", ", parts) : "—";
+        return parts.Count > 0 ? string.Join(", ", parts) : "";
     }
 
     private void Done_Click(object sender, RoutedEventArgs e)

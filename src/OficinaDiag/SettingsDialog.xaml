@@ -4,7 +4,7 @@
         Title="Settings" Width="480" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
-        FontFamily="{DynamicResource UiFont}">
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
     <Window.Resources>
         <Style x:Key="SettingsLabel" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
@@ -14,25 +14,13 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsLabel}"/>
-        <Style TargetType="TextBox">
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="MinHeight" Value="32"/>
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-            <Setter Property="Padding" Value="8,4"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
         </Style>
-        <Style TargetType="PasswordBox">
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+        <Style TargetType="PasswordBox" BasedOn="{StaticResource {x:Type PasswordBox}}">
             <Setter Property="MinHeight" Value="32"/>
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-            <Setter Property="Padding" Value="8,4"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
         </Style>
         <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource DiagSectionTitle}">
             <Setter Property="FontSize" Value="14"/>
@@ -65,7 +53,7 @@
         </Style>
         <Style TargetType="Button" BasedOn="{StaticResource TermButton}"/>
     </Window.Resources>
-    <DockPanel Background="{DynamicResource BgBrush}" KeyboardNavigation.TabNavigation="Cycle">
+    <DockPanel Background="{DynamicResource BgBrush}" KeyboardNavigation.TabNavigation="Cycle" TextElement.FontSize="13">
         <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="18,6,12,6">
             <DockPanel>
                 <Button x:Name="CloseSettingsBtn" DockPanel.Dock="Right" Width="36" Height="36" MinHeight="0"
@@ -122,18 +110,15 @@
                 <TextBox x:Name="AttendantBox" MaxLength="80"/>
                 <TextBlock x:Name="TokenLabel"/>
                 <PasswordBox x:Name="TokenBox" MaxLength="200"/>
-                <TextBlock x:Name="TokenHint" FontSize="12" Margin="0,3,0,0"/>
-                <Expander x:Name="AdvancedSection" Margin="0,7,0,0" Foreground="{DynamicResource FgBrush}">
-                    <Expander.HeaderTemplate>
-                        <DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Section}" Margin="0"/></DataTemplate>
-                    </Expander.HeaderTemplate>
+                <TextBlock x:Name="TokenHint" FontSize="13" Margin="0,3,0,0"/>
+                <Expander x:Name="AdvancedSection" Style="{DynamicResource PlainExpander}" Margin="0,7,0,0" Foreground="{DynamicResource FgBrush}">
                     <StackPanel>
                         <TextBlock x:Name="CloudLabel"/>
                         <TextBox x:Name="CloudBox" MaxLength="300"/>
                     </StackPanel>
                 </Expander>
                 <DockPanel Margin="0,6,0,3">
-                    <Button x:Name="ClearHistoryBtn" DockPanel.Dock="Right" MinHeight="25" Padding="4,2" FontSize="12"
+                    <Button x:Name="ClearHistoryBtn" DockPanel.Dock="Right" MinHeight="25" Padding="4,2" FontSize="13"
                             Foreground="{DynamicResource AccentTextBrush}" Background="Transparent" BorderThickness="0"
                             Margin="0" Click="ClearHistory_Click"/>
                     <TextBlock x:Name="HistSection" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
@@ -146,7 +131,7 @@
                     </ComboBox>
                     <TextBlock x:Name="RetentionLabel" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 </DockPanel>
-                <TextBlock x:Name="RetentionHint" FontSize="12" Margin="0,4,0,0">
+                <TextBlock x:Name="RetentionHint" FontSize="13" Margin="0,4,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsLabel}">
                             <Style.Triggers>

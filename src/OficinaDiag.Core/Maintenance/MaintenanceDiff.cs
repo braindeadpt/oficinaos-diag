@@ -25,11 +25,11 @@ public static class MaintenanceDiff
         AddCount(rows, "processes.running", "Processos em execução",
             before.RunningProcesses, after.RunningProcesses, "down-good");
 
-        AddScale(rows, "anim.window", "Animação — janela",
+        AddScale(rows, "anim.window", "Animação das janelas",
             before.Animations?.Window, after.Animations?.Window);
-        AddScale(rows, "anim.transition", "Animação — transição",
+        AddScale(rows, "anim.transition", "Animação das transições",
             before.Animations?.Transition, after.Animations?.Transition);
-        AddScale(rows, "anim.animator", "Animação — durator",
+        AddScale(rows, "anim.animator", "Duração das animações",
             before.Animations?.Animator, after.Animations?.Animator);
 
         // Contexto informativo: o cliente lê-o, mas a limpeza não o move de

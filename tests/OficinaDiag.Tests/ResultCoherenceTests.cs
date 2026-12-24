@@ -90,6 +90,6 @@ public sealed class ResultCoherenceTests
     public void RegistoDoScanUsaTestesENaoChecksCrus()
     {
         Assert.Equal("scan completo: 5 de 6 testes feitos", L10n.F("log.scan.done", 5, 6));
-        Assert.Equal("scan parcial: 5 de 6 testes feitos — orçamento", L10n.F("log.scan.partial", 5, 6, "orçamento"));
+        Assert.Equal("scan parcial: 5 de 6 testes feitos (orçamento)", L10n.F("log.scan.partial", 5, 6, "orçamento"));
     }
 }

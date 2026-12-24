@@ -71,7 +71,7 @@ public static class PerfAnalyzer
             samples.Count == 0 ? "skipped" : "info",
             samples.Count == 0 ? "—" : $"{samples.Count} amostras, {dur}s",
             samples.Count == 0
-                ? "sessão sem amostras — repita o perfil"
+                ? "sessão sem amostras — repete o perfil"
                 : "perfil de desempenho — base, stress e recuperação"));
 
         // ── a página confirma que o stress correu? ──────────────────────

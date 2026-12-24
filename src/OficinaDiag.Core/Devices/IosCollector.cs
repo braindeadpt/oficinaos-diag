@@ -96,7 +96,7 @@ public sealed class IosCollector
             var busy = new DeviceReport { Platform = "ios" };
             busy.Device.Serial = udid;
             busy.Set("scan", "fail", null,
-                "USB ocupado — outro scan deste iPhone está a correr; tente de novo em instantes");
+                "USB ocupado — outro scan deste iPhone está a correr; tenta de novo em instantes");
             return busy;
         }
         return await CollectLockedAsync(udid, gate, ct);
@@ -187,16 +187,16 @@ public sealed class IosCollector
                         r.Set("security.mdm", Truthy(supervised) ? "warn" : "pass",
                             Truthy(supervised) ? "supervisionado (MDM)" : "sem supervisão",
                             Truthy(supervised)
-                                ? "perfil de gestão (supervisionado) — pode estar preso a uma empresa ou leasing; confirme em Definições → Geral → VPN e Gestão de Dispositivo"
-                                : "perfis MDM de consumidor são raros — se houver dúvida, confirme em Definições → Geral → VPN e Gestão de Dispositivo");
+                                ? "perfil de gestão (supervisionado) — pode estar preso a uma empresa ou leasing; confirma em Definições → Geral → VPN e Gestão de Dispositivo"
+                                : "perfis MDM de consumidor são raros — se houver dúvida, confirma em Definições → Geral → VPN e Gestão de Dispositivo");
                     else
                         r.Set("security.mdm", "skipped", "indeterminado",
                             "IsSupervised não veio nos domínios nulo/com.apple.mobile.supervision — " +
-                            "confirme em Definições → Geral → VPN e Gestão de Dispositivo");
+                            "confirma em Definições → Geral → VPN e Gestão de Dispositivo");
                     // Find My / Activation Lock não existe em nenhum domínio
                     // lockdown — skipped honesto + o caminho guiado no iPhone.
                     r.Set("security.findmy", "skipped", "indeterminado",
-                        "Find My / Activation Lock não é consultável por USB — peça ao cliente que desligue à sua frente: " +
+                        "Find My / Activation Lock não é consultável por USB — pede ao cliente que desligue à tua frente: " +
                         "Definições → [Nome Apple ID] → Find My → Find My iPhone (pede a palavra-passe); alternativa: iCloud.com → Find My");
 
                     // Storage — o espaço de dados vive no domínio disk_usage;
@@ -301,7 +301,7 @@ public sealed class IosCollector
             foreach (var kv in r.SnapshotResults())
                 detached.Results[kv.Key] = kv.Value;
             detached.Set("scan", "fail", null,
-                "Timeout — feche a janela de importação de fotos do Windows e tente de novo");
+                "Timeout — fecha a janela de importação de fotos do Windows e tenta de novo");
             return detached;
         }
 

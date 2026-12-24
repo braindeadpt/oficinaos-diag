@@ -4,34 +4,30 @@
         Title="Send to shop" Width="420" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
-        FontFamily="{DynamicResource UiFont}">
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
     <Window.Resources>
         <Style TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
             <Setter Property="Margin" Value="0,10,0,3"/>
         </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-            <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource FgBrush}"/>
-        </Style>
         <Style TargetType="Button" BasedOn="{StaticResource TermButton}"/>
     </Window.Resources>
     <!-- com o aviso de outro aparelho o conteúdo cresce — sem scroll o botão
          Enviar saía da área útil em 1366×768 a 150% e a janela não redimensiona -->
+    <DockPanel>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,10,20,16">
+        <Button x:Name="SendBtn" IsDefault="True" Click="Send_Click"/>
+        <Button x:Name="CancelBtn" IsCancel="True" Margin="0,0,0,4"/>
+    </StackPanel>
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="20">
-        <TextBlock x:Name="HeaderText" FontSize="14" Foreground="{DynamicResource FgBrush}"
-                   Margin="0,0,0,4"/>
+    <StackPanel Margin="20,20,20,0">
+        <TextBlock x:Name="HeaderText" Style="{DynamicResource DialogTitle}"/>
         <TextBlock x:Name="DescText" TextWrapping="Wrap" Margin="0,0,0,4"/>
 
         <!-- identidade do relatório que vai mesmo sair: o técnico confirma
              aqui que aparelho está no pedido antes de lhe juntar contactos -->
-        <Border x:Name="DeviceCard" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                Padding="8,6" Margin="0,4,0,0">
+        <Border x:Name="DeviceCard" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"
+                Background="{DynamicResource PanelBrush}" Padding="12,10" Margin="0,4,0,0">
             <StackPanel>
                 <TextBlock x:Name="DeviceLine" TextWrapping="Wrap" Margin="0"
                            Foreground="{DynamicResource FgBrush}" FontWeight="SemiBold"/>
@@ -39,7 +35,7 @@
                            Foreground="{DynamicResource WarnBrush}" Visibility="Collapsed"/>
                 <CheckBox x:Name="MismatchConfirm" Margin="0,6,0,0" Visibility="Collapsed"
                           Foreground="{DynamicResource FgBrush}" Click="MismatchConfirm_Click">
-                    <TextBlock x:Name="MismatchConfirmText" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="MismatchConfirmText" Margin="0" TextWrapping="Wrap"/>
                 </CheckBox>
             </StackPanel>
         </Border>
@@ -67,7 +63,7 @@
         <RadioButton x:Name="PurposeSale" Foreground="{DynamicResource FgBrush}"
                      Margin="0,4,0,0"/>
 
-        <Border x:Name="PrivacyNotice" Margin="0,12,0,0" Padding="10"
+        <Border x:Name="PrivacyNotice" Margin="0,12,0,0" Padding="12,10" CornerRadius="8"
                 Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1">
             <StackPanel>
@@ -87,11 +83,7 @@
                 </CheckBox>
             </StackPanel>
         </Border>
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
-            <Button x:Name="SendBtn" IsDefault="True" Click="Send_Click"/>
-            <Button x:Name="CancelBtn" IsCancel="True" Margin="10,0,0,0"/>
-        </StackPanel>
     </StackPanel>
     </ScrollViewer>
+    </DockPanel>
 </Window>

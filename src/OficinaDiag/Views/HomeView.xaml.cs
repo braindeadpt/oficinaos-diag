@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using OficinaDiag.Components;
 using OficinaDiag.Presentation;
 
 namespace OficinaDiag.Views;
@@ -24,6 +25,8 @@ public partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
+        PhonePanel.SizeChanged += (_, _) => Cable.AlignTo(PreviewPhone);
+        PhoneViewport.SizeChanged += (_, _) => Cable.AlignTo(PreviewPhone);
         Loaded += (_, _) =>
         {
             L10n.Changed -= ApplyStrings;
@@ -44,9 +47,22 @@ public partial class HomeView : UserControl
 
     private void Home_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
 
+    /// <summary>O conteúdo ocupa a altura visível, para o cabo chegar ao fundo.</summary>
+    private void ContentScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var visible = Math.Max(0, e.NewSize.Height - ContentLayout.Margin.Top - ContentLayout.Margin.Bottom);
+        ContentLayout.MinHeight = visible;
+        // Em janelas baixas o telemóvel encolhe para a ficha do cabo continuar à vista.
+        PhoneViewport.Height = Math.Clamp(visible - 96, 250, 380);
+    }
+
+    /// <summary>Onde está o telemóvel desenhado, para ele viajar até ao resumo; vazio se não se vê.</summary>
+    public Rect PhoneBounds(Visual relativeTo) => PhoneViewport.IsVisible && PhoneViewport.ActualWidth > 0
+        ? PhoneViewport.TransformToVisual(relativeTo).TransformBounds(new Rect(PhoneViewport.RenderSize))
+        : Rect.Empty;
+
     private void ApplyResponsiveLayout()
     {
-        if (_scanSnapshot is not null) PhoneViewport.Height = ActualHeight < 600 ? 320 : 380;
         var narrow = ActualWidth > 0 && ActualWidth < 880;
         ContentLayout.ColumnDefinitions.Clear();
         ContentLayout.RowDefinitions.Clear();
@@ -215,9 +231,14 @@ public partial class HomeView : UserControl
     private void PaintDevice()
     {
         var scan = _scanSnapshot;
-        PreviewPhone.ShowConnection(_operationRunning || scan is not null,
+        var connected = _operationRunning || scan is not null || _deviceLabel is not null;
+        // Erro ou silêncio prolongado: a luz e as ondas param, e vê-se logo.
+        var receiving = scan is null ? _operationRunning : scan.Error is null && !scan.StillWorking;
+        PreviewPhone.ShowConnection(connected, _operationRunning || scan is not null, receiving,
             scan?.DeviceName ?? _deviceLabel ?? L10n.T("home.phone.placeholder"),
             scan is null ? _operationPercent : scan.Percent);
+        Cable.SetConnected(connected);
+        Cable.SetReading(scan is not null && receiving);
         ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning && _scanSnapshot is null
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -236,7 +257,7 @@ public partial class HomeView : UserControl
             return;
         }
         ToolStatusText.Text = label;
-        ToolProgress.IsIndeterminate = percent is null && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+        ToolProgress.IsIndeterminate = percent is null && Motion.On;
         if (percent is { } value)
         {
             ToolProgress.Value = value;
@@ -259,7 +280,6 @@ public partial class HomeView : UserControl
     {
         _scanSnapshot = snapshot;
         PlatformTabs.Visibility = Visibility.Collapsed;
-        PhoneViewport.Height = ActualHeight < 600 ? 320 : 380;
         TitleText.Visibility = Visibility.Collapsed;
         SubtitleText.Visibility = Visibility.Collapsed;
         ScanButton.Visibility = Visibility.Collapsed;
@@ -291,7 +311,6 @@ public partial class HomeView : UserControl
         ReadingProgress.IsIndeterminate = false;
         ScanStepListPanel.Children.Clear();
         _paintedSteps = null;
-        PhoneViewport.Height = 380;
         PlatformTabs.Visibility = Visibility.Visible;
         ScanPanel.Visibility = Visibility.Collapsed;
         TitleText.Visibility = Visibility.Visible;
@@ -349,7 +368,7 @@ public partial class HomeView : UserControl
                 Margin = new Thickness(0, 0, 10, 0), RenderTransformOrigin = new Point(.5, .5)
             };
             icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, brush);
-            if (active && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast)
+            if (active && Motion.On)
             {
                 var rotation = new RotateTransform();
                 icon.RenderTransform = rotation;
@@ -374,7 +393,7 @@ public partial class HomeView : UserControl
     {
         ScanTitleText.Text = L10n.F("ux6.reading", snapshot.DeviceName);
         ReadingProgress.IsIndeterminate = snapshot.Percent is null && snapshot.Error is null
-            && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+            && Motion.On;
         ReadingProgress.Value = snapshot.Percent ?? 0;
         AutomationProperties.SetName(ReadingProgress, ScanTitleText.Text);
         ScanSubtitleText.Text = L10n.T("scan.reading.subtitle");
