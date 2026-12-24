@@ -408,6 +408,16 @@ public static class HealthScore
 
         var overall = scored.Sum(x => x.Cat.Weight * x.Score) / wTotal;
         var total = (int)Math.Round(overall, MidpointRounding.AwayFromZero);
+
+        // A faixa não pode ser melhor do que a nota permite. O peso diluído
+        // das categorias esconde o que o grau reprova por regra dura: um
+        // bloqueio de ativação (warn, nota D) saía «Saudável» com tudo o
+        // resto bom. O teto só desce o número (D → máx. 49, C → máx. 74);
+        // o breakdown por categoria fica com os valores medidos.
+        var grade = Grader.Compute(r).Grade;
+        var ceiling = grade switch { "D" => 49, "C" => 74, _ => 100 };
+        if (total > ceiling) total = ceiling;
+
         var band = total >= 75 ? HealthBand.Healthy : total >= 50 ? HealthBand.Fair : HealthBand.Concerning;
 
         var bandPt = band switch

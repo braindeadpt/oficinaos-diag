@@ -25,11 +25,6 @@ public sealed partial class ComparePanel : UserControl
     private readonly DeviceReport _current;
     private readonly IReadOnlyList<DeviceReport> _previous;
 
-    private static readonly Dictionary<string, int> Severity = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["fail"] = 3, ["warn"] = 2, ["skipped"] = 1, ["unavailable"] = 1, ["info"] = 0, ["pass"] = 0,
-    };
-
     /// <summary>Entrada da lista: scan anterior + etiqueta legível.</summary>
     private sealed record ScanEntry(DeviceReport Report, string Label)
     {
@@ -115,12 +110,17 @@ public sealed partial class ComparePanel : UserControl
             }
             else
             {
-                var oldSev = hasOld ? Severity.GetValueOrDefault(old!.Status) : -1;
-                var newSev = hasNew ? Severity.GetValueOrDefault(now!.Status) : -1;
-                brush = !hasOld || !hasNew ? dim
-                    : newSev > oldSev ? fail
-                    : newSev < oldSev ? pass
-                    : now!.Value == old!.Value ? dim : pass;
+                // Veredictos medidos decidem a cor. A mesma gravidade é
+                // neutra mesmo com o valor mudado (95 → 85 % pass), e
+                // skipped/unavailable/info nunca são melhoria — uma falha
+                // que passa a «não testado» não prova reparação nenhuma.
+                brush = StatusTrend.Compare(
+                    hasOld ? old : null, hasNew ? now : null) switch
+                {
+                    HealthRowTrend.Improved => pass,
+                    HealthRowTrend.Declined => fail,
+                    _ => dim,
+                };
             }
             rows.Add(new DiffRow { Key = key, Before = before, Now = nowText, Brush = brush });
         }
