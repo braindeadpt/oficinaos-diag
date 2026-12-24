@@ -101,7 +101,15 @@ public partial class NoPowerView : UserControl
         _reading = true;
         var session = _session;
         var source = Source;
-        var now = await Task.Run(source);
+        IReadOnlyList<UsbPresence>? now;
+        try { now = await Task.Run(source); }
+        catch (Exception ex)
+        {
+            // Sem a biblioteca do WMI, a falha acontece antes do try de Read: fica «não se
+            // conseguiu ler» e volta a tentar, em vez de uma página parada.
+            if (Heard.Signal != CableSignal.Unreadable) Log.AppLog.Exception("NoPowerView.Listen", ex);
+            now = null;
+        }
         if (session != _session) return;
         _reading = false;
         var heard = _listener.Observe(now, DetectedState, DateTimeOffset.UtcNow);
