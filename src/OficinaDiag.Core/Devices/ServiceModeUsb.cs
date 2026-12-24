@@ -30,7 +30,7 @@ internal static class ServiceModeUsb
     // Needles são comparadas (case-insensitive) contra Name e DeviceID do
     // Win32_PnPEntity. Cuidado com VID/PID partilhados: Samsung usa
     // VID_04E8&PID_685D tanto no ADB normal como no Download mode — por isso
-    // o Odin exige VID Samsung + nome "Gadget Serial", nunca o PID sozinho.
+    // o Odin exige também o nome, nunca o PID sozinho.
     private static readonly Rule[] Rules =
     [
         // Qualcomm HS-USB QDLoader 9008 — EDL/Sahara genérico (inclui muitos
@@ -55,6 +55,10 @@ internal static class ServiceModeUsb
         // exige VID Samsung + nome de modo.
         new("odin", DeviceKind.Android, "Android em modo Download (Odin)",
             ["gadget serial"], "vid_04e8"),
+        // Com o driver oficial da Samsung o nome muda. Visto num A10 real:
+        // «Gadget Serial» só nos primeiros segundos, depois este.
+        new("odin", DeviceKind.Android, "Android em modo Download (Odin)",
+            ["mobile usb cdc composite device"], "vid_04e8&pid_685d"),
         // iPhone/iPad DFU — PID_1227 é exclusivo do modo DFU; o nome
         // "DFU Mode" sozinho aparece em STM32 e outros — exige VID Apple.
         new("dfu", DeviceKind.Ios, "iPhone/iPad em DFU",
