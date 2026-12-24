@@ -230,11 +230,15 @@ public sealed class AndroidReadingsTests
     [Fact]
     public void SemAvariaNaoEMedidaDeDesgaste()
     {
-        var report = new DeviceReport { Platform = "android" };
-        report.Set("battery.health", "pass", "good");
-        Assert.Null(HealthScore.Compute(report).Score);
-        report.Set("battery.health", "warn", "dead");
-        Assert.NotNull(HealthScore.Compute(report).Score);
+        Assert.Null(BatteryScore("pass", "good"));
+        Assert.Equal(25, BatteryScore("warn", "dead"));
+
+        static int? BatteryScore(string status, string value)
+        {
+            var report = new DeviceReport { Platform = "android" };
+            report.Set("battery.health", status, value);
+            return HealthScore.Compute(report).Categories.Single(c => c.Key == "battery").Score;
+        }
     }
 
     // ── identificação ───────────────────────────────────────────────────
