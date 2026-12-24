@@ -43,6 +43,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- harness de capturas: abre as páginas internas com casos fixos -->
+    <InternalsVisibleTo Include="UiShots" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- QRCoder fica na app: só a janela do QR o usa. -->
     <PackageReference Include="QRCoder" Version="1.10.0" />
   </ItemGroup>
