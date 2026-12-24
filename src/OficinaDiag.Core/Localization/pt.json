@@ -803,7 +803,7 @@
   "nopower.heard.mode.exit": "Ver como sair deste modo",
   "nopower.heard.silent.title": "O computador não ouve nada",
   "nopower.heard.silent.body": "Isto não prova que o telemóvel esteja avariado. Um telemóvel desligado a carregar também pode ficar calado, tal como um cabo que só carrega.",
-  "nopower.heard.silent.steps": "Troca para um cabo que já tenha lido outro telemóvel neste computador.\nExperimenta outra porta USB, ligada diretamente ao computador.\nLimpa a porta do telemóvel e deixa-o a carregar 30 minutos.\nForça o reinício com os botões do modelo.\nSe continuar calado, a suspeita vai para a porta de carga, a bateria ou a placa. Mede com o multímetro antes de trocar peças.",
+  "nopower.heard.silent.steps": "Troca para um cabo que já leu outro telemóvel neste computador.\nExperimenta outra porta USB, ligada diretamente ao computador.\nLimpa a porta do telemóvel e deixa-o a carregar 30 minutos.\nForça o reinício com os botões do modelo.\nSe continuar calado, a suspeita vai para a porta de carga, a bateria ou a placa. Mede com o multímetro antes de trocar peças.",
   "nopower.heard.fault.title": "Há contacto, mas o telemóvel não se identifica",
   "nopower.heard.fault.body": "O computador sentiu um aparelho na porta e a conversa falhou. A suspeita vai para o cabo, para a porta de carga ou para as linhas de dados.",
   "nopower.heard.fault.steps": "Repete com outro cabo e outra porta USB. Se passar, o telemóvel não tem culpa.\nVê a porta do telemóvel à lupa: cotão, pinos dobrados ou sinais de líquido.\nSe falhar sempre, mede as linhas de dados na porta e compara com um telemóvel igual que funcione.",
