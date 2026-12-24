@@ -327,6 +327,9 @@ public static class Grader
         {
             "D" => "fail",
             "C" => "warn",
+            // Sem grau não há veredicto — «pass» era lido como «Conforme»
+            // no relatório da seguradora sem se ter medido nada.
+            "—" => "skipped",
             _ => "pass",
         }, g.Grade, g.Verdict);
         if (g.Parts.Count > 0)

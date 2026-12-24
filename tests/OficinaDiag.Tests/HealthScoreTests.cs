@@ -182,10 +182,14 @@ public sealed class HealthScoreTests
         Assert.Null(res.Score);
 
         // Com uma segunda categoria o total existe e a bateria má
-        // continua a puxar a média: (25×55 + 20×100) / 45 = 75.
+        // continua a puxar a média: (25×55 + 20×100) / 45 = 75 — mas uma
+        // capacidade de 55% é nota D (abaixo do mínimo vendável) e a faixa
+        // não pode ser melhor do que a nota permite: o teto de 49 aplica-se.
+        // O breakdown fica com os valores medidos — só o total é capado.
         Set(r, "security.mdm", "pass", "sem gestão remota");
         var res2 = HealthScore.Compute(r);
-        Assert.Equal(75, res2.Score);
+        Assert.Equal(49, res2.Score);
+        Assert.Equal(55, res2.Categories.Single(c => c.Key == "battery").Score);
     }
 
     [Fact]

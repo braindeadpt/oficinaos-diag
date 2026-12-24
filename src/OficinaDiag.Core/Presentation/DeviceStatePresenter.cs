@@ -19,7 +19,15 @@ public sealed record DeviceStateItem(
     string Detail,
     DeviceZone? Zone,
     bool CanTest,
-    bool Critical);
+    bool Critical)
+{
+    /// <summary>
+    /// Chave do pior check do grupo — a causa que manda no texto. Num grupo
+    /// com várias entradas o Key é só a primeira por ordem alfabética e
+    /// podia apontar a área errada (câmara vs som, sistema vs temperatura).
+    /// </summary>
+    public string? CauseKey { get; init; }
+}
 
 /// <summary>Marcador do mapa, independente da UI WPF.</summary>
 public sealed record PhoneMarkerModel(DeviceZone Zone, int Number, string Label, double? X = null, double? Y = null);
@@ -47,6 +55,8 @@ public sealed record DeviceStatePresentation(
     public int Tested { get; init; }
     public int Total { get; init; }
     public int Approved { get; init; }
+    /// <summary>Saúde da bateria em % — só da capacidade medida; null quando não há leitura.</summary>
+    public int? BatteryHealthPercent { get; init; }
 }
 
 /// <summary>Problema que pode ser mostrado ao cliente — sem identificadores nem detalhes internos.</summary>
@@ -141,12 +151,15 @@ public static class DeviceStatePresenter
                 Status: status,
                 Title: GroupTitle(group),
                 Summary: summary,
-                CustomerTitle: CustomerIssueTitle(group),
-                CustomerSummary: CustomerIssueSummary(group),
+                CustomerTitle: CustomerIssueTitle(culprit.Key),
+                CustomerSummary: CustomerIssueSummary(culprit.Key),
                 Detail: detail,
                 Zone: entries.Select(e => e.Zone).FirstOrDefault(z => z is not null),
                 CanTest: canTest,
-                Critical: entries.Any(e => FunctionalTests.IsCritical(e.Key, e.Status))));
+                Critical: entries.Any(e => FunctionalTests.IsCritical(e.Key, e.Status)))
+            {
+                CauseKey = culprit.Key,
+            });
         }
 
         items = items
@@ -172,7 +185,7 @@ public static class DeviceStatePresenter
         var total = grade.TotalTests;
         var functional = new SimpleGrade(grade.Grade, grade.Provisional);
         var aspect = GradeCalculator.Aspect(AspectMarks(report));
-        var headline = tested == 0 ? L10n.T("state.headline.empty") : Headline(attention, functional.Provisional);
+        var headline = tested == 0 ? L10n.T("state.headline.empty") : Headline(attention, functional.Provisional, grade.Grade);
         var subtitle = Subtitle(tested, total);
         var (aiTitle, aiDescription) = AiOffer(items);
 
@@ -198,7 +211,27 @@ public static class DeviceStatePresenter
             Tested = tested,
             Total = total,
             Approved = grade.PassedCount,
+            BatteryHealthPercent = MeasuredBatteryCapacity(report),
         };
+    }
+
+    /// <summary>
+    /// A única percentagem que é saúde da bateria: a capacidade medida vs
+    /// fábrica (battery.capacity com veredicto). A carga do momento
+    /// (battery.level) não é saúde, e a percentagem na nota dos ciclos é
+    /// a garantia da Apple, não uma leitura — sem capacidade medida o
+    /// painel do cliente não existe. O valor é só a percentagem — se o
+    /// formato mudar, o painel esconde-se em vez de mostrar o número errado.
+    /// </summary>
+    private static int? MeasuredBatteryCapacity(DeviceReport report)
+    {
+        if (!report.Results.TryGetValue("battery.capacity", out var check)
+            || check.Status is not ("pass" or "warn" or "fail"))
+            return null;
+        var match = System.Text.RegularExpressions.Regex.Match(check.Value ?? "", @"^\s*(\d{1,3})\s*%\s*$");
+        if (!match.Success) return null;
+        var pct = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        return pct is >= 0 and <= 100 ? pct : null;
     }
 
 
@@ -237,7 +270,7 @@ public static class DeviceStatePresenter
                 markers.Add(MarkerFor(zone, index + 1, item));
         }
 
-        var batteryPercent = BatteryPercent(state);
+        var batteryPercent = state.BatteryHealthPercent;
         var batterySummary = batteryPercent is null ? null : BatteryCustomerSummary(batteryPercent.Value);
         var failCount = physical.Count(i => i.Status == "fail");
         var needsValidation = state.Items.Any(i =>
@@ -275,35 +308,13 @@ public static class DeviceStatePresenter
             ReportQrPayload: null);
     }
 
-    private static string CustomerIssueTitle(GroupId group) => L10n.T(group switch
-    {
-        GroupId.Screen => "client.issue.screen.title",
-        GroupId.Battery => "client.issue.battery.title",
-        GroupId.Charging => "client.issue.charging.title",
-        GroupId.Thermal => "client.issue.thermal.title",
-        GroupId.Connectivity => "client.issue.connectivity.title",
-        GroupId.Sim => "client.issue.sim.title",
-        GroupId.CameraAudio => "client.issue.cameraaudio.title",
-        GroupId.Sensors => "client.issue.sensors.title",
-        GroupId.Storage => "client.issue.storage.title",
-        GroupId.Exterior => "client.issue.exterior.title",
-        _ => "client.issue.generic.title",
-    });
+    // O texto do cliente sai da chave que falhou, não do grupo visual:
+    // biometria não é «câmaras e som» e falhas de sistema não são «aquece».
+    private static string CustomerIssueTitle(string key) =>
+        L10n.T(IssueAreas.CustomerTitleKey(IssueAreas.ForKey(key)));
 
-    private static string CustomerIssueSummary(GroupId group) => L10n.T(group switch
-    {
-        GroupId.Screen => "client.issue.screen.summary",
-        GroupId.Battery => "client.issue.battery.summary",
-        GroupId.Charging => "client.issue.charging.summary",
-        GroupId.Thermal => "client.issue.thermal.summary",
-        GroupId.Connectivity => "client.issue.connectivity.summary",
-        GroupId.Sim => "client.issue.sim.summary",
-        GroupId.CameraAudio => "client.issue.cameraaudio.summary",
-        GroupId.Sensors => "client.issue.sensors.summary",
-        GroupId.Storage => "client.issue.storage.summary",
-        GroupId.Exterior => "client.issue.exterior.summary",
-        _ => "client.issue.generic.summary",
-    });
+    private static string CustomerIssueSummary(string key) =>
+        L10n.T(IssueAreas.CustomerSummaryKey(IssueAreas.ForKey(key)));
 
     private static string BatteryCustomerSummary(int percent) => L10n.T(
         percent >= 85 ? "client.battery.good"
@@ -479,30 +490,21 @@ public static class DeviceStatePresenter
         }
     }
 
-    private static string Headline(List<DeviceStateItem> attention, bool provisional)
+    private static string Headline(List<DeviceStateItem> attention, bool provisional, string grade)
     {
         var failures = attention.Where(i => i.Status == "fail").ToList();
         if (failures.Count > 1) return L10n.F("state.summary.failMany", failures.Count);
         if (failures.Count == 1)
         {
-            var key = failures[0].Key;
-            FunctionalTests.TryGroup(key, out var group);
-            var area = L10n.T(group switch
-            {
-                GroupId.Screen => "state.summary.area.screen",
-                GroupId.Battery => "state.summary.area.battery",
-                GroupId.Charging => "state.summary.area.charging",
-                GroupId.Thermal => "state.summary.area.thermal",
-                GroupId.Connectivity => "state.summary.area.connectivity",
-                GroupId.Sim => "state.summary.area.sim",
-                GroupId.CameraAudio => "state.summary.area.cameraaudio",
-                GroupId.Sensors => "state.summary.area.sensors",
-                GroupId.Storage => "state.summary.area.storage",
-                GroupId.Exterior => "state.summary.area.exterior",
-                _ => "state.summary.area.security",
-            });
+            var cause = failures[0].CauseKey ?? failures[0].Key;
+            var area = L10n.T(IssueAreas.HeadlineAreaKey(IssueAreas.ForKey(cause)));
             return L10n.F("state.summary.failOne", area);
         }
+        // Sem falhas, a nota manda no título: um bloqueio gravado como warn
+        // (ativação, gestão remota) é um único «ponto a ver» na contagem,
+        // mas com nota D o «Funciona, mas…» esconde a gravidade de quem
+        // decide a retoma.
+        if (grade == "D") return L10n.T("state.headline.critical");
         if (attention.Count == 1) return L10n.T("state.summary.warnOne");
         if (attention.Count > 1) return L10n.F("state.summary.warnMany", attention.Count);
         return L10n.T(provisional ? "state.headline.provisional" : "state.headline.ok");
@@ -576,13 +578,4 @@ public static class DeviceStatePresenter
         return $"D-{Convert.ToHexString(hash, 0, 2)}-{Convert.ToHexString(hash, 2, 1)}";
     }
 
-    private static int? BatteryPercent(DeviceStatePresentation state)
-    {
-        var battery = state.Items.FirstOrDefault(i => i.Title == GroupTitle(GroupId.Battery));
-        if (battery is null) return null;
-        var match = System.Text.RegularExpressions.Regex.Match(battery.Summary, @"(\d{1,3})\s*%");
-        if (!match.Success) return null;
-        var pct = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-        return pct is >= 0 and <= 100 ? pct : null;
-    }
 }
