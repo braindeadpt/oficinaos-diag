@@ -67,7 +67,7 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.ReadVerifierSettings(), Targeted("shell", "echo V1=$(settings get global package_verifier_enable); echo V2=$(settings get global verifier_verify_adb_installs)"));
         yield return Case(AdbCommands.ReadMaintenanceSettings(), Targeted("shell", "settings get global window_animation_scale; settings get global transition_animation_scale; settings get global animator_duration_scale; settings get global low_power"));
         yield return Case(AdbCommands.LogcatCrash(), Targeted("logcat", "-d", "-b", "crash", "-t", "80"));
-        yield return Case(AdbCommands.ReadDropboxCrashCounts(), Targeted("shell", "dumpsys dropbox 2>/dev/null | grep -oE \"(data_app_crash|data_app_anr|data_app_wtf|system_app_crash|system_server_anr)\" | sort | uniq -c"));
+        yield return Case(AdbCommands.ReadDropboxCrashCounts(), Targeted("shell", "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; echo \"$d\" | grep -oE \"(data_app_crash|data_app_anr|data_app_wtf|system_app_crash|system_server_anr)\" | sort | uniq -c"));
         yield return Case(AdbCommands.CountProcesses(), Targeted("shell", "ps -A 2>/dev/null | wc -l"));
         yield return Case(AdbCommands.ProbeBatteryLive(), Targeted("shell", "for f in current_now voltage_now temp status capacity; do cat /sys/class/power_supply/battery/$f 2>/dev/null || echo _; done"));
         yield return Case(AdbCommands.ProbeThermalZones(), Targeted("shell", "for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type 2>/dev/null):$(cat $z/temp 2>/dev/null); done"));

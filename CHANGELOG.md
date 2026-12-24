@@ -5,6 +5,9 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Leituras Android: a tensão da bateria deixa de mostrar 5000 V, uma bateria cheia já não
+  aparece como porta de carga avariada, e o que não se conseguiu ler (gestão remota,
+  contas, sensores, registo de falhas) fica por confirmar em vez de contar como bom.
 - Assistente IA: a pergunta sobre vender passa a contar com o bloqueio de operadora, o
   sistema modificado e as falhas graves; sem telemóvel ligado, pede para o ligar em vez de
   oferecer testes. Na página da bateria, a pergunta acompanha a falha que lá está.

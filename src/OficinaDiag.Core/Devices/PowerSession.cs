@@ -112,6 +112,9 @@ public sealed class PowerSessionResult
 
 public static class PowerAnalyzer
 {
+    private const string ChargeFullDetail =
+        "bateria cheia ou no limite de carga definido no telemóvel, a porta não foi medida. Repete com menos de 75 %";
+
     /// <summary>
     /// Corrente líquida com sinal: + a carregar, − a descarregar.
     /// Drivers Android sem sinal ficam positivos — o IR pode ficar indeterminado.
@@ -136,6 +139,14 @@ public static class PowerAnalyzer
         // o driver não expõe corrente — a lista vazia é falta de medição,
         // não prova de porta morta. skipped fica neutro no health score.
         var currentExposed = samples.Any(s => s.Phase != 2 && s.Milliamps is not null);
+        // Com a bateria cheia, ou parada no limite de carga que o dono
+        // escolheu (80 % ou 85 %), o telemóvel deixa de puxar corrente e uma
+        // porta boa parecia avariada. No limite de carga só conta se também não
+        // estiver a gastar: com consumo a sério, a carga não está a entrar.
+        var idle = samples.Where(s => s.Phase != 2).ToList();
+        var minPercent = idle.Min(s => s.Percent);
+        var chargeFull = minPercent >= 95;
+        var chargeHeld = minPercent >= 78 && idle.All(s => s.Milliamps is null or <= 30);
         double? realW = null;
         var withW = charging.Where(s => s.Volts is { }).ToList();
         if (withW.Count > 2)
@@ -185,11 +196,21 @@ public static class PowerAnalyzer
                 status = "skipped";
                 detail = "corrente não exposta pelo driver — caminho de carga não medido (não é defeito do aparelho)";
             }
+            else if (chargeFull || chargeHeld)
+            {
+                status = "skipped";
+                detail = ChargeFullDetail;
+            }
             else
             {
                 status = "warn";
                 detail = "não entra carga pela porta — cabo sem dados+power, porta suja ou circuito de carga morto";
             }
+        }
+        else if (chargeFull && (realW ?? 0) < 0.8)
+        {
+            status = "skipped";
+            detail = ChargeFullDetail;
         }
         else if (realW is { } rw)
         {

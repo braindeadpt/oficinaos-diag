@@ -63,13 +63,30 @@ public static class AdbParsing
             CultureInfo.InvariantCulture, out var v) && v is > 0 and <= 100 ? v : null;
     }
 
-    public static bool HasDeviceOwner(string? dump)
+    /// <summary>
+    /// `null` = o texto não é uma resposta do serviço de políticas (vazio,
+    /// acesso recusado): não prova que o aparelho não tem gestão.
+    /// </summary>
+    public static bool? HasDeviceOwner(string? dump)
     {
-        if (dump is null) return false;
+        if (string.IsNullOrWhiteSpace(dump)) return null;
         var type = Regex.Match(dump, @"Device Owner Type:\s*(-?\d+)");
         if (type.Success && TryInt(type.Groups[1].Value, out var t) && t > -1) return true;
         // Dumps antigos não têm "Type": aceita só uma linha com componente real.
-        return Regex.IsMatch(dump, @"Device Owner:\s*\S+/\S+");
+        if (Regex.IsMatch(dump, @"Device Owner:\s*\S+/\S+")) return true;
+        return type.Success || dump.Contains("Device Policy Manager state", StringComparison.OrdinalIgnoreCase)
+            ? false : null;
+    }
+
+    /// <summary>
+    /// Campo numérico do `dumpsys battery`, só no início da linha: procurar
+    /// «voltage:» no meio do texto apanhava «Max charging voltage: 5000000»,
+    /// que vem antes e é do carregador, e dava 5000 V à bateria.
+    /// </summary>
+    public static string? BatteryField(string? dump, string field)
+    {
+        var m = Regex.Match(dump ?? "", $@"^[ \t]*{Regex.Escape(field)}: (\d+)", RegexOptions.Multiline);
+        return m.Success ? m.Groups[1].Value : null;
     }
 
     /// <summary>`present: false` = equipamento sem bateria acessível (bancada).</summary>
