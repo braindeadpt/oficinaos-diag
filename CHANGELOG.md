@@ -150,3 +150,5 @@ Versões seguem o tag `v*` do release.
 - Limpar a cache de aplicações escolhidas passa a exigir Android 13 ou superior. Antes disso
   o Android ignora a opção «só cache» e apagaria todos os dados da aplicação; o Diag deixa
   de propor a ação e o próprio telemóvel recusa o comando.
+- Os Samsung em modo Download passam a ser reconhecidos nos computadores com o driver
+  oficial da Samsung instalado.
