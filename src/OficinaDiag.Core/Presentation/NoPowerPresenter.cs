@@ -8,6 +8,8 @@ namespace OficinaDiag.Presentation;
 internal sealed record NoPowerFinding(string Glyph, string Title, string Body, IReadOnlyList<string> Steps, string? Guide);
 
 /// <summary>Como entrar e sair de um modo, e o que o computador ouve entretanto.</summary>
+/// <param name="Exit">Uma linha por família de modelos, não passos seguidos.</param>
+/// <param name="Care">Vazio quando o cuidado era só para a entrada e o telemóvel já entrou.</param>
 internal sealed record ModeGuide(string Title, string Purpose, IReadOnlyList<string> Enter, IReadOnlyList<string> Exit,
     string Care, bool Confirmed, string Status);
 
@@ -17,6 +19,8 @@ internal static class NoPowerPresenter
 
     // Sem botões garantidos e só úteis com ferramentas de bancada.
     private static readonly string[] Bench = ["edl", "brom"];
+
+    private static readonly string[] CareOnlyToEnter = ["odin", "edl", "brom"];
 
     internal static IReadOnlyList<string> Guides(bool technician) => technician ? [.. Everyone, .. Bench] : Everyone;
 
@@ -52,7 +56,7 @@ internal static class NoPowerPresenter
             : heard.Signal == CableSignal.Unreadable ? L10n.T("nopower.guide.unreadable")
             : L10n.T("nopower.guide.waiting");
         return new(ModeName(mode), L10n.T(key + ".purpose"), Lines(key + ".enter"), Lines(key + ".exit"),
-            L10n.T(key + ".care"), confirmed, status);
+            confirmed && CareOnlyToEnter.Contains(mode) ? "" : L10n.T(key + ".care"), confirmed, status);
     }
 
     /// <summary>Um passo por linha; sem chave, não há passos (T devolve a própria chave).</summary>

@@ -157,8 +157,8 @@ public partial class NoPowerView : UserControl
         FillSteps(StepsList, guide.Confirmed ? [] : guide.Enter);
         ExitPanel.Visibility = Visibility.Visible;
         ExitTitle.Text = L10n.T("nopower.guide.exit");
-        FillSteps(ExitList, guide.Exit);
-        CareCard.Visibility = Visibility.Visible;
+        FillSteps(ExitList, guide.Exit, numbered: false);
+        CareCard.Visibility = Show(guide.Care.Length > 0);
         CareText.Text = guide.Care;
         GuidesPanel.Visibility = Visibility.Collapsed;
     }
@@ -178,13 +178,13 @@ public partial class NoPowerView : UserControl
         }
     }
 
-    private static void FillSteps(Panel list, IReadOnlyList<string> steps)
+    private static void FillSteps(Panel list, IReadOnlyList<string> steps, bool numbered = true)
     {
         list.Children.Clear();
         for (var i = 0; i < steps.Count; i++)
         {
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            if (steps.Count > 1)
+            if (numbered)
             {
                 var number = new TextBlock { Text = $"{i + 1}.", Width = 24, FontSize = 14, LineHeight = 21, FontWeight = FontWeights.Bold };
                 number.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");

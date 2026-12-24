@@ -134,6 +134,15 @@ public sealed class CableListenerTests
     }
 
     [Fact]
+    public void CuidadoDeEntrarDesapareceQuandoJaEntrou()
+    {
+        Assert.NotEmpty(NoPowerPresenter.Guide("odin", new(CableSignal.Silent)).Care);
+        Assert.Empty(NoPowerPresenter.Guide("odin", new(CableSignal.Mode, "odin")).Care);
+        // Restaurar apaga tudo: continua a interessar dentro do modo.
+        Assert.NotEmpty(NoPowerPresenter.Guide("dfu", new(CableSignal.Mode, "dfu")).Care);
+    }
+
+    [Fact]
     public void ModosDeBancadaSoNoPerfilTecnico()
     {
         Assert.DoesNotContain("edl", NoPowerPresenter.Guides(technician: false));

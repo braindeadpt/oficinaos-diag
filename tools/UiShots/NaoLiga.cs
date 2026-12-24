@@ -40,6 +40,8 @@ internal static partial class Program
                 {
                     var inicio = (HomeView)w.FindName("HomeScreen");
                     var pagina = (NoPowerView)inicio.FindName("NoPowerPanel");
+                    // O rato da máquina não pode realçar botões nas imagens.
+                    pagina.IsHitTestVisible = false;
                     var leituras = 0;
                     // A primeira leitura é o computador sem o telemóvel; só depois ele aparece.
                     pagina.Source = () => Interlocked.Increment(ref leituras) == 1 || novo is null ? [] : [novo];
