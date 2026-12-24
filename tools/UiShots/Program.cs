@@ -643,6 +643,7 @@ internal static partial class Program
             CapturasReceitas(destino, tema);
             CapturasCorujaInstall(destino, tema);
             CapturasUx6(destino, tema, relatorio, historicoDgux3, entregaAtual);
+            CapturasNaoLiga(destino, tema);
             // ecrã curto: força o scroll das Opções (o que o SizeToContent escondia)
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}-curta.png"), 420, 560, LimitarScroll);

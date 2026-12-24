@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using OficinaDiag.Components;
+using OficinaDiag.Devices;
 using OficinaDiag.Presentation;
 
 namespace OficinaDiag.Views;
@@ -35,6 +36,8 @@ public partial class HomeView : UserControl
             ApplyResponsiveLayout();
         };
         Unloaded += (_, _) => L10n.Changed -= ApplyStrings;
+        NoPowerPanel.CloseRequested += (_, _) => CloseNoPower();
+        NoPowerPanel.Changed += (_, _) => PaintDevice();
     }
 
     public event EventHandler? TodayRequested;
@@ -79,6 +82,8 @@ public partial class HomeView : UserControl
             Grid.SetColumn(PhonePanel, 0);
             Grid.SetRow(InstructionsPanel, 1);
             Grid.SetColumn(InstructionsPanel, 0);
+            Grid.SetRow(NoPowerPanel, 1);
+            Grid.SetColumn(NoPowerPanel, 0);
             PhonePanel.Margin = new Thickness(0, 0, 0, 28);
             InstructionsPanel.Margin = new Thickness(0);
 
@@ -105,6 +110,8 @@ public partial class HomeView : UserControl
             Grid.SetColumn(PhonePanel, 0);
             Grid.SetRow(InstructionsPanel, 0);
             Grid.SetColumn(InstructionsPanel, 2);
+            Grid.SetRow(NoPowerPanel, 0);
+            Grid.SetColumn(NoPowerPanel, 2);
             PhonePanel.Margin = new Thickness(0);
             InstructionsPanel.Margin = new Thickness(0);
 
@@ -133,6 +140,7 @@ public partial class HomeView : UserControl
         IphoneTab.Content = L10n.T("home.tab.iphone");
         HowToButton.Content = L10n.T("home.howto");
         TroubleButton.Content = L10n.T("home.trouble");
+        NoPowerButton.Content = L10n.T("home.nopower");
         TroubleTitle.Text = L10n.T("home.trouble.title");
         TroubleBody.Text = L10n.T("home.trouble.body");
         HowToTitle.Text = L10n.T("home.howto.title");
@@ -143,6 +151,7 @@ public partial class HomeView : UserControl
         AutomationProperties.SetName(IphoneTab, L10n.T("home.tab.iphone"));
         AutomationProperties.SetName(HowToButton, L10n.T("home.howto"));
         AutomationProperties.SetName(TroubleButton, L10n.T("home.trouble"));
+        AutomationProperties.SetName(NoPowerButton, L10n.T("home.nopower"));
         AutomationProperties.SetName(ScanButton, L10n.T("home.scan.action"));
         AutomationProperties.SetName(ToolProgress, L10n.T("home.tools.preparing"));
         AutomationProperties.SetName(CancelOperationButton, L10n.T("busy.cancel"));
@@ -151,7 +160,7 @@ public partial class HomeView : UserControl
 
     private void ApplyPlatformSteps()
     {
-        PreviewPhone.DeviceFamily = _iphone ? "iphone" : "holepunch";
+        if (!NoPowerOpen) PreviewPhone.DeviceFamily = _iphone ? "iphone" : "holepunch";
         var prefix = _iphone ? "home.step.iphone." : "home.step.android.";
         Step1Text.Text = L10n.T(prefix + "1");
         Step2Text.Text = L10n.T(prefix + "2");
@@ -221,8 +230,9 @@ public partial class HomeView : UserControl
     }
 
     /// <summary>O aparelho ligado, quando existe — o desenho deixa de ser um placeholder mudo.</summary>
-    public void SetDevice(string? label, bool canScan)
+    public void SetDevice(string? label, bool canScan, string? state = null)
     {
+        NoPowerPanel.DetectedState = state;
         _deviceLabel = string.IsNullOrWhiteSpace(label) ? null : label;
         _deviceCanScan = canScan;
         PaintDevice();
@@ -230,6 +240,12 @@ public partial class HomeView : UserControl
 
     private void PaintDevice()
     {
+        if (NoPowerOpen)
+        {
+            PaintNoPower();
+            return;
+        }
+        PreviewPhone.DeviceFamily = _iphone ? "iphone" : "holepunch";
         var scan = _scanSnapshot;
         var connected = _operationRunning || scan is not null || _deviceLabel is not null;
         // Erro ou silêncio prolongado: a luz e as ondas param, e vê-se logo.
@@ -279,6 +295,7 @@ public partial class HomeView : UserControl
     public void ShowScanProgress(ScanProgressSnapshot snapshot)
     {
         _scanSnapshot = snapshot;
+        CloseNoPower();
         PlatformTabs.Visibility = Visibility.Collapsed;
         TitleText.Visibility = Visibility.Collapsed;
         SubtitleText.Visibility = Visibility.Collapsed;
@@ -288,6 +305,7 @@ public partial class HomeView : UserControl
         StepsPanel.Visibility = Visibility.Collapsed;
         HowToButton.Visibility = Visibility.Collapsed;
         TroubleButton.Visibility = Visibility.Collapsed;
+        NoPowerButton.Visibility = Visibility.Collapsed;
         HowToPanel.Visibility = Visibility.Collapsed;
         TroublePanel.Visibility = Visibility.Collapsed;
         ScanPanel.Visibility = Visibility.Visible;
@@ -320,6 +338,7 @@ public partial class HomeView : UserControl
         StepsPanel.Visibility = Visibility.Visible;
         HowToButton.Visibility = Visibility.Visible;
         TroubleButton.Visibility = Visibility.Visible;
+        NoPowerButton.Visibility = Visibility.Visible;
         PaintDevice();
     }
 
@@ -494,6 +513,42 @@ public partial class HomeView : UserControl
         var abrir = TroublePanel.Visibility != Visibility.Visible;
         TroublePanel.Visibility = abrir ? Visibility.Visible : Visibility.Collapsed;
         if (abrir) HowToPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private bool NoPowerOpen => NoPowerPanel.Visibility == Visibility.Visible;
+
+    private void NoPower_Click(object sender, RoutedEventArgs e) => OpenNoPower();
+
+    /// <summary>Página «O telemóvel não liga», no lugar das instruções e ao lado do mesmo desenho.</summary>
+    internal void OpenNoPower()
+    {
+        InstructionsPanel.Visibility = Visibility.Collapsed;
+        NoPowerPanel.Visibility = Visibility.Visible;
+        NoPowerPanel.Start();
+        ContentScroll.ScrollToTop();
+    }
+
+    private void CloseNoPower()
+    {
+        if (!NoPowerOpen) return;
+        NoPowerPanel.Visibility = Visibility.Collapsed;
+        InstructionsPanel.Visibility = Visibility.Visible;
+        PaintDevice();
+        ContentScroll.ScrollToTop();
+    }
+
+    /// <summary>O perfil Técnico vê também os modos de bancada.</summary>
+    internal void SetTechnician(bool technician) => NoPowerPanel.SetTechnician(technician);
+
+    /// <summary>A ficha só encaixa quando o computador ouviu alguma coisa; o ecrã só acorda se o telemóvel respondeu.</summary>
+    private void PaintNoPower()
+    {
+        var heard = NoPowerPanel.Heard;
+        PreviewPhone.DeviceFamily = NoPowerPanel.IphoneGuide || (heard.Mode is { } heardMode && NoPowerPresenter.IsIphone(heardMode)) ? "iphone" : "holepunch";
+        Cable.SetReading(false);
+        Cable.SetConnected(heard.Signal is CableSignal.Fault or CableSignal.Mode or CableSignal.Phone or CableSignal.Other);
+        PreviewPhone.ShowConnection(heard.Signal is CableSignal.Mode or CableSignal.Phone, false, false,
+            heard.Mode is { } mode ? NoPowerPresenter.ModeName(mode) : L10n.T("nopower.phone"));
     }
 
     private void Today_Click(object sender, RoutedEventArgs e) =>

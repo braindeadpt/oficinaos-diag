@@ -508,6 +508,7 @@ public partial class MainWindow : Window
     private void UpdateRedesignReport()
     {
         UpdateSessionBar();
+        HomeScreen.SetTechnician(_profile == UserProfile.Tecnico);
         RedesignNav.SetPersonal(_profile == UserProfile.Particular);
         RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
         RedesignHeader.ShowClientAvailable = _report is not null && _profile != UserProfile.Particular;
@@ -584,7 +585,7 @@ public partial class MainWindow : Window
         // mesma chamada depois do EndBusy que o traz de volta. Com a guarda
         // «só sem relatório» o botão de scan do Início morria no primeiro
         // scan e nunca mais aparecia.
-        HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy);
+        HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy, _current?.State);
         // Sem aparelho ligado a repetição fica disponível: o «Repetir
         // diagnóstico» trata ele próprio do caso «nada ligado» — escondê-lo
         // aqui punha o relatório aberto sem saída quando o operador tirava

@@ -1,6 +1,7 @@
 <UserControl x:Class="OficinaDiag.Views.HomeView" SizeChanged="Home_SizeChanged"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:components="clr-namespace:OficinaDiag.Components"
+             xmlns:views="clr-namespace:OficinaDiag.Views"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
         <Style x:Key="HomeTab" TargetType="Button">
@@ -202,7 +203,10 @@
                                    TextWrapping="Wrap" Foreground="{DynamicResource BodyDimBrush}"/>
                     </StackPanel>
                 </Border>
+                <Button x:Name="NoPowerButton" Style="{StaticResource HomeLink}" Click="NoPower_Click"/>
             </StackPanel>
+
+            <views:NoPowerView x:Name="NoPowerPanel" Grid.Column="2" VerticalAlignment="Center" MaxWidth="590" Visibility="Collapsed"/>
         </Grid>
         </ScrollViewer>
 

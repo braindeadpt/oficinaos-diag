@@ -5,6 +5,11 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- «O telemóvel não liga», no Início: o programa ouve o cabo e diz se o computador vê o
+  telemóvel, se ele falha a identificar-se, se liga e desliga sozinho ou em que modo de
+  serviço está. Traz guias para entrar e sair dos modos Samsung Download, iPhone em
+  recuperação e em DFU e Android em Fastboot, e no perfil Técnico também Qualcomm EDL e
+  MediaTek. Confirma quando o telemóvel entrou no modo. Não envia nada ao telemóvel.
 - Bateria Android: a capacidade aprendida deixa de ser o valor de fábrica, um contador de
   ciclos a zero já não passa por bateria nova, e o «sem avaria» do Android deixa de valer
   100 pontos. As falhas de sistema são contadas em mais aparelhos.
