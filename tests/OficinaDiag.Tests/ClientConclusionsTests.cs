@@ -160,6 +160,23 @@ public sealed class ClientConclusionsTests
         Assert.Equal(
             L10n.F("state.summary.failOne", L10n.T("state.summary.area.security")),
             stateSec.Headline);
+
+        // Áreas finas nas chaves de calor e de consumo — o grupo visual é
+        // grosso demais para dizer a causa certa ao cliente.
+        AssertClienteTitle("battery.temp", "client.issue.thermal.title", "41.8 °C");
+        AssertClienteTitle("battery.temperature", "client.issue.thermal.title", "40.5°C");
+        AssertClienteTitle("power.temp", "client.issue.thermal.title", "43.1 °C");
+        AssertClienteTitle("power.thermal", "client.issue.thermal.title", "célula +5.2 °C, SoC +1.1 °C");
+        AssertClienteTitle("perf.battery", "client.issue.battery.title", "−4.5% em 2.0 min de stress");
+        AssertClienteTitle("perf.current", "client.issue.battery.title", "≈912 mA médios");
+
+        static void AssertClienteTitle(string key, string tituloEsperado, string valor)
+        {
+            var rel = RelatorioBase();
+            rel.Set(key, "warn", valor, "leitura fictícia de bancada");
+            var item = Assert.Single(DeviceStatePresenter.Build(rel).Items, i => i.Key == key);
+            Assert.Equal(L10n.T(tituloEsperado), item.CustomerTitle);
+        }
     }
 
     // ── ponto 6: nota «—» grava skipped, não pass ──

@@ -24,11 +24,11 @@ public static class IssueAreas
         "test.screen" or "test.touch" or "test.edges" or "test.touchrate"
             or "test.brightness" or "sensor.multitouch" or "checklist.screen_visual"
             or "display" or "screen.specs" => IssueArea.Screen,
-        "power.resistance" => IssueArea.Battery,
-        "power.charge" or "power.temp" or "power.thermal" or "usb.stability"
+        "power.resistance" or "perf.battery" or "perf.current" => IssueArea.Battery,
+        "power.charge" or "usb.stability"
             or "perf.usb" or "checklist.charge_port" => IssueArea.Charging,
-        "perf.thermal" or "perf.throttle" or "perf.battery" or "perf.current"
-            or "logs.thermal" => IssueArea.Thermal,
+        "perf.thermal" or "perf.throttle" or "logs.thermal" or "battery.temp"
+            or "battery.temperature" or "power.temp" or "power.thermal" => IssueArea.Thermal,
         "test.gpu" => IssueArea.Graphics,
         "logs.panics" or "logs.crashes" => IssueArea.System,
         "device.wifi" or "device.bluetooth" => IssueArea.Connectivity,
