@@ -514,6 +514,7 @@ public partial class MainWindow : Window
         if (_report is null)
         {
             _statePresentation = null;
+            RedesignNav.DeviceReading = "";
             SyncAssistantContext();
             SyncRedesignConnection();
             HomeScreen.Visibility = Visibility.Visible;

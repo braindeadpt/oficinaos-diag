@@ -71,10 +71,11 @@ public sealed partial class ComparePanel : UserControl
     private static string Reading(DeviceReport report, string key, CheckResult check)
     {
         var state = L10n.T($"status.{check.Status}");
-        var value = key == "health.score" ? check.Value : DeviceAreasPresenter.ValueOf(report, key);
+        var score = key.StartsWith("health.", StringComparison.Ordinal);
+        var value = score ? check.Value : DeviceAreasPresenter.ValueOf(report, key);
         if (string.IsNullOrWhiteSpace(value)) return state;
         value = DeviceValueText.Sentence(DeviceValueText.ForScreen(value) ?? "");
-        return check.Status is "warn" or "fail" && key != "health.score" ? $"{value}, {state}" : value;
+        return check.Status is "warn" or "fail" && !score ? $"{value}, {state}" : value;
     }
 
     private void ScanList_Changed(object sender, SelectionChangedEventArgs e)
@@ -99,8 +100,8 @@ public sealed partial class ComparePanel : UserControl
 
         var rows = new List<DiffRow>();
         foreach (var key in _current.Results.Keys.Union(past.Results.Keys)
-                     // só o que as páginas do diagnóstico mostram, mais a pontuação geral
-                     .Where(k => k == "health.score" || DeviceAreasPresenter.AreaOf(k) is not null)
+                     // só o que as páginas do diagnóstico mostram, mais as pontuações
+                     .Where(k => k.StartsWith("health.", StringComparison.Ordinal) || DeviceAreasPresenter.AreaOf(k) is not null)
                      .OrderBy(k => k))
         {
             var hasOld = past.Results.TryGetValue(key, out var old);

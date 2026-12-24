@@ -868,9 +868,15 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         foreach (var d in report.Deltas)
         {
             var none = L10n.T("common.nodata");
-            var values = L10n.F("recipe.end.delta",
-                DeviceValueText.ForScreen(d.Before) ?? none, DeviceValueText.ForScreen(d.After) ?? none);
-            EndDeltaLines.Add($"{d.LabelPt}: {values}" +
+            // O relatório guarda «ligado/desligado» em português.
+            string? Shown(string? value) => value switch
+            {
+                "ligado" => L10n.T("maint.delta.on"),
+                "desligado" => L10n.T("maint.delta.off"),
+                _ => DeviceValueText.ForScreen(value),
+            };
+            var values = L10n.F("recipe.end.delta", Shown(d.Before) ?? none, Shown(d.After) ?? none);
+            EndDeltaLines.Add($"{L10n.T("maint.delta." + d.Key)}: {values}" +
                 (d.Delta is null ? "" : $" ({DeviceValueText.ForScreen(d.Delta)}{DirectionSuffix(d)})"));
         }
         OnChanged(nameof(HasEndDeltas));

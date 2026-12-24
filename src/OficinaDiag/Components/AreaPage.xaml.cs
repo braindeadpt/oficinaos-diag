@@ -62,17 +62,6 @@ public partial class AreaPage : UserControl
     public event EventHandler<DeviceAreaView>? TestRequested;
     public event EventHandler<AssistantTopic>? AssistantRequested;
 
-    public static AssistantTopic? TopicFor(DeviceArea area) => area switch
-    {
-        DeviceArea.Battery => AssistantTopic.BatteryDrain,
-        DeviceArea.Thermal => AssistantTopic.Hot,
-        DeviceArea.Storage or DeviceArea.Performance => AssistantTopic.Slow,
-        DeviceArea.Screen => AssistantTopic.Screen,
-        DeviceArea.Network => AssistantTopic.Network,
-        DeviceArea.Security => AssistantTopic.Selling,
-        _ => null,
-    };
-
     /// <param name="technician">Mostra o nome técnico de cada leitura, para comparar com o registo.</param>
     /// <param name="canTest">O aparelho do relatório está ligado, ou o teste não precisa dele.</param>
     public void SetArea(DeviceAreaView area, bool technician, bool canTest)
@@ -88,9 +77,9 @@ public partial class AreaPage : UserControl
         ExplanationText.Visibility = area.Explanation.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         AssistantButton.Content = L10n.T("area.ask");
-        AssistantButton.Visibility = area.Status is "warn" or "fail" && TopicFor(area.Area) is not null
+        AssistantButton.Visibility = area.Status is "warn" or "fail" && AssistantGuide.TopicFor(area) is not null
             ? Visibility.Visible : Visibility.Collapsed;
-        TestButton.Content = L10n.T(area.Area == DeviceArea.Exterior ? "area.inspect" : "status.testnow");
+        TestButton.Content = L10n.T(area.NeedsInspection ? "area.inspect" : "status.testnow");
         TestButton.Visibility = area.CanTest && canTest ? Visibility.Visible : Visibility.Collapsed;
         Actions.Visibility = AssistantButton.Visibility == Visibility.Visible || TestButton.Visibility == Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
@@ -173,6 +162,6 @@ public partial class AreaPage : UserControl
 
     private void Assistant_Click(object sender, RoutedEventArgs e)
     {
-        if (_area is not null && TopicFor(_area.Area) is { } topic) AssistantRequested?.Invoke(this, topic);
+        if (_area is not null && AssistantGuide.TopicFor(_area) is { } topic) AssistantRequested?.Invoke(this, topic);
     }
 }

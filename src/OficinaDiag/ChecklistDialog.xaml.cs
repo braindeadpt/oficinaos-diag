@@ -52,7 +52,7 @@ public sealed partial class ChecklistDialog : Window
 
         var label = new TextBlock
         {
-            Text = L10n.Current == "en" ? item.LabelEn : item.LabelPt,
+            Text = L10n.T("chk.item." + item.Key["checklist.".Length..]),
             Foreground = (Brush)Application.Current.FindResource("TextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             FontSize = 13,
@@ -153,7 +153,7 @@ public sealed partial class ChecklistDialog : Window
         // A escrita no relatório vive no Core, com testes: era aqui que o
         // checklist ficava a zero linhas quando a marca nunca pegava.
         ChecklistMarks.Apply(_report, _state,
-            item => L10n.Current == "en" ? item.LabelEn : item.LabelPt);
+            item => L10n.T("chk.item." + item.Key["checklist.".Length..]));
         var notes = NotesBox.Text.Trim();
         // MaxLength trava a escrita, mas notas antigas (histórico) podem vir maiores.
         if (!Cloud.IntakeRules.NotesWithinLimit(notes))

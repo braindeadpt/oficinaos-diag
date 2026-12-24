@@ -128,6 +128,56 @@ public sealed class AssistantGuideTests
         Assert.Equal(AssistantAction.RunTests, answer.Proposal!.Action);
     }
 
+    [Theory]
+    [InlineData("android", "device.sim", "fail", "NETWORK_LOCKED", true)]
+    [InlineData("android", "device.sim", "warn", "PIN_REQUIRED", false)]
+    [InlineData("ios", "device.sim", "warn", "NetworkLocked", true)]
+    [InlineData("android", "security.root", "warn", "sim", true)]
+    [InlineData("android", "security.bootloader", "warn", "unlocked", true)]
+    [InlineData("android", "logs.panics", "warn", "3", true)]
+    public void VenderNaoDizProntoComBloqueiosOuFalhasGraves(string platform, string key, string status, string value, bool blocked)
+    {
+        L10n.Set("pt");
+        var r = new DeviceReport { Platform = platform };
+        r.Set("test.touch", "pass", "ok");
+        r.Set("test.screen", "pass", "ok");
+        r.Set("checklist.frame", "pass", "ok");
+        r.Set(key, status, value);
+
+        var answer = AssistantGuide.Answer(AssistantTopic.Selling, r, canApply: true);
+
+        Assert.Equal(blocked, answer.Text != L10n.T("assistant.answer.selling.ready"));
+        Assert.Equal(blocked ? 1 : 0, answer.Evidence.Count);
+    }
+
+    [Fact]
+    public void SemTelemovelLigadoNaoOfereceComecarOsTestes()
+    {
+        L10n.Set("pt");
+        var r = new DeviceReport { Platform = "android" };
+
+        var offline = AssistantGuide.Answer(AssistantTopic.Screen, r, canApply: false, canTest: false).Proposal!;
+
+        Assert.Equal("", offline.ButtonText);
+        Assert.Equal(L10n.T("assistant.action.runtests.connect.explain"), offline.Explanation);
+        Assert.NotEqual("", AssistantGuide.Answer(AssistantTopic.Screen, r, canApply: false).Proposal!.ButtonText);
+    }
+
+    [Theory]
+    [InlineData("checklist.charge_port", AssistantTopic.Charging)]
+    [InlineData("power.charge", AssistantTopic.Charging)]
+    [InlineData("battery.capacity", AssistantTopic.BatteryDrain)]
+    public void AreaBateriaPerguntaPelaFalhaQueMostra(string key, AssistantTopic expected)
+    {
+        var r = new DeviceReport { Platform = "android" };
+        r.Set("battery.health", "pass", "Good");
+        r.Set(key, "fail", "62%");
+
+        var area = DeviceAreasPresenter.Build(r, DeviceStatePresenter.Build(r)).Single(a => a.Area == DeviceArea.Battery);
+
+        Assert.Equal(expected, AssistantGuide.TopicFor(area));
+    }
+
     [Fact]
     public void SugereNoMaximoTresTemasComOsProvaveisPrimeiro()
     {

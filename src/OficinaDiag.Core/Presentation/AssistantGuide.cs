@@ -84,8 +84,30 @@ public static class AssistantGuide
         return Regex.Replace(result.ToString(), @"\s+", " ").Trim();
     }
 
-    /// <summary>canApply: aparelho ligado e Android. Sem ele nunca propõe OpenResolver.</summary>
-    public static AssistantAnswer Answer(AssistantTopic topic, DeviceReport report, bool canApply)
+    /// <summary>A queixa que corresponde ao problema da área. null quando nenhuma serve.</summary>
+    public static AssistantTopic? TopicFor(DeviceAreaView area) => area.Area switch
+    {
+        DeviceArea.Battery => area.Readings
+            .Where(r => r.Status is "warn" or "fail")
+            .OrderByDescending(r => DeviceAreasPresenter.Rank(r.Status))
+            .Select(r => r.Key).FirstOrDefault() is { } worst && ChargingKeys.Contains(worst)
+                ? AssistantTopic.Charging : AssistantTopic.BatteryDrain,
+        DeviceArea.Thermal => AssistantTopic.Hot,
+        DeviceArea.Storage or DeviceArea.Performance => AssistantTopic.Slow,
+        DeviceArea.Screen => AssistantTopic.Screen,
+        DeviceArea.Network => AssistantTopic.Network,
+        DeviceArea.Security => AssistantTopic.Selling,
+        _ => null,
+    };
+
+    private static readonly string[] ChargingKeys =
+        ["power.charge", "usb.stability", "perf.usb", "checklist.charge_port"];
+
+    /// <summary>
+    /// canApply: aparelho ligado e Android. Sem ele nunca propõe OpenResolver.
+    /// canTest: o aparelho do relatório está ligado. Sem ele pede para o ligar.
+    /// </summary>
+    public static AssistantAnswer Answer(AssistantTopic topic, DeviceReport report, bool canApply, bool canTest = true)
     {
         var found = Evidence(topic, report)
             .OrderByDescending(e => e.Weight)
@@ -94,10 +116,10 @@ public static class AssistantGuide
         var text = found.Count > 0
             ? L10n.T($"assistant.answer.{Slug(topic)}")
             : L10n.T(topic == AssistantTopic.Selling ? "assistant.answer.selling.ready" : "assistant.answer.unknown");
-        return new AssistantAnswer(text, found, Propose(topic, report, canApply, found.Count > 0));
+        return new AssistantAnswer(text, found, Propose(topic, report, canApply, canTest, found.Count > 0));
     }
 
-    private static AssistantProposal? Propose(AssistantTopic topic, DeviceReport report, bool canApply, bool hasEvidence)
+    private static AssistantProposal? Propose(AssistantTopic topic, DeviceReport report, bool canApply, bool canTest, bool hasEvidence)
     {
         var plan = ResolutionPlanner.Build(report);
         bool Software(params string[] findings) =>
@@ -127,6 +149,9 @@ public static class AssistantGuide
         };
         if (action is not { } chosen) return null;
         var slug = chosen.ToString().ToLowerInvariant();
+        if (chosen == AssistantAction.RunTests && !canTest)
+            return new AssistantProposal(chosen, L10n.T("assistant.action.savereport.connect.title"),
+                L10n.T("assistant.action.runtests.connect.explain"), "");
         // Há passos que ajudam, mas só com o aparelho ligado: diz-se isso em vez
         // de apresentar o relatório como se resolvesse a queixa.
         var needsPhone = chosen == AssistantAction.SaveReport && !canApply
@@ -201,7 +226,7 @@ public static class AssistantGuide
                 Battery();
                 break;
             case AssistantTopic.Charging:
-                Bad("power.charge", "usb.stability", "perf.usb", "checklist.charge_port");
+                Bad(ChargingKeys);
                 break;
             case AssistantTopic.Screen:
                 Bad("test.screen", "test.touch", "test.edges", "test.touchrate", "sensor.multitouch",
@@ -211,7 +236,14 @@ public static class AssistantGuide
                 Bad("device.sim", "device.wifi", "device.bluetooth", "checklist.sim_tray");
                 break;
             case AssistantTopic.Selling:
-                Bad("security.accounts", "security.mdm", "device.activation", "security.warranty");
+                Bad("security.accounts", "security.mdm", "device.activation", "security.warranty",
+                    "security.root", "security.bootloader", "security.oemunlock", "logs.panics");
+                // No Android, warn é o PIN do cartão do cliente. O iPhone não distingue
+                // o PIN do bloqueio de operadora: falta confirmar.
+                if (report.Results.TryGetValue("device.sim", out var sim)
+                    && (sim.Status == "fail" || sim.Status == "warn"
+                        && report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase)))
+                    Cite("device.sim");
                 // Sem leitura de contas ou do Encontrar iPhone, falta confirmar.
                 foreach (var key in new[] { "security.accounts", "security.findmy" })
                     if (report.Results.TryGetValue(key, out var c) && c.Status == "skipped")

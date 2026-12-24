@@ -62,7 +62,7 @@ public partial class MainWindow
                 break;
             case AssistantAction.RunTests:
                 if (CanUseDevice) Test_Click(TestButton, new RoutedEventArgs());
-                else NotifyUser(L10n.T("log.test.mismatch"));
+                else NotifyUser(L10n.T(_current is null ? "assistant.action.runtests.connect.explain" : "log.test.mismatch"));
                 break;
             case AssistantAction.InspectExterior:
                 ShowZoneChecklist();
@@ -96,6 +96,7 @@ public partial class MainWindow
     {
         var canApply = CanUseDevice && _current?.Kind == DeviceKind.Android;
         AssistantScreen.SetContext(_report, _report is null ? null : _statePresentation, canApply,
+            MatchesReport && _current?.State == "ready",
             _profile == UserProfile.Particular);
         LayoutAssistant();
     }

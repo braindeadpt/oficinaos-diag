@@ -5,6 +5,12 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Assistente IA: a pergunta sobre vender passa a contar com o bloqueio de operadora, o
+  sistema modificado e as falhas graves; sem telemóvel ligado, pede para o ligar em vez de
+  oferecer testes. Na página da bateria, a pergunta acompanha a falha que lá está.
+- O que se vê a olho abre a inspeção, em qualquer área. A comparação volta a mostrar as
+  pontuações por categoria, e mais textos ficam traduzidos em inglês, espanhol e francês.
+- Terminar a sessão limpa também a carga e a temperatura do telemóvel anterior.
 - Em português, o programa e as páginas de teste do telemóvel passam a tratar por «tu».
 - O diagnóstico cabe no ecrã sem rolar, dos portáteis de 1366x768 aos monitores de
   2560x1440: em ecrãs baixos as linhas juntam-se, as medições passam para baixo do

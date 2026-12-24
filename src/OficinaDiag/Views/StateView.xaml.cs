@@ -32,7 +32,7 @@ public partial class StateView : UserControl
         AreaDetail.AssistantRequested += (_, topic) => AssistantRequested?.Invoke(this, topic);
         AreaDetail.TestRequested += (_, area) =>
         {
-            if (area.Area == DeviceArea.Exterior) ChecklistRequested?.Invoke(this, EventArgs.Empty);
+            if (area.NeedsInspection) ChecklistRequested?.Invoke(this, EventArgs.Empty);
             else TestRequested?.Invoke(this, new StatusRowData(area.Status, area.Title, area.Summary));
         };
         LogDetails.Opened += (_, _) => LogRefreshRequested?.Invoke(this, EventArgs.Empty);
@@ -125,7 +125,7 @@ public partial class StateView : UserControl
         var area = _areas.FirstOrDefault(a => a.Area == _selected);
         // A inspeção física não precisa do cabo; os testes no telemóvel, sim.
         if (area is not null)
-            AreaDetail.SetArea(area, _technician, area.Area == DeviceArea.Exterior ? _editable : _connected);
+            AreaDetail.SetArea(area, _technician, area.NeedsInspection ? _editable : _connected);
         AreaDetail.Visibility = area is null ? Visibility.Collapsed : Visibility.Visible;
         SummaryPanel.Visibility = area is null ? Visibility.Visible : Visibility.Collapsed;
     }

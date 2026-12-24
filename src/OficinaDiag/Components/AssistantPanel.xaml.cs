@@ -23,6 +23,7 @@ public partial class AssistantPanel : UserControl
     private DeviceStatePresentation? _state;
     private string? _reportId;
     private bool _canApply;
+    private bool _canTest;
     private bool _personal;
 
     public AssistantPanel()
@@ -49,7 +50,7 @@ public partial class AssistantPanel : UserControl
         set => CloseButton.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    public void SetContext(DeviceReport? report, DeviceStatePresentation? state, bool canApply, bool personal)
+    public void SetContext(DeviceReport? report, DeviceStatePresentation? state, bool canApply, bool canTest, bool personal)
     {
         // Outro telemóvel é outra conversa: uma resposta antiga ficava a falar
         // das medições do aparelho anterior.
@@ -63,6 +64,7 @@ public partial class AssistantPanel : UserControl
         _report = report;
         _state = state;
         _canApply = canApply;
+        _canTest = canTest;
         _personal = personal;
         Render();
     }
@@ -182,7 +184,7 @@ public partial class AssistantPanel : UserControl
     {
         var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         if (_report is null) return panel;
-        var answer = AssistantGuide.Answer(topic, _report, _canApply);
+        var answer = AssistantGuide.Answer(topic, _report, _canApply, _canTest);
         panel.Children.Add(Text(answer.Text, 14, "FgBrush"));
 
         if (answer.Evidence.Count > 0)
@@ -228,7 +230,7 @@ public partial class AssistantPanel : UserControl
             body.Children.Add(Text(proposal.Explanation, 14, "BodyDimBrush", margin: new Thickness(0, 4, 0, 0)));
         var shopOnly = proposal.Action is AssistantAction.AddScreenToQuote or AssistantAction.AddPortToQuote
             or AssistantAction.AddBatteryToQuote or AssistantAction.InspectExterior;
-        if (!(_personal && shopOnly))
+        if (proposal.ButtonText.Length > 0 && !(_personal && shopOnly))
         {
             var button = new Button
             {

@@ -1,4 +1,7 @@
 using OficinaDiag.Devices;
+using OficinaDiag.Grading;
+using OficinaDiag.Health;
+using OficinaDiag.Maintenance;
 using OficinaDiag.Presentation;
 using Xunit;
 
@@ -440,5 +443,67 @@ public sealed class DeviceAreasTests
         Assert.Null(Area(r, DeviceArea.Battery).XRay);
         Assert.Null(Area(r, DeviceArea.Thermal).XRay);
         Assert.Null(Area(r, DeviceArea.Storage).XRay);
+    }
+
+    [Theory]
+    [InlineData("checklist.charge_port", DeviceArea.Battery, true)]
+    [InlineData("checklist.cameras", DeviceArea.CameraAudio, true)]
+    [InlineData("test.camera_back", DeviceArea.CameraAudio, false)]
+    public void OQueSeVeAOlhoAbreAInspecao(string key, DeviceArea area, bool inspection)
+    {
+        var r = new DeviceReport { Platform = "android" };
+        r.Set(key, "skipped", "não visto");
+
+        var view = DeviceAreasPresenter.Build(r, DeviceStatePresenter.Build(r)).Single(a => a.Area == area);
+
+        Assert.True(view.CanTest);
+        Assert.Equal(inspection, view.NeedsInspection);
+    }
+
+    [Theory]
+    [InlineData("pt")]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("fr")]
+    public void CorrenteDaBateriaMostraSeEmTodasAsLinguas(string language)
+    {
+        L10n.Set(language);
+        try
+        {
+            var r = new DeviceReport { Platform = "ios" };
+            r.Set("battery.current", "info", "412 mA — a descarregar");
+            Assert.Equal("412 mA, " + L10n.T("area.value.discharging"), DeviceAreasPresenter.ValueOf(r, "battery.current"));
+        }
+        finally { L10n.Set("pt"); }
+    }
+
+    [Theory]
+    [InlineData("pt")]
+    [InlineData("en")]
+    [InlineData("es")]
+    [InlineData("fr")]
+    public void ChecklistEPontuacoesTemNomeEmTodasAsLinguas(string language)
+    {
+        L10n.Set(language);
+        try
+        {
+            foreach (var item in Grader.ChecklistItems)
+            {
+                var key = "chk.item." + item.Key["checklist.".Length..];
+                Assert.NotEqual(key, L10n.T(key));
+            }
+            foreach (var category in HealthScore.Compute(new DeviceReport()).Categories)
+                Assert.NotEqual(L10n.T("area.reading.other"), DeviceAreasPresenter.Label("health." + category.Key));
+            var snapshot = new MaintenanceSnapshot
+            {
+                StorageFreeBytes = 1, MemAvailableBytes = 1, RunningProcesses = 1, Animations = new AnimationScales(1, 1, 1),
+                BatteryLevelPct = 1, BatteryTempC = 1, UptimeSeconds = 1, LowPowerMode = 1,
+            };
+            var deltas = MaintenanceDiff.Compute(snapshot, snapshot);
+            Assert.Equal(10, deltas.Count);
+            foreach (var delta in deltas)
+                Assert.NotEqual("maint.delta." + delta.Key, L10n.T("maint.delta." + delta.Key));
+        }
+        finally { L10n.Set("pt"); }
     }
 }

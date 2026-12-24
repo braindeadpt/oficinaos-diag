@@ -22,6 +22,10 @@ public sealed record DeviceAreaView(DeviceArea Area, string Title, string Status
 {
     /// <summary>O que o desenho do interior mostra; null quando a área não tem medições para ele.</summary>
     public DeviceXRay? XRay { get; init; }
+
+    /// <summary>O que falta vê-se a olho: abre a inspeção, não os testes no telemóvel.</summary>
+    public bool NeedsInspection => CanTest && !Readings.Any(r => r.Status == "skipped"
+        && (r.Key.StartsWith("test.", StringComparison.Ordinal) || r.Key.StartsWith("sensor.", StringComparison.Ordinal)));
 }
 
 /// <summary>Valor medido numa peça: Share de 0 a 1 para o desenho, Text para o ecrã.</summary>
@@ -259,6 +263,9 @@ public static class DeviceAreasPresenter
         Match m;
         switch (key)
         {
+            case "battery.current" when (m = Regex.Match(raw, @"^(\d+) mA — a (des)?carregar$")).Success:
+                return $"{m.Groups[1].Value} mA, "
+                    + L10n.T(m.Groups[2].Success ? "area.value.discharging" : "area.value.charging");
             case "battery.capacity" or "battery.health" when Percent(raw) is { } pct:
                 return L10n.F("area.unit.percent", Number(pct));
             case "battery.level" when Percent(raw) is { } level:
