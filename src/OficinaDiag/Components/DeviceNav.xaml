@@ -42,25 +42,28 @@
             BorderThickness="0,0,0,1" Padding="20,0">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" MaxWidth="305"/>
+                <ColumnDefinition Width="Auto" MaxWidth="260"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <DockPanel VerticalAlignment="Center" Margin="0,0,14,0">
-                <TextBlock x:Name="DeviceNameText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="158" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontSize="15" FontWeight="Bold"
+            <StackPanel VerticalAlignment="Center" Margin="0,5,20,5">
+                <TextBlock x:Name="DeviceNameText" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="Bold"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                            Foreground="{DynamicResource FgBrush}"/>
-                <TextBlock x:Name="DeviceStatusText" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13" Margin="7,0,0,0"
-                           Foreground="{DynamicResource DimBrush}"/>
-            </DockPanel>
+                <TextBlock x:Name="DeviceStatusText" TextTrimming="CharacterEllipsis" FontSize="13"
+                           Foreground="{DynamicResource BodyDimBrush}"/>
+            </StackPanel>
+            <TextBlock x:Name="DeviceReadingText" Grid.Column="2" VerticalAlignment="Center" FontSize="13" Margin="12,0,0,0"
+                       Foreground="{DynamicResource BodyDimBrush}"/>
             <WrapPanel Grid.Column="1" VerticalAlignment="Bottom">
                 <Button x:Name="EstadoButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Estado_Click"/>
                 <Button x:Name="ResolverButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Resolver_Click"/>
-                <Button x:Name="EntregarButton" Style="{StaticResource NavTabButton}" Margin="0"
-                        Click="Entregar_Click"/>
-                <Border Width="1" Height="18" Margin="6,0" VerticalAlignment="Center" Background="{DynamicResource LineBrush}"/>
                 <Button x:Name="InstalarButton" Style="{StaticResource NavTabButton}" Margin="0"
                         Click="Instalar_Click"/>
+                <Button x:Name="EntregarButton" Style="{StaticResource NavTabButton}" Margin="0"
+                        Click="Entregar_Click"/>
                 <Border x:Name="BancadaSeparator" Width="1" Height="18" Margin="6,0" VerticalAlignment="Center"
                         Background="{DynamicResource LineBrush}" Visibility="Collapsed"/>
                 <Button x:Name="BancadaButton" Style="{StaticResource NavTabButton}" Margin="0"

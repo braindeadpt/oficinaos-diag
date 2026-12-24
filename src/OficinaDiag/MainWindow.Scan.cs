@@ -179,6 +179,8 @@ public partial class MainWindow : Window
         _scanProgressPresenter = scanPresenter;
         _scanControl = scannedKind == DeviceKind.Android ? new AndroidScanControl() : null;
         var scanStartedAt = DateTimeOffset.UtcNow;
+        var completed = false;
+        var phoneAt = Rect.Empty;
         Log(L10n.T("log.scan.run"));
         try
         {
@@ -231,6 +233,8 @@ public partial class MainWindow : Window
             CloseCustomerView();
             StopPhoneTest();
             _notice = null;
+            // Medido antes de o resumo tomar o lugar do ecrã de leitura.
+            phoneAt = HomeScreen.PhoneBounds(this);
             if (!DeviceIds.Same(_reportDeviceId, scannedId))
             {
                 InstallScreen.ClearSession();
@@ -285,11 +289,13 @@ public partial class MainWindow : Window
                 // scans anteriores» na etapa ③ ficava desatualizado até ao
                 // próximo clique em Comparar.
                 VerificarStatus.Text = "";
+                completed = true;
             }
         }
         catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
         catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
         finally { EndBusy(); }
+        if (completed) StateScreen.PlayReveal(phoneAt, this);
     }
 
     private bool ResolveScanFailure(AndroidScanFailureDecision decision)

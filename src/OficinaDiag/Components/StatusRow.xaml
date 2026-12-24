@@ -20,13 +20,15 @@
                         <Grid>
                             <Border x:Name="focus" Margin="-3" BorderThickness="3" CornerRadius="8"
                                     BorderBrush="Transparent" IsHitTestVisible="False"/>
+                            <!-- recuado e redondo: na última linha do cartão não tapa o canto -->
+                            <Border x:Name="hover" Margin="3" CornerRadius="6" Background="Transparent"/>
                             <Border x:Name="HitArea" Background="Transparent">
                                 <ContentPresenter/>
                             </Border>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="HitArea" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                                <Setter TargetName="hover" Property="Background" Value="{DynamicResource HoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="focus" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
@@ -46,7 +48,7 @@
                         <TextBlock x:Name="MarkerNumberText" HorizontalAlignment="Center" VerticalAlignment="Center"
                                    FontSize="14" FontWeight="Bold" Foreground="{DynamicResource MarkerTextBrush}"/>
                     </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,7,0,7">
+                    <StackPanel x:Name="Words" Grid.Column="1" VerticalAlignment="Center" Margin="0,7,0,7">
                         <TextBlock x:Name="TitleText" FontSize="15" FontWeight="SemiBold"
                                    Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="SummaryText" FontSize="14" Margin="0,1,0,0"

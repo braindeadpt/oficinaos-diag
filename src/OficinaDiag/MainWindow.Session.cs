@@ -180,7 +180,7 @@ public partial class MainWindow
         foreach (var device in _devices)
         {
             var suffix = device.Id.Length > 4 ? device.Id[^4..] : device.Id;
-            Add($"{device.Label}   —   …{suffix}", () =>
+            Add($"{device.Label}, …{suffix}", () =>
             {
                 if (_devices.Contains(device) && LeaveInspection())
                 {

@@ -44,6 +44,10 @@
                         </DataTemplate>
                     </Button.ContentTemplate>
                 </Button>
+                <Button x:Name="AssistantButton" Style="{DynamicResource TermButton}" Margin="0,0,8,0"
+                        Visibility="Collapsed" Click="Assistant_Click"/>
+                <ComboBox x:Name="ProfileList" Style="{DynamicResource TermCombo}" MinWidth="128" Margin="0,0,8,0"
+                          FontSize="14" Visibility="Collapsed" SelectionChanged="ProfileList_Changed"/>
                 <Border x:Name="ProfileSwitch" Background="{DynamicResource SubtleBrush}" CornerRadius="6"
                         Padding="3" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal">

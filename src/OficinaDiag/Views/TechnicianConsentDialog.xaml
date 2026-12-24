@@ -4,8 +4,19 @@
         Width="620" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
-        FontFamily="{DynamicResource UiFont}">
-    <StackPanel Margin="30,28">
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
+    <DockPanel Margin="24,18">
+        <!-- ações e o motivo de «Entrar» estar desligado ficam sempre à vista -->
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" VerticalAlignment="Center">
+            <Button x:Name="EnterButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
+                    Padding="18,9" Margin="0,0,10,6" FontWeight="Bold" IsEnabled="False" Click="Enter_Click"/>
+            <Button x:Name="StayButton" Style="{DynamicResource TermButton}"
+                    Padding="18,9" Margin="0,0,10,6" FontWeight="SemiBold" Click="Stay_Click"/>
+            <TextBlock x:Name="HintText" VerticalAlignment="Center" Margin="0,0,0,6"
+                       Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
+        </WrapPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
         <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="26"
                    FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
         <TextBlock x:Name="IntroText" Margin="0,12,0,0" FontSize="15" LineHeight="23"
@@ -21,8 +32,8 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="⚠" VerticalAlignment="Top" Margin="0,1,10,0" FontSize="14"
-                           Foreground="{DynamicResource WarnBrush}"/>
+                <Path Data="M9,1 L17,16 H1 Z M9,6 V10 M9,13 V13.5" Stroke="{DynamicResource WarnBrush}"
+                      StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Top" Margin="0,2,10,0"/>
                 <TextBlock x:Name="WarnText" Grid.Column="1" FontSize="14" LineHeight="21" TextWrapping="Wrap"
                            Foreground="{DynamicResource WarnBrush}"/>
             </Grid>
@@ -40,7 +51,7 @@
                 <!-- caixa real alinhada à primeira linha do texto — o template
                      por defeito centrava o quadrado contra o bloco todo e
                      ficava desalinhado -->
-                <CheckBox x:Name="ConsentCheck" VerticalAlignment="Top" Margin="0,3,10,0"
+                <CheckBox x:Name="ConsentCheck" VerticalAlignment="Top" Margin="0,0,10,0"
                           VerticalContentAlignment="Center"
                           Checked="Consent_Changed" Unchecked="Consent_Changed"/>
                 <TextBlock x:Name="CheckText" Grid.Column="1" FontSize="14" LineHeight="21" TextWrapping="Wrap"
@@ -48,16 +59,9 @@
             </Grid>
         </Border>
 
-        <WrapPanel Margin="0,16,0,0" VerticalAlignment="Center">
-            <Button x:Name="EnterButton" Style="{DynamicResource TermStageButton}" Tag="ativo"
-                    Padding="20,10" FontWeight="Bold" IsEnabled="False" Click="Enter_Click"/>
-            <Button x:Name="StayButton" Style="{DynamicResource TermButton}"
-                    Padding="18,9" Margin="10,0" FontWeight="SemiBold" Click="Stay_Click"/>
-            <TextBlock x:Name="HintText" VerticalAlignment="Center" Margin="4,0,0,4" FontSize="12"
-                       Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-        </WrapPanel>
-
-        <TextBlock x:Name="FooterText" Margin="0,14,0,0" FontSize="12" LineHeight="18"
+        <TextBlock x:Name="FooterText" Margin="0,14,0,0" FontSize="13" LineHeight="19"
                    Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-    </StackPanel>
+        </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </Window>

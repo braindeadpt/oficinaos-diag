@@ -9,21 +9,13 @@ public partial class SendDialog : Window
 {
     private readonly bool _mismatch;
 
-    protected override void OnSourceInitialized(EventArgs e)
-    {
-        base.OnSourceInitialized(e);
-        // teto da área útil do monitor ONDE o diálogo abre — um secundário
-        // mais baixo que o principal não pode deixar o Enviar fora do ecrã
-        var (_, h) = WindowMonitorHelper.GetWorkAreaSize(this);
-        Scroller.MaxHeight = Math.Max(320, h - 120);
-    }
-
     /// <param name="reportIdentity">modelo + série do relatório que vai ser enviado.</param>
     /// <param name="mismatch">true quando o relatório não pertence ao aparelho
     /// ativo — o envio fica bloqueado até à confirmação explícita.</param>
     public SendDialog(string? initialPurpose = null, string? reportIdentity = null, bool mismatch = false)
     {
         InitializeComponent();
+        DialogFit.Attach(this);
         _mismatch = mismatch;
         if (reportIdentity is not null)
             DeviceLine.Text = L10n.F("send.device.line", reportIdentity);

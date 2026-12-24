@@ -148,6 +148,7 @@ public partial class MainWindow : Window
         UpdateSessionBar();
         if (_statePresentation is not null)
             StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile);
+        SyncAssistantContext();
         if (ResolverScreen.Visibility == Visibility.Visible) ShowResolver();
         var busy = _busy;
         // O espelho é Android-only e precisa de OS completo — a regra vive
@@ -281,10 +282,10 @@ public partial class MainWindow : Window
         if (t is null) return "";
         var parts = new List<string>();
         if (t.Milliamps is { } mA)
-            parts.Add($"{mA}mA{(t.Charging == true ? "↑" : t.Charging == false ? "↓" : "")}");
+            parts.Add($"{(t.Charging == true ? "+" : t.Charging == false ? "-" : "")}{Math.Abs(mA)} mA");
         if (t.Volts is { } v) parts.Add($"{v:0.00}V");
         if (t.TempC is { } c) parts.Add($"{c:0.#}°C");
         if (t.Percent is { } p) parts.Add($"batt {p}%");
-        return string.Join(" — ", parts);
+        return string.Join(", ", parts);
     }
 }

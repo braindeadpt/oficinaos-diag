@@ -97,7 +97,6 @@ public partial class MainWindow : Window
         StateScreen.SaveRequested += (_, _) => Export_Click(this, new RoutedEventArgs());
         StateScreen.RescanRequested += (_, _) => RescanFromState();
         StateScreen.WorkbenchRequested += (_, _) => ShowWorkbench();
-        StateScreen.AiRequested += (_, _) => Ai_Click(this, new RoutedEventArgs());
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
         {
@@ -143,6 +142,7 @@ public partial class MainWindow : Window
             OpenSettingsThen(ShowInstall);
         };
         InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
+        InitializeAssistant();
         FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);
         UpdateHomeFooter();
         _ = VerifyToolsForHomeAsync();
@@ -245,6 +245,7 @@ public partial class MainWindow : Window
         RedesignHeader.ShowProfileSwitch = true;
         RedesignShell.IsEnabled = true;
         _firstRunOpen = false;
+        CrescerDepoisDaPrimeiraUtilizacao();
         FirstRunScreen.Visibility = Visibility.Collapsed;
         RefreshResults();
         // O aparelho ligado enquanto a pessoa escolhia perfil/idioma não
@@ -402,6 +403,7 @@ public partial class MainWindow : Window
         DeliveryScreen.SetPlan(_report is null
             ? new DeliveryPlan(false, null, DateTimeOffset.Now, [])
             : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular);
+        DeliveryScreen.PlayRepaired();
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();
@@ -512,6 +514,8 @@ public partial class MainWindow : Window
         if (_report is null)
         {
             _statePresentation = null;
+            RedesignNav.DeviceReading = "";
+            SyncAssistantContext();
             SyncRedesignConnection();
             HomeScreen.Visibility = Visibility.Visible;
             StateScreen.Visibility = Visibility.Collapsed;
@@ -544,9 +548,12 @@ public partial class MainWindow : Window
         _statePresentation = DeviceStatePresenter.Build(_report);
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
         var family = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
-        StateScreen.SetState(_statePresentation, Console.Text, _config.AttendantName, version,
+        StateScreen.SetState(_statePresentation, DeviceAreasPresenter.Build(_report, _statePresentation),
+            DeviceAreasPresenter.Identity(_report), Console.Text, _config.AttendantName, version,
             family, _profile == UserProfile.Tecnico);
         StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile);
+        SyncAssistantContext();
+        RedesignNav.DeviceReading = DeviceReadingText(_report);
         RedesignNav.DeviceName = _statePresentation.DeviceName;
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "estado";
@@ -660,41 +667,15 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Posiciona a janela no primeiro monitor que não é o do técnico. Se só
-    /// houver um monitor, não toca em nada e ela abre maximizada aí mesmo.
-    /// A posição é feita antes do maximize; em multi-DPI usa a escala da
-    /// janela principal, que é a única conversão disponível antes do handle.
+    /// Com dois monitores a janela nasce normal, a própria muda-se para o que
+    /// não é o do técnico (ver CustomerWindow) e só lá é maximizada: maximizada
+    /// à partida ficava presa ao primeiro. Com um só monitor abre logo maximizada.
     /// </summary>
-    private void PositionOnSecondMonitorIfPresent(Window window)
+    private static void PositionOnSecondMonitorIfPresent(Window window)
     {
-        try
-        {
-            if (!OperatingSystem.IsWindows()) return;
-            var monitors = WindowMonitorHelper.EnumerateMonitorRects();
-            if (monitors.Count < 2) return;
-            var source = PresentationSource.FromVisual(this);
-            var toDevice = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            var fromDevice = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
-            var centerX = (int)((Left + Width / 2) * toDevice);
-            var centerY = (int)((Top + Height / 2) * toDevice);
-            WindowMonitorHelper.MonitorRect? found = null;
-            foreach (var monitor in monitors)
-            {
-                if (centerX >= monitor.Left && centerX < monitor.Right
-                    && centerY >= monitor.Top && centerY < monitor.Bottom)
-                    continue;
-                found = monitor;
-                break;
-            }
-            if (found is not { } other || other.Right <= other.Left) return;
-            window.WindowState = WindowState.Normal;
-            window.Left = other.Left * fromDevice + 10;
-            window.Top = other.Top * fromDevice + 10;
-            window.Width = Math.Min(1000, (other.Right - other.Left) * fromDevice - 20);
-            window.Height = Math.Min(700, (other.Bottom - other.Top) * fromDevice - 20);
-            window.Loaded += (_, _) => window.WindowState = WindowState.Maximized;
-        }
-        catch { /* multi-monitor é best-effort; um monitor continua a funcionar */ }
+        if (WindowMonitorHelper.Monitores().Count < 2) return;
+        window.WindowState = WindowState.Normal;
+        window.Loaded += (_, _) => window.WindowState = WindowState.Maximized;
     }
 
     private void ShowTodayDialog() => ShowHistory(todayOnly: true);

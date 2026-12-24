@@ -433,7 +433,7 @@ public sealed class DGUXStateTests
         Assert.Contains("_report is not null && !_aiBusy && !_busy", updateAi);
         Assert.Contains("AiButton.IsEnabled = can;", updateAi);
         Assert.Contains("MaintenanceAiButton.IsEnabled = can;", updateAi);
-        Assert.Contains("StateScreen.SetAiEnabled(can);", updateAi);
+        Assert.Contains("AssistantScreen.SetAiEnabled(can);", updateAi);
 
         var beginBusy = BlocoDoMetodo(busy, "private void BeginBusy(");
         var setBusyTrue = beginBusy.IndexOf("_busy = true;", StringComparison.Ordinal);

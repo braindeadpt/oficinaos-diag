@@ -230,6 +230,8 @@ public sealed class L10nAndThemesTests
     {
         var dir = Path.Combine(RepoRoot(), "src", "OficinaDiag");
         var shared = new HashSet<string>(StringComparer.Ordinal);
+        var implicitStyles = Regex.Matches(File.ReadAllText(Path.Combine(dir, "Themes", "Base.xaml")),
+                @"<Style TargetType=""(\w+)""").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         foreach (var file in Directory.EnumerateFiles(dir, "*.xaml", SearchOption.AllDirectories))
         {
             var normalized = file.Replace(Path.DirectorySeparatorChar, '/');
@@ -248,6 +250,13 @@ public sealed class L10nAndThemesTests
             foreach (Match match in ResourceReference.Matches(text))
             {
                 var key = match.Groups[1].Value;
+                // «{x:Type …}» é o estilo implícito de um controlo: tem de existir em Themes.
+                if (key.StartsWith("{x:Type ", StringComparison.Ordinal))
+                {
+                    if (!implicitStyles.Contains(key["{x:Type ".Length..].TrimEnd('}')))
+                        offenders.Add($"{Path.GetFileName(file)}:{key}");
+                    continue;
+                }
                 if (!shared.Contains(key) && !local.Contains(key))
                     offenders.Add($"{Path.GetFileName(file)}:{key}");
             }

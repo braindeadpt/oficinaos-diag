@@ -14,18 +14,7 @@ public partial class InsuranceDialog : Window
         _config = config;
         InitializeComponent();
 
-        // Mesmo limite do checklist: o MaxHeight fixo de 640 no ScrollViewer
-        // deixava a janela maior que a work area num 1366×768 a 125% (614 DIP
-        // úteis) e cortava o GERAR. Passa a ser a work area a decidir.
-        Loaded += (_, _) =>
-        {
-            var wa = SystemParameters.WorkArea;
-            MaxWidth = Math.Min(MaxWidth, wa.Width);
-            MaxHeight = Math.Min(MaxHeight, wa.Height);
-            // O piso nunca pode passar o limite, senão ganha-lhe (ver checklist).
-            MinWidth = Math.Min(MinWidth, MaxWidth);
-            MinHeight = Math.Min(MinHeight, MaxHeight);
-        };
+        DialogFit.Attach(this);
 
         Title = L10n.T("ins.title");
         HeaderText.Text = L10n.T("ins.header");

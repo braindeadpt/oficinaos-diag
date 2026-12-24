@@ -1,0 +1,49 @@
+<UserControl x:Class="OficinaDiag.Components.UsbCable"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False" Focusable="False">
+    <!-- Coordenadas do PhoneMap: 220 unidades = largura do telemóvel (cerca de 75 mm).
+         y = 0 é a aresta inferior do telemóvel; x = 0 é o centro da porta. As medidas
+         são as de uma ficha USB-C real: ponta 8,3 mm, corpo 12 mm, cabo 3,6 mm. -->
+    <Canvas x:Name="Drawing">
+        <Canvas.RenderTransform>
+            <TransformGroup>
+                <ScaleTransform x:Name="DrawingScale"/>
+                <TranslateTransform x:Name="DrawingOrigin"/>
+            </TransformGroup>
+        </Canvas.RenderTransform>
+
+        <Path x:Name="CordEdge" Stroke="{DynamicResource CableEdgeBrush}" StrokeThickness="11"/>
+        <Path x:Name="CordBody" Stroke="{DynamicResource CableBrush}" StrokeThickness="8.4"/>
+        <Path x:Name="CordShine" Stroke="{DynamicResource CableShineBrush}" StrokeThickness="2">
+            <Path.RenderTransform><TranslateTransform X="-1.7"/></Path.RenderTransform>
+        </Path>
+
+        <!-- Luz da leitura: sai por trás da ficha e desce até ao PC. -->
+        <Canvas x:Name="Lights" Visibility="Collapsed"/>
+
+        <Canvas>
+            <Canvas.RenderTransform><TranslateTransform x:Name="PlugOffset"/></Canvas.RenderTransform>
+
+            <!-- Ponta de metal: cantos redondos, dobra da chapa e sombra junto ao corpo. -->
+            <Path Data="M-12.2,2 V-14.6 A4.4,4.4 0 0 1 -7.8,-19 H7.8 A4.4,4.4 0 0 1 12.2,-14.6 V2 Z"
+                  Fill="{DynamicResource PlugMetalBrush}" Stroke="{DynamicResource PlugMetalEdgeBrush}" StrokeThickness="0.8"/>
+            <Path Data="M-7.6,-17.2 H7.6" Stroke="{DynamicResource PlugMetalEdgeBrush}" StrokeThickness="1.2"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.55"/>
+            <Rectangle Canvas.Left="-11.8" Canvas.Top="-2.4" Width="23.6" Height="2.4"
+                       Fill="{DynamicResource PlugMetalEdgeBrush}" Opacity="0.45"/>
+
+            <!-- Proteção contra dobras: afunila até ao cabo, com três anéis. -->
+            <Path Data="M-9.6,50 H9.6 L7,70 A2,2 0 0 1 5,71.6 H-5 A2,2 0 0 1 -7,70 Z"
+                  Fill="{DynamicResource PlugBodyBrush}" Stroke="{DynamicResource CableEdgeBrush}" StrokeThickness="0.8"/>
+            <Path Data="M-8.3,56.5 H8.3 M-7.6,61.5 H7.6 M-7,66.5 H7"
+                  Stroke="{DynamicResource CableEdgeBrush}" StrokeThickness="1.3"/>
+
+            <!-- Corpo da ficha. -->
+            <Path Data="M-13,0 H13 A5,5 0 0 1 18,5 V41 C18,48 14,52 8,52 H-8 C-14,52 -18,48 -18,41 V5 A5,5 0 0 1 -13,0 Z"
+                  Fill="{DynamicResource PlugBodyBrush}" Stroke="{DynamicResource CableEdgeBrush}" StrokeThickness="0.8"/>
+            <Path Data="M-13,1.4 H13" Stroke="{DynamicResource CableShineBrush}" StrokeThickness="1"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.8"/>
+        </Canvas>
+    </Canvas>
+</UserControl>

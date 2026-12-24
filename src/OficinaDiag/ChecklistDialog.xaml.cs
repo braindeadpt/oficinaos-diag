@@ -41,23 +41,7 @@ public sealed partial class ChecklistDialog : Window
         RefreshProgress();
         RefreshPhotoCount();
 
-        // Nunca maior que o ecrã: a 620 DIP num portátil 1366×768 a 125% (614
-        // DIP úteis) a janela excedia a work area e voltava a cortar as ações.
-        Loaded += (_, _) =>
-        {
-            // Min(): um limite mais apertado já definido manda — é assim que as
-            // capturas simulam um ecrã de 614 DIP sem tocar no código da app.
-            var wa = SystemParameters.WorkArea;
-            MaxWidth = Math.Min(MaxWidth, wa.Width);
-            MaxHeight = Math.Min(MaxHeight, wa.Height);
-            // MinHeight ganha ao MaxHeight no WPF: com a work area abaixo dos
-            // 480, a janela ficava em 480 e as ações saíam pelo ecrã (visto em
-            // checklist-*-400). O piso também tem de ceder ao limite.
-            MinWidth = Math.Min(MinWidth, MaxWidth);
-            MinHeight = Math.Min(MinHeight, MaxHeight);
-            if (Width > wa.Width) Width = wa.Width;
-            if (Height > wa.Height) Height = wa.Height;
-        };
+        DialogFit.Attach(this);
     }
 
     private Grid BuildRow(ChecklistItem item)
@@ -68,7 +52,7 @@ public sealed partial class ChecklistDialog : Window
 
         var label = new TextBlock
         {
-            Text = L10n.Current == "en" ? item.LabelEn : item.LabelPt,
+            Text = L10n.T("chk.item." + item.Key["checklist.".Length..]),
             Foreground = (Brush)Application.Current.FindResource("TextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             FontSize = 13,
@@ -107,7 +91,7 @@ public sealed partial class ChecklistDialog : Window
         Content = text,
         Margin = new Thickness(4, 0, 0, 0),
         Padding = new Thickness(10, 2, 10, 2),
-        MinWidth = 44,
+        MinWidth = 64,
     };
 
     private void SetState(string key, int s)
@@ -126,18 +110,20 @@ public sealed partial class ChecklistDialog : Window
         var s = _state.GetValueOrDefault(key);
         var pass = (Brush)Application.Current.FindResource("SuccessTextBrush");
         var warn = (Brush)Application.Current.FindResource("WarnBrush");
-        var dim = (Brush)Application.Current.FindResource("DimBrush");
         var fg = (Brush)Application.Current.FindResource("FgBrush");
         ok.Foreground = s == 1 ? pass : fg;
         fail.Foreground = s == 2 ? warn : fg;
-        na.Foreground = s == 3 ? dim : fg;
-        ok.BorderBrush = s == 1 ? pass : dim;
-        fail.BorderBrush = s == 2 ? warn : dim;
-        na.BorderBrush = s == 3 ? fg : dim;
-        ok.FontWeight = fail.FontWeight = na.FontWeight = FontWeights.Normal;
-        if (s == 1) ok.FontWeight = FontWeights.Bold;
-        if (s == 2) fail.FontWeight = FontWeights.Bold;
-        if (s == 3) na.FontWeight = FontWeights.Bold;
+        na.Foreground = fg;
+        var line = (Brush)Application.Current.FindResource("LineBrush");
+        ok.BorderBrush = s == 1 ? pass : line;
+        fail.BorderBrush = s == 2 ? warn : line;
+        na.BorderBrush = s == 3 ? fg : line;
+        // o fundo marca a escolha; mudar o peso da letra mexia na largura do botão
+        var panel = (Brush)Application.Current.FindResource("PanelBrush");
+        var chosen = (Brush)Application.Current.FindResource("AccentSoftBrush");
+        ok.Background = s == 1 ? chosen : panel;
+        fail.Background = s == 2 ? (Brush)Application.Current.FindResource("WarnSoftBrush") : panel;
+        na.Background = s == 3 ? chosen : panel;
     }
 
     private void RefreshProgress() =>
@@ -167,7 +153,7 @@ public sealed partial class ChecklistDialog : Window
         // A escrita no relatório vive no Core, com testes: era aqui que o
         // checklist ficava a zero linhas quando a marca nunca pegava.
         ChecklistMarks.Apply(_report, _state,
-            item => L10n.Current == "en" ? item.LabelEn : item.LabelPt);
+            item => L10n.T("chk.item." + item.Key["checklist.".Length..]));
         var notes = NotesBox.Text.Trim();
         // MaxLength trava a escrita, mas notas antigas (histórico) podem vir maiores.
         if (!Cloud.IntakeRules.NotesWithinLimit(notes))

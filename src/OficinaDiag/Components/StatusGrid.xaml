@@ -5,9 +5,7 @@
         <TextBlock x:Name="AttentionHeader" Style="{DynamicResource DiagSectionTitle}" Margin="0,0,0,8"/>
         <Border x:Name="AttentionBox" Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8">
-            <ScrollViewer MaxHeight="158" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="AttentionList"/>
-            </ScrollViewer>
+            <StackPanel x:Name="AttentionList"/>
         </Border>
         <Grid x:Name="CompactGrid">
             <Grid.ColumnDefinitions>
@@ -19,12 +17,21 @@
         <WrapPanel Margin="0,4,0,0">
             <Button x:Name="PassedToggle" Style="{DynamicResource TermButton}" Padding="10,4" MinHeight="34" Click="Passed_Click">
                 <StackPanel Orientation="Horizontal">
-                    <Path Data="M1,7 L5,11 L13,2" Stroke="{DynamicResource SuccessTextBrush}" StrokeThickness="2" VerticalAlignment="Center"/>
+                    <Path Data="{StaticResource IconPass}" Width="16" Height="16" Stroke="{DynamicResource SuccessTextBrush}"
+                          StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          VerticalAlignment="Center"/>
                     <TextBlock x:Name="PassedSummary" Margin="8,0,12,0" Foreground="{DynamicResource FgBrush}"/>
                     <TextBlock x:Name="PassedAction" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="MeasurementsToggle" Style="{DynamicResource TermButton}" Padding="10,4" MinHeight="34" Click="Measurements_Click"/>
+            <Button x:Name="MeasurementsToggle" Style="{DynamicResource TermButton}" Padding="10,4" MinHeight="34" Click="Measurements_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="MeasurementsText" VerticalAlignment="Center"/>
+                    <Path x:Name="MeasurementsChevron" Width="12" Height="12" Margin="8,0,0,0" VerticalAlignment="Center"
+                          Stroke="{DynamicResource FgBrush}" StrokeThickness="1.8"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                </StackPanel>
+            </Button>
         </WrapPanel>
         <UniformGrid x:Name="PassedItems" Columns="3" Margin="0,8,0,0" Visibility="Collapsed"/>
         <UniformGrid x:Name="MeasurementItems" Columns="3" Margin="0,8,0,0" Visibility="Collapsed"/>

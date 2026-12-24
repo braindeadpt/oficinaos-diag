@@ -153,6 +153,10 @@ internal static partial class Program
         string? baselines = null;
         for (var i = 0; i < args.Length - 1; i++)
             if (args[i] == "--baselines") baselines = args[i + 1];
+        var filme = args.Contains("--filme");
+        var soMovimento = args.Contains("--movimento");
+        // As capturas são do estado final: o movimento tem provas próprias.
+        OficinaDiag.Components.Motion.Override = false;
         Directory.CreateDirectory(destino);
         // O servidor adb é um singleton na porta 5037 que qualquer comando
         // arranca sozinho — e fica vivo depois de a app fechar (foi o adb
@@ -243,7 +247,9 @@ internal static partial class Program
         var codigo = 1;
         app.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            try { codigo = Corpo(destino, logUi, baselines); }
+            try { codigo = filme ? Filmar(destino) : soMovimento ? SoMovimento(destino)
+                : args.Contains("--medidas") ? SoMedidas(destino)
+                : args.Contains("--primeira") ? SoPrimeiraUtilizacao(destino) : Corpo(destino, logUi, baselines); }
             catch (Exception ex)
             {
                 // Um corpo que rebenta saía com exit 1 e **nenhuma** linha
@@ -384,15 +390,7 @@ internal static partial class Program
             // DG-UX4: primeira utilização — sem perfil no config o overlay cobre
             // o shell. Captura-se primeiro e semeia-se o perfil logo a seguir,
             // para as restantes capturas verem a app já em uso.
-            if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-{tema}.png"), 1280, 800,
-                areaEcra: areaPrincipal,
-                ajustar: w => Verificar($"firstrun-{tema}: ecrã de primeira utilização visível",
-                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-{tema}-min.png"), 700, 480,
-                areaEcra: areaPrincipal,
-                ajustar: w => Verificar($"firstrun-{tema}-min: ecrã de primeira utilização visível",
-                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
+            CapturarPrimeiraUtilizacao(destino, tema);
             SemearPerfilBalcao(destino);
             Capturar(() => new MainWindow(), Path.Combine(destino, $"main-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal);
@@ -410,6 +408,33 @@ internal static partial class Program
             Capturar(() => ComRelatorio(new MainWindow(), relatorio),
                 Path.Combine(destino, $"estado-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal);
+            // Diagnóstico por áreas e Assistente IA, nos tamanhos em que a
+            // disposição muda: 911×440 é um portátil de 1366×768 a 150 %.
+            foreach (var (nome, largura, altura, perfil, preparar) in new (string, double, double, UserProfile, Action<MainWindow>?)[]
+            {
+                ("diagnostico-resumo-1920", 1920, 1040, UserProfile.Balcao, null),
+                ("diagnostico-resumo-1440", 1440, 860, UserProfile.Balcao, null),
+                ("diagnostico-resumo-911", 911, 440, UserProfile.Balcao, null),
+                ("diagnostico-particular", 1280, 800, UserProfile.Particular, null),
+                ("diagnostico-bateria", 1280, 800, UserProfile.Balcao, w => AbrirArea(w, DeviceArea.Battery)),
+                ("diagnostico-temperatura-tecnico", 1440, 860, UserProfile.Tecnico, w => AbrirArea(w, DeviceArea.Thermal)),
+                ("diagnostico-seguranca-min", 700, 480, UserProfile.Tecnico, w => AbrirArea(w, DeviceArea.Security)),
+                ("assistente-resposta", 1440, 860, UserProfile.Balcao, w => Perguntar(w, AssistantTopic.Hot)),
+                ("assistente-aberto-960", 960, 640, UserProfile.Balcao, w => { AbrirAssistente(w); Perguntar(w, AssistantTopic.Slow); }),
+                ("assistente-aberto-min", 700, 480, UserProfile.Particular, AbrirAssistente),
+            })
+                Capturar(() =>
+                    {
+                        var w = ComRelatorio(new MainWindow(), RelatorioCompleto());
+                        Definir(w, "_profile", perfil);
+                        ((AppHeader)w.FindName("RedesignHeader")).CurrentProfile = perfil;
+                        return w;
+                    },
+                    Path.Combine(destino, $"{nome}-{tema}.png"), largura, altura,
+                    // Com o assistente por cima, o véu escurece o fundo do tema.
+                    fundoDoTema: !nome.StartsWith("assistente-aberto", StringComparison.Ordinal),
+                    areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 1920, 1080),
+                    ajustar: w => { Respirar(); preparar?.Invoke((MainWindow)w); });
             // DG-UX3: os três ecrãs novos dentro da janela real, não como
             // controlos soltos — assim a captura inclui header/nav/estado.
             Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
@@ -553,14 +578,14 @@ internal static partial class Program
             // tema — a remoção dos temas antigos não pode deixar diálogos sem captura.
             Capturar(() => new InsuranceDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"seguradora-{tema}.png"), 480, 640);
-            Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567"),
+            Capturar(() => new SendDialog(null, "Samsung Galaxy S21, R5CT1234567"),
                 Path.Combine(destino, $"envio-{tema}.png"), 420, 560);
             // divergência aparelho/relatório: aviso + caixa de confirmação, Enviar desligado
-            Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567", mismatch: true),
+            Capturar(() => new SendDialog(null, "Samsung Galaxy S21, R5CT1234567", mismatch: true),
                 Path.Combine(destino, $"envio-mismatch-{tema}.png"), 420, 560);
             // área útil curta: a rolagem do formulário tem de aparecer e o
             // Enviar continua alcançável — a regressão do botão fora do ecrã
-            Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567", mismatch: true),
+            Capturar(() => new SendDialog(null, "Samsung Galaxy S21, R5CT1234567", mismatch: true),
                 Path.Combine(destino, $"envio-scroll-{tema}.png"), 420, 560, workArea: 380,
                 ajustar: w =>
                 {
@@ -582,7 +607,7 @@ internal static partial class Program
             // erro de validação em ecrã baixo: a mensagem fica no topo do
             // formulário e a rolagem tem de voltar a ela mesmo com o foco
             // num campo fundo (email) — a regressão do erro escondido
-            Capturar(() => new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567"),
+            Capturar(() => new SendDialog(null, "Samsung Galaxy S21, R5CT1234567"),
                 Path.Combine(destino, $"envio-erro-{tema}.png"), 420, 560, workArea: 380,
                 ajustar: w =>
                 {
@@ -659,6 +684,12 @@ internal static partial class Program
         ProvarAvisoDaBancada();
         Marcar("cliques nos diálogos");
         ProvarCliques();
+        Marcar("sem scroll");
+        ProvarSemScroll(destino);
+        Marcar("primeira janela");
+        ProvarPrimeiraJanela(destino);
+        Marcar("animações");
+        ProvarAnimacoes(destino);
         Marcar("commits dos diálogos");
         ProvarCommits();
         Marcar("aviso de reinício da atualização");
@@ -676,6 +707,7 @@ internal static partial class Program
         ProvarLigacaoDoRedesenho();
         Marcar("bancada técnica acessível no redesenho");
         ProvarBancadaTecnica();
+        ProvarDiagnosticoEAssistente();
         Marcar("consentimento único na corrida do scan");
         ProvarConsentimentoUnicoDeScan();
         Marcar("consentimento único no modo técnico");
@@ -1468,10 +1500,14 @@ internal static partial class Program
             // primeira utilização em pseudo-locale: o título de 36 px esticado
             // ~35% é onde o clipping aparece primeiro
             if (File.Exists(ConfigFile(destino))) File.Delete(ConfigFile(destino));
-            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-xx-{tema}.png"), 1280, 800,
+            Capturar(() => new MainWindow(), Path.Combine(destino, $"firstrun-xx-{tema}.png"), 940, 600,
                 areaEcra: areaPrincipal,
-                ajustar: w => Verificar($"firstrun-xx-{tema}: ecrã de primeira utilização visível",
-                    (w.FindName("FirstRunScreen") as FrameworkElement)?.Visibility == Visibility.Visible));
+                ajustar: w =>
+                {
+                    var ecra = (FrameworkElement)w.FindName("FirstRunScreen");
+                    ecra.IsHitTestVisible = false;
+                    Verificar($"firstrun-xx-{tema}: ecrã de primeira utilização visível", ecra.IsVisible);
+                });
             SemearPerfilBalcao(destino);
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-xx-{tema}.png"), 1280, 800,
@@ -1705,7 +1741,7 @@ internal static partial class Program
                 Verificar("entrada: ligar o cabo durante a primeira utilização não arranca scan",
                     !consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
 
-                var cartaoBalcao = Descendentes<Button>(primeiroEcrã).FirstOrDefault(b => b.Name == "CardShop");
+                var cartaoBalcao = Descendentes<RadioButton>(primeiroEcrã).FirstOrDefault(b => b.Name == "CardShop");
                 var continuar = Descendentes<Button>(primeiroEcrã).FirstOrDefault(b => b.Name == "ContinueButton");
                 Verificar("entrada: cartão de balcão e continuar existem",
                     cartaoBalcao is not null && continuar is not null);
@@ -1933,7 +1969,8 @@ internal static partial class Program
                 || comparar is null || voltar is null) return;
 
             Verificar("bancada: modo técnico mostra a entrada explícita",
-                botao.Visibility == Visibility.Visible);
+                // Em janelas baixas o atalho sai da lista; o separador está sempre lá.
+                (janela.FindName("RedesignNav") as FrameworkElement)?.FindName("BancadaButton") is Button { IsVisible: true });
             Verificar("bancada: a entrada aceita o clique", Clicar(botao));
             Respirar();
             Verificar("bancada: o clique abre a bancada técnica dentro do redesenho",
@@ -1975,8 +2012,9 @@ internal static partial class Program
         try
         {
             var estadoLimpo = janelaLimpa.FindName("StateScreen") as StateView;
-            var ofertaIa = estadoLimpo?.FindName("AiOffer") as FrameworkElement;
-            Verificar("bancada: relatório IA geral visível no Estado sem avisos",
+            var assistenteLimpo = janelaLimpa.FindName("AssistantScreen") as AssistantPanel;
+            var ofertaIa = assistenteLimpo?.FindName("AiOffer") as FrameworkElement;
+            Verificar("bancada: relatório IA geral visível no assistente sem avisos",
                 ofertaIa is { Visibility: Visibility.Visible, IsEnabled: true });
 
             var entrar = estadoLimpo?.FindName("WorkbenchButton") as Button;
@@ -2718,7 +2756,7 @@ internal static partial class Program
         Verificar("commit: o código e o contacto leram-se",
             envio.ShopCode == "XYZ789" && envio.CustomerName == "Ana Silva");
 
-        var envioOutro = new SendDialog(null, "Samsung Galaxy S21 — R5CT1234567", mismatch: true);
+        var envioOutro = new SendDialog(null, "Samsung Galaxy S21, R5CT1234567", mismatch: true);
         var enviouOutro = AbrirModal(envioOutro, janela =>
         {
             var enviar = janela.FindName("SendBtn") as Button;
@@ -3637,10 +3675,10 @@ internal static partial class Program
             Verificar($"botões: COMPARAR abriu a janela com o scan anterior ({r.Scans} scan(s))",
                 r.Clicou && r.Abriu && r.Scans == 1);
             Verificar($"botões: COMPARAR lista as nove chaves do diff ({r.Linhas})", r.Linhas == 9);
-            Verificar($"botões: COMPARAR mostra 78% [Atenção] → 87% [Bom] ('{r.Antes}' → '{r.Agora}')",
-                r.Antes == "78% [Atenção]" && r.Agora == "87% [Bom]");
+            Verificar($"botões: COMPARAR mostra 78 %, Atenção → 87 % ('{r.Antes}' → '{r.Agora}')",
+                r.Antes?.Replace('\u00a0', ' ') == "78 %, Atenção" && r.Agora?.Replace('\u00a0', ' ') == "87 %");
             Verificar($"botões: COMPARAR marca o que não existia antes ('{r.SemAntes}')",
-                r.SemAntes == "sem leitura");
+                r.SemAntes == "Sem leitura");
         }
         finally { Fechar(comHistorico); }
 
@@ -3811,20 +3849,24 @@ internal static partial class Program
             }
             else
             {
+                // A escolha vê-se no fundo do botão; por marcar, tem o do painel.
+                static bool Marcada(Button b) =>
+                    !ReferenceEquals(b.Background, Application.Current.FindResource("PanelBrush"));
+                Verificar("checklist: por marcar, nenhum botão parece escolhido", marcas.Take(3).All(b => !Marcada(b)));
                 Verificar("clique: checklist 'ok' marca o item",
-                    Clicar(marcas[0]) && marcas[0].FontWeight == FontWeights.Bold);
+                    Clicar(marcas[0]) && Marcada(marcas[0]));
                 Verificar("clique: checklist 'defeito' troca a marca",
-                    Clicar(marcas[1]) && marcas[1].FontWeight == FontWeights.Bold
-                    && marcas[0].FontWeight == FontWeights.Normal);
+                    Clicar(marcas[1]) && Marcada(marcas[1])
+                    && !Marcada(marcas[0]));
                 Verificar("clique: checklist 'n/t' troca a marca",
-                    Clicar(marcas[2]) && marcas[2].FontWeight == FontWeights.Bold
-                    && marcas[1].FontWeight == FontWeights.Normal);
+                    Clicar(marcas[2]) && Marcada(marcas[2])
+                    && !Marcada(marcas[1]));
                 Verificar("checklist: premir outra vez desmarca",
-                    Clicar(marcas[2]) && marcas[2].FontWeight == FontWeights.Normal);
+                    Clicar(marcas[2]) && !Marcada(marcas[2]));
                 Verificar("checklist: marcar outro item não desmarca o primeiro",
                     Clicar(marcas[0]) && Clicar(marcas[5])
-                    && marcas[0].FontWeight == FontWeights.Bold
-                    && marcas[5].FontWeight == FontWeights.Bold);
+                    && Marcada(marcas[0])
+                    && Marcada(marcas[5]));
             }
         }
         finally { Fechar(checklist); }
@@ -4204,6 +4246,11 @@ internal static partial class Program
                 textoAntes is not null && textoDepois is not null && textoAntes != textoDepois);
             Verificar($"troca: o Estado mantém a mesma linha ('{chaveAntes}' → '{chaveDepois}')",
                 !string.IsNullOrEmpty(chaveAntes) && chaveAntes == chaveDepois);
+
+            var ligacao = Descendentes<TextBlock>(janela).Where(t => t.Name == "SubtitleText")
+                .SelectMany(t => t.Inlines.OfType<System.Windows.Documents.Hyperlink>()).FirstOrDefault();
+            Verificar("troca: a ligação do resumo usa a cor do tema novo", ligacao is not null
+                && Cor(ligacao.Foreground) == Cor(Application.Current.TryFindResource("AccentTextBrush") as Brush));
 
             Gravar(raiz, Path.Combine(destino, "troca-escuro.png"));
             Console.WriteLine("  troca-escuro.png");
@@ -4661,6 +4708,148 @@ internal static partial class Program
         }
         catch (Exception ex) { Console.WriteLine($"  injeção do relatório: {ex.GetType().Name}"); }
         return janela;
+    }
+
+    private static void AbrirArea(MainWindow janela, DeviceArea area) =>
+        (janela.FindName("StateScreen") as StateView)?.ShowArea(area);
+
+    private static void AbrirAssistente(MainWindow janela)
+    {
+        typeof(MainWindow).GetMethod("OpenAssistant", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(janela, null);
+        Respirar();
+    }
+
+    private static void Perguntar(MainWindow janela, AssistantTopic tema)
+    {
+        (janela.FindName("AssistantScreen") as AssistantPanel)?.Ask(tema);
+        Respirar();
+    }
+
+    /// <summary>
+    /// O diagnóstico por áreas e o assistente: chega-se a todas as áreas e a
+    /// todas as funções antigas, e o assistente nunca age sozinho.
+    /// </summary>
+    private static void ProvarDiagnosticoEAssistente()
+    {
+        Console.WriteLine("== diagnóstico por áreas e Assistente IA ==");
+        ThemeManager.Apply(ThemeManager.Claro);
+        L10n.Set("pt");
+
+        MainWindow Janela(double largura, double altura)
+        {
+            var w = ComRelatorio(new MainWindow(), RelatorioCompleto());
+            typeof(MainWindow).GetProperty("GerirCaixaDaJanela", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(w, false);
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.Width = largura;
+            w.Height = altura;
+            Abrir(w);
+            Respirar();
+            return w;
+        }
+
+        var larga = Janela(1440, 860);
+        try
+        {
+            var estado = (StateView)larga.FindName("StateScreen");
+            var assistente = (AssistantPanel)larga.FindName("AssistantScreen");
+            var cabecalho = (AppHeader)larga.FindName("RedesignHeader");
+            var lista = (AreaList)estado.FindName("Areas");
+            var pagina = (AreaPage)estado.FindName("AreaDetail");
+            var resumo = (FrameworkElement)estado.FindName("SummaryPanel");
+            Verificar("assistente: numa janela larga está sempre à vista e sem botão para o abrir",
+                assistente.Visibility == Visibility.Visible && !assistente.ShowClose && !cabecalho.AssistantAvailable);
+
+            var botoes = Descendentes<Button>(lista).ToList();
+            var falhou = new List<string>();
+            foreach (var botao in botoes.Skip(1))
+            {
+                Clicar(botao);
+                Respirar();
+                if (pagina.Visibility != Visibility.Visible || resumo.Visibility == Visibility.Visible
+                    || estado.SelectedArea is null)
+                    falhou.Add(System.Windows.Automation.AutomationProperties.GetName(botao));
+            }
+            Verificar($"diagnóstico: cada área da lista abre a sua página ({string.Join("; ", falhou)})",
+                botoes.Count > 8 && falhou.Count == 0);
+            Clicar(botoes[0]);
+            Respirar();
+            Verificar("diagnóstico: o resumo volta a abrir",
+                resumo.Visibility == Visibility.Visible && estado.SelectedArea is null);
+
+            foreach (var nome in new[] { "NextButton", "RepairButton", "SaveButton", "RescanButton" })
+                Verificar($"diagnóstico: a função {nome} continua no ecrã",
+                    estado.FindName(nome) is Button { Visibility: Visibility.Visible });
+
+            var conversa = (Panel)assistente.FindName("Conversation");
+            var antes = conversa.Children.Count;
+            Perguntar(larga, AssistantTopic.Hot);
+            Verificar("assistente: uma queixa junta pergunta e resposta", conversa.Children.Count == antes + 2);
+            Verificar("assistente: responder não muda de ecrã nem começa nada",
+                estado.Visibility == Visibility.Visible && ((FrameworkElement)larga.FindName("BusyBar")).Visibility != Visibility.Visible);
+
+            ((TextBox)assistente.FindName("QuestionBox")).Text = "zzz qqq";
+            Clicar((Button)assistente.FindName("SendButton"));
+            Respirar();
+            Verificar("assistente: uma queixa desconhecida mostra os temas em vez de inventar",
+                Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("assistant.nomatch")));
+
+            larga.Width = 1000;
+            larga.UpdateLayout();
+            Respirar();
+            Verificar("assistente: ao estreitar a janela recolhe e o cabeçalho passa a abri-lo",
+                assistente.Visibility != Visibility.Visible && cabecalho.AssistantAvailable);
+        }
+        finally { Fechar(larga); }
+
+        var estreita = Janela(700, 480);
+        try
+        {
+            var assistente = (AssistantPanel)estreita.FindName("AssistantScreen");
+            var cabecalho = (AppHeader)estreita.FindName("RedesignHeader");
+            Clicar((Button)cabecalho.FindName("AssistantButton"));
+            Respirar();
+            Verificar("assistente: na janela mínima abre por cima e pode fechar-se",
+                assistente.Visibility == Visibility.Visible && assistente.ShowClose
+                && assistente.ActualWidth <= estreita.ActualWidth);
+            Clicar((Button)assistente.FindName("CloseButton"));
+            Respirar();
+            Verificar("assistente: fechar devolve o diagnóstico",
+                assistente.Visibility != Visibility.Visible
+                && ((FrameworkElement)estreita.FindName("AssistantScrim")).Visibility != Visibility.Visible);
+
+            var perfis = (ComboBox)cabecalho.FindName("ProfileList");
+            Verificar("cabeçalho: na janela mínima os três perfis continuam acessíveis",
+                perfis.Visibility == Visibility.Visible && perfis.Items.Count == 3 && perfis.SelectedIndex == 1);
+        }
+        finally { Fechar(estreita); }
+    }
+
+    /// <summary>Leitura fictícia completa, nos formatos que o coletor Android devolve.</summary>
+    private static DeviceReport RelatorioCompleto()
+    {
+        var r = RelatorioAtual();
+        r.Set("battery.level", "info", "82%");
+        r.Set("battery.cycles", "info", "412", "ciclos de carga");
+        r.Set("battery.temperature", "pass", "31.4 °C");
+        r.Set("battery.voltage", "info", "4.11 V");
+        r.Set("storage", "info", "42% usado");
+        r.Set("perf.thermal", "warn", "SoC pico 62°C, célula pico 44°C", "acima do esperado em esforço");
+        r.Set("device.wifi", "info", "02:00:00:00:00:01");
+        r.Set("device.bluetooth", "info", "02:00:00:00:00:02");
+        r.Set("test.screen", "pass", "sem manchas nem linhas", "cores confirmadas");
+        r.Set("memory", "info", "7.4 GB RAM");
+        r.Set("sensors", "info", "18 detetados");
+        r.Set("sensor.speaker", "pass", "sim", "som ouvido");
+        r.Set("sensor.vibrate", "pass", "sim", "vibração sentida");
+        r.Set("device.sim", "info", "READY", "operadora: Operadora Exemplo");
+        r.Set("security.accounts", "warn", "1 conta", "conta Google ativa");
+        r.Set("security.bootloader", "pass", "locked");
+        r.Set("os.version", "info", "Android 14", "SDK 34, patch 2024-09-01");
+        r.Set("logs.crashes", "info", "falhas de aplicações: 2; bloqueios de aplicações (ANR): 0; falhas de sistema: 0");
+        r.Set("identity.imei", "info", "000000000000004");
+        return r;
     }
 
     private static DeviceReport RelatorioAtual()

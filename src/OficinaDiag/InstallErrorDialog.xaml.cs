@@ -21,6 +21,7 @@ public sealed partial class InstallErrorDialog : Window
         string supportContext)
     {
         InitializeComponent();
+        DialogFit.Attach(this);
         _supportSender = supportSender;
         _supportContext = supportContext;
         Title = L10n.T("install.error.title");

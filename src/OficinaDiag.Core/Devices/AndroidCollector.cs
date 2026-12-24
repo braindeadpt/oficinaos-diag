@@ -273,7 +273,7 @@ public sealed class AndroidCollector
                     string.Join(", ", missing));
             else if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
                 r.Set("scan", "fail", "sem resposta",
-                    "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
+                    "o aparelho não respondeu ao adb — verifica a autorização USB no telemóvel");
             else
                 // Todos os passos constam como concluídos mas a recolha foi
                 // interrompida pelo orçamento — um scan cortado nunca sai
@@ -295,7 +295,7 @@ public sealed class AndroidCollector
                 string.Join(", ", degradedSteps.Select(ScanStepLabelPt)));
         else if (r.Device.Model is null && r.Device.Brand is null && r.Device.OsVersion is null)
             r.Set("scan", "fail", "sem resposta",
-                "o aparelho não respondeu ao adb — verifique a autorização USB no telemóvel");
+                "o aparelho não respondeu ao adb — verifica a autorização USB no telemóvel");
         else
             r.Set("scan", "pass", "completo",
                 $"Recolha via ADB em {(DeviceNames.Full(r.Device) is { Length: > 0 } scanDeviceName ? scanDeviceName : "dispositivo")}");

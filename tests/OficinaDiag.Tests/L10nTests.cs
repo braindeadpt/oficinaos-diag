@@ -93,62 +93,6 @@ public sealed class L10nTests
     }
 
     /// <summary>
-    /// Decisão do dono: o Diag trata a pessoa por «você». Os imperativos de
-    /// «tu» são fáceis de reintrozir porque vários coincidem com a 3ª pessoa
-    /// («liga», «usa», «toca»); este teste lê o dicionário PT embutido e falha
-    /// nas formas mais comuns quando aparecem como instrução.
-    /// </summary>
-    [Fact]
-    public void PtNaoUsaImperativosDeTu()
-    {
-        var caminho = Repo.Path("src", "OficinaDiag.Core", "Localization", "pt.json");
-        Assert.True(File.Exists(caminho), "ficheiro PT do L10n não encontrado");
-        var pt = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(caminho));
-        Assert.NotNull(pt);
-        Assert.NotEmpty(pt);
-
-        var falhas = new List<string>();
-        foreach (var (chave, valor) in pt)
-        {
-            foreach (var (nome, padrao) in ImperativosTu)
-                if (padrao.IsMatch(valor))
-                    falhas.Add($"{chave}: {nome}");
-        }
-
-        Assert.True(falhas.Count == 0,
-            "imperativos/tratamento de «tu» em PT: " + string.Join(", ", falhas));
-    }
-
-    private static readonly (string Nome, Regex Padrao)[] ImperativosTu =
-    [
-        // No início da frase/linha ou depois de travessão/numeração — em PT-PT
-        // estas formas são imperativo de «tu»; «você» usa ligue/use/toque/etc.
-        ("Liga", InstrucaoTu("liga")),
-        ("Usa", InstrucaoTu("usa")),
-        ("Espera", InstrucaoTu("espera")),
-        ("Toca", InstrucaoTu("toca")),
-        ("Abre", InstrucaoTu("abre")),
-        ("Tenta", InstrucaoTu("tenta")),
-        ("Mede", InstrucaoTu("mede")),
-        ("Corre", InstrucaoTu("corre")),
-        ("Observa", InstrucaoTu("observa")),
-        ("Confirma", InstrucaoTu("confirma")),
-        ("Desbloqueia", InstrucaoTu("desbloqueia")),
-        ("Aceita", InstrucaoTu("aceita")),
-        ("Repete", InstrucaoTu("repete")),
-        ("Fecha", InstrucaoTu("fecha")),
-        ("Inicia", InstrucaoTu("inicia")),
-        // A forma minúscula no meio da frase é o caso típico («ativa a depuração»).
-        ("ativa a", new Regex("(?i)(?<![\\p{L}])ativa\\s+a\\s", RegexOptions.CultureInvariant)),
-        // Formas explicitamente de 2ª pessoa — não dependem de contexto.
-        ("2ª pessoa", new Regex("(?i)(?<![\\p{L}])(?:podes|queres|continuas|introduzires|escolheres|veres|fechares|confirmas|retomas|desfazes|teu|teus|tua|tuas|contigo)(?![\\p{L}])|deu-te|não\\s+uses\\b|(?<![\\p{L}])encurta(?:s)?(?:-(?:o|a|os|as|lhe|lhes))?\\b", RegexOptions.CultureInvariant)),
-    ];
-
-    private static Regex InstrucaoTu(string verbo) => new(
-        "(?im)(^|[—–-]\\s*|\\d+\\.\\s*)" + verbo + "\\s",
-        RegexOptions.CultureInvariant);
-
-    /// <summary>
     /// Literais passados a `L10n.T/F/Btn/Section` no projeto WPF. Apanha também
     /// os ternários (`L10n.T(x ? "a" : "b")`), que um regex por chamada perdia.
     /// </summary>

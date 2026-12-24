@@ -2,13 +2,18 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using OficinaDiag.Components;
 using OficinaDiag.Presentation;
 using OficinaDiag.Profiles;
+using OficinaDiag.Ui;
 
 namespace OficinaDiag.Views;
 
-/// <summary>Ecrã Estado do redesenho — as três camadas sobre os resultados reais do scan.</summary>
+/// <summary>
+/// Diagnóstico de um telemóvel: a lista de áreas à esquerda e, ao lado, o
+/// resumo ou a página da área escolhida. Só mostra o que o relatório tem.
+/// </summary>
 public partial class StateView : UserControl
 {
     public StateView()
@@ -23,12 +28,23 @@ public partial class StateView : UserControl
         Unloaded += (_, _) => L10n.Changed -= ApplyStrings;
         Statuses.TestRequested += (_, item) => TestRequested?.Invoke(this, item);
         Verdict.AspectActionRequested += (_, _) => ChecklistRequested?.Invoke(this, EventArgs.Empty);
-        AiOffer.ActionRequested += (_, _) => AiRequested?.Invoke(this, EventArgs.Empty);
+        Areas.Selected += (_, area) => ShowArea(area);
+        AreaDetail.AssistantRequested += (_, topic) => AssistantRequested?.Invoke(this, topic);
+        AreaDetail.TestRequested += (_, area) =>
+        {
+            if (area.NeedsInspection) ChecklistRequested?.Invoke(this, EventArgs.Empty);
+            else TestRequested?.Invoke(this, new StatusRowData(area.Status, area.Title, area.Summary));
+        };
         LogDetails.Opened += (_, _) => LogRefreshRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private string? _reportId;
     private string _next = "export";
+    private IReadOnlyList<DeviceAreaView> _areas = [];
+    private DeviceArea? _selected;
+    private bool _technician;
+    private bool _connected;
+    private bool _editable;
     public event EventHandler<string>? NextRequested;
 
     private void Next_Click(object sender, RoutedEventArgs e) => NextRequested?.Invoke(this, _next);
@@ -51,17 +67,21 @@ public partial class StateView : UserControl
         SaveButton.Visibility = profile == UserProfile.Particular ? Visibility.Collapsed : Visibility.Visible;
         if (_reportId != state.ReportId)
         {
-            PageScroll.ScrollToTop();
             Statuses.CollapseDetails();
+            _selected = null;
+            PageScroll.ScrollToTop();
         }
         _reportId = state.ReportId;
+        _connected = connected;
+        _editable = editable;
+        RenderSelection();
     }
 
     public event EventHandler? RepairRequested;
     public event EventHandler? SaveRequested;
     public event EventHandler? RescanRequested;
     public event EventHandler? WorkbenchRequested;
-    public event EventHandler? AiRequested;
+    public event EventHandler<AssistantTopic>? AssistantRequested;
     public event EventHandler? ChecklistRequested;
     public event EventHandler<StatusRowData>? TestRequested;
     public event EventHandler? LogRefreshRequested;
@@ -69,44 +89,170 @@ public partial class StateView : UserControl
 
     private void State_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
 
+    /// <summary>Abre uma área; null volta ao resumo.</summary>
+    public void ShowArea(DeviceArea? area)
+    {
+        _selected = area is { } wanted && _areas.Any(a => a.Area == wanted) ? area : null;
+        RenderSelection();
+        PageScroll.ScrollToTop();
+        if (_selected is not null) AreaDetail.PlayInside();
+    }
+
+    /// <summary>
+    /// Fim de uma leitura: o telemóvel vai do ecrã inicial para o seu lugar no resumo e
+    /// cada problema acende junto com a sua linha. Só corre uma vez, a seguir à leitura.
+    /// </summary>
+    /// <param name="from">Onde estava o telemóvel, em coordenadas de <paramref name="relativeTo"/>.</param>
+    public void PlayReveal(Rect from, Visual relativeTo)
+    {
+        if (SummaryPanel.Visibility != Visibility.Visible || !Motion.Allowed(this)) return;
+        UpdateLayout();
+        var start = 80.0;
+        if (!from.IsEmpty && PhoneFlight.Start(this, PhoneViewport,
+                relativeTo.TransformToVisual(this).TransformBounds(from), 520))
+        {
+            Motion.Play(DetailPanel, OpacityProperty, 0, 1, 260, 240);
+            start = 560;
+        }
+        Map.PlayMarkers(Statuses.PlayReveal(start));
+    }
+
+    public DeviceArea? SelectedArea => _selected;
+
+    private void RenderSelection()
+    {
+        Areas.Mark(_selected);
+        var area = _areas.FirstOrDefault(a => a.Area == _selected);
+        // A inspeção física não precisa do cabo; os testes no telemóvel, sim.
+        if (area is not null)
+            AreaDetail.SetArea(area, _technician, area.NeedsInspection ? _editable : _connected);
+        AreaDetail.Visibility = area is null ? Visibility.Collapsed : Visibility.Visible;
+        SummaryPanel.Visibility = area is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ApplyResponsiveLayout()
     {
-        var narrow = ActualWidth > 0 && ActualWidth < 820;
-        PhoneViewport.Width = ActualWidth < 1200 ? 148 : 194;
-        MapPanel.Width = ActualWidth < 1200 ? 206 : 226;
-        ContentLayout.ColumnDefinitions.Clear();
-        ContentLayout.RowDefinitions.Clear();
-        if (narrow)
+        if (ActualWidth <= 0) return;
+        AreasColumn.Width = new GridLength(ShellLayout.AreasWidth(ActualWidth));
+        var width = ActualWidth - AreasColumn.Width.Value - 44;
+        // Estreito: veredicto e ações primeiro, telemóvel e dados por baixo.
+        // Médio: telemóvel ao lado do veredicto. Largo: os dados ganham coluna.
+        var side = width >= 600;
+        var low = ShellLayout.Low(ActualHeight);
+        var wide = width >= (low ? 1040 : 860);
+        var tall = ShellLayout.Tall(ActualHeight);
+        Areas.Low = AreaDetail.Low = Verdict.Low = Statuses.Low = low;
+        foreach (Button action in Actions.Children)
         {
-            ContentLayout.ColumnDefinitions.Add(new ColumnDefinition());
-            ContentLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            ContentLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            // O veredicto e as ações são o que interessa num ecrã estreito:
-            // vêm primeiro e o mapa passa para baixo — ao contrário, o
-            // telemóvel ocupava o primeiro ecrã inteiro antes do veredicto.
-            Grid.SetRow(DetailPanel, 0);
-            Grid.SetColumn(DetailPanel, 0);
-            Grid.SetRow(MapPanel, 1);
-            Grid.SetColumn(MapPanel, 0);
-            MapPanel.Margin = new Thickness(0, 18, 0, 0);
+            action.MinHeight = low ? 38 : 44;
+            var sides = low ? 12 : action == NextButton ? 18 : 16;
+            action.Padding = new Thickness(sides, low ? 6 : 9, sides, low ? 6 : 9);
+        }
+        ContentLayout.Margin = new Thickness(22, low ? 10 : 18, 22, low ? 4 : 18);
+        Statuses.Margin = new Thickness(0, low ? 6 : 14, 0, 0);
+        // Cada botão traz 8 de margem à direita; a do último não conta para a largura.
+        Actions.Margin = new Thickness(0, low ? 6 : 14, -8, 0);
+        MoreDetails.Margin = new Thickness(0, low ? -6 : 14, 0, 0);
+        PhoneViewport.Width = width >= 1040 ? 196 : low ? 132 : 158;
+        // Sem coluna própria e sem altura, os dados do telemóvel passam para «Mais opções».
+        Move(FactsPanel, wide || tall ? SummaryTop : FactsHost);
+        // As medições resumidas aproveitam o espaço por baixo do telemóvel.
+        var below = side && !tall;
+        Move(MeasuresPanel, below ? MeasuresHost : SummaryPanel, 1);
+        MeasuresPanel.Margin = new Thickness(0, below ? 12 : 8, 0, 0);
+        MeasuresTitle.Visibility = below ? Visibility.Collapsed : Visibility.Visible;
+        MapPanel.Width = below ? Math.Max(PhoneViewport.Width, 164) : double.NaN;
+        // A Bancada já tem separador próprio; o atalho só fica quando não tira altura à lista.
+        WorkbenchButton.Visibility = _technician && tall ? Visibility.Visible : Visibility.Collapsed;
+        RescanButton.Padding = new Thickness(8, low ? 4 : 7, 8, low ? 4 : 7);
+        Areas.Margin = low ? new Thickness(8, 5, 8, 2) : new Thickness(8, 10, 8, 4);
+        AreasFooter.Margin = low ? new Thickness(10, 5, 10, 6) : new Thickness(10, 8, 10, 10);
+        SummaryTop.ColumnDefinitions.Clear();
+        SummaryTop.RowDefinitions.Clear();
+        SummaryTop.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        SummaryTop.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        if (side)
+        {
+            SummaryTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SummaryTop.ColumnDefinitions.Add(new ColumnDefinition());
+            if (wide) SummaryTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width >= 1040 ? 300 : 262) });
+            Place(MapPanel, 0, 0, 1, new Thickness(0, 0, low ? 18 : 26, 0));
+            Place(DetailPanel, 0, 1, 1, default);
+            if (wide) Place(FactsPanel, 0, 2, 1, new Thickness(width >= 1040 ? 32 : 24, 0, 0, 0));
+            else Place(FactsPanel, 1, 0, 2, new Thickness(0, 20, 0, 0));
         }
         else
         {
-            ContentLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            ContentLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
-            ContentLayout.ColumnDefinitions.Add(new ColumnDefinition());
-            ContentLayout.RowDefinitions.Add(new RowDefinition());
-            Grid.SetRow(MapPanel, 0);
-            Grid.SetColumn(MapPanel, 0);
-            Grid.SetRow(DetailPanel, 0);
-            Grid.SetColumn(DetailPanel, 2);
-            MapPanel.Margin = new Thickness(0);
+            SummaryTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SummaryTop.ColumnDefinitions.Add(new ColumnDefinition());
+            Place(DetailPanel, 0, 0, 2, default);
+            Place(MapPanel, 1, 0, 1, new Thickness(0, 20, 22, 0));
+            Place(FactsPanel, 1, 1, 1, new Thickness(0, 20, 0, 0));
         }
+        FactsList.ItemsPanel = (ItemsPanelTemplate)Resources[wide ? "OneColumn" : width >= 810 ? "ThreeColumns" : "TwoColumns"];
+        if (_briefMeasures == tall) RenderMeasures();
+        Measures.Columns = below ? 1 : ShellLayout.MeasureColumns(width, Measures.Children.Count, _briefMeasures);
+        foreach (Button card in Measures.Children)
+        {
+            card.Margin = below ? new Thickness(0, 0, 0, 7) : new Thickness(0, 0, 12, 12);
+            card.Padding = below ? new Thickness(7, 6, 7, 9) : new Thickness(16, 12, 16, 12);
+        }
+    }
+
+    private bool _briefMeasures;
+
+    private static void Move(FrameworkElement element, Panel host, int index = 0)
+    {
+        if (element.Parent == host) return;
+        ((Panel)element.Parent).Children.Remove(element);
+        host.Children.Insert(index < host.Children.Count ? index : host.Children.Count, element);
+    }
+
+    private static void Place(FrameworkElement element, int row, int column, int span, Thickness margin)
+    {
+        Grid.SetRow(element, row);
+        Grid.SetColumn(element, column);
+        Grid.SetColumnSpan(element, span);
+        element.Margin = margin;
+    }
+
+    /// <summary>As medições com números, cada uma um atalho para a página da sua área.</summary>
+    private void RenderMeasures()
+    {
+        Measures.Children.Clear();
+        _briefMeasures = !ShellLayout.Tall(ActualHeight);
+        foreach (var area in _areas.Where(a => a.Chart is { Parts.Count: > 0 }))
+        {
+            var chart = new AreaChartView();
+            var body = new StackPanel();
+            if (_briefMeasures) chart.SetBrief(area.Title, area.Chart!);
+            else
+            {
+                chart.Margin = new Thickness(0, 10, 0, 0);
+                chart.SetChart(area.Chart);
+                var title = new TextBlock { Text = area.Title, FontSize = 14, FontWeight = FontWeights.SemiBold };
+                title.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
+                body.Children.Add(title);
+            }
+            body.Children.Add(chart);
+            var card = new Button
+            {
+                Content = body,
+                VerticalContentAlignment = VerticalAlignment.Top,
+            };
+            card.SetResourceReference(StyleProperty, "TermWideButton");
+            AutomationProperties.SetName(card, $"{area.Title}. {AutomationProperties.GetName(chart)}");
+            card.Click += (_, _) => ShowArea(area.Area);
+            Measures.Children.Add(card);
+        }
+        MeasuresPanel.Visibility = Measures.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ApplyStrings()
     {
         MoreDetails.Header = L10n.T("ux6.more");
+        FactsTitle.Text = L10n.T("state.device.title");
+        MeasuresTitle.Text = L10n.T("status.group.measurements");
         RepairButton.Content = L10n.T("state.action.repair");
         SaveButton.Content = L10n.T("state.action.save");
         RescanButton.Content = L10n.T("state.action.rescan");
@@ -134,8 +280,9 @@ public partial class StateView : UserControl
     public void SetLogText(string logText) => LogDetails.DetailsText = logText;
 
     /// <summary>Preenche o ecrã a partir do view-model já reduzido a linguagem simples.</summary>
-    public void SetState(DeviceStatePresentation state, string logText, string? operatorName,
-        string appVersion, string deviceFamily, bool technicianMode)
+    public void SetState(DeviceStatePresentation state, IReadOnlyList<DeviceAreaView> areas,
+        IReadOnlyList<DeviceFact> identity, string logText, string? operatorName, string appVersion,
+        string deviceFamily, bool technicianMode)
     {
         Verdict.FunctionalGrade = state.FunctionalGrade.Letter;
         Verdict.AspectGrade = state.AspectGrade.Letter;
@@ -150,12 +297,19 @@ public partial class StateView : UserControl
         Map.Markers = state.Markers
             .Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label, m.X, m.Y))
             .ToList();
-        FactsList.ItemsSource = state.Facts;
+        _areas = areas;
+        _technician = technicianMode;
+        if (_selected is { } open && areas.All(a => a.Area != open)) _selected = null;
+        Areas.SetAreas(areas, _selected);
+        FactsList.ItemsSource = identity.Count > 0 ? identity : state.Facts;
+        RenderMeasures();
+        ApplyResponsiveLayout();
 
         var attention = state.Items
             .Where(i => i.Status is "warn" or "fail" && i.Zone is not null)
             .ToList();
-        Statuses.ItemsSource = state.Items.Select(item =>
+        // O que está bem já se vê na lista de áreas; aqui ficam os problemas e o que falta.
+        Statuses.ItemsSource = state.Items.Where(i => i.Status is "warn" or "fail" or "skipped").Select(item =>
         {
             var attentionIndex = attention.FindIndex(x => ReferenceEquals(x, item));
             int? marker = attentionIndex >= 0 && attentionIndex < state.Markers.Count
@@ -171,29 +325,13 @@ public partial class StateView : UserControl
                 item.Key);
         }).ToList();
 
-        if (state.AiOfferTitle is null)
-        {
-            AiOffer.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            AiOffer.Visibility = Visibility.Visible;
-            AiOffer.Title = state.AiOfferTitle;
-            AiOffer.Description = state.AiOfferDescription ?? "";
-            AiOffer.PriceText = L10n.T("btn.ai");
-            AiOffer.IsPromotionalPrice = false;
-            AiOffer.ActionText = L10n.T("state.ai.action");
-        }
-
         TechnicalDetails.Title = L10n.T("state.action.technical");
         TechnicalDetails.DetailsText = string.Join(Environment.NewLine, state.TechnicalLines);
         TechnicalDetails.IsOpen = technicianMode;
-        MoreDetails.IsExpanded = technicianMode;
         LogDetails.Title = L10n.T("home.techlog");
         LogDetails.DetailsText = logText;
         LogDetails.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
         LogDetails.IsOpen = false;
-        WorkbenchButton.Visibility = technicianMode ? Visibility.Visible : Visibility.Collapsed;
 
         ReportIdText.Text = L10n.F("state.footer.report", state.ReportId);
         OperatorText.Text = string.IsNullOrWhiteSpace(operatorName)
@@ -203,8 +341,6 @@ public partial class StateView : UserControl
         DateText.Text = state.CollectedAt.LocalDateTime.ToString("dd/MM/yyyy HH:mm", CultureInfo.CurrentCulture);
         VersionText.Text = L10n.F("state.footer.version", appVersion);
     }
-
-    public void SetAiEnabled(bool enabled) => AiOffer.IsEnabled = enabled;
 
     private void Repair_Click(object sender, RoutedEventArgs e) =>
         RepairRequested?.Invoke(this, EventArgs.Empty);

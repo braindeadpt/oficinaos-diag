@@ -108,7 +108,7 @@ public partial class InstallView : UserControl
         TvExpander.Visibility = _plan.TvBox == TvBoxVerdict.NotBox ? Visibility.Collapsed : Visibility.Visible;
         TvExpander.Header = L10n.T("install.tv.title");
         TvDesc.Text = L10n.T("install.tv.desc");
-        TvUnavailable.Text = L10n.T("install.unavailable");
+        TvUnavailable.Text = L10n.T("install.tv.unavailable");
         PaintTvVerdict();
         PaintScreen();
         if (Features.IsVisible) PaintFeatures();
@@ -139,13 +139,20 @@ public partial class InstallView : UserControl
         var line = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition());
-        var sinal = new TextBlock
+        var sinal = new System.Windows.Shapes.Path
         {
-            Text = positive ? "✓" : "⚠",
-            Margin = new Thickness(0, 0, 9, 0),
-            FontWeight = FontWeights.Bold,
-            Foreground = (Brush)Application.Current.FindResource(positive ? "SuccessTextBrush" : "WarningTextBrush"),
+            Width = 16,
+            Height = 16,
+            Margin = new Thickness(0, 2, 9, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            StrokeThickness = 1.8,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
         };
+        sinal.SetResourceReference(System.Windows.Shapes.Path.DataProperty, positive ? "IconPass" : "IconWarn");
+        sinal.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
+            positive ? "SuccessTextBrush" : "WarningTextBrush");
         var corpo = new TextBlock
         {
             Text = text,
@@ -183,6 +190,10 @@ public partial class InstallView : UserControl
         ImagePosition.Text = $"{_image + 1} / {count}";
         System.Windows.Automation.AutomationProperties.SetName(RealScreen, L10n.T("ux6.preview") + " " + ImagePosition.Text);
     }
+
+    /// <summary>Os cantos da captura seguem os do telemóvel desenhado à volta.</summary>
+    private void RealScreen_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        RealScreen.Clip = new System.Windows.Media.RectangleGeometry(new Rect(e.NewSize), 14, 14);
 
     private void Previous_Click(object sender, RoutedEventArgs e) { _image--; PaintScreen(); }
     private void NextImage_Click(object sender, RoutedEventArgs e) { _image++; PaintScreen(); }

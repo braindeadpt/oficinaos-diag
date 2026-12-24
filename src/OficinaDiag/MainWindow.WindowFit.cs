@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using OficinaDiag.Ui;
 
 namespace OficinaDiag;
@@ -10,6 +12,8 @@ public partial class MainWindow : Window
     private bool _aAjustar;
     private bool _maximizarDepoisDoAjusteInicial;
     private DpiChangedEventHandler? _assinaturaDpi;
+    private (double Width, double Height)? _minimoOriginal;
+    private bool _aArrastar, _mudouDeEscala, _ganchoLigado;
 
     /// <summary>A prova do harness lê isto: a assinatura do `DpiChanged` existe?</summary>
     internal bool DpiLigado => _assinaturaDpi is not null;
@@ -41,14 +45,19 @@ public partial class MainWindow : Window
     {
         _maximizarDepoisDoAjusteInicial = false;
         if (!GerirCaixaDaJanela) return true;
+        LigarGancho();
+        if (_firstRunOpen)
+        {
+            var pergunta = WindowFit.TamanhoInicial(AreaCorrente(),
+                Views.FirstRunView.WindowWidth, Views.FirstRunView.WindowHeight, proporcao: 0);
+            Width = pergunta.Width;
+            Height = pergunta.Height;
+            return true;
+        }
         if (_config.WindowWidth is { } largura && _config.WindowHeight is { } altura
             && _config.WindowLeft is { } esquerda && _config.WindowTop is { } topo
-            && WindowFit.CaixaVisivelEmMonitor(AreasDosMonitoresLigados(), esquerda, topo, largura, altura))
+            && ReporCaixa(new CaixaGravada(esquerda, topo, largura, altura)))
         {
-            Width = largura;
-            Height = altura;
-            Left = esquerda;
-            Top = topo;
             _maximizarDepoisDoAjusteInicial = _config.WindowMaximized;
             return false;
         }
@@ -60,31 +69,46 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Monitores ligados convertidos para a escala da janela. Em multi-DPI a
-    /// conversão absoluta é uma aproximação — chega para distinguir «monitor
-    /// ainda ligado» de «posição ficou num ecrã que já não existe», que é o
-    /// propósito desta validação. A área forçada do harness substitui tudo.
+    /// Fim da primeira utilização: a janela cresce para o tamanho normal, no
+    /// monitor onde está. Se a pessoa a maximizou, fica como está.
     /// </summary>
-    private List<AreaEcra> AreasDosMonitoresLigados()
+    private void CrescerDepoisDaPrimeiraUtilizacao()
     {
-        if (WindowFit.AreaForcada is { } forcada) return [forcada];
+        if (!GerirCaixaDaJanela || !IsLoaded || WindowState != WindowState.Normal) return;
+        AjustarAoEcra(PrepararArranqueJanela());
+        if (_maximizarDepoisDoAjusteInicial) WindowState = WindowState.Maximized;
+    }
+
+    /// <summary>
+    /// Põe a janela onde estava, no monitor onde ainda se vê. Falso quando esse
+    /// monitor já não existe. A área forçada do harness usa as unidades WPF.
+    /// </summary>
+    private bool ReporCaixa(CaixaGravada caixa)
+    {
+        if (WindowFit.AreaForcada is { } forcada)
+        {
+            if (!WindowFit.CaixaVisivelEmMonitor([forcada], caixa.Left, caixa.Top, caixa.Width, caixa.Height))
+                return false;
+            (Width, Height, Left, Top) = (caixa.Width, caixa.Height, caixa.Left, caixa.Top);
+            return true;
+        }
+        if (DialogMath.Repor(WindowMonitorHelper.Monitores(), caixa) is not { } reposta) return false;
+        var hwnd = WindowMonitorHelper.Handle(this);
+        _aAjustar = true;
         try
         {
-            var escala = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            if (!(escala > 0)) escala = 1.0;
-            var dpi = 96 * escala;
-            var areas = WindowMonitorHelper.EnumerateMonitorRects()
-                .Select(r => new AreaEcra(
-                    WindowFit.ParaDip(r.Left, dpi),
-                    WindowFit.ParaDip(r.Top, dpi),
-                    WindowFit.ParaDip(r.Right - r.Left, dpi),
-                    WindowFit.ParaDip(r.Bottom - r.Top, dpi)))
-                .Where(a => a.Valida)
-                .ToList();
-            if (areas.Count > 0) return areas;
+            // Primeiro entrar no monitor (a janela ganha a escala dele), depois
+            // o tamanho, e só então o canto exato.
+            var t = reposta.Monitor.Trabalho;
+            WindowMonitorHelper.Mover(hwnd,
+                t.Left + Math.Max(0, (t.Width - ActualWidth * reposta.Monitor.Escala) / 2), t.Top);
+            Width = reposta.Width;
+            Height = reposta.Height;
+            UpdateLayout();
+            WindowMonitorHelper.Mover(hwnd, reposta.Posicao.Left, reposta.Posicao.Top);
         }
-        catch { /* sem enumeração, cai na área corrente */ }
-        return [AreaCorrente()];
+        finally { _aAjustar = false; }
+        return true;
     }
 
     /// <summary>
@@ -94,17 +118,12 @@ public partial class MainWindow : Window
     /// </summary>
     private void GuardarCaixaJanela()
     {
-        if (!GerirCaixaDaJanela) return;
+        // O tamanho pequeno da primeira pergunta não é uma preferência.
+        if (!GerirCaixaDaJanela || _firstRunOpen) return;
         try
         {
             var maximizada = WindowState == WindowState.Maximized;
-            var caixa = WindowState == WindowState.Normal
-                ? new Rect(Left, Top, Width, Height)
-                : RestoreBounds;
-            if (caixa.IsEmpty
-                || !WindowFit.CaixaVisivelEmMonitor(AreasDosMonitoresLigados(),
-                    caixa.Left, caixa.Top, caixa.Width, caixa.Height))
-                return;
+            if (CaixaParaGravar() is not { } caixa) return;
             _config.WindowWidth = caixa.Width;
             _config.WindowHeight = caixa.Height;
             _config.WindowLeft = caixa.Left;
@@ -113,6 +132,26 @@ public partial class MainWindow : Window
             _config.Save();
         }
         catch { /* lembrar a janela é preferência, nunca motivo para impedir o fecho */ }
+    }
+
+    private CaixaGravada? CaixaParaGravar()
+    {
+        if (WindowFit.AreaForcada is { } forcada)
+        {
+            var r = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            return !r.IsEmpty
+                && WindowFit.CaixaVisivelEmMonitor([forcada], r.Left, r.Top, r.Width, r.Height)
+                ? new CaixaGravada(r.Left, r.Top, r.Width, r.Height) : null;
+        }
+        var hwnd = WindowMonitorHelper.Handle(this);
+        var px = WindowState == WindowState.Normal
+            ? WindowMonitorHelper.Retangulo(hwnd)
+            : WindowMonitorHelper.RetanguloNormal(hwnd);
+        if (px is not { } janela) return null;
+        var monitores = WindowMonitorHelper.Monitores();
+        var caixa = DialogMath.ParaGravar(janela, WindowMonitorHelper.Escala(this),
+            monitores.FirstOrDefault(m => m.Principal).Escala);
+        return DialogMath.Repor(monitores, caixa) is null ? null : caixa;
     }
 
     /// <summary>
@@ -127,9 +166,20 @@ public partial class MainWindow : Window
         _aAjustar = true;
         try
         {
+            _minimoOriginal ??= (MinWidth, MinHeight);
+            var (minW, minH) = _minimoOriginal.Value;
+            if (WindowFit.AreaForcada is null
+                && WindowMonitorHelper.Monitor(WindowMonitorHelper.Handle(this)) is { } monitor)
+            {
+                AjustarNoMonitor(monitor, minW, minH, recentrar);
+                return;
+            }
+
             var caixa = WindowFit.Calcular(
-                AreaCorrente(), Pedida(Width, MinWidth), Pedida(Height, MinHeight),
+                AreaCorrente(), Pedida(Width, minW), Pedida(Height, minH),
                 recentrar, Left, Top);
+            MinWidth = Math.Min(minW, caixa.MaxWidth);
+            MinHeight = Math.Min(minH, caixa.MaxHeight);
             MaxWidth = caixa.MaxWidth;
             MaxHeight = caixa.MaxHeight;
             if (double.IsFinite(caixa.Width)) Width = caixa.Width;
@@ -143,12 +193,77 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Monitores reais: tamanhos nas unidades da janela, posição em pixéis (com
+    /// escalas diferentes, Left/Top do WPF não servem de um ecrã para outro).
+    /// </summary>
+    private void AjustarNoMonitor(MonitorFisico monitor, double minW, double minH, bool recentrar)
+    {
+        // A escala é a da janela: é com ela que o WPF converte Width e Max.
+        var escala = WindowMonitorHelper.Escala(this);
+        var l = DialogMath.Limites(monitor with { Escala = escala },
+            minW, minH, double.PositiveInfinity, double.PositiveInfinity);
+        MinWidth = l.MinWidth;
+        MinHeight = l.MinHeight;
+        MaxWidth = l.MaxWidth;
+        MaxHeight = l.MaxHeight;
+        if (WindowState != WindowState.Normal) return;
+        Width = Math.Min(Pedida(Width, minW), l.MaxWidth);
+        Height = Math.Min(Pedida(Height, minH), l.MaxHeight);
+        UpdateLayout();
+        var hwnd = WindowMonitorHelper.Handle(this);
+        if (WindowMonitorHelper.Retangulo(hwnd) is not { } atual) return;
+        var p = recentrar
+            ? DialogMath.Centrar(monitor.Trabalho, null, atual.Width, atual.Height)
+            : DialogMath.Encostar(monitor.Trabalho, atual);
+        if (p != atual) WindowMonitorHelper.Mover(hwnd, p.Left, p.Top);
+    }
+
+    /// <summary>
     /// Mudança de escala a meio da sessão (125% → 150%, ou arrastar entre
     /// ecrãs de escalões diferentes). Não recentra: o técnico já escolheu onde
     /// quer a janela.
     /// </summary>
-    private void AoMudarEscala(object? sender, DpiChangedEventArgs e) =>
+    private void AoMudarEscala(object? sender, DpiChangedEventArgs e)
+    {
+        _mudouDeEscala = true;
+        // Adiado: o WPF ainda vai aplicar o retângulo que o Windows sugere.
+        Dispatcher.BeginInvoke(ReajustarDepoisDaEscala, DispatcherPriority.Loaded);
+    }
+
+    private void ReajustarDepoisDaEscala()
+    {
+        if (_aArrastar) return;
+        _mudouDeEscala = false;
+        _monitorAtual = WindowMonitorHelper.GetMonitorHandle(this);
         AjustarAoEcra(recentrar: false);
+    }
+
+    private void LigarGancho()
+    {
+        if (_ganchoLigado || HwndSource.FromHwnd(WindowMonitorHelper.Handle(this)) is not { } fonte) return;
+        _ganchoLigado = true;
+        fonte.AddHook(MensagensDeArrasto);
+    }
+
+    // Enquanto o utilizador arrasta não se mexe na janela: empurrá-la a meio do
+    // gesto podia atirá-la de volta ao monitor anterior, em ciclo.
+    private IntPtr MensagensDeArrasto(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WindowMonitorHelper.WmEnterSizeMove)
+        {
+            _aArrastar = true;
+            MaxWidth = MaxHeight = double.PositiveInfinity;
+        }
+        else if (msg == WindowMonitorHelper.WmExitSizeMove)
+        {
+            _aArrastar = false;
+            if (_mudouDeEscala || WindowMonitorHelper.GetMonitorHandle(this) != _monitorAtual)
+                ReajustarDepoisDaEscala();
+            else if (WindowFit.AreaForcada is null && AreaDoMonitor() is { } area)
+                (MaxWidth, MaxHeight) = (area.Width, area.Height);
+        }
+        return IntPtr.Zero;
+    }
 
     /// <summary>`Width` pode estar a NaN antes do primeiro layout.</summary>
     private static double Pedida(double valor, double minimo) =>
@@ -160,7 +275,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void TalvezMudouDeMonitor()
     {
-        if (_aAjustar || WindowFit.AreaForcada is not null) return;
+        if (_aAjustar || _aArrastar || WindowFit.AreaForcada is not null) return;
         var monitor = WindowMonitorHelper.GetMonitorHandle(this);
         if (monitor == IntPtr.Zero || monitor == _monitorAtual) return;
         _monitorAtual = monitor;

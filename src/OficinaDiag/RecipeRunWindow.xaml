@@ -5,16 +5,40 @@
         MinWidth="520" MinHeight="560"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
-        FontFamily="{DynamicResource UiFont}">
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <DrawingImage x:Key="RiskWarn">
+            <DrawingImage.Drawing>
+                <GeometryDrawing Geometry="M7,1 L13,12 H1 Z M7,5 V8 M7,10 V10.5">
+                    <GeometryDrawing.Pen><Pen Brush="{DynamicResource WarningTextBrush}" Thickness="1.4" LineJoin="Round"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+        <DrawingImage x:Key="RiskUndo">
+            <DrawingImage.Drawing>
+                <GeometryDrawing Geometry="M3,4 A5,5 0 1 1 2,8 M3,1 V4.5 H6.5">
+                    <GeometryDrawing.Pen><Pen Brush="{DynamicResource DimBrush}" Thickness="1.4" LineJoin="Round"/></GeometryDrawing.Pen>
+                </GeometryDrawing>
+            </DrawingImage.Drawing>
+        </DrawingImage>
         <Style x:Key="RecipeText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
             <Setter Property="Margin" Value="0,4,0,2"/>
         </Style>
         <Style TargetType="TextBlock" BasedOn="{StaticResource RecipeText}"/>
+        <!-- linha que só ocupa espaço quando tem texto -->
+        <Style x:Key="OptionalLine" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="RecipeStepNote" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="13"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding DataContext.IsCoruja, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
                     <Setter Property="FontSize" Value="13"/>
@@ -23,13 +47,9 @@
             </Style.Triggers>
         </Style>
         <Style TargetType="Button" BasedOn="{StaticResource TermButton}"/>
-        <Style TargetType="CheckBox">
-            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
-            <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
-        </Style>
     </Window.Resources>
 
-    <Grid Margin="20">
+    <Grid Margin="20,12" TextElement.FontSize="13">
         <DockPanel x:Name="MainDock">
             <!-- cabeçalho: título, aparelho com serial mascarado, duração -->
             <StackPanel DockPanel.Dock="Top">
@@ -40,9 +60,9 @@
                               StrokeThickness="1.5" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBlock Text="{Binding EstimatedLine}" FontSize="14" Margin="0" Foreground="{DynamicResource BodyDimBrush}"/>
                     </StackPanel>
-                    <TextBlock x:Name="RecipeTitle" Text="{Binding Title}" FontSize="15" Foreground="{DynamicResource FgBrush}"/>
+                    <TextBlock x:Name="RecipeTitle" Text="{Binding Title}" Style="{DynamicResource DialogTitle}"/>
                 </DockPanel>
-                <TextBlock x:Name="RecipeDevice" Text="{Binding DeviceLine}" FontFamily="{DynamicResource MonoFont}" FontSize="12"/>
+                <TextBlock x:Name="RecipeDevice" Text="{Binding DeviceLine}" FontSize="13"/>
                 <TextBlock x:Name="RecipeSummary" Text="{Binding Summary}" TextWrapping="Wrap"/>
                 <TextBlock x:Name="EstimatedLineText" Text="{Binding EstimatedLine}" Margin="0,2,0,6"/>
                 <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource FailBrush}"
@@ -53,14 +73,14 @@
             <!-- botões por estado — o code-behind dá-lhes texto e visibilidade -->
             <WrapPanel x:Name="RecipeActions" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
                         Margin="0,14,0,0">
-                <Button x:Name="CorujaBackBtn" Click="CorujaBack_Click" Margin="0,0,10,0" Visibility="Collapsed"/>
-                <Button x:Name="LogBtn" Click="Log_Click" Margin="0,0,10,0"/>
-                <Button x:Name="SupportBtn" Click="Support_Click" Margin="0,0,10,0"/>
-                <Button x:Name="RetryBtn" Click="Retry_Click" Margin="0,0,10,0"/>
+                <Button x:Name="CorujaBackBtn" Click="CorujaBack_Click" Visibility="Collapsed"/>
+                <Button x:Name="LogBtn" Click="Log_Click"/>
+                <Button x:Name="SupportBtn" Click="Support_Click"/>
+                <Button x:Name="RetryBtn" Click="Retry_Click"/>
                 <Button x:Name="PrimaryBtn" IsDefault="True" Click="Primary_Click"
                         Style="{DynamicResource TermStageButton}" Tag="ativo"/>
-                <Button x:Name="SecondaryBtn" Click="Secondary_Click" Margin="10,0,0,0"/>
-                <Button x:Name="CancelBtn" IsCancel="True" Click="Cancel_Click" Margin="10,0,0,0"/>
+                <Button x:Name="SecondaryBtn" Click="Secondary_Click"/>
+                <Button x:Name="CancelBtn" IsCancel="True" Click="Cancel_Click" Margin="0,0,0,4"/>
             </WrapPanel>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -80,18 +100,14 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Margin="0,3,0,3">
-                                        <CheckBox Padding="5,0" Margin="0,4" Content="{Binding Label}" IsChecked="{Binding BoolValue, Mode=TwoWay}"
+                                        <CheckBox Margin="0,4" Content="{Binding Label}" IsChecked="{Binding BoolValue, Mode=TwoWay}"
                                                   Visibility="{Binding IsBoolean, Converter={StaticResource BoolToVis}}"/>
                                         <StackPanel Visibility="{Binding IsTextLike, Converter={StaticResource BoolToVis}}">
                                             <TextBlock Text="{Binding Label}" Foreground="{DynamicResource FgBrush}" Margin="0"/>
                                             <TextBox Padding="8,5" Margin="0,4,0,0" Text="{Binding TextValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                     Visibility="{Binding IsNotSensitive, Converter={StaticResource BoolToVis}}"
-                                                     Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource FgBrush}"
-                                                     BorderBrush="{DynamicResource LineBrush}" CaretBrush="{DynamicResource FgBrush}"/>
+                                                     Visibility="{Binding IsNotSensitive, Converter={StaticResource BoolToVis}}"/>
                                             <PasswordBox Tag="{Binding}" Loaded="SensitivePassword_Loaded" PasswordChanged="SensitivePassword_Changed"
-                                                         Visibility="{Binding IsSensitive, Converter={StaticResource BoolToVis}}"
-                                                         Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource FgBrush}"
-                                                         BorderBrush="{DynamicResource LineBrush}" CaretBrush="{DynamicResource FgBrush}"/>
+                                                         Visibility="{Binding IsSensitive, Converter={StaticResource BoolToVis}}"/>
                                         </StackPanel>
                                         <StackPanel Visibility="{Binding IsSingleChoice, Converter={StaticResource BoolToVis}}"
                                                     Orientation="Horizontal">
@@ -119,9 +135,7 @@
                                     Margin="0,6,0,3">
                             <TextBlock Text="{Binding FamilySetupCodeLabel}" Margin="0"/>
                             <PasswordBox x:Name="FamilyCodeBox" PasswordChanged="FamilyCode_Changed" Padding="10,7" Margin="0,4"
-                                     AutomationProperties.Name="{Binding FamilySetupCodeLabel}" FontSize="14"
-                                     Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource FgBrush}"
-                                     BorderBrush="{DynamicResource LineBrush}" CaretBrush="{DynamicResource FgBrush}"/>
+                                     AutomationProperties.Name="{Binding FamilySetupCodeLabel}" FontSize="14"/>
                             <TextBlock x:Name="FamilyCodeValidation" TextWrapping="Wrap" FontSize="13"
                                        Foreground="{DynamicResource FailBrush}" Visibility="Collapsed"/>
                             <TextBlock Text="{Binding FamilySetupCodeHint}" FontSize="13" TextWrapping="Wrap"/>
@@ -134,7 +148,7 @@
                     <!-- retoma -->
                     <Border Visibility="{Binding IsResumeOffer, Converter={StaticResource BoolToVis}}"
                             Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
-                            BorderThickness="1" Padding="12,10">
+                            BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,8">
                         <TextBlock Text="{Binding ResumeText}" TextWrapping="Wrap"
                                    Foreground="{DynamicResource FgBrush}"/>
                     </Border>
@@ -143,7 +157,7 @@
                          antes→depois das medições quando a receita as tem -->
                     <Border x:Name="EndPanel" Visibility="{Binding IsEnd, Converter={StaticResource BoolToVis}}"
                             Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
-                            BorderThickness="1" Padding="12,10" Margin="0,0,0,8">
+                            BorderThickness="1" CornerRadius="8" Padding="14,12" Margin="0,0,0,8">
                         <StackPanel>
                             <DockPanel>
                                 <Border x:Name="FailureIcon" Visibility="Collapsed" DockPanel.Dock="Left" VerticalAlignment="Top"
@@ -159,11 +173,11 @@
                             <TextBlock x:Name="EndReason" Text="{Binding EndErrorSimple}" TextWrapping="Wrap" Margin="0,6,0,0"
                                        Foreground="{DynamicResource FgBrush}" FontSize="13"
                                        Visibility="{Binding HasEndError, Converter={StaticResource BoolToVis}}"/>
-                            <Expander x:Name="EndDetails" Header="{Binding DetailsText}" Margin="0,6,0,0"
+                            <Expander x:Name="EndDetails" Style="{DynamicResource PlainExpander}" Header="{Binding DetailsText}" Margin="0,6,0,0"
                                       Visibility="{Binding HasEndError, Converter={StaticResource BoolToVis}}"
-                                      Foreground="{DynamicResource DimBrush}" FontSize="11">
+                                      Foreground="{DynamicResource DimBrush}" FontSize="13">
                                 <TextBox x:Name="EndDetailText" Text="{Binding EndErrorDetail, Mode=OneWay}" IsReadOnly="True"
-                                         TextWrapping="Wrap" BorderThickness="0" FontSize="11"
+                                         TextWrapping="Wrap" BorderThickness="0" FontSize="12.5"
                                          FontFamily="{DynamicResource MonoFont}"
                                          Background="Transparent" Foreground="{DynamicResource DimBrush}"/>
                             </Expander>
@@ -171,8 +185,8 @@
                                           Visibility="{Binding HasEndDeltas, Converter={StaticResource BoolToVis}}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding}" FontFamily="{DynamicResource MonoFont}"
-                                                   FontSize="12" Foreground="{DynamicResource FgBrush}" Margin="0,1"/>
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap"
+                                                   FontSize="13" Foreground="{DynamicResource FgBrush}" Margin="0,1"/>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -215,17 +229,17 @@
                                 <DataTemplate>
                                     <StackPanel>
                                         <TextBlock Text="{Binding PnrBandText}"
-                                                   Foreground="{DynamicResource WarnBrush}" FontSize="11"
+                                                   Foreground="{DynamicResource WarnBrush}" FontSize="13"
                                                    Visibility="{Binding ShowPnrBand, Converter={StaticResource BoolToVis}}"/>
-                                        <Grid Margin="0,2,0,0">
+                                        <Grid Margin="0,7">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="20"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="92"/>
+                                                <ColumnDefinition Width="132"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Width="34" FontFamily="{DynamicResource MonoFont}" FontSize="12"
-                                                       Text="{Binding DisplayIndex, StringFormat='{}{0:00}.'}" VerticalAlignment="Top">
+                                            <TextBlock Grid.Column="0" Width="26" Margin="0"
+                                                       Text="{Binding DisplayNumber, StringFormat='{}{0}.'}" VerticalAlignment="Top">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource RecipeText}">
                                                         <Style.Triggers>
@@ -236,22 +250,41 @@
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
-                                            <TextBlock Grid.Column="1" Text="{Binding RiskGlyph}" VerticalAlignment="Top"
-                                                       FontSize="13" Foreground="{DynamicResource FgBrush}"/>
+                                            <!-- risco: triângulo (não se desfaz à mão) ou seta de voltar;
+                                                 o nome acessível é a frase de desfazer -->
+                                            <Image Grid.Column="1" Width="13" Height="13" VerticalAlignment="Top" Margin="0,3,0,0"
+                                                   HorizontalAlignment="Left"
+                                                   AutomationProperties.Name="{Binding UndoText}" ToolTip="{Binding UndoText}">
+                                                <Image.Style>
+                                                    <Style TargetType="Image">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <!-- a seta de voltar só quando dá mesmo para desfazer -->
+                                                            <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition Binding="{Binding Risk}" Value="Reversivel"/>
+                                                                    <Condition Binding="{Binding CanUndo}" Value="True"/>
+                                                                </MultiDataTrigger.Conditions>
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Setter Property="Source" Value="{StaticResource RiskUndo}"/>
+                                                            </MultiDataTrigger>
+                                                            <DataTrigger Binding="{Binding Risk}" Value="Destrutivo">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Setter Property="Source" Value="{StaticResource RiskWarn}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Image.Style>
+                                            </Image>
                                             <StackPanel Grid.Column="2">
-                                                <!-- a nota de desfazer vai na própria linha do rótulo —
-                                                     em baixo ficava colada ao passo seguinte e lia-se
-                                                     como sendo do passo errado -->
-                                                <TextBlock TextWrapping="Wrap" Margin="0" Foreground="{DynamicResource FgBrush}">
-                                                    <Run Text="{Binding Label, Mode=OneWay}"/><Run Text="{Binding UndoInline, Mode=OneWay}" FontSize="10"
-                                                                                      Foreground="{DynamicResource DimBrush}"/>
-                                                </TextBlock>
-                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource RecipeStepNote}" TextWrapping="Wrap" Margin="0"/>
+                                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Margin="0" Foreground="{DynamicResource FgBrush}"/>
+                                                <TextBlock Text="{Binding UndoText}" Style="{StaticResource OptionalLine}"/>
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource OptionalLine}"/>
                                             </StackPanel>
                                             <!-- o «Interrompido — não se sabe se terminou» é comprido de propósito:
                                                  quebra dentro da coluna em vez de ficar cortado pela barra -->
                                             <TextBlock Grid.Column="3" Style="{StaticResource RecipeStepNote}" VerticalAlignment="Top" TextWrapping="Wrap"
-                                                       Text="{Binding StatusText}" Margin="8,0,0,0"/>
+                                                       Text="{Binding StatusText}" Margin="8,0,10,0"/>
                                         </Grid>
                                     </StackPanel>
                                 </DataTemplate>
@@ -263,21 +296,24 @@
         </DockPanel>
 
         <!-- confirmação de passo — o botão de confirmar diz a ação, nunca «OK» -->
-        <Border x:Name="ConfirmOverlay" Visibility="Collapsed" Background="{DynamicResource OverlayBrush}">
+        <Border x:Name="ConfirmOverlay" Margin="-20,-12" Visibility="Collapsed" Background="{DynamicResource OverlayBrush}">
             <Border Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="1" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center"
-                    MaxWidth="460" Margin="40">
-                <StackPanel>
-                    <TextBlock Text="{Binding PendingConfirmation.Label}" FontSize="14"
-                               Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding PendingConfirmation.Text}" TextWrapping="Wrap" Margin="0,8,0,2"/>
-                    <TextBlock Text="{Binding PendingConfirmation.Explain}" TextWrapping="Wrap" FontSize="11"/>
-                    <TextBlock Text="{Binding PendingConfirmation.CanUndoText}" FontSize="11" Margin="0,4,0,12"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    BorderThickness="1" CornerRadius="12" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    MaxWidth="460" Margin="24">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                         <Button x:Name="ConfirmYesBtn" Click="ConfirmYes_Click"/>
-                        <Button x:Name="ConfirmNoBtn" Click="ConfirmNo_Click" Margin="10,0,0,0"/>
+                        <Button x:Name="ConfirmNoBtn" Click="ConfirmNo_Click" Margin="0,0,0,4"/>
                     </StackPanel>
-                </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="{Binding PendingConfirmation.Label}" Style="{DynamicResource DialogTitle}"/>
+                            <TextBlock Text="{Binding PendingConfirmation.Text}" TextWrapping="Wrap" Margin="0,8,0,2"/>
+                            <TextBlock Text="{Binding PendingConfirmation.Explain}" Style="{StaticResource OptionalLine}"/>
+                            <TextBlock Text="{Binding PendingConfirmation.CanUndoText}" Style="{StaticResource OptionalLine}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
             </Border>
         </Border>
     </Grid>

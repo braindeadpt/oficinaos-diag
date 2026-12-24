@@ -46,6 +46,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
         Func<string, Task<bool>>? supportSender = null)
     {
         InitializeComponent();
+        DialogFit.Attach(this);
         _auditDir = Path.GetDirectoryName(journal.FilePath) ?? ".";
         _profile = profile;
         _isCoruja = recipe.Product == "coruja";
@@ -66,17 +67,7 @@ public sealed partial class RecipeRunWindow : Window, IRecipeRunUi
             _vm.PropertyChanged -= Vm_PropertyChanged;
         };
 
-        Loaded += (_, _) =>
-        {
-            var wa = SystemParameters.WorkArea;
-            MaxWidth = Math.Min(MaxWidth, wa.Width);
-            MaxHeight = Math.Min(MaxHeight, wa.Height);
-            MinWidth = Math.Min(MinWidth, MaxWidth);
-            MinHeight = Math.Min(MinHeight, MaxHeight);
-            if (Width > wa.Width) Width = wa.Width;
-            if (Height > wa.Height) Height = wa.Height;
-            _ = _vm.InitializeAsync();
-        };
+        Loaded += (_, _) => _ = _vm.InitializeAsync();
 
         // Só se intercepta o fecho a meio da execução — fora isso a janela
         // fecha direto. A confirmação NÃO pode correr dentro do evento: o

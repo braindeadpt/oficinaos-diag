@@ -5,6 +5,37 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Assistente IA: a pergunta sobre vender passa a contar com o bloqueio de operadora, o
+  sistema modificado e as falhas graves; sem telemóvel ligado, pede para o ligar em vez de
+  oferecer testes. Na página da bateria, a pergunta acompanha a falha que lá está.
+- O que se vê a olho abre a inspeção, em qualquer área. A comparação volta a mostrar as
+  pontuações por categoria, e mais textos ficam traduzidos em inglês, espanhol e francês.
+- Terminar a sessão limpa também a carga e a temperatura do telemóvel anterior.
+- Em português, o programa e as páginas de teste do telemóvel passam a tratar por «tu».
+- O diagnóstico cabe no ecrã sem rolar, dos portáteis de 1366x768 aos monitores de
+  2560x1440: em ecrãs baixos as linhas juntam-se, as medições passam para baixo do
+  telemóvel e os dados do aparelho para «Mais opções», que agora abre fechada também
+  no perfil Técnico.
+- Primeira utilização numa janela pequena: o telemóvel mostra o que cada opção oferece,
+  a escolhida leva um visto e o «Continuar» fica junto das opções. Depois de escolher, a
+  janela cresce para o tamanho normal, no mesmo monitor.
+- Animações que mostram o que está a acontecer: a ficha encaixa e o ecrã do telemóvel
+  acorda; durante a leitura corre luz no cabo e o ecrã enche com a percentagem real;
+  no fim o telemóvel vai para o resumo e os problemas acendem um a um; as páginas da
+  bateria e da temperatura mostram o interior com os valores medidos; na entrega, o
+  valor antigo dá lugar ao novo quando a nova medição confirma a reparação. Param se a
+  leitura parar e desligam-se com as animações do Windows.
+- Diagnóstico por áreas e Assistente IA. O separador «Estado» passa a
+  «Diagnóstico»: à esquerda a lista das partes do telemóvel, ao centro o resumo
+  ou a página de cada parte, com o que foi medido em linguagem simples (o perfil
+  Técnico vê também o nome técnico). À direita o Assistente IA: diz-se a queixa e
+  ele mostra as medições que a explicam e o próximo passo. As respostas são
+  regras locais sobre o relatório; nada sai do PC e nada muda no telemóvel sem
+  confirmação. A análise completa por IA (Pro) continua a existir, no mesmo painel.
+- Janelas e monitores: escala própria em cada ecrã, diálogos que nunca passam da
+  área útil, com os botões sempre à vista, e a janela reabre no monitor certo.
+- Textos nas quatro línguas sem travessões nem símbolos, letra mínima de 13,
+  ícones de estado desenhados e barras de deslocamento finas nos dois temas.
 - Espelho de ecrã Android (Fase F.10 do plano Diag Pro): novo botão
   «Espelho» na vista principal, ativo só com Android `ready` — sem
   depuração USB ativa o scrcpy não arranca, por isso o botão fica

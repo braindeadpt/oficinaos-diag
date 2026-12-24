@@ -35,9 +35,31 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
         {
             L10n.Changed -= Render;
             L10n.Changed += Render;
-            Render();
+            // Voltar a desenhar sem motivo apagava a animação que estivesse a correr.
+            if (_language != L10n.Current) Render();
         };
         Unloaded += (_, _) => L10n.Changed -= Render;
+    }
+
+    private bool _low;
+
+    /// <summary>Linhas mais juntas e o que falta testar numa só linha, para ecrãs baixos.</summary>
+    public bool Low
+    {
+        set
+        {
+            if (_low == value) return;
+            _low = value;
+            foreach (var row in AttentionList.Children.OfType<StatusRow>()) row.Low = value;
+            foreach (var text in CompactGrid.Children.OfType<Grid>().SelectMany(item => item.Children.OfType<WrapPanel>()))
+                Fit(text);
+        }
+    }
+
+    private void Fit(WrapPanel text)
+    {
+        text.Orientation = _low ? Orientation.Horizontal : Orientation.Vertical;
+        ((TextBlock)text.Children[0]).Margin = new Thickness(0, 0, _low ? 10 : 0, 0);
     }
 
     public event EventHandler<StatusRowData>? TestRequested;
@@ -50,6 +72,29 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
     private static void OnItemsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((StatusGrid)d).Render();
+
+    /// <summary>
+    /// As linhas dos problemas entram uma a uma. Devolve o instante de cada número,
+    /// para o marcador do telemóvel acender junto com a sua linha.
+    /// </summary>
+    internal IReadOnlyDictionary<int, double> PlayReveal(double start)
+    {
+        var rows = AttentionList.Children.OfType<StatusRow>().ToList();
+        // Com muitos problemas o intervalo encurta: a lista nunca demora mais de segundo e meio.
+        var step = Math.Min(300, 1500.0 / Math.Max(1, rows.Count));
+        var times = new Dictionary<int, double>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var at = start + i * step;
+            if (rows[i].MarkerNumber is { } number) times[number] = at;
+            if (!Motion.Allowed(this)) continue;
+            var offset = new TranslateTransform();
+            rows[i].RenderTransform = offset;
+            Motion.Play(rows[i], OpacityProperty, 0, 1, 280, at);
+            Motion.Play(offset, TranslateTransform.YProperty, 8, 0, 280, at);
+        }
+        return times;
+    }
 
     internal void CollapseDetails()
     {
@@ -73,12 +118,18 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
     {
         PassedAction.Text = L10n.T(PassedItems.Visibility == Visibility.Visible ? "ux6.hide" : "ux6.viewAll");
         AutomationProperties.SetName(PassedToggle, PassedSummary.Text + ", " + PassedAction.Text);
-        MeasurementsToggle.Content = L10n.T("status.group.measurements")
-            + (MeasurementItems.Visibility == Visibility.Visible ? "  −" : "  +");
+        var open = MeasurementItems.Visibility == Visibility.Visible;
+        MeasurementsText.Text = L10n.T("status.group.measurements");
+        MeasurementsChevron.Data = Geometry.Parse(open ? "M2,8 L6,4 L10,8" : "M2,4 L6,8 L10,4");
+        AutomationProperties.SetName(MeasurementsToggle,
+            MeasurementsText.Text + ", " + L10n.T(open ? "ux6.hide" : "ux6.viewAll"));
     }
+
+    private string? _language;
 
     private void Render()
     {
+        _language = L10n.Current;
         AttentionHeader.Text = L10n.T("status.group.attention");
         AttentionList.Children.Clear();
         CompactGrid.Children.Clear();
@@ -113,9 +164,11 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
                 Summary = item.Summary,
                 Detail = item.Detail,
                 ShowTestAction = item.ShowTestAction,
+                ReserveMarker = attention.Any(a => a.MarkerNumber is not null),
                 MarkerNumber = item.MarkerNumber,
                 OuterBorder = false,
                 IsExpanded = false,
+                Low = _low,
             };
             row.TestRequested += (_, _) => TestRequested?.Invoke(this, item);
             AttentionList.Children.Add(row);
@@ -161,10 +214,11 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
 
         var icon = CompactIcon(item.Status);
         icon.VerticalAlignment = VerticalAlignment.Top;
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
         icon.Margin = new Thickness(0, 1, 0, 0);
         root.Children.Add(icon);
 
-        var text = new StackPanel();
+        var text = new WrapPanel();
         var title = new TextBlock
         {
             Text = item.Title,
@@ -193,17 +247,23 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
         var includesStatus = original.StartsWith(word, StringComparison.OrdinalIgnoreCase)
             && (original.Length == word.Length || char.IsWhiteSpace(original[word.Length])
                 || original[word.Length] is ',' or ';' or ':' or '-' or '–' or '—' or '.');
-        if (item.Status is "skipped" or "pass")
+        if (item.Status == "pass")
+        {
+            // O visto já diz que está bom: fica só o que acrescenta algo.
+            if (includesStatus)
+                summary = original[word.Length..].TrimStart(' ', '\t', '\r', '\n', ',', ';', ':', '-', '–', '—', '.');
+            if (summary.Length > 0) detail.Inlines.Add(new Run(summary));
+        }
+        else if (item.Status == "skipped")
         {
             if (includesStatus)
                 summary = original[word.Length..].TrimStart(' ', '\t', '\r', '\n', ',', ';', ':', '-', '–', '—', '.');
-            var summaryAlreadySaysPending = item.Status == "skipped"
-                && (summary.StartsWith(L10n.T("state.item.screentest.summary"), StringComparison.OrdinalIgnoreCase)
+            var summaryAlreadySaysPending = (summary.StartsWith(L10n.T("state.item.screentest.summary"), StringComparison.OrdinalIgnoreCase)
                     || summary.StartsWith(L10n.T("ux.pendingTest"), StringComparison.OrdinalIgnoreCase));
             if (!summaryAlreadySaysPending)
             {
                 var label = new Run(word) { FontWeight = FontWeights.SemiBold };
-                label.SetResourceReference(Run.ForegroundProperty, item.Status == "pass" ? "SuccessTextBrush" : "DimBrush");
+                label.SetResourceReference(Run.ForegroundProperty, "DimBrush");
                 detail.Inlines.Add(label);
                 if (summary.Length > 0) detail.Inlines.Add(new Run(", " + summary));
             }
@@ -221,6 +281,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
             detail.Inlines.Add(link);
         }
         text.Children.Add(detail);
+        Fit(text);
 
         Grid.SetColumn(text, 1);
         root.Children.Add(text);
@@ -230,37 +291,7 @@ public partial class StatusGrid : System.Windows.Controls.UserControl
         return root;
     }
 
-    private FrameworkElement CompactIcon(string status)
-    {
-        if (status == "pass")
-        {
-            var check = new Path
-            {
-                Data = Geometry.Parse("M 4.2,8.4 L 7,11.2 L 12,4.8"),
-                StrokeThickness = 1.8,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-            };
-            check.SetResourceReference(Shape.StrokeProperty, "OnAccentBrush");
-            var circle = new Border
-            {
-                Width = 16,
-                Height = 16,
-                CornerRadius = new CornerRadius(8),
-                Child = check,
-            };
-            circle.SetResourceReference(Border.BackgroundProperty, "PassBrush");
-            return circle;
-        }
-
-        var dotted = new Grid { Width = 17, Height = 17 };
-        var ellipse = new Ellipse
-        {
-            StrokeThickness = 1.3,
-            StrokeDashArray = new DoubleCollection { 1.4, 1.4 },
-        };
-        ellipse.SetResourceReference(Shape.StrokeProperty, "DimBrush");
-        dotted.Children.Add(ellipse);
-        return dotted;
-    }
+    private static FrameworkElement CompactIcon(string status) => status == "pass"
+        ? StatusRow.StatusIcon("IconPass", "SuccessTextBrush")
+        : StatusRow.StatusIcon("IconSkip", "DimBrush");
 }

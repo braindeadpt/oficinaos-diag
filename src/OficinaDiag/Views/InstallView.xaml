@@ -10,8 +10,11 @@
             </Grid.ColumnDefinitions>
             <Grid x:Name="FigurePanel">
                 <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Image x:Name="RealScreen" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
-                       MaxHeight="550" HorizontalAlignment="Center"/>
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxHeight="560" Padding="7" CornerRadius="21"
+                        Background="{DynamicResource DeviceBodyBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                    <Image x:Name="RealScreen" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                           SizeChanged="RealScreen_SizeChanged"/>
+                </Border>
                 <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
                     <Button x:Name="PreviousImage" Style="{DynamicResource TermButton}" MinHeight="34" Padding="13,6" Margin="0" Click="Previous_Click">
                         <Path Data="M7,1 L1,7 7,13" Stroke="{DynamicResource FgBrush}" StrokeThickness="1.7" StrokeLineJoin="Round"/>
@@ -46,9 +49,7 @@
                                 <TextBlock x:Name="VoucherLabel" VerticalAlignment="Center" Margin="0,0,12,0"
                                            FontSize="13" Foreground="{DynamicResource FgBrush}"/>
                                 <TextBox x:Name="VoucherBox" Width="156" Height="36" VerticalContentAlignment="Center"
-                                         FontFamily="{DynamicResource MonoFont}" Background="{DynamicResource BgBrush}"
-                                         Foreground="{DynamicResource FgBrush}" CaretBrush="{DynamicResource FgBrush}"
-                                         BorderBrush="{DynamicResource LineBrush}" Padding="8,4" TextChanged="Voucher_Changed"/>
+                                         FontFamily="{DynamicResource MonoFont}" Padding="8,4" TextChanged="Voucher_Changed"/>
                                 <Button x:Name="ApplyVoucherButton" Style="{DynamicResource TermButton}" Click="ApplyVoucher_Click"
                                         Margin="8,0,0,0" Padding="14,5" MinHeight="36"/>
                             </WrapPanel>
@@ -71,10 +72,7 @@
                                        Foreground="{DynamicResource BodyDimBrush}"/>
                         </StackPanel>
                     </Border>
-                <Expander x:Name="TvExpander" Margin="0,8,0,4" Foreground="{DynamicResource FgBrush}">
-                <Expander.HeaderTemplate>
-                    <DataTemplate><TextBlock Text="{Binding}" Style="{DynamicResource DiagSectionTitle}" Margin="0"/></DataTemplate>
-                </Expander.HeaderTemplate>
+                <Expander x:Name="TvExpander" Style="{DynamicResource PlainExpander}" Margin="0,8,0,4" Foreground="{DynamicResource FgBrush}">
                 <Border Margin="0,8,0,0" Padding="16" CornerRadius="8"
                         Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
@@ -91,7 +89,7 @@
                             <TextBlock x:Name="TvVerdict" Grid.Column="1" FontSize="13" LineHeight="19"
                                        Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                         </Grid>
-                        <TextBlock x:Name="TvUnavailable" Margin="0,8,0,0" FontSize="12" FontStyle="Italic"
+                        <TextBlock x:Name="TvUnavailable" Margin="0,8,0,0" FontSize="13" FontStyle="Italic"
                                    Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
