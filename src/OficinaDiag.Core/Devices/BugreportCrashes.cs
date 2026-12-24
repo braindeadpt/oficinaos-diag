@@ -50,6 +50,7 @@ public static class BugreportCrashes
         var tombstones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int appCrashes = 0, anrs = 0, kernelPanics = 0, systemCrashes = 0;
         var dropboxTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var datedTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? mainEntry = null;
 
         foreach (var e in zip.Entries)
@@ -90,8 +91,15 @@ public static class BugreportCrashes
                 var m = Regex.Match(line.Trim(),
                     @"^(data_app_crash|data_app_anr|data_app_wtf|system_app_crash|system_server_anr|system_server_crash|SYSTEM_TOMBSTONE)@");
                 if (m.Success) dropboxTags.Add(line.Trim().Split('\n')[0]);
+                // O dumpsys dropbox escreve «data hora etiqueta (text, N bytes)».
+                var dated = Regex.Match(line,
+                    @"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ((?:data_app|system_app|system_server)_(?:crash|anr)|SYSTEM_TOMBSTONE) \(");
+                if (dated.Success) datedTags.Add($"{dated.Groups[2].Value}@{dated.Groups[1].Value}");
             }
         }
+        // Os ficheiros do zip e o texto contam as mesmas falhas com relógios
+        // diferentes: o texto só vale quando os ficheiros não vêm.
+        if (dropboxTags.Count == 0) dropboxTags = datedTags;
         foreach (var tag in dropboxTags)
         {
             if (tag.Contains("anr", StringComparison.OrdinalIgnoreCase)) anrs++;

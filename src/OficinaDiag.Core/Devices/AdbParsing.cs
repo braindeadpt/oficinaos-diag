@@ -103,12 +103,43 @@ public static class AdbParsing
         return m.Success ? m.Groups[1].Value == "true" : null;
     }
 
+    /// <summary>Fonte de carga: «AC», «USB», «Wireless» ou «Dock». null sem nenhuma ligada.</summary>
+    public static string? PowerSource(string? dump)
+    {
+        var m = Regex.Match(dump ?? "", @"^\s*(AC|USB|Wireless|Dock) powered: true", RegexOptions.Multiline);
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    /// <summary>
+    /// Capacidade em mAh que o Android aprendeu nas cargas completas. A linha
+    /// «Estimated battery capacity» fica de fora: é o valor de fábrica.
+    /// </summary>
+    public static double? ParseLearnedCapacity(string? dump)
+    {
+        double? Line(string which)
+        {
+            var m = Regex.Match(dump ?? "", which + @" learned battery capacity:\s*([\d.,]+)");
+            return m.Success && TryDouble(m.Groups[1].Value.Replace(",", ""), out var mah) && mah > 0 ? mah : null;
+        }
+        // Mínimo igual ao máximo é um valor que nunca mudou: num A10 real com
+        // anos de uso é o de fábrica, repetido pelo kernel. Não houve medição.
+        var max = Line("Max");
+        if (max is not null && Line("Min") == max) return null;
+        // Há versões do Android que só escrevem o mínimo e o máximo.
+        return Line("Last") ?? max;
+    }
+
+    /// <summary>Acima de 20 A só pode ser microamperes: nenhum telemóvel lá chega.</summary>
+    public static bool IsMicroamps(string? raw) =>
+        TryLong(raw?.Trim(), out var cur) && Math.Abs(cur) > 20_000;
+
     /// <summary>Corrente em mA + direção. O `status` do kernel ganha ao sinal.</summary>
-    public static (int? Milliamps, bool? Charging) ParseProbeCurrent(string? raw, string? status)
+    public static (int? Milliamps, bool? Charging) ParseProbeCurrent(string? raw, string? status,
+        bool microamps = false)
     {
         if (!TryLong(raw, out var cur)) return (null, null);
-        // drivers variam: µA ou mA — acima de ~20 A assume µA
-        var norm = Math.Abs(cur) > 20_000 ? cur / 1000 : cur;
+        // drivers variam: µA ou mA
+        var norm = microamps || IsMicroamps(raw) ? cur / 1000 : cur;
         var mA = (int)Math.Abs(norm);
 
         // Samsung/Exynos, MediaTek e Huawei invertem o sinal: negativo é a
@@ -129,7 +160,7 @@ public static class AdbParsing
     /// Devolve null nos campos com placeholder `_` ou ilegíveis.
     /// </summary>
     public static (int? Milliamps, bool? Charging, double? Volts, double? TempC, int? Percent)
-        ParseBatteryProbe(string? output)
+        ParseBatteryProbe(string? output, bool microamps = false)
     {
         var l = (output ?? "")
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
@@ -138,7 +169,7 @@ public static class AdbParsing
 
         string? At(int i) => i < l.Length && l[i] != "_" ? l[i] : null;
 
-        var (mA, charging) = ParseProbeCurrent(At(0), At(3));
+        var (mA, charging) = ParseProbeCurrent(At(0), At(3), microamps);
 
         double? volts = null;
         if (TryDouble(At(1), out var uv))

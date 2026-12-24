@@ -57,7 +57,8 @@ public static class DeepReadingParsing
     /// <summary>
     /// Ciclos de bateria a partir dos contadores sysfs habituais
     /// (`charge_counter`/`cycle_count` por marca) — cada marca expõe nomes
-    /// diferentes e muitas não expõem nenhum.
+    /// diferentes e muitas não expõem nenhum. Zero é o contador por
+    /// preencher, não uma bateria nova.
     /// </summary>
     public static int? ParseCycleCount(string? output)
     {
@@ -65,7 +66,7 @@ public static class DeepReadingParsing
         foreach (var line in output.Split('\n'))
         {
             var t = line.Trim();
-            if (int.TryParse(t, out var n) && n is >= 0 and < 100000) return n;
+            if (int.TryParse(t, out var n) && n is > 0 and < 100000) return n;
         }
         return null;
     }

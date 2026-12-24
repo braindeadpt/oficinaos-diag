@@ -150,6 +150,9 @@ public static class HealthScore
                 "over-voltage" => 40,
                 _ => (double?)null,
             };
+            // «good» só diz que o Android não viu avaria. Não mede desgaste,
+            // por isso não dá pontos: sozinho punha a bateria a 100.
+            if (v.Equals("good", StringComparison.OrdinalIgnoreCase)) return null;
             if (word is { } w) return w;
         }
         return ByStatus(c);
