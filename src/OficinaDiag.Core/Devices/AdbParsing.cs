@@ -72,11 +72,18 @@ public static class AdbParsing
         if (string.IsNullOrWhiteSpace(dump)) return null;
         var type = Regex.Match(dump, @"Device Owner Type:\s*(-?\d+)");
         if (type.Success && TryInt(type.Groups[1].Value, out var t) && t > -1) return true;
+        // Telemóvel de empresa com perfil pessoal (Android 11 ou superior): não
+        // tem device owner, a empresa é dona através do perfil de trabalho.
+        if (dump.Contains("isOrganizationOwnedDevice=true", StringComparison.Ordinal)) return true;
         // Dumps antigos não têm "Type": aceita só uma linha com componente real.
         if (Regex.IsMatch(dump, @"Device Owner:\s*\S+/\S+")) return true;
         return type.Success || dump.Contains("Device Policy Manager state", StringComparison.OrdinalIgnoreCase)
             ? false : null;
     }
+
+    /// <summary>Perfil gerido: trabalho num telemóvel pessoal ou supervisão parental.</summary>
+    public static bool HasProfileOwner(string? dump) =>
+        Regex.IsMatch(dump ?? "", @"^\s*Profile Owner \(User \d+\):", RegexOptions.Multiline);
 
     /// <summary>
     /// Campo numérico do `dumpsys battery`, só no início da linha: procurar
@@ -139,7 +146,7 @@ public static class AdbParsing
 
         double? tempC = null;
         if (TryDouble(At(2), out var tp) && tp != 0)
-            tempC = tp > 150 ? tp / 10 : tp; // décimos de °C
+            tempC = tp >= 100 ? tp / 10 : tp; // décimos de °C: 148 é 14,8, nenhuma bateria chega a 100
 
         int? pct = TryInt(At(4), out var cp) ? cp : null;
         return (mA, charging, volts, tempC, pct);
@@ -159,6 +166,9 @@ public static class AdbParsing
             if (parts.Length != 2) continue;
             var type = parts[0].Trim().ToLowerInvariant();
             if (!TryDouble(parts[1].Trim(), out var raw)) continue;
+            // Na Qualcomm, «soc» é a percentagem de carga da bateria (state of
+            // charge), não a temperatura do processador, que vem em miligraus.
+            if (type is "soc" or "socd" && raw is >= 0 and <= 100) continue;
             var c = raw > 500 ? raw / 1000 : raw; // miligraus → °C
             if (c is < -10 or > 115) continue;     // zona dummy / sensor avariado
             var isSoc = type.Contains("cpu") || type.Contains("soc") || type.Contains("ap")

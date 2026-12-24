@@ -5,6 +5,9 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Leituras Android: um cartão SIM inutilizado já não aparece como telemóvel bloqueado à
+  operadora, os telemóveis de empresa com perfil pessoal passam a ser reconhecidos, e a
+  percentagem da bateria deixa de contar como temperatura do processador.
 - Leituras Android: a tensão da bateria deixa de mostrar 5000 V, uma bateria cheia já não
   aparece como porta de carga avariada, e o que não se conseguiu ler (gestão remota,
   contas, sensores, registo de falhas) fica por confirmar em vez de contar como bom.

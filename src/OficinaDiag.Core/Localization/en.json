@@ -1417,6 +1417,7 @@
   "area.value.sim.pin": "asking for the card code",
   "area.value.sim.puk": "asking for the card unblock code",
   "area.value.sim.locked": "locked to a carrier",
+  "area.value.sim.disabled": "card blocked for good, it has to be replaced",
   "area.value.sim.notready": "not ready yet",
   "area.value.sim.unknown": "unknown",
   "area.value.wifionly": "Wi-Fi only",

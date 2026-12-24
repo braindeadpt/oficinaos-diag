@@ -559,25 +559,8 @@ public sealed class AndroidCollector
         if (Prop("gsm.version.baseband") is { } baseband)
             r.Set("device.baseband", "info", baseband, "firmware do modem — afeta rede/SIM");
 
-        // SIM/carrier — PIN/PUK do cartão e lock de operadora saltam aqui
-        // (NETWORK_LOCKED/PERM_DISABLED = telemóvel preso a uma operadora —
-        // decisivo para retoma; PIN_REQUIRED = PIN do cartão do cliente).
-        var simState = Prop("gsm.sim.state");
-        var carrier = Prop("gsm.operator.alpha");
-        var simLocked = simState?.Split(',')
-            .Any(s => s.Trim() is "PIN_REQUIRED" or "PUK_REQUIRED"
-                or "NETWORK_LOCKED" or "PERM_DISABLED") == true;
-        var isCarrierLock = simState?.Split(',')
-            .Any(s => s.Trim() is "NETWORK_LOCKED" or "PERM_DISABLED") == true;
-        if (simState is not null)
-            r.Set("device.sim", isCarrierLock ? "fail" : simLocked ? "warn" : "info",
-                simState,
-            string.Join(" — ", new[]
-            {
-                isCarrierLock ? "lock de operadora — não aceita SIM de outras redes"
-                    : simLocked ? "cartão pede PIN/PUK — não é defeito do telefone" : null,
-                string.IsNullOrWhiteSpace(carrier) ? null : $"operadora: {carrier}",
-                }.Where(s => s is not null)));
+        if (AndroidDecisions.Sim(Prop("gsm.sim.state"), Prop("gsm.operator.alpha")) is { } sim)
+            r.Set("device.sim", sim.Status, sim.Value, sim.Note);
 
         return props;
     }
@@ -638,7 +621,7 @@ public sealed class AndroidCollector
         // "Device Owner Type: -1" é o dump de um Android SEM gestão: a
         // substring "Device Owner" dava falso positivo e, como security.mdm
         // está nos HardLocks do Grader, capava o grau em D.
-        var mdm = AndroidDecisions.Mdm(AdbParsing.HasDeviceOwner(policy));
+        var mdm = AndroidDecisions.Mdm(AdbParsing.HasDeviceOwner(policy), AdbParsing.HasProfileOwner(policy));
         r.Set("security.mdm", mdm.Status, mdm.Value, mdm.Note);
 
         // Knox / warranty bit + OEM unlock — o que o fabricante usa para
