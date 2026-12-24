@@ -1585,7 +1585,7 @@
   "chk.item.charge_port": "Porta de carga (folga, pinos, corrosão)",
   "chk.item.speaker": "Altifalante",
   "chk.item.earpiece": "Auricular (chamada ao ouvido)",
-  "chk.item.biometrics": "Face ID / Touch ID / leitor",
+  "chk.item.biometrics": "Impressão digital e rosto",
   "chk.item.cameras": "Câmaras (lente riscada, foco)",
   "chk.item.liquid": "Sinais de líquido / humidade",
   "chk.item.mic": "Microfone"

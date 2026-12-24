@@ -135,6 +135,8 @@ public sealed class AssistantGuideTests
     [InlineData("android", "security.root", "warn", "sim", true)]
     [InlineData("android", "security.bootloader", "warn", "unlocked", true)]
     [InlineData("android", "logs.panics", "warn", "3", true)]
+    [InlineData("android", "security.bootloader", "skipped", "prop ausente", true)]
+    [InlineData("android", "security.mdm", "skipped", "indeterminado", true)]
     public void VenderNaoDizProntoComBloqueiosOuFalhasGraves(string platform, string key, string status, string value, bool blocked)
     {
         L10n.Set("pt");

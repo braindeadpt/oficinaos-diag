@@ -1585,7 +1585,7 @@
   "chk.item.charge_port": "Puerto de carga (holgura, pines, corrosión)",
   "chk.item.speaker": "Altavoz",
   "chk.item.earpiece": "Auricular (llamada al oído)",
-  "chk.item.biometrics": "Face ID, Touch ID o lector de huellas",
+  "chk.item.biometrics": "Huella y rostro",
   "chk.item.cameras": "Cámaras (lente rayada, enfoque)",
   "chk.item.liquid": "Señales de líquido o humedad",
   "chk.item.mic": "Micrófono"

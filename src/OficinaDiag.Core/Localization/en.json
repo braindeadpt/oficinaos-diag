@@ -1585,7 +1585,7 @@
   "chk.item.charge_port": "Charging port (play, pins, corrosion)",
   "chk.item.speaker": "Loudspeaker",
   "chk.item.earpiece": "Earpiece (call to ear)",
-  "chk.item.biometrics": "Face ID / Touch ID / reader",
+  "chk.item.biometrics": "Fingerprint and face unlock",
   "chk.item.cameras": "Cameras (scratched lens, focus)",
   "chk.item.liquid": "Liquid / moisture signs",
   "chk.item.mic": "Microphone"

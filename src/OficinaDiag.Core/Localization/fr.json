@@ -1585,7 +1585,7 @@
   "chk.item.charge_port": "Port de charge (jeu, broches, corrosion)",
   "chk.item.speaker": "Haut-parleur",
   "chk.item.earpiece": "Écouteur (appel à l'oreille)",
-  "chk.item.biometrics": "Face ID, Touch ID ou lecteur d'empreinte",
+  "chk.item.biometrics": "Empreinte et visage",
   "chk.item.cameras": "Caméras (objectif rayé, mise au point)",
   "chk.item.liquid": "Traces de liquide ou d'humidité",
   "chk.item.mic": "Microphone"

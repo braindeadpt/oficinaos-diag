@@ -244,8 +244,8 @@ public static class AssistantGuide
                     && (sim.Status == "fail" || sim.Status == "warn"
                         && report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase)))
                     Cite("device.sim");
-                // Sem leitura de contas ou do Encontrar iPhone, falta confirmar.
-                foreach (var key in new[] { "security.accounts", "security.findmy" })
+                // O que não se conseguiu ler fica por confirmar, nunca como bom.
+                foreach (var key in new[] { "security.accounts", "security.findmy", "security.mdm", "security.bootloader" })
                     if (report.Results.TryGetValue(key, out var c) && c.Status == "skipped")
                         Cite(key);
                 Battery();
