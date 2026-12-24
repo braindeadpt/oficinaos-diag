@@ -97,6 +97,15 @@ public sealed class ServiceModeUsbTests
         Assert.Equal("odin", m.State);
     }
 
+    [Theory]
+    // Nomes reais de um Samsung A10 com o driver oficial 2.21.4.0.
+    [InlineData("SAMSUNG Mobile USB CDC Composite Device ", @"USB\VID_04E8&PID_685D\0", true)]     // modo Download
+    [InlineData("SAMSUNG Mobile USB Modem #2", @"USB\VID_04E8&PID_685D&MODEM\0", false)]          // o mesmo aparelho, uma só vez
+    [InlineData("SAMSUNG Mobile USB Composite Device ", @"USB\VID_04E8&PID_6860\0", false)]        // ligado normalmente
+    [InlineData("SAMSUNG Android ADB Interface", @"USB\VID_04E8&PID_6860&ADB\0", false)]
+    public void SamsungComDriverOficial_SoODownloadCasaOdin(string name, string deviceId, bool download) =>
+        Assert.Equal(download ? "odin" : null, ServiceModeUsb.MatchServiceMode(name, deviceId)?.State);
+
     [Fact]
     public void SamsungAdbNormal_NaoCasaOdin()
     {
