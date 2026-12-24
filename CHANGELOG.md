@@ -5,6 +5,7 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Em português, o programa e as páginas de teste do telemóvel passam a tratar por «tu».
 - O diagnóstico cabe no ecrã sem rolar, dos portáteis de 1366x768 aos monitores de
   2560x1440: em ecrãs baixos as linhas juntam-se, as medições passam para baixo do
   telemóvel e os dados do aparelho para «Mais opções», que agora abre fechada também

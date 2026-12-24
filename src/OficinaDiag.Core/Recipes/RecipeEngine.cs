@@ -125,7 +125,7 @@ public sealed class RecipeEngine
         if (resuming && journalStart!.PlanFingerprint != planFingerprint)
         {
             return new RecipeRunResult(RecipeRunStatus.Failed, request.ResumeRunId!, [],
-                "o plano da retoma não é o plano original; inicie uma execução nova");
+                "o plano da retoma não é o plano original; inicia uma execução nova");
         }
 
         var runId = resuming ? request.ResumeRunId! : Guid.NewGuid().ToString("N");

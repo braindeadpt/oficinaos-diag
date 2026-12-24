@@ -401,7 +401,7 @@ public static class HealthScore
                 Band = HealthBand.None,
                 Categories = breakdown,
                 Verdict = scored.Count == 0
-                    ? "sem dados de saúde — ligue um telemóvel ou execute o SCAN primeiro"
+                    ? "sem dados de saúde — liga um telemóvel ou executa o SCAN primeiro"
                     : $"dados insuficientes — cobertura {wTotal:0}/100 medida",
             };
         }

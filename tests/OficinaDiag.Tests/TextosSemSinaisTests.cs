@@ -47,4 +47,35 @@ public sealed class TextosSemSinaisTests
 
         Assert.True(falhas.Count == 0, $"{lingua}: " + string.Join(", ", falhas));
     }
+
+    // Decisão do dono (2026-12-24): o Diag trata a pessoa por «tu», também nos ecrãs do
+    // cliente. Só palavras que o tratamento por «tu» nunca usa. As que também são
+    // substantivos ou terceira pessoa (toque, peça, pode, sua) ficam de fora.
+    private static readonly Regex PorVoce = new(
+        @"\b(você|consigo|lhe|seus?|abane|abra|aguarde|ajuste|aplique|ative|atualize|aumente|autorize|avalie|avise|"
+        + "carregue|clique|cole|coloque|comece|confira|confirme|contacte|continue|copie|corrija|deixe|desative|"
+        + "desbloqueie|descreva|desfaça|desligue|diga|encurte|envie|escolha|espere|execute|experimente|fale|faça|"
+        + "feche|gere|guarde|imprima|incline|inicie|introduza|leia|liberte|ligue|mantenha|marque|meça|olhe|pegue|"
+        + "procure|reabra|registe|reinicie|reinstale|repita|reponha|responda|restaure|retome|revise|saia|"
+        + @"selecione|siga|tenha|tente|termine|troque|use|utilize|veja|verifique|volte)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void TextosPortuguesesTratamPorTu()
+    {
+        var textos = JsonSerializer.Deserialize<Dictionary<string, string>>(
+            Repo.Read("src", "OficinaDiag.Core", "Localization", "pt.json"))!;
+        // Nas páginas que abrem no telemóvel, o português vem antes do inglês.
+        foreach (var pagina in new[] { "device-test.html", "perf-test.html" })
+        {
+            var html = Repo.Read("src", "OficinaDiag.Core", "Tests", "wwwroot", pagina);
+            var fim = html.IndexOf("en: {", StringComparison.Ordinal);
+            Assert.True(fim > 0, pagina);
+            textos[pagina] = html[..fim].Replace("'use strict'", "");
+        }
+
+        var falhas = textos.SelectMany(par => PorVoce.Matches(par.Value).Select(m => $"{par.Key}: {m.Value}")).ToList();
+
+        Assert.True(falhas.Count == 0, string.Join(", ", falhas));
+    }
 }

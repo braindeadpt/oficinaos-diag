@@ -293,7 +293,7 @@ public static class Grader
         {
             grade = "—";
             reasons.Clear();
-            reasons.Add("sem dados de scan — ligue um telemóvel ou execute o SCAN primeiro");
+            reasons.Add("sem dados de scan — liga um telemóvel ou executa o SCAN primeiro");
         }
         else if (checklistDone == 0)
         {
@@ -331,7 +331,7 @@ public static class Grader
         }, g.Grade, g.Verdict);
         if (g.Parts.Count > 0)
             r.Set("suggest.parts", "info", string.Join(", ", g.Parts),
-                "peças prováveis a partir das falhas — confirme antes de orçamentar");
+                "peças prováveis a partir das falhas — confirma antes de orçamentar");
     }
 
     /// <summary>Atalho: recomputa e grava o grau no próprio relatório.</summary>

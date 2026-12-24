@@ -160,8 +160,8 @@
     <rect x="15" y="3" width="34" height="58" rx="8"/><path d="M27 10h10M28 54h8M6 32h17l5-9 7 18 5-9h18"/>
   </svg>
   <strong id="introTitle">Teste do telemóvel</strong>
-  <small id="introDesc">Comece pelas 13 cores do ecrã. Depois, verifique o toque, o som e os sensores.</small>
-  <span id="introCta">Toque para começar</span>
+  <small id="introDesc">Começa pelas 13 cores do ecrã. Depois, verifica o toque, o som e os sensores.</small>
+  <span id="introCta">Toca para começar</span>
 </div>
 <div id="grid"></div>
 <div id="gridUi"><div class="row">
@@ -169,14 +169,14 @@
   <button id="gridNext">Continuar com as zonas testadas</button>
 </div></div>
 <div id="mtouch">
-  <div><span id="mtPrompt">Coloque 5 dedos no ecrã</span><br><small id="mtSub">Teste de toque múltiplo</small></div>
+  <div><span id="mtPrompt">Coloca 5 dedos no ecrã</span><br><small id="mtSub">Teste de toque múltiplo</small></div>
   <div class="count" id="mtCount">0</div>
   <div id="mtLive">…</div>
   <button id="mtNext">Continuar</button>
 </div>
 <div id="sensors">
   <h2 id="sensorsTitle">Sensores</h2>
-  <p id="sensorsLead">Abane e incline o telemóvel para verificar os sensores.</p>
+  <p id="sensorsLead">Abana e inclina o telemóvel para verificar os sensores.</p>
   <div id="lanNoticeSensors" class="notice" style="display:none">
     <strong id="lanNoticeSensorsTitle">Ligação Wi-Fi local (HTTP)</strong>
     <span id="lanNoticeSensorsBody">No iPhone ou em Wi-Fi local sem HTTPS, o navegador bloqueia o microfone e alguns sensores por segurança. Esses itens ficam como ignorados (nunca como defeito) e podem ser confirmados no checklist físico no PC.</span>
@@ -190,7 +190,7 @@
     <div class="srow"><span id="lbl-batt">Bateria (API)</span><span class="st" id="s-batt">…</span></div>
   </div>
   <button id="spkBtn">Testar altifalante</button>
-  <div id="spkHint" class="hint">No iPhone, desative o modo silencioso e aumente o volume.</div>
+  <div id="spkHint" class="hint">No iPhone, desativa o modo silencioso e aumenta o volume.</div>
   <div id="spkAsk" class="ask">
     <button id="spkYes">SIM, ouvi</button>
     <button id="spkNo">NÃO ouvi</button>
@@ -205,7 +205,7 @@
   <div class="card">
     <div class="srow"><span id="lbl-mic">Microfone</span><span class="st" id="s-mic">…</span></div>
   </div>
-  <div id="micHint" class="hint">Fale, assobie ou bata palmas durante os 5 segundos de escuta.</div>
+  <div id="micHint" class="hint">Fala, assobia ou bate palmas durante os 5 segundos de escuta.</div>
   <button id="micBtn" style="display:none">TESTAR MICROFONE</button>
   <button id="vibBtn">Testar vibração</button>
   <div id="vibAsk" class="ask">
@@ -220,7 +220,7 @@
   <h2 id="advTitle">Testes avançados</h2>
   <div id="lanNoticeAdv" class="notice" style="display:none">
     <strong id="lanNoticeAdvTitle">Câmaras limitadas em HTTP LAN</strong>
-    <span id="lanNoticeAdvBody">Em iPhone via código QR (HTTP local), o Safari exige HTTPS para aceder às câmaras. Estes testes ficam marcados como ignorados e não penalizam o diagnóstico — confirme as câmaras no checklist físico no PC.</span>
+    <span id="lanNoticeAdvBody">Em iPhone via código QR (HTTP local), o Safari exige HTTPS para aceder às câmaras. Estes testes ficam marcados como ignorados e não penalizam o diagnóstico — confirma as câmaras no checklist físico no PC.</span>
   </div>
   <div class="card">
     <div class="srow"><span id="lbl-camf">Câmara frontal</span><span class="st" id="a-camf">…</span></div>
@@ -267,33 +267,33 @@ const I18N = {
   pt: {
     pageTitle: 'OficinaOS — teste de ecrã, toque e sensores',
     introTitle: 'Teste do telemóvel',
-    introDesc: 'Comece pelas 13 cores do ecrã. Depois, verifique o toque, o som e os sensores.',
-    introCta: 'Toque para começar',
+    introDesc: 'Começa pelas 13 cores do ecrã. Depois, verifica o toque, o som e os sensores.',
+    introCta: 'Toca para começar',
     colorWord: 'Cor',
-    instGrey: 'Procure manchas ou imagens fantasma (burn-in). Toque para avançar.',
-    instSolid: 'Procure píxeis mortos. Toque para avançar.',
+    instGrey: 'Procura manchas ou imagens fantasma (burn-in). Toca para avançar.',
+    instSolid: 'Procura píxeis mortos. Toca para avançar.',
     zonesUnit: 'zonas',
     gridNext: 'Continuar com as zonas testadas',
-    mtPrompt: 'Coloque 5 dedos no ecrã',
+    mtPrompt: 'Coloca 5 dedos no ecrã',
     mtSub: 'Teste de toque múltiplo',
     mtNext: 'Continuar',
     mtLive: n => n + ' dedo(s) agora',
     mtResult: n => D.multiTouchLabel(n),
     sensorsTitle: 'Sensores',
-    sensorsLead: 'Abane e incline o telemóvel para verificar os sensores.',
+    sensorsLead: 'Abana e inclina o telemóvel para verificar os sensores.',
     lanSensorsTitle: 'Ligação Wi-Fi local (HTTP)',
     lanSensorsBody: 'No iPhone ou em Wi-Fi local sem HTTPS, o navegador bloqueia o microfone e alguns sensores por segurança. Esses itens ficam como ignorados (nunca como defeito) e podem ser confirmados no checklist físico no PC.',
     lanAdvTitle: 'Câmaras limitadas em HTTP LAN',
-    lanAdvBody: 'Em iPhone via código QR (HTTP local), o Safari exige HTTPS para aceder às câmaras. Estes testes ficam marcados como ignorados e não penalizam o diagnóstico — confirme as câmaras no checklist físico no PC.',
+    lanAdvBody: 'Em iPhone via código QR (HTTP local), o Safari exige HTTPS para aceder às câmaras. Estes testes ficam marcados como ignorados e não penalizam o diagnóstico — confirma as câmaras no checklist físico no PC.',
     lblAccel: 'Acelerómetro', lblGyro: 'Giroscópio', lblOrient: 'Orientação (bússola)',
     lblLight: 'Luz ambiente', lblTouch: 'Multi-toque', lblBatt: 'Bateria (API)', lblMic: 'Microfone',
     spkBtn: 'Testar altifalante',
-    spkHint: 'No iPhone, desative o modo silencioso e aumente o volume.',
+    spkHint: 'No iPhone, desativa o modo silencioso e aumenta o volume.',
     spkYes: 'SIM, ouvi', spkNo: 'NÃO ouvi', skipBtn: 'Não consegui testar',
     spkHeard: 'TOM OUVIDO ✓', spkNotHeard: 'NÃO ouvi o tom',
     earBtn: 'Testar auricular', earHeard: 'TOM GRAVE OUVIDO ✓', earNotHeard: 'NÃO ouvi o tom grave',
     audioUnavail: 'áudio não exposto',
-    micHint: 'Fale, assobie ou bata palmas durante os 5 segundos de escuta.',
+    micHint: 'Fala, assobia ou bate palmas durante os 5 segundos de escuta.',
     micBtn: 'TESTAR MICROFONE', micListening: 'a ouvir…',
     micOkSt: 'sinal ✓', micFailSt: 'sem sinal',
     micOkBtn: 'MICROFONE OK ✓', micFailBtn: 'NÃO ouviu nada — repetir',
@@ -318,9 +318,9 @@ const I18N = {
     stCamUnavail: 'câmara pedida indisponível', stConfirming: 'a confirmar…',
     stNoPermDev: 'sem permissão/dispositivo', stImgOk: 'imagem confirmada', stImgBad: 'sem imagem',
     stSearching: 'a procurar…', stNoSignal: 'sem sinal', stNoFix: 'sem fix', stErr: 'erro',
-    doneSendingTitle: 'A enviar resultados…', doneSendingNote: 'Mantenha esta página aberta.',
-    doneOkTitle: 'Resultados entregues', doneOkNote: 'Pode voltar ao PC.',
-    doneFailTitle: 'Entrega por confirmar', doneFailNote: 'Verifique a ligação ao PC e confirme que o teste continua aberto.',
+    doneSendingTitle: 'A enviar resultados…', doneSendingNote: 'Mantém esta página aberta.',
+    doneOkTitle: 'Resultados entregues', doneOkNote: 'Podes voltar ao PC.',
+    doneFailTitle: 'Entrega por confirmar', doneFailNote: 'Verifica a ligação ao PC e confirma que o teste continua aberto.',
     retryBtn: 'Tentar enviar novamente'
   },
   en: {
