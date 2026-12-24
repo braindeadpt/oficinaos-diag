@@ -87,6 +87,17 @@ jobs:
             Where-Object { $_ -and -not $_.StartsWith('#') -and -not (Test-Path "pkg-check/$_") };
           if ($faltam) { throw "Pacote incompleto: falta $($faltam -join ', ') no zip" }
 
+      # Só no manual: o programa já conferido, para testar com um telemóvel real
+      # sem compilar no PC. Não está assinado e não é uma release.
+      - name: Guardar programa de teste
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: programa-de-teste
+          path: pkg-check
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Checksum
         shell: pwsh
         # Formato: "version <x.y.z>" + "commit <sha>" + "<hash>  <filename>".
