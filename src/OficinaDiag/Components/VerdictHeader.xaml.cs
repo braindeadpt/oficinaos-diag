@@ -145,10 +145,9 @@ public partial class VerdictHeader : System.Windows.Controls.UserControl
             SubtitleText.Inlines.Add(new System.Windows.Documents.Run(
                 " " + L10n.T("state.subtitle.aspect") + " "));
             var link = new System.Windows.Documents.Hyperlink(
-                new System.Windows.Documents.Run(L10n.T("state.action.checklist")))
-            {
-                Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("AccentTextBrush"),
-            };
+                new System.Windows.Documents.Run(L10n.T("state.action.checklist")));
+            // Referência viva: a cor muda com o tema sem voltar a escrever o texto.
+            link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "AccentTextBrush");
             link.Click += (_, _) => AspectActionRequested?.Invoke(this, EventArgs.Empty);
             SubtitleText.Inlines.Add(link);
             SubtitleText.Inlines.Add(new System.Windows.Documents.Run(L10n.T("state.subtitle.aspecttail")));

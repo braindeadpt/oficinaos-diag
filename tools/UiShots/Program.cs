@@ -4247,6 +4247,11 @@ internal static partial class Program
             Verificar($"troca: o Estado mantém a mesma linha ('{chaveAntes}' → '{chaveDepois}')",
                 !string.IsNullOrEmpty(chaveAntes) && chaveAntes == chaveDepois);
 
+            var ligacao = Descendentes<TextBlock>(janela).Where(t => t.Name == "SubtitleText")
+                .SelectMany(t => t.Inlines.OfType<System.Windows.Documents.Hyperlink>()).FirstOrDefault();
+            Verificar("troca: a ligação do resumo usa a cor do tema novo", ligacao is not null
+                && Cor(ligacao.Foreground) == Cor(Application.Current.TryFindResource("AccentTextBrush") as Brush));
+
             Gravar(raiz, Path.Combine(destino, "troca-escuro.png"));
             Console.WriteLine("  troca-escuro.png");
         }
