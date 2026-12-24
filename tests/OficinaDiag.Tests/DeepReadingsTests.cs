@@ -174,7 +174,7 @@ public sealed class DeepReadingsTests
 
     [Theory]
     [InlineData("412\n", 412)]
-    [InlineData("0\n", 0)]
+    [InlineData("0\n", null)]   // contador por preencher
     [InlineData("lixo\n99999999\n", null)]   // fora da gama plausível
     [InlineData(null, null)]
     public void CycleCount_Parse(string? output, int? esperado)

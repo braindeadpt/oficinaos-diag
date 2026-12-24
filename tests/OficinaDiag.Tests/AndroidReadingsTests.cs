@@ -1,5 +1,7 @@
+using System.IO.Compression;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Health;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -31,7 +33,11 @@ public sealed class AndroidReadingsTests
     private static DeviceExecResult Result(string? stdout, int? exit = 0, bool completed = true) =>
         new() { Started = true, Completed = completed, ExitCode = exit, StandardOutput = stdout };
 
-    private static async Task<DeviceReport> Scan(Func<string, ToolProcessResult> answer)
+    private static Task<DeviceReport> Scan(Func<string, ToolProcessResult> answer) =>
+        WithCollector(answer, c => c.CollectAsync("SERIALLEITURAS1", CancellationToken.None, null));
+
+    private static async Task<T> WithCollector<T>(
+        Func<string, ToolProcessResult> answer, Func<AndroidCollector, Task<T>> run)
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-leituras-");
         try
@@ -39,8 +45,7 @@ public sealed class AndroidReadingsTests
             var adb = Path.Combine(dir.FullName, "adb.exe");
             File.WriteAllText(adb, "fake");
             var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) => answer(string.Join(' ', arguments)));
-            return await new AndroidCollector(exec, securityAudit: false, bugreportConsent: false)
-                .CollectAsync("SERIALLEITURAS1", CancellationToken.None, null);
+            return await run(new AndroidCollector(exec, securityAudit: false, bugreportConsent: false));
         }
         finally { dir.Delete(true); }
     }
@@ -130,6 +135,116 @@ public sealed class AndroidReadingsTests
         Assert.Equal("warn", crashes.Status);
         Assert.Equal(DeviceValueText.CrashCountsText(2, 3, 5), crashes.Value);
     }
+
+    [Theory]
+    [InlineData("    893 SYSTEM_TOMBSTONE \n", 0, 893, "warn")]    // A10 real, o NFC a falhar
+    [InlineData("   5 data_app_native_crash\n   6 SYSTEM_TOMBSTONE \n", 5, 1, "info")]
+    [InlineData("   4 system_app_native_crash\n   4 SYSTEM_TOMBSTONE \n", 0, 4, "warn")]
+    public async Task ComponenteDeSistemaACairNaoSaiComoZero(string drop, int apps, int system, string status)
+    {
+        var report = await Scan(line => Ok(line.Contains("dropbox") ? drop : ""));
+
+        var crashes = report.Results["logs.crashes"];
+        Assert.Equal(status, crashes.Status);
+        Assert.Equal(DeviceValueText.CrashCountsText(apps, 0, system), crashes.Value);
+    }
+
+    [Fact]
+    public async Task BloqueiosDeSistemaNaoContamDuasVezes()
+    {
+        var report = await Scan(line => line.Contains("dropbox")
+            ? Ok("   4 system_app_anr\n   1 system_server_watchdog\n   2 data_app_native_crash\n") : Ok(""));
+
+        var crashes = report.Results["logs.crashes"];
+        Assert.Equal("info", crashes.Status);
+        Assert.Equal(DeviceValueText.CrashCountsText(2, 4, 1), crashes.Value);
+    }
+
+    [Fact]
+    public void RelatorioTecnicoContaAsFalhasComDataEHora()
+    {
+        const string text = """
+            2026-12-20 10:11:12 system_server_crash (text, 1200 bytes)
+            Process: system_server
+            2026-12-20 10:11:12 system_server_crash (text, 1200 bytes)
+            2026-12-21 09:00:00 system_app_crash (compressed text, 900 bytes)
+            """;
+        Assert.Equal((1, 1), Crashes(("bugreport-x.txt", text)));
+        // Com os ficheiros no zip, o texto repete as mesmas falhas.
+        Assert.Equal((1, 0), Crashes(("bugreport-x.txt", text),
+            ("FS/data/system/dropbox/system_server_crash@1766225472000.txt.gz", "")));
+    }
+
+    private static (int System, int Apps) Crashes(params (string Name, string Text)[] files)
+    {
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, text) in files)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(text);
+            }
+        using var read = new ZipArchive(buffer, ZipArchiveMode.Read);
+        var counts = BugreportCrashes.CountEntries(read);
+        return (counts.SystemCrashes, counts.AppCrashes);
+    }
+
+    // ── capacidade, ciclos e corrente ───────────────────────────────────
+
+    [Theory]
+    [InlineData("  Estimated battery capacity: 4000 mAh\n", null)]
+    [InlineData("  Estimated battery capacity: 4000 mAh\n  Last learned battery capacity: 3120 mAh\n", 3120.0)]
+    // Samsung A10 real: o kernel devolve sempre o valor de fábrica.
+    [InlineData("  Estimated battery capacity: 3000 mAh\n  Min learned battery capacity: 3300 mAh\n  Max learned battery capacity: 3300 mAh\n", null)]
+    [InlineData("  Min learned battery capacity: 3000 mAh\n  Max learned battery capacity: 3200 mAh\n", 3200.0)]
+    public void CapacidadeDeFabricaNaoEAprendida(string dump, double? expected) =>
+        Assert.Equal(expected, AdbParsing.ParseLearnedCapacity(dump));
+
+    [Fact]
+    public async Task ContadorDeCiclosAZeroNaoEBateriaNova()
+    {
+        var report = await Scan(line => Ok(
+            line.EndsWith("dumpsys battery", StringComparison.Ordinal) ? BatteryDump
+            : line.Contains("cycle_count") ? "battery/cycle_count:value:0\n" : ""));
+
+        Assert.Equal("unavailable", report.Results["battery.cycles"].Status);
+        Assert.Equal("fonte: USB", report.Results["battery.status"].Detail);
+    }
+
+    [Fact]
+    public async Task CorrentePequenaMantemAUnidadeDoAparelho()
+    {
+        var current = "-850000";
+        var readings = await WithCollector(_ => Ok($"{current}\n4300000\n300\nCharging\n98\n"), async c =>
+        {
+            var first = await c.ProbeAsync("SERIALCORRENTE1");
+            current = "-15000";
+            return (first, second: await c.ProbeAsync("SERIALCORRENTE1"), other: await c.ProbeAsync("SERIALCORRENTE2"));
+        });
+
+        Assert.Equal(850, readings.first!.Milliamps);
+        Assert.Equal(15, readings.second!.Milliamps);
+        Assert.Equal(15000, readings.other!.Milliamps); // sem prova da unidade, fica como veio
+    }
+
+    [Fact]
+    public void SemAvariaNaoEMedidaDeDesgaste()
+    {
+        var report = new DeviceReport { Platform = "android" };
+        report.Set("battery.health", "pass", "good");
+        Assert.Null(HealthScore.Compute(report).Score);
+        report.Set("battery.health", "warn", "dead");
+        Assert.NotNull(HealthScore.Compute(report).Score);
+    }
+
+    // ── identificação ───────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("12345678901234", null)]
+    [InlineData("123456789012345", "123456789012345")]
+    [InlineData("1234567890123456", "123456789012345")]
+    public void ImeiIncompletoNaoRebentaALeitura(string digits, string? expected) =>
+        Assert.Equal(expected, AndroidCollector.ParseImei($"0x00000000: 00000000 '{digits}'"));
 
     // ── cartão SIM ──────────────────────────────────────────────────────
 

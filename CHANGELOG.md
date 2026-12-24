@@ -5,6 +5,9 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Bateria Android: a capacidade aprendida deixa de ser o valor de fábrica, um contador de
+  ciclos a zero já não passa por bateria nova, e o «sem avaria» do Android deixa de valer
+  100 pontos. As falhas de sistema são contadas em mais aparelhos.
 - Leituras Android: um cartão SIM inutilizado já não aparece como telemóvel bloqueado à
   operadora, os telemóveis de empresa com perfil pessoal passam a ser reconhecidos, e a
   percentagem da bateria deixa de contar como temperatura do processador.

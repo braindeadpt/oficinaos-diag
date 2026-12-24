@@ -100,7 +100,7 @@ public static class AdbCommands
 
     public static DeviceCommand DumpsysBatteryStatsCapacity() =>
         Shell("android.dumpsys.batterystats-capacity", DeviceRisk.Leitura,
-            "dumpsys batterystats | grep -m1 -i \"capacity\"");
+            "dumpsys batterystats | grep -i \"learned battery capacity\"");
 
     public static DeviceCommand ListPackages(
         bool userOnly = false,
@@ -167,7 +167,7 @@ public static class AdbCommands
 
     public static DeviceCommand ReadDropboxCrashCounts() =>
         Shell("android.read-dropbox-crash-counts", DeviceRisk.Leitura,
-            "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; echo \"$d\" | grep -oE \"(data_app_crash|data_app_anr|data_app_wtf|system_app_crash|system_server_anr)\" | sort | uniq -c");
+            "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; echo \"$d\" | grep -oE \"(data_app|system_app|system_server)_(native_crash|crash|anr|watchdog)|SYSTEM_TOMBSTONE \" | sort | uniq -c");
 
     public static DeviceCommand CountProcesses() =>
         Shell("android.count-processes", DeviceRisk.Leitura,

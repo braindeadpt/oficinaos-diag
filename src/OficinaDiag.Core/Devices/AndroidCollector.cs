@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -128,13 +129,13 @@ public sealed class AndroidCollector
     /// `service call iphonesubinfo` devolve um Parcel com o IMEI em ASCII
     /// intercalado com nulos — extrai os dígitos das colunas '....'.
     /// </summary>
-    private static string? ParseImei(string? parcel)
+    internal static string? ParseImei(string? parcel)
     {
         if (parcel is null) return null;
         var digits = string.Concat(
             Regex.Matches(parcel, @"'([^']*)'")
                 .Select(m => new string(m.Groups[1].Value.Where(char.IsDigit).ToArray())));
-        return digits.Length is >= 14 and <= 17 ? digits[..15] : null;
+        return digits.Length is >= 15 and <= 17 ? digits[..15] : null;
     }
 
     public async Task<DeviceReport> CollectAsync(string serial, CancellationToken ct = default,
@@ -602,7 +603,8 @@ public sealed class AndroidCollector
         var crypto = Prop("ro.crypto.state");
         if (!string.IsNullOrWhiteSpace(crypto))
             r.Set("security.crypto", crypto == "encrypted" ? "pass" : "info", crypto,
-                "dados do utilizador encriptados em repouso");
+                crypto == "encrypted" ? "dados do utilizador encriptados em repouso"
+                    : "encriptação dos dados do utilizador não confirmada");
 
         // ── Flags de bloqueio — o que decide uma retoma de usado ──────────
         // Contas Google/Samsung ativas: não é defeito (todo o telefone de um
@@ -754,10 +756,10 @@ public sealed class AndroidCollector
             "2" => "a carregar", "3" => "a descarregar",
             "4" => "sem carga", "5" => "cheia", _ => null,
         };
-        var plugged = Match(batt, @"plugged: (\d+)");
-        var pluggedText = plugged switch
+        var pluggedText = AdbParsing.PowerSource(batt) switch
         {
-            "1" => "carregador de parede", "2" => "USB", "4" => "carregamento sem fios", _ => null,
+            "AC" => "carregador de parede", "USB" => "USB",
+            "Wireless" => "carregamento sem fios", "Dock" => "base de carga", _ => null,
         };
         if (battStatusText is not null)
             r.Set("battery.status", "info", battStatusText,
@@ -837,6 +839,9 @@ public sealed class AndroidCollector
         else if (DeepState("battery/cycle_count") is { } cyclesState)
             r.Set("battery.cycles", "unavailable", cyclesState,
                 "o contador de ciclos não é exposto por todas as marcas");
+        else if (AdbParsing.TryLong(cycles?.Trim(), out var zero) && zero == 0)
+            r.Set("battery.cycles", "unavailable", "não disponível neste aparelho",
+                "o contador está a zero, há marcas que não o preenchem");
 
         double? designMah = null;
         if (AdbParsing.TryDouble(chargeDesign?.Trim(), out var cd) && cd > 0)
@@ -855,20 +860,12 @@ public sealed class AndroidCollector
         // provisoriamente antes do probe sysfs — se a capacidade real não
         // apareceu, é ela que fica.
 
-        // Capacidade aprendida pelo Android (batterystats) — fallback quando o
-        // fabricante não expõe charge_full. O 1000 mAh que o Android estima
-        // sem célula é o default, não uma medição.
+        // Capacidade aprendida pelo Android nas cargas completas: serve quando
+        // o fabricante não expõe charge_full.
         var stats = await AdbAsync(serial, AdbCommands.DumpsysBatteryStatsCapacity(), 10000);
-        var learned = Match(stats, @"capacity:\s*([\d.,]+)");
-        if (learned is not null
-            && double.TryParse(learned.Replace(',', '.'), NumberStyles.Float,
-                CultureInfo.InvariantCulture, out var learnedMah)
-            && learnedMah > 0
-            && !(learnedMah == 1000 && designMah is null))
-        {
+        if (AdbParsing.ParseLearnedCapacity(stats) is { } learnedMah)
             r.Set("battery.capacity_learned", "info", $"{learnedMah:0} mAh",
                 "estimativa aprendida pelo Android — compara com a capacidade de design");
-        }
 
         // Nem sysfs, nem asoc, nem estimativa: a leitura declara-se
         // explicitamente — «requer root» quando o nó existe mas está
@@ -992,6 +989,13 @@ public sealed class AndroidCollector
         "security.audit.installpackages", "security.audit.accessibility",
     ];
 
+    /// <summary>
+    /// Aparelhos que já mostraram dar a corrente em microamperes. A unidade é
+    /// do aparelho e não muda: sem isto, 15000 µA (15 mA, quase cheio) lia-se
+    /// como 15000 mA no meio de uma sessão em microamperes.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, bool> MicroampDevices = new(StringComparer.Ordinal);
+
     /// <summary>Leitura instantânea para o ticker — um só adb por tick.</summary>
     public async Task<LiveTelemetry?> ProbeAsync(string serial)
     {
@@ -1000,7 +1004,9 @@ public sealed class AndroidCollector
         var o = await AdbAsync(serial, AdbCommands.ProbeBatteryLive(), 5000);
         if (o is null) return null;
 
-        var (mA, charging, volts, tempC, pct) = AdbParsing.ParseBatteryProbe(o);
+        if (AdbParsing.IsMicroamps(o.Split('\n')[0])) MicroampDevices[serial] = true;
+        var (mA, charging, volts, tempC, pct) =
+            AdbParsing.ParseBatteryProbe(o, MicroampDevices.ContainsKey(serial));
         if (mA is null && volts is null && pct is null) return null;
         return new LiveTelemetry(mA, volts, tempC, pct, charging);
     }
@@ -1112,12 +1118,19 @@ public sealed class AndroidCollector
         if (drop is null) return;
         var dropLines = drop.Split('\n');
         int Count(string kind) => dropLines
-            .Where(l => l.Contains(kind))
+            .Where(l => l.Contains(kind, StringComparison.Ordinal))
             .Sum(l => int.TryParse(l.Trim().Split(' ')[0], out var n) ? n : 0);
         var anrs = Count("anr");
-        var sysCrashes = Count("system_");
-        // Sem logcat, as falhas de apps vêm da mesma lista que as outras.
-        if (crashBuf is null) appCrashes = Count("data_app_crash");
+        // SYSTEM_TOMBSTONE é qualquer processo nativo que caiu, apps incluídas, e
+        // muitas vezes a única marca de um componente avariado: num A10 real, o
+        // NFC caiu centenas de vezes e só ficou aqui. As que já vêm com o nome da
+        // app ou do sistema não se contam de novo. Os bloqueios estão nos ANRs.
+        var nativeSystem = Count("system_app_native_crash") + Count("system_server_native_crash");
+        var tombstones = Count("SYSTEM_TOMBSTONE") - Count("data_app_native_crash");
+        var sysCrashes = Count("system_app_crash") + Count("system_server_crash")
+            + Count("system_server_watchdog") + Math.Max(nativeSystem, tombstones);
+        // O logcat só guarda as últimas linhas: vale a contagem maior das duas.
+        appCrashes = Math.Max(appCrashes, Count("data_app_crash") + Count("data_app_native_crash"));
 
         r.Set("logs.crashes",
             sysCrashes > 3 ? "warn" : "info",
