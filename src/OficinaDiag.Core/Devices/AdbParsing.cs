@@ -146,7 +146,9 @@ public static class AdbParsing
 
         double? tempC = null;
         if (TryDouble(At(2), out var tp) && tp != 0)
-            tempC = tp >= 100 ? tp / 10 : tp; // décimos de °C: 148 é 14,8, nenhuma bateria chega a 100
+            // O kernel dá décimos de °C (148 é 14,8), mas há marcas que dão graus
+            // inteiros. Acima de 70 só podem ser décimos: o telemóvel já se tinha desligado.
+            tempC = tp > 70 ? tp / 10 : tp;
 
         int? pct = TryInt(At(4), out var cp) ? cp : null;
         return (mA, charging, volts, tempC, pct);

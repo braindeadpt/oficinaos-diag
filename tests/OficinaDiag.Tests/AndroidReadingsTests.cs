@@ -149,6 +149,7 @@ public sealed class AndroidReadingsTests
         Assert.Contains("trocado", AndroidDecisions.Sim("PERM_DISABLED", null)!.Value.Note);
         Assert.Equal("cartão bloqueado de vez", DeviceValueText.Simple("device.sim", "PERM_DISABLED"));
         Assert.Null(AndroidDecisions.Sim(null, "Operadora"));
+        Assert.Null(AndroidDecisions.Sim(",", "Operadora"));
     }
 
     [Theory]
@@ -192,6 +193,9 @@ public sealed class AndroidReadingsTests
     [Theory]
     [InlineData("148", 14.8)]
     [InlineData("350", 35.0)]
+    [InlineData("99", 9.9)]
+    [InlineData("71", 7.1)]
+    [InlineData("70", 70.0)]
     [InlineData("28", 28.0)]
     public void TemperaturaBaixaDaBateriaNaoSobeDezVezes(string raw, double expected) =>
         Assert.Equal(expected, AdbParsing.ParseBatteryProbe($"_\n_\n{raw}\n_\n_\n").TempC);

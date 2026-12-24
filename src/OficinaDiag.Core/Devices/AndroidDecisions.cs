@@ -44,9 +44,9 @@ internal static class AndroidDecisions
     /// </summary>
     internal static Reading? Sim(string? state, string? carrier)
     {
-        if (state is null) return null;
         const StringSplitOptions clean = StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries;
-        var slots = state.Split(',', clean);
+        var slots = (state ?? "").Split(',', clean);
+        if (state is null || slots.Length == 0) return null;
         var carriers = string.Join(", ", (carrier ?? "").Split(',', clean).Distinct());
         (string Status, string? Note) verdict =
             slots.Any(s => s is "NETWORK_LOCKED" or "CARD_RESTRICTED")
