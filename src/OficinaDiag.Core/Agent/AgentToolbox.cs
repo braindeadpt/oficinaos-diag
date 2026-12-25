@@ -26,8 +26,13 @@ public sealed class AgentToolbox(AgentExecutor execute)
 {
     private const int MaxOutput = 6000;
 
-    private static readonly HashSet<string> OwnPackages =
-        new(StringComparer.Ordinal) { CorujaCleanup.CorujaPackage };
+    // A IA só diz a aplicação; as peças de dentro são com o programa.
+    private static readonly Dictionary<string, (string Admin, string Home)> OwnPackages = new(StringComparer.Ordinal)
+    {
+        [CorujaCleanup.CorujaPackage] = (
+            CorujaCleanup.CorujaPackage + "/org.abueloos.os.AbueloDeviceAdminReceiver",
+            CorujaCleanup.CorujaPackage + "/org.abueloos.os.HomeActivity"),
+    };
 
     private static readonly HashSet<string> WritableSettings = new(StringComparer.Ordinal)
     {
@@ -54,6 +59,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
 
     /// <summary>Verdade depois do passo sem volta: já não há «desfazer tudo».</summary>
     public bool PastPointOfNoReturn { get; private set; }
+
+    /// <summary>O pedido de administrador chegou a sair: a Coruja pode estar ativa mesmo sem confirmação.</summary>
+    public bool OwnerAttempted { get; private set; }
 
     /// <summary>Confirmação da pessoa antes do que não tem volta. Sem ela, recusa.</summary>
     public Func<CancellationToken, Task<bool>>? ConfirmOwner { get; init; }
@@ -138,7 +146,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
             case "instalar_aplicacao":
                 var path = await ResolveArtifact!(Text(args, "artefacto"), ct);
                 return await RunAsync(AdbCommands.Install(path), ct, 180000);
-            case "tornar_administrador": return await SetOwnerAsync(OwnComponent(args), ct);
+            case "tornar_administrador": return await SetOwnerAsync(OwnPackages[OwnPackage(args)].Admin, ct);
             case "dar_papel":
                 return await CompositeAsync(CorujaRecipeActions.EnsureRoleAsync, ct,
                     ("role", Text(args, "papel")), ("package", OwnPackage(args)));
@@ -146,15 +154,18 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 var permission = Text(args, "permissao").Replace("android.permission.", "", StringComparison.Ordinal);
                 if (!GrantablePermissions.Contains(permission)) return Refuse("permissão fora da lista permitida");
                 return await RunAsync(AdbCommands.PmGrant(OwnPackage(args), "android.permission." + permission), ct);
-            case "abrir_aplicacao": return await RunAsync(AdbCommands.StartActivity(OwnComponent(args)), ct);
+            case "abrir_aplicacao": return await RunAsync(AdbCommands.StartActivity(OwnPackages[OwnPackage(args)].Home), ct);
             case "abrir_ligacoes":
                 return await RunAsync(AdbCommands.SetAppLinksAllowed(Text(args, "pacote"), Flag(args, "permitir")), ct);
             case "acertar_hora":
                 return await RunAsync(AdbCommands.BroadcastCorujaTime(
-                    CorujaCleanup.CorujaPackage + "/org.abueloos.os.AbueloDeviceAdminReceiver",
+                    OwnPackages[CorujaCleanup.CorujaPackage].Admin,
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ct);
             case "botoes_navegacao": return await RunAsync(AdbCommands.EnableThreeButtonOverlay(), ct);
-            case "desligar_bloqueio_ecra": return await RunAsync(AdbCommands.DisableLockSettings(), ct);
+            case "desligar_bloqueio_ecra":
+                // A pessoa aceita ficar sem bloqueio no mesmo sim da ativação.
+                if (!PastPointOfNoReturn) return Refuse("só depois de tornar_administrador, que é quando a pessoa aceita ficar sem bloqueio");
+                return await RunAsync(AdbCommands.DisableLockSettings(), ct);
             case "isentar_bateria": return await RunAsync(AdbCommands.DeviceIdleWhitelistAdd(OwnPackage(args)), ct);
             case "permitir_nao_incomodar": return await RunAsync(AdbCommands.NotificationAllowDnd(OwnPackage(args)), ct);
             case "ligar_familia":
@@ -168,21 +179,27 @@ public sealed class AgentToolbox(AgentExecutor execute)
 
     private CorujaFamilySetup? _family;
 
+    /// <summary>O código em qualquer sítio da frase, também entre parênteses ou aspas.</summary>
+    public static readonly Regex FamilyCode = new(
+        CorujaFamilySetupCode.Scheme + @":[^\s""'<>()\[\]{}«»“”]*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex LooseKey = new(@"\bkey=\S+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     /// <summary>
     /// O código da família traz uma chave. Quando a pessoa o cola na conversa
     /// fica guardado aqui e o texto que segue para a IA já não o leva.
     /// </summary>
     public string KeepFamilyCode(string personText)
     {
-        var kept = personText;
-        foreach (var word in personText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        var kept = FamilyCode.Replace(personText, match =>
         {
-            if (!word.StartsWith(CorujaFamilySetupCode.Scheme + ":", StringComparison.OrdinalIgnoreCase)) continue;
-            var valid = CorujaFamilySetupCode.TryParse(word, out var setup);
-            if (valid) _family = setup;
-            kept = kept.Replace(word, valid ? "[código da família guardado]" : "[código da família inválido]", StringComparison.Ordinal);
-        }
-        return kept;
+            if (!CorujaFamilySetupCode.TryParse(match.Value.TrimEnd('.', ',', ';', '!', '?'), out var setup))
+                return "[código da família inválido]";
+            _family = setup;
+            return "[código da família guardado]";
+        });
+        // Um código partido em duas linhas deixava a chave solta no resto.
+        return LooseKey.Replace(kept, "[chave escondida]");
     }
 
     private async Task<AgentToolResult> ReadStateAsync(string part, CancellationToken ct)
@@ -260,7 +277,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
     {
         var (package, op, mode) = (Text(args, "pacote"), Text(args, "operacao"), Text(args, "modo"));
         // Nas aplicações dos outros só se calam ou repõem avisos.
-        var allowed = OwnPackages.Contains(package) && ResolveArtifact is not null
+        var allowed = OwnPackages.ContainsKey(package) && ResolveArtifact is not null
             ? OwnAppOps.Contains(op)
             : op == "POST_NOTIFICATION" && mode is "ignore" or "default";
         if (!allowed) return Refuse("operação fora da lista permitida");
@@ -272,9 +289,19 @@ public sealed class AgentToolbox(AgentExecutor execute)
     {
         if (ConfirmOwner is null || !await ConfirmOwner(ct))
             return Refuse("a pessoa não confirmou este passo");
-        var result = await CompositeAsync(CorujaRecipeActions.SetDeviceOwnerAsync, ct, ("component", component));
-        PastPointOfNoReturn |= result.Ok;
-        return result;
+        // Não se usa a ação da receita: essa desinstala a aplicação quando o
+        // Android recusa, e aqui ela já podia existir com dados da pessoa.
+        OwnerAttempted = true;
+        var dpm = await execute(AdbCommands.SetDeviceOwner(component), 30000, null, ct);
+        var policy = await execute(AdbCommands.DumpsysDevicePolicy(), 10000, null, ct);
+        if (CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "") == component.Split('/')[0])
+        {
+            PastPointOfNoReturn = true;
+            return new(true, "feito e confirmado");
+        }
+        if (dpm.Rejected || dpm.TimedOut) return Failure(dpm);
+        return new(false, "falhou: a aplicação não ficou administradora e continua instalada\n"
+            + Clip(((dpm.StandardOutput ?? "") + "\n" + dpm.StandardError).Trim()));
     }
 
     private async Task<AgentToolResult> ChangeAsync(string key, DeviceCommand command, DeviceCommand undo, CancellationToken ct)
@@ -322,14 +349,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
     private static string OwnPackage(JsonObject args)
     {
         var package = Text(args, "pacote");
-        return OwnPackages.Contains(package) ? package : throw new ArgumentException("só nas aplicações da OficinaOS");
-    }
-
-    private static string OwnComponent(JsonObject args)
-    {
-        var component = Text(args, "componente");
-        return OwnPackages.Contains(component.Split('/')[0])
-            ? component : throw new ArgumentException("só nas aplicações da OficinaOS");
+        return OwnPackages.ContainsKey(package) ? package : throw new ArgumentException("só nas aplicações da OficinaOS");
     }
 
     private static string Text(JsonObject args, string key) =>

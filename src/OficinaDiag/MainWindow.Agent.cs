@@ -118,7 +118,7 @@ public partial class MainWindow
         }
         finally
         {
-            // Sem a Coruja administradora a instalação não valeu: a licença volta.
+            // Só volta quando se leu que a Coruja não ficou administradora.
             if (!completed) await AbortInstallQuietlyAsync(claim);
         }
     }
@@ -164,7 +164,14 @@ public partial class MainWindow
                 try { return await artifacts.ResolveAsync(entry, token); }
                 catch (Exception ex) when (ex is HttpRequestException or System.IO.IOException)
                 {
-                    throw new InvalidOperationException("não consegui descarregar o ficheiro: " + ex.Message, ex);
+                    // O erro completo traz o endereço: fica no registo local e não segue para a IA.
+                    OficinaDiag.Log.AppLog.Write("agente: descarga falhou (" + ex.GetType().Name + ")");
+                    throw new InvalidOperationException("não consegui descarregar o ficheiro; vê a ligação à Internet", ex);
+                }
+                catch (ArtifactStoreException ex)
+                {
+                    OficinaDiag.Log.AppLog.Write("agente: ficheiro recusado (" + ex.Reason + ")");
+                    throw new InvalidOperationException("o ficheiro não passou na verificação de segurança; não o instales", ex);
                 }
             },
         };
@@ -187,36 +194,42 @@ public partial class MainWindow
                 text = await AssistantScreen.NextMessageAsync(action: false, ct);
             }
         }
-        catch (Exception ex) when (tools.PastPointOfNoReturn)
+        catch (Exception ex) when (tools.OwnerAttempted)
         {
-            // A Coruja já manda no telemóvel: parar ou falhar agora não a tira,
-            // e a licença tem de ficar registada como usada.
+            // A Coruja pode já mandar no telemóvel: parar ou falhar agora não a
+            // tira, e é a leitura final que decide o que acontece à licença.
             if (ex is not OperationCanceledException)
                 OficinaDiag.Log.AppLog.Write("agente: falhou depois de ativar (" + ex.GetType().Name + ")");
             AssistantScreen.AgentSaid(L10n.T(ex is OperationCanceledException ? "agent.stopped" : "agent.error"));
         }
-        return await CloseInstallAsync(claim, exec, serial, sdk);
+        return await CloseInstallAsync(claim, exec, serial, sdk, tools.OwnerAttempted, ct);
     }
 
     /// <summary>
     /// A palavra final é das leituras do programa e não da IA: só conta como
     /// instalada com a Coruja administradora, e diz-se o que faltar.
     /// </summary>
-    private async Task<bool> CloseInstallAsync(CorujaInstallClaim claim, DeviceExec exec, string serial, int sdk)
+    /// <returns>Falso só quando a licença deve voltar.</returns>
+    private async Task<bool> CloseInstallAsync(CorujaInstallClaim claim, DeviceExec exec, string serial, int sdk,
+        bool ownerAttempted, CancellationToken ct)
     {
         const string package = CorujaInstallPrechecks.CorujaPackage;
         var policy = await exec.ExecuteAsync(serial, AdbCommands.DumpsysDevicePolicy(), 10000);
+        // Sem leitura não se sabe se ficou ativa: nem se devolve nem se dá por feita.
+        while (ownerAttempted && (!policy.ExitOk || string.IsNullOrWhiteSpace(policy.Output)))
+        {
+            if (!await AskToRetryAsync("agent.verify.unread", ct))
+            {
+                AssistantScreen.AgentSaid(L10n.T("agent.verify.unknown"));
+                return true;
+            }
+            policy = await exec.ExecuteAsync(serial, AdbCommands.DumpsysDevicePolicy(), 10000);
+        }
         if (CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "") != package)
         {
             AssistantScreen.AgentSaid(L10n.T("agent.verify.notinstalled"));
             return false;
         }
-        var dump = await exec.ExecuteAsync(serial, AdbCommands.DumpsysPackage(package), 10000);
-        var version = CorujaCompletionBuilder.ResolveInstalledVersion(
-            CorujaCompletionBuilder.ParseVersionName(dump.Output), claim.License.Artifacts).VersionToReport;
-        var result = await _cloud.CompleteInstallAsync(
-            claim.License.InstallId ?? "", version, null, claim.ShopToken, claim.Voucher);
-        if (!result.Ok) OficinaDiag.Log.AppLog.Write("agente: a conclusão não chegou ao servidor (" + result.ErrorCode + ")");
 
         var home = true;
         if (sdk >= 29)
@@ -225,7 +238,38 @@ public partial class MainWindow
             home = CorujaRoleParser.HasHolder(CorujaRoleParser.Parse(roles.Output ?? ""), "android.app.role.HOME", package);
         }
         AssistantScreen.AgentSaid(L10n.T(home ? "agent.verify.ok" : "agent.verify.nohome"));
-        return true;
+
+        var dump = await exec.ExecuteAsync(serial, AdbCommands.DumpsysPackage(package), 10000);
+        var version = CorujaCompletionBuilder.ResolveInstalledVersion(
+            CorujaCompletionBuilder.ParseVersionName(dump.Output), claim.License.Artifacts).VersionToReport;
+        while (true)
+        {
+            var result = await _cloud.CompleteInstallAsync(
+                claim.License.InstallId ?? "", version, null, claim.ShopToken, claim.Voucher);
+            if (result.Ok) return true;
+            OficinaDiag.Log.AppLog.Write("agente: a conclusão não chegou ao servidor (" + result.ErrorCode + ")");
+            if (result.ErrorCode != "network" || !await AskToRetryAsync("agent.license.retry", ct))
+            {
+                AssistantScreen.AgentSaid(L10n.T("coruja.err.complete"));
+                return true;
+            }
+        }
+    }
+
+    /// <summary>Pede à pessoa que resolva e avise. Falso se ela parou o trabalho.</summary>
+    private async Task<bool> AskToRetryAsync(string key, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested) return false;
+        AssistantScreen.AgentSaid(L10n.T(key));
+        try
+        {
+            await AssistantScreen.NextMessageAsync(action: true, ct);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     private Task<T> OnScreen<T>(Func<Task<T>> show) => Dispatcher.InvokeAsync(show).Task.Unwrap();

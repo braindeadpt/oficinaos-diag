@@ -27,6 +27,9 @@ public partial class AssistantPanel
     public event EventHandler<string>? InstallAsked;
     public event EventHandler? StopRequested;
 
+    /// <summary>Há um agente a trabalhar: o painel tem de ficar sempre à mão.</summary>
+    public bool AgentActive => _agentActive;
+
     public void BeginAgent()
     {
         _agentActive = true;
@@ -114,8 +117,8 @@ public partial class AssistantPanel
     }
 
     /// <summary>O código da família traz uma chave: não fica escrito no ecrã.</summary>
-    private static string HideCode(string text) => string.Join(' ', text.Split(' ').Select(word =>
-        word.StartsWith("coruja-family:", StringComparison.OrdinalIgnoreCase) ? L10n.T("agent.familycode") : word));
+    private static string HideCode(string text) =>
+        Agent.AgentToolbox.FamilyCode.Replace(text, _ => L10n.T("agent.familycode"));
 
     private void AddLine(AgentLine line)
     {
@@ -161,9 +164,12 @@ public partial class AssistantPanel
                 _nextMessage?.TrySetResult(text);
             }));
         }
-        row.Children.Add(AgentButton("agent.stop", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty)));
+        row.Children.Add(StopButton());
         Conversation.Children.Add(row);
     }
+
+    private Button StopButton() =>
+        AgentButton("agent.stop", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));
 
     private Border ConfirmCard()
     {
@@ -173,6 +179,8 @@ public partial class AssistantPanel
         var buttons = new WrapPanel();
         buttons.Children.Add(AgentButton("agent.confirm.yes", primary: true, () => _confirmation?.TrySetResult(true)));
         buttons.Children.Add(AgentButton("agent.confirm.no", primary: false, () => _confirmation?.TrySetResult(false)));
+        // «Não» recusa só este passo; para desistir de tudo é preciso Parar.
+        buttons.Children.Add(StopButton());
         body.Children.Add(buttons);
         var card = new Border
         {

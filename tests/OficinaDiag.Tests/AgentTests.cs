@@ -17,6 +17,8 @@ public sealed class AgentTests
 {
     private const string Owner = "pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver";
 
+    private const string OwnerActive = "Device Owner:\n    admin=ComponentInfo{" + Owner + "}\n";
+
     private sealed class Phone
     {
         public readonly List<string> Commands = [];
@@ -52,7 +54,7 @@ public sealed class AgentTests
     public async Task OPassoSemVolta_SemConfirmacao_NuncaChegaAoTelemovel(bool? confirm)
     {
         var phone = new Phone();
-        var result = await Run(Install(phone, confirm), "tornar_administrador", ("componente", Owner));
+        var result = await Run(Install(phone, confirm), "tornar_administrador", ("pacote", "pt.oficinaos.coruja"));
         Assert.False(result.Ok);
         Assert.Empty(phone.Commands);
     }
@@ -60,14 +62,65 @@ public sealed class AgentTests
     [Fact]
     public async Task OPassoSemVolta_Confirmado_SoContaDepoisDeVerificado()
     {
-        var phone = new Phone { Reply = c => c.Contains("device_policy") ? Out("Device Owner: " + Owner) : null };
+        var phone = new Phone { Reply = c => c.Contains("device_policy") ? Out(OwnerActive) : null };
         var box = Install(phone, true);
-        Assert.True((await Run(box, "tornar_administrador", ("componente", Owner))).Ok);
+        Assert.True((await Run(box, "tornar_administrador", ("pacote", "pt.oficinaos.coruja"))).Ok);
         Assert.True(box.PastPointOfNoReturn);
 
         var refused = Install(new Phone(), true);
-        Assert.False((await Run(refused, "tornar_administrador", ("componente", Owner))).Ok);
+        Assert.False((await Run(refused, "tornar_administrador", ("pacote", "pt.oficinaos.coruja"))).Ok);
         Assert.False(refused.PastPointOfNoReturn);
+    }
+
+    [Fact]
+    public async Task AtivacaoRecusada_NaoDesinstalaNemApagaDados()
+    {
+        // Administrador ativo não é dono do aparelho: não pode contar como feito.
+        var phone = new Phone
+        {
+            Reply = c => c.Contains("device_policy") ? Out("Enabled Device Admins:\n  " + Owner + "\n")
+                : c.Contains("dpm") ? Out("Not allowed: already some accounts", 1) : null,
+        };
+        var box = Install(phone, true);
+        var result = await Run(box, "tornar_administrador", ("pacote", "pt.oficinaos.coruja"));
+        Assert.False(result.Ok);
+        Assert.Contains("accounts", result.Text);
+        Assert.False(box.PastPointOfNoReturn);
+        Assert.True(box.OwnerAttempted);
+        Assert.DoesNotContain(phone.Commands, c => c.Contains("uninstall"));
+    }
+
+    [Fact]
+    public async Task TirarOBloqueio_SoDepoisDoSimDaAtivacao()
+    {
+        var phone = new Phone { Reply = c => c.Contains("device_policy") ? Out(OwnerActive) : null };
+        var box = Install(phone, true);
+        Assert.False((await Run(box, "desligar_bloqueio_ecra")).Ok);
+        Assert.Empty(phone.Commands);
+        await Run(box, "tornar_administrador", ("pacote", "pt.oficinaos.coruja"));
+        Assert.True((await Run(box, "desligar_bloqueio_ecra")).Ok);
+    }
+
+    [Theory]
+    [InlineData("({0})")]
+    [InlineData("\"{0}\",")]
+    [InlineData("código:{0}.")]
+    [InlineData("linha\n{0}\nfim")]
+    public void OCodigoDaFamilia_ReconheceSeEmQualquerSitio(string around)
+    {
+        const string key = "chave-de-teste-com-mais-de-vinte";
+        var code = CorujaFamilySetupCode.Build("https://familia.example.com", key, "avo");
+        var kept = Install(new Phone()).KeepFamilyCode(around.Replace("{0}", code));
+        Assert.Contains("[código da família guardado]", kept);
+        Assert.DoesNotContain(key, kept);
+    }
+
+    [Fact]
+    public void OCodigoDaFamiliaPartido_TambemNaoDeixaAChaveSolta()
+    {
+        const string key = "chave-de-teste-com-mais-de-vinte";
+        var code = CorujaFamilySetupCode.Build("https://familia.example.com", key, "avo");
+        Assert.DoesNotContain(key, Install(new Phone()).KeepFamilyCode(code.Replace("&key=", "\n&key=")));
     }
 
     [Fact]
@@ -80,12 +133,12 @@ public sealed class AgentTests
             await Run(box, "shell", ("cmd", "rm")),
             await Run(box, "mudar_definicao", ("grupo", "global"), ("chave", "adb_enabled"), ("valor", "0")),
             await Run(box, "mudar_definicao", ("grupo", "global"), ("chave", "package_verifier_enable"), ("valor", "0")),
-            await Run(box, "tornar_administrador", ("componente", "com.mau.app/.Admin")),
+            await Run(box, "tornar_administrador", ("pacote", "com.mau.app")),
             await Run(box, "dar_papel", ("papel", "HOME"), ("pacote", "com.mau.app")),
             await Run(box, "dar_permissao", ("pacote", "com.mau.app"), ("permissao", "READ_CONTACTS")),
             await Run(box, "dar_permissao", ("pacote", "pt.oficinaos.coruja"), ("permissao", "WRITE_SECURE_SETTINGS")),
             await Run(box, "mudar_operacao", ("pacote", "com.mau.app"), ("operacao", "WRITE_SETTINGS"), ("modo", "allow")),
-            await Run(box, "abrir_aplicacao", ("componente", "com.mau.app/.Main")),
+            await Run(box, "abrir_aplicacao", ("pacote", "com.mau.app")),
             await Run(box, "instalar_aplicacao", ("artefacto", "outra")),
             await Run(box, "parar_aplicacao", ("pacote", "com.a; reboot")),
             await Run(box, "mudar_nfc"),
@@ -100,7 +153,7 @@ public sealed class AgentTests
         var box = new AgentToolbox(new Phone().Execute);
         Assert.DoesNotContain("instalar_aplicacao", box.Names);
         Assert.DoesNotContain("tornar_administrador", box.Names);
-        Assert.False((await Run(box, "tornar_administrador", ("componente", Owner))).Ok);
+        Assert.False((await Run(box, "tornar_administrador", ("pacote", "pt.oficinaos.coruja"))).Ok);
     }
 
     [Fact]
@@ -239,7 +292,12 @@ public sealed class AgentTests
     [InlineData("install Coruja", true)]
     [InlineData("instalar la Coruja", true)]
     [InlineData("installe Coruja", true)]
+    [InlineData("Instala a Coruja no meu telemóvel", true)]
+    [InlineData("podes pôr a coruja no telemóvel?", true)]
     [InlineData("não instales a coruja", false)]
+    [InlineData("no instales la Coruja", false)]
+    [InlineData("no quiero instalar Coruja", false)]
+    [InlineData("por que falha a Coruja?", false)]
     [InlineData("don't install Coruja", false)]
     [InlineData("tira a coruja", false)]
     [InlineData("o que é a Coruja?", false)]

@@ -476,6 +476,8 @@ public partial class MainWindow : Window
     /// <summary>Abre a Bancada Técnica integrada dentro do shell do redesenho.</summary>
     private void ShowWorkbench(bool focusCompare = false)
     {
+        // A bancada mexe no mesmo telemóvel em que o agente está a trabalhar.
+        if (AssistantScreen.AgentActive) return;
         _zoneChecklistOpen = false;
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;

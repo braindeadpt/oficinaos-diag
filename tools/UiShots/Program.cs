@@ -4872,7 +4872,13 @@ internal static partial class Program
             var pedido = MostrarAgente(larga);
             Verificar("assistente: agente, à espera do sim, não se escreve nem se avança",
                 !caixa.IsEnabled && !pedido.IsCompleted);
-            Clicar(Descendentes<Button>(conversa).First(b => (string?)b.Content == L10n.T("agent.confirm.no")));
+            Verificar("assistente: agente, a confirmação também deixa parar tudo",
+                Descendentes<Button>(conversa).Any(b => b.Content as string == L10n.T("agent.stop")));
+            typeof(MainWindow).GetMethod("ShowWorkbench", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(larga, [false]);
+            Respirar();
+            Verificar("assistente: agente, a bancada não tapa a conversa a meio", assistente.IsVisible);
+            Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.confirm.no")));
             Respirar();
             Verificar("assistente: agente, carregar em Não recusa o passo sem volta", pedido is { IsCompletedSuccessfully: true, Result: false });
             var resposta = assistente.NextMessageAsync(true, CancellationToken.None);
@@ -4885,7 +4891,7 @@ internal static partial class Program
                 && !Descendentes<TextBlock>(conversa).Any(t => t.Text.Contains("segredo")));
             var parou = false;
             assistente.StopRequested += (_, _) => parou = true;
-            Clicar(Descendentes<Button>(conversa).First(b => (string?)b.Content == L10n.T("agent.stop")));
+            Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.stop")));
             assistente.EndAgent();
             Respirar();
             Verificar("assistente: agente, Parar está sempre à mão e no fim a caixa volta a abrir", parou && caixa.IsEnabled);

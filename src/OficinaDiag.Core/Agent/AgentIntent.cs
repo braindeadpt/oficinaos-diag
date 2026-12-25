@@ -8,10 +8,10 @@ namespace OficinaDiag.Agent;
 public static class AgentIntent
 {
     private static readonly Regex Install = new(
-        @"\b(instal\w*|mete|meter|poe|por|coloca\w*|configur\w*|prepar\w*|install\w*|set ?up|put|pon|poner|mets|mettre)\b",
+        @"\b(instal\w*|mete|meter|poe|por (a |me )?(?=coruja)|coloca\w*|configur\w*|prepar\w*|install\w*|set ?up|put|pon|poner|mets|mettre)\b",
         RegexOptions.Compiled);
     private static readonly Regex Coruja = new(@"\bcoruja\b", RegexOptions.Compiled);
-    private static readonly Regex Refusal = new(@"\b(nao|no|not|dont|ne|pas|desinstal\w*|uninstall\w*|remov\w*|tira\w*)\b", RegexOptions.Compiled);
+    private static readonly Regex Refusal = new(@"\b(nao|nunca|not|dont|ne|pas|no (la |lo |me |quier\w* )*(instal|pon|configur|prepar)\w*|desinstal\w*|uninstall\w*|remov\w*|tira\w*)\b", RegexOptions.Compiled);
 
     public static bool IsCorujaInstall(string text)
     {
