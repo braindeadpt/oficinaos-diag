@@ -77,8 +77,8 @@ public static class WindowFit
     /// da área, sem teto) e gravavam ao fechar: ninguém o escolheu.
     /// </summary>
     public static bool EraOTamanhoAutomaticoAntigo(AreaEcra area, double largura, double altura) =>
-        area.Valida && area.Width * 0.85 > 1280
-        && Math.Abs(largura - area.Width * 0.85) <= 2
+        area.Valida && (area.Width * 0.85 > 1280 || area.Height * 0.85 > 800)
+        && Math.Abs(largura - Math.Max(960, area.Width * 0.85)) <= 2
         && Math.Abs(altura - Math.Max(640, area.Height * 0.85)) <= 2;
 
     /// <summary>

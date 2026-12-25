@@ -1176,6 +1176,7 @@
   "install.catalog.recipe": "Le Cloud n’a pas envoyé le paquet d’installation complet. Le magasin doit corriger le catalogue. Contactez le support.",
   "install.catalog.artifactmissing": "Le paquet d’installation est incomplet : un fichier manque. Le magasin doit corriger le catalogue. Contactez le support.",
   "install.catalog.artifactinvalid": "Un fichier de l’installation a échoué à la vérification de sécurité. Rien n’a été installé. Le magasin doit corriger le catalogue. Contactez le support.",
+  "install.catalog.server": "Le serveur OficinaOS n’est pas encore prêt pour cette installation. Le téléphone va bien et rien n’a été modifié. Vous n’avez rien à faire : réessayez plus tard.",
   "install.error.title": "L’installation ne peut pas continuer",
   "install.error.whatfailed": "Voir ce qui a échoué",
   "install.reset.confirm": "Appareil : {0} ({1}). Confirmez qu’il s’agit du bon appareil, qu’il a été réinitialisé, que la configuration s’est terminée sans compte Google et que le débogage USB est autorisé. Choisissez Non pour quitter si nécessaire.",

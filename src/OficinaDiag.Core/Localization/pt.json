@@ -1176,6 +1176,7 @@
   "install.catalog.recipe": "A Cloud não enviou o pacote de instalação completo. A loja tem de corrigir o catálogo. Contacta o suporte.",
   "install.catalog.artifactmissing": "O pacote de instalação está incompleto: falta um ficheiro. A loja tem de corrigir o catálogo. Contacta o suporte.",
   "install.catalog.artifactinvalid": "Um ficheiro da instalação falhou a verificação de segurança. Nada foi instalado. A loja tem de corrigir o catálogo. Contacta o suporte.",
+  "install.catalog.server": "O servidor da OficinaOS ainda não está pronto para esta instalação. O telemóvel está bem e nada foi alterado. Não é preciso mexeres em nada: tenta mais tarde.",
   "install.error.title": "A instalação não pode continuar",
   "install.error.whatfailed": "Ver o que falhou",
   "install.reset.confirm": "Aparelho: {0} ({1}). Confirmas que este é o aparelho certo, que já foi reposto de fábrica, que a configuração inicial terminou sem conta Google e que a depuração USB está autorizada? Se ainda não está preparado, escolhe Não para sair.",

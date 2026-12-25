@@ -1176,6 +1176,7 @@
   "install.catalog.recipe": "The Cloud did not send the complete installation package. The shop must fix the catalog. Contact support.",
   "install.catalog.artifactmissing": "The installation package is incomplete: a file is missing. The shop must fix the catalog. Contact support.",
   "install.catalog.artifactinvalid": "An installation file failed the security check. Nothing was installed. The shop must fix the catalog. Contact support.",
+  "install.catalog.server": "The OficinaOS server is not ready for this installation yet. The phone is fine and nothing was changed. You do not need to do anything: try again later.",
   "install.error.title": "The installation cannot continue",
   "install.error.whatfailed": "See what failed",
   "install.reset.confirm": "Device: {0} ({1}). Confirm this is the correct device, it has been factory-reset, initial setup finished without a Google account and USB debugging is authorized. Choose No to exit if it is not ready.",

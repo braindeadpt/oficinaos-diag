@@ -180,6 +180,7 @@ public class WindowFitTests
     {
         var area = new AreaEcra(0, 0, 1920, 1040);
         Assert.True(WindowFit.EraOTamanhoAutomaticoAntigo(area, 1632, 884));
+        Assert.True(WindowFit.EraOTamanhoAutomaticoAntigo(new AreaEcra(0, 0, 1200, 1880), 1020, 1598)); // ecrã ao alto
         Assert.False(WindowFit.EraOTamanhoAutomaticoAntigo(area, 1700, 884));
         Assert.False(WindowFit.EraOTamanhoAutomaticoAntigo(area, 1280, 800));
         // Num ecrã onde o automático não mudou, a memória fica como está.
