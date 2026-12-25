@@ -432,6 +432,10 @@ public static class DeviceStatePresenter
         if (key == "logs.crashes" && CrashSource.Summary(check) is { } crashes) return crashes;
         if (key == "battery.cycles" && check.Status == "warn" && !string.IsNullOrWhiteSpace(check.Value))
             return L10n.F("area.headline.cycles", check.Value.Trim());
+        // O texto do coletor é para a lista técnica: aqui diz-se o que falta fazer.
+        if (check.Status == "skipped" && key is ("security.findmy" or "security.accounts" or "security.mdm"))
+            return L10n.T(check.Value == AndroidDecisions.ManagedProfile
+                ? "state.confirm.profile" : "state.confirm." + key["security.".Length..]);
         var value = DeviceValueText.Simple(key, check.Value)?.Trim() ?? "";
         var detail = DeviceValueText.Detail(key, check.Detail)?.Trim() ?? "";
         if (value.Length == 0) return detail;

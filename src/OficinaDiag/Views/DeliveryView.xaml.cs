@@ -290,22 +290,25 @@ public sealed partial class DeliveryView : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock
+        // Por referência: o tema pode mudar com esta página aberta.
+        var name = new TextBlock
         {
             Text = title,
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)FindResource("FgBrush"),
-        });
-        text.Children.Add(new TextBlock
+        };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
+        text.Children.Add(name);
+        var about = new TextBlock
         {
             Text = description,
             Margin = new Thickness(0, 3, 0, 0),
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)FindResource("DimBrush"),
-        });
+        };
+        about.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
+        text.Children.Add(about);
         var button = new Button
         {
             Content = buttonText,

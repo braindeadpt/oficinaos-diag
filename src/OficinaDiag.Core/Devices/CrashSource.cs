@@ -23,6 +23,13 @@ public sealed partial record CrashSource(string Id, int Count, int Read)
     /// <summary>Minutos desde a última falha, à hora do telemóvel. null quando não se leu.</summary>
     public int? MinutesSinceLast { get; init; }
 
+    /// <summary>O NFC já estava desligado na leitura: não há mais nada para desligar.</summary>
+    public bool Off { get; init; }
+
+    /// <summary>O Android escreve «mState=off» e a Samsung «State: off». null quando não se percebe.</summary>
+    public static bool? NfcOn(string? dump) =>
+        NfcState().Match(dump ?? "") is { Success: true } m ? m.Groups[1].Value.Equals("on", StringComparison.OrdinalIgnoreCase) : null;
+
     /// <summary>«há 5 minutos», na língua da interface. null quando não se leu.</summary>
     public string? LastSeen => MinutesSinceLast switch
     {
@@ -50,7 +57,8 @@ public sealed partial record CrashSource(string Id, int Count, int Read)
     /// <summary>Texto guardado no detalhe de logs.crashes, lido de volta por <see cref="Parse"/>.</summary>
     public string Detail =>
         $"componente que mais falha: {Known.First(k => k.Id == Id).Text}, {Count} de {Read} falhas lidas"
-        + (MinutesSinceLast is { } minutes ? $", última há {minutes} min" : "");
+        + (MinutesSinceLast is { } minutes ? $", última há {minutes} min" : "")
+        + (Off ? ", desligado agora" : "");
 
     /// <summary>Linhas «  384 >>> com.android.nfc &lt;&lt;&lt;». null sem uma maioria clara.</summary>
     public static CrashSource? FromProcesses(string? output)
@@ -80,6 +88,7 @@ public sealed partial record CrashSource(string Id, int Count, int Read)
             int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture))
         {
             MinutesSinceLast = m.Groups[4].Success ? int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) : null,
+            Off = m.Groups[5].Success,
         };
     }
 
@@ -98,6 +107,9 @@ public sealed partial record CrashSource(string Id, int Count, int Read)
     [GeneratedRegex(@"^\s*(\d{1,8}) >>> (\S+) <<<", RegexOptions.Multiline)]
     private static partial Regex ProcessLine();
 
-    [GeneratedRegex(@"componente que mais falha: ([^,]+), (\d{1,8}) de (\d{1,8}) falhas lidas(?:, última há (\d{1,8}) min)?")]
+    [GeneratedRegex(@"componente que mais falha: ([^,]+), (\d{1,8}) de (\d{1,8}) falhas lidas(?:, última há (\d{1,8}) min)?(, desligado agora)?")]
     private static partial Regex SavedText();
+
+    [GeneratedRegex(@"^\s*(?:mState=|State:\s*)(on|off)\b", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex NfcState();
 }

@@ -81,5 +81,6 @@ public static class DeliveryPlanner
     private static string Text(string key, CheckResult? check) =>
         check is null
             ? L10n.T("delivery.noReading")
+            : check.Status == "unavailable" ? L10n.T("status.unavailable")
             : DeviceValueText.Simple(key, check.Value) ?? L10n.T($"status.{check.Status}");
 }

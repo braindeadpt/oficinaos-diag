@@ -1153,6 +1153,8 @@ public sealed class AndroidCollector
             {
                 MinutesSinceLast = CrashSource.MinutesBetween(
                     await AdbAsync(serial, AdbCommands.ReadLastTombstoneTime(), 10000)),
+                Off = source.Id == "nfc"
+                    && CrashSource.NfcOn(await AdbAsync(serial, AdbCommands.DumpsysNfc(), 10000)) == false,
             };
             r.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(appCrashes, anrs, sysCrashes),
                 $"{RepeatedSystemCrashes}, {source.Detail}");
@@ -1236,7 +1238,11 @@ public sealed class AndroidCollector
     /// </summary>
     private async Task RemoveNewPhoneBugreportsAsync(string serial, HashSet<string> before)
     {
-        if (await PhoneBugreportsAsync(serial) is not { } after) return;
+        if (await PhoneBugreportsAsync(serial) is not { } after)
+        {
+            OficinaDiag.Log.AppLog.Write("leitura: não se confirmou se ficou um relatório de falhas no telemóvel");
+            return;
+        }
         foreach (var name in after.Except(before).Where(n => n != "dumpstate-stats.txt"))
         {
             var removed = false;

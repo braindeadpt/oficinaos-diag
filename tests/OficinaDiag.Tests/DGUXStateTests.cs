@@ -387,6 +387,8 @@ public sealed class DGUXStateTests
             i => i.Title == L10n.T("state.item.security") && i.Status == "skipped");
         Assert.Contains("Find My", security.Summary + security.Detail + security.Title,
             StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(L10n.T("state.confirm.findmy"), security.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Activation Lock", security.Summary, StringComparison.Ordinal);
     }
 
     [Fact]

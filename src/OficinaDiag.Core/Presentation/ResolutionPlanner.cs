@@ -18,7 +18,8 @@ public sealed record ResolverActionPlan(
     ResolverAction Action,
     string TitleKey,
     string SummaryKey,
-    bool TechnicianOnly = false);
+    bool TechnicianOnly = false,
+    bool Reversible = true);
 
 /// <summary>Problema que pode ser tratado por software, com as ações propostas.</summary>
 public sealed record ResolverFinding(
@@ -73,10 +74,10 @@ public static class ResolutionPlanner
 
     private static readonly ResolverActionPlan Trim = new(
         ResolverAction.TrimCaches,
-        "resolver.action.trim.title", "resolver.action.trim.summary");
+        "resolver.action.trim.title", "resolver.action.trim.summary", Reversible: false);
     private static readonly ResolverActionPlan CloseApps = new(
         ResolverAction.CloseBackgroundApps,
-        "resolver.action.closeapps.title", "resolver.action.closeapps.summary");
+        "resolver.action.closeapps.title", "resolver.action.closeapps.summary", Reversible: false);
     private static readonly ResolverActionPlan Saver = new(
         ResolverAction.BatterySaver,
         "resolver.action.saver.title", "resolver.action.saver.summary");
@@ -170,7 +171,8 @@ public static class ResolutionPlanner
         {
             var nfc = source.Id == "nfc";
             software.Add(new ResolverFinding("crash-" + source.Id, "area.headline.crashsource",
-                nfc ? "resolver.nfc.summary" : "area.explain.crashsource", nfc ? [DisableNfc] : [])
+                source.Off ? "resolver.nfc.off" : nfc ? "resolver.nfc.summary" : "area.explain.crashsource",
+                nfc && !source.Off ? [DisableNfc] : [])
             {
                 Name = source.Name,
             });
@@ -197,13 +199,13 @@ public static class ResolutionPlanner
         }
         return
         [
-            Check("thermal", "perf.thermal", "power.thermal", "logs.thermal", "perf.throttle"),
+            Check("thermal", "battery.temperature", "perf.thermal", "power.thermal", "logs.thermal", "perf.throttle"),
             Check("storage", "storage"),
             Check("drain", "perf.battery", "power.resistance"),
             Check("crashes", "logs.crashes", "logs.bugreport", "logs.panics"),
             Check("screen", "test.touch", "test.screen", "checklist.screen_visual"),
             Check("port", "power.charge", "usb.stability", "perf.usb", "checklist.charge_port"),
-            Check("battery", "battery.capacity", "battery.health"),
+            Check("battery", "battery.capacity", "battery.health", "battery.cycles"),
         ];
     }
 

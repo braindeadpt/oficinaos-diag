@@ -8,6 +8,21 @@ namespace OficinaDiag;
 
 public partial class MainWindow : Window
 {
+    /// <summary>
+    /// A Coruja só abre páginas seguras e não deixa sair para outro navegador:
+    /// as páginas de teste nunca chegavam a aparecer. Diz-se isso à pessoa.
+    /// </summary>
+    private async Task<bool> CorujaBlocksPagesAsync(DetectedDevice device)
+    {
+        if (device.Kind != DeviceKind.Android) return false;
+        var policy = await _deviceExec.ExecuteAsync(device.Id.TrimEnd('!'), AdbCommands.DumpsysDevicePolicy(), 10_000);
+        if (Install.CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "")
+            != Install.CorujaInstallPrechecks.CorujaPackage) return false;
+        NotifyUser(L10n.T("log.test.coruja"));
+        AssistantScreen.AgentSaid(L10n.T("log.test.coruja"));
+        return true;
+    }
+
     private async void Test_Click(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
@@ -34,19 +49,7 @@ public partial class MainWindow : Window
             BeginBusy(L10n.T("busy.test"), cancellable: false);
             StopPhoneTest();
             _notice = null;
-            // A Coruja só abre páginas seguras e não deixa sair para outro
-            // navegador: a página dos testes nunca chegava a aparecer.
-            if (target.Kind == DeviceKind.Android)
-            {
-                var policy = await _deviceExec.ExecuteAsync(testedId.TrimEnd('!'), AdbCommands.DumpsysDevicePolicy(), 10_000);
-                if (Install.CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "")
-                    == Install.CorujaInstallPrechecks.CorujaPackage)
-                {
-                    NotifyUser(L10n.T("log.test.coruja"));
-                    AssistantScreen.AgentSaid(L10n.T("log.test.coruja"));
-                    return;
-                }
-            }
+            if (await CorujaBlocksPagesAsync(target)) return;
             await _tunnel.ClearAsync(); // túnel da sessão anterior não fica pendurado
             _testServer?.Dispose(); // sessão anterior abandonada — liberta a porta
             var server = _testServer = new TestServer(

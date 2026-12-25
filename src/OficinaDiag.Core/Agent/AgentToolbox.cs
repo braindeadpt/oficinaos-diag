@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
 using OficinaDiag.Install;
 using OficinaDiag.Recipes;
@@ -55,7 +56,6 @@ public sealed class AgentToolbox(AgentExecutor execute)
         "WRITE_SETTINGS", "SCHEDULE_EXACT_ALARM",
     };
 
-    private static readonly Regex NfcState = new(@"\bmState=(on|off)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly List<AgentChange> _changes = [];
 
@@ -141,10 +141,11 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 var on = Flag(args, "ligado");
                 // Já estar como se pediu não é uma mudança: desfazê-la trocava o estado de origem.
                 var nfc = await execute(AdbCommands.DumpsysNfc(), 10000, null, ct);
-                var state = NfcState.Match(nfc.Output ?? "");
-                if (state.Success && state.Groups[1].Value.Equals("on", StringComparison.OrdinalIgnoreCase) == on)
+                // Sem saber como estava não havia como desfazer: não se muda.
+                if (CrashSource.NfcOn(nfc.Output) is not { } before) return new(false, "falhou: não consegui ler se o NFC está ligado");
+                if (before == on)
                     return new(true, on ? "o NFC já estava ligado" : "o NFC já estava desligado");
-                return await ChangeAsync("nfc", AdbCommands.SetNfc(on), AdbCommands.SetNfc(!on), ct);
+                return await ChangeAsync("nfc", AdbCommands.SetNfc(on), AdbCommands.SetNfc(before), ct);
             case "mudar_definicao": return await ChangeSettingAsync(args, ct);
             case "mudar_operacao": return await ChangeAppOpAsync(args, ct);
             case "parar_aplicacao": return await RunAsync(AdbCommands.ForceStop(Text(args, "pacote")), ct);

@@ -341,6 +341,7 @@ public sealed partial class ResolverView : UserControl
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 0, 0, 2),
         };
+        AutomationProperties.SetName(box, L10n.T(action.TitleKey));
         var text = new StackPanel();
         text.Children.Add(new TextBlock
         {
@@ -365,7 +366,8 @@ public sealed partial class ResolverView : UserControl
 
         var reversible = new TextBlock
         {
-            Text = action.TechnicianOnly ? L10n.T("resolver.notreversible") : L10n.T("resolver.reversible"),
+            Text = L10n.T(action.TechnicianOnly ? "resolver.notreversible"
+                : action.Reversible ? "resolver.reversible" : "resolver.safe"),
             FontSize = 13,
             Margin = new Thickness(16, 2, 0, 0),
             VerticalAlignment = VerticalAlignment.Top,

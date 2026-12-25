@@ -21,7 +21,10 @@ public static class MaintenanceDiff
         AddBytes(rows, "storage.free", "Armazenamento livre",
             before.StorageFreeBytes, after.StorageFreeBytes, "up-good");
         AddBytes(rows, "memory.available", "RAM disponível",
-            before.MemAvailableBytes, after.MemAvailableBytes, "up-good");
+            before.MemAvailableBytes, after.MemAvailableBytes,
+            // A memória livre oscila sozinha: uns megabytes não são melhoria nem agravamento.
+            before.MemAvailableBytes is { } was && after.MemAvailableBytes is { } now
+                && Math.Abs(now - was) < was / 20 ? "neutral" : "up-good");
         AddCount(rows, "processes.running", "Processos em execução",
             before.RunningProcesses, after.RunningProcesses, "down-good");
 

@@ -115,6 +115,7 @@ public partial class InstallView : UserControl
         BulletsPanel.Children.Clear();
         var (compat, serve) = _plan.Compatibility switch
         {
+            CorujaCompatibility.Compatible when _plan.Installed => (L10n.T("install.bullet.installed"), true),
             CorujaCompatibility.Compatible =>
                 (L10n.F("install.bullet.compat", _plan.DeviceName, _plan.AndroidVersion ?? ""), true),
             CorujaCompatibility.TooOld =>

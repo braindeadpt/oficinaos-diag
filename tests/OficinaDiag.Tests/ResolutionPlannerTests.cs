@@ -62,6 +62,37 @@ public sealed class ResolutionPlannerTests
         Assert.NotEmpty(step.When);
     }
 
+    [Fact]
+    public void NfcJaDesligado_NaoSePropoeDesligar()
+    {
+        var report = ComFalhasDe("nfc");
+        var off = CrashSource.Of(report)! with { MinutesSinceLast = 120, Off = true };
+        report.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(0, 0, 873), off.Detail);
+
+        Assert.Equal(off, CrashSource.Of(report));
+        var finding = Assert.Single(ResolutionPlanner.Build(report).Software);
+        Assert.Empty(finding.Actions);
+        Assert.Equal("resolver.nfc.off", finding.SummaryKey);
+        var step = AssistantGuide.Answer(AssistantTopic.Slow, report, canApply: true).Proposal!;
+        Assert.Equal(L10n.T("assistant.action.savereport.nfcoff.title"), step.Title);
+    }
+
+    [Fact]
+    public void OQueFoiVerificadoContaOsCiclosEATemperatura()
+    {
+        var report = ComFalhasDe("nfc");
+        report.Set("battery.temperature", "info", "23,3 °C");
+        report.Set("battery.health", "pass", "Boa");
+        report.Set("battery.cycles", "warn", "837");
+        var checks = ResolutionPlanner.Build(report).Checks;
+        Assert.Equal("pass", checks.Single(c => c.TitleKey == "resolver.check.thermal").Status);
+        Assert.Equal("warn", checks.Single(c => c.TitleKey == "resolver.check.battery").Status);
+    }
+
+    [Fact]
+    public void OQueNaoSeDesfazNaoDizQueSeDesfaz() =>
+        Assert.All(ResolutionPlanner.Build(ComFalhasDe("nfc")).Maintenance, a => Assert.False(a.Reversible));
+
     [Theory]
     [InlineData("2026-12-25 04:27:52\n2026-12-25 04:32:45\n", 4)]
     [InlineData("2026-12-25 04:32:45\n", null)]                      // nenhuma falha guardada

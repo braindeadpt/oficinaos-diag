@@ -75,6 +75,8 @@ public partial class MainWindow : Window
             {
                 _autoScanAttempted.Remove(canonicoAttach);
                 _autoScanAttempted.Remove(canonicoAttach + "!");
+                // Voltou depois de sair mesmo: a leitura antiga já pode não valer.
+                _outdatedReadings.Add(canonicoAttach);
             }
         }
         var existing = _devices.FirstOrDefault(x => x.Id == d.Id);
@@ -121,7 +123,7 @@ public partial class MainWindow : Window
         if (_busy) return;
         if (DeviceSelector.SelectedItem is not Devices.DetectedDevice d) return;
         if (_current?.Id == d.Id) return;
-        SelectDevice(d, announce: true);
+        SwitchToDevice(d);
     }
 
     /// <summary>O seletor só aparece quando há mais do que um aparelho.</summary>

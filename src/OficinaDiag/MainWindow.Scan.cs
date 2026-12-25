@@ -232,6 +232,8 @@ public partial class MainWindow : Window
                 else
                     Log(L10n.T("scan.manual.discard"));
             }
+            // Veio de outro aparelho aberto: completa com o que este já tinha.
+            if (!DeviceIds.Same(_reportDeviceId, scannedId) && SavedReading(scannedId) is { } earlier) fresh.PreserveManualFrom(earlier);
             ct.ThrowIfCancellationRequested();
             CloseCustomerView();
             StopPhoneTest();
@@ -244,6 +246,8 @@ public partial class MainWindow : Window
                 _reference = null;
             }
             _verifyReport = null;
+            KeepReading();
+            _readings.Remove(DeviceIds.Canonical(scannedId) ?? scannedId); // a que fica aberta é a nova
             _report = fresh;
             _reportDeviceId = scannedId;
             // O parecer de IA era do relatório anterior — só se invalida

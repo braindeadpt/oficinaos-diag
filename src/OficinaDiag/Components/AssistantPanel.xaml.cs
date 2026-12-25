@@ -78,16 +78,17 @@ public partial class AssistantPanel : UserControl
 
     public void Ask(AssistantTopic topic) => Add(new Turn(null, topic));
 
-    private void Add(Turn turn)
+    private void Add(params Turn[] turns)
     {
         if (_report is null) return;
-        _turns.Add(turn);
+        _turns.AddRange(turns);
         Render();
         // A pergunta fica no topo e a resposta lê-se para baixo; ir para o fim
         // escondia o princípio de uma resposta longa.
         Dispatcher.InvokeAsync(() =>
         {
-            if (Conversation.Children.Count >= 2 && Conversation.Children[^2] is FrameworkElement question)
+            var first = Conversation.Children.Count - 2 * turns.Length;
+            if (first >= 0 && Conversation.Children[first] is FrameworkElement question)
             {
                 var top = question.TranslatePoint(new Point(0, 0), Conversation).Y;
                 ConversationScroll.ScrollToVerticalOffset(Math.Max(0, top));
@@ -298,7 +299,8 @@ public partial class AssistantPanel : UserControl
         if (text.Length == 0 || _report is null) { QuestionBox.Focus(); return; }
         QuestionBox.Clear();
         if (TakeAgentMessage(text)) return;
-        Add(new Turn(text, AssistantGuide.Match(text)));
+        var topics = AssistantGuide.MatchAll(text);
+        Add([new Turn(text, topics.Count > 0 ? topics[0] : null), .. topics.Skip(1).Select(t => new Turn(null, t))]);
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);

@@ -23,6 +23,11 @@ public class MaintenanceParsingTests
     }
 
     [Fact]
+    public void ParseDf_LeAParticaoDeDadosDoSamsungComOutroNome() =>
+        Assert.Equal((1681896L, 23352168L), MaintenanceParsing.ParseDf(
+            "/dev/block/mmcblk0p32  25165136 1681896  23352168   7% /storage/enc_emulated/0"));
+
+    [Fact]
     public void ParseDf_SemLinhaDeData_DevolveNull()
     {
         Assert.Null(MaintenanceParsing.ParseDf("tmpfs 3932160 0 3932160 0% /dev"));
