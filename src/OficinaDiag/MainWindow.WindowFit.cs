@@ -37,7 +37,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Prepara a caixa do arranque e devolve se ela deve ser centrada: sem
-    /// memória válida usa 85% da área útil (mínimo 960×640 quando cabe); com
+    /// memória válida usa 85% da área útil (entre 960×640 e 1280×800 quando cabe); com
     /// memória visível num monitor ligado restaura-a. O maximizado é aplicado
     /// só depois do ajuste, para a caixa guardada ficar como restore bounds.
     /// </summary>
@@ -56,6 +56,7 @@ public partial class MainWindow : Window
         }
         if (_config.WindowWidth is { } largura && _config.WindowHeight is { } altura
             && _config.WindowLeft is { } esquerda && _config.WindowTop is { } topo
+            && (_config.WindowMaximized || !WindowFit.EraOTamanhoAutomaticoAntigo(AreaCorrente(), largura, altura))
             && ReporCaixa(new CaixaGravada(esquerda, topo, largura, altura)))
         {
             _maximizarDepoisDoAjusteInicial = _config.WindowMaximized;

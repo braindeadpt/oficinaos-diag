@@ -210,6 +210,17 @@ public static class MaintenanceRecipeReport
                             : DetailOf(group[0]),
                     });
                     break;
+                case "android.set-nfc":
+                    rows.Add(new MaintenanceActionResult
+                    {
+                        Key = "nfc-off",
+                        LabelPt = "Desligar o NFC",
+                        Status = status,
+                        Detail = status == "ok"
+                            ? "NFC desligado para confirmar se as falhas param"
+                            : DetailOf(group[0]),
+                    });
+                    break;
                 case "android.settings.put" when isScaleKey:
                     AddOrMergeScaleRow(rows, "animations-off", "Animações do sistema a 0", status);
                     break;

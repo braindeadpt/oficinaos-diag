@@ -10,6 +10,7 @@ public enum ResolverAction
     BatterySaver,
     DisableAnimations,
     ClearSelectedCaches,
+    DisableNfc,
 }
 
 /// <summary>Ação apresentada no Resolver; as chaves L10n são resolvidas na UI.</summary>
@@ -24,7 +25,16 @@ public sealed record ResolverFinding(
     string Key,
     string TitleKey,
     string SummaryKey,
-    IReadOnlyList<ResolverActionPlan> Actions);
+    IReadOnlyList<ResolverActionPlan> Actions)
+{
+    /// <summary>Nome da parte que falha, para os títulos que levam um nome.</summary>
+    public string? Name { get; init; }
+
+    public string Title => Name is null ? L10n.T(TitleKey) : L10n.F(TitleKey, Name);
+}
+
+/// <summary>Um ponto que o Reparar olhou. Status: "pass", "warn" ou "skipped" (não foi lido).</summary>
+public sealed record ResolverCheck(string TitleKey, string Status);
 
 /// <summary>Problema físico — não se resolve por software; entra no orçamento.</summary>
 public sealed record ResolverHardwareFinding(string Key, string TitleKey, string SummaryKey);
@@ -36,6 +46,12 @@ public sealed record ResolutionPlan(
     bool HasTechnicianOnlySuggestion)
 {
     public static readonly ResolutionPlan Empty = new([], [], false);
+
+    /// <summary>O que foi verificado. Só vem preenchido quando há pouco ou nada a propor.</summary>
+    public IReadOnlyList<ResolverCheck> Checks { get; init; } = [];
+
+    /// <summary>Manutenção que se pode fazer mesmo sem problema. Nunca vem escolhida.</summary>
+    public IReadOnlyList<ResolverActionPlan> Maintenance { get; init; } = [];
 
     public bool HasSteps => Software.Count > 0 || Hardware.Count > 0;
 };
@@ -71,6 +87,10 @@ public static class ResolutionPlanner
         ResolverAction.ClearSelectedCaches,
         "resolver.action.clearcache.title", "resolver.action.clearcache.summary",
         TechnicianOnly: true);
+
+    private static readonly ResolverActionPlan DisableNfc = new(
+        ResolverAction.DisableNfc,
+        "resolver.action.nfc.title", "resolver.action.nfc.summary");
 
     /// <summary>
     /// Cópia do estado vazio do Resolver. «Sem scan» e «scan feito, nada a
@@ -143,7 +163,48 @@ public static class ResolutionPlanner
             hardware.Add(new ResolverHardwareFinding("battery",
                 "resolver.hardware.battery.title", "resolver.evidence.battery"));
 
-        return new ResolutionPlan(software, hardware, software.Count > 0 && CanClearSelectedCaches(report));
+        var technicianOnly = software.Count > 0 && CanClearSelectedCaches(report);
+        var quiet = software.Count == 0 && hardware.Count == 0;
+        // A parte do sistema que falha sem parar. Só o NFC tem um passo seguro aqui.
+        if (supportsSoftwareMaintenance && CrashSource.Of(report) is { } source)
+        {
+            var nfc = source.Id == "nfc";
+            software.Add(new ResolverFinding("crash-" + source.Id, "area.headline.crashsource",
+                nfc ? "resolver.nfc.summary" : "area.explain.crashsource", nfc ? [DisableNfc] : [])
+            {
+                Name = source.Name,
+            });
+        }
+
+        return new ResolutionPlan(software, hardware, technicianOnly)
+        {
+            Checks = quiet ? Checked(report) : [],
+            Maintenance = quiet && supportsSoftwareMaintenance ? [Trim, CloseApps] : [],
+        };
+    }
+
+    /// <summary>O que não se conseguiu ler sai como não testado, nunca como bom.</summary>
+    private static IReadOnlyList<ResolverCheck> Checked(DeviceReport report)
+    {
+        ResolverCheck Check(string name, params string[] keys)
+        {
+            var read = keys.Select(k => report.Results.GetValueOrDefault(k))
+                .Where(c => c?.Status is "pass" or "info" or "warn" or "fail"
+                    && !string.IsNullOrWhiteSpace(c.Value) && c.Value.Trim() != "—")
+                .ToList();
+            return new ResolverCheck("resolver.check." + name,
+                read.Count == 0 ? "skipped" : read.Any(c => c!.Status is "warn" or "fail") ? "warn" : "pass");
+        }
+        return
+        [
+            Check("thermal", "perf.thermal", "power.thermal", "logs.thermal", "perf.throttle"),
+            Check("storage", "storage"),
+            Check("drain", "perf.battery", "power.resistance"),
+            Check("crashes", "logs.crashes", "logs.bugreport", "logs.panics"),
+            Check("screen", "test.touch", "test.screen", "checklist.screen_visual"),
+            Check("port", "power.charge", "usb.stability", "perf.usb", "checklist.charge_port"),
+            Check("battery", "battery.capacity", "battery.health"),
+        ];
     }
 
     /// <summary>Chave manual preservada no relatório para um item físico proposto ao orçamento.</summary>
@@ -163,6 +224,7 @@ public static class ResolutionPlanner
             ["animrestore"] = false,
             ["batteryopt"] = false,
             ["saver"] = set.Contains(ResolverAction.BatterySaver) ? "on" : "keep",
+            ["nfcoff"] = set.Contains(ResolverAction.DisableNfc),
         };
     }
 

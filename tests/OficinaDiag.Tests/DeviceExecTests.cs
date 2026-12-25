@@ -121,6 +121,10 @@ public sealed class DeviceExecTests
         // Comandos compostos existentes na app — ficam tipados porque já eram comportamento visível.
         yield return Case(AdbCommands.KeyEvent("KEYCODE_WAKEUP"), Targeted("shell", "input", "keyevent", "KEYCODE_WAKEUP"));
         yield return Case(AdbCommands.SetStayAwake(true), Targeted("shell", "svc", "power", "stayon", "true"));
+        yield return Case(AdbCommands.ReadLastTombstoneTime(), Targeted("shell",
+            "dumpsys dropbox 2>/dev/null | grep \"SYSTEM_TOMBSTONE \" | tail -n 1 | cut -c1-19; date \"+%Y-%m-%d %H:%M:%S\""));
+        yield return Case(AdbCommands.SetNfc(false), Targeted("shell", "svc", "nfc", "disable"));
+        yield return Case(AdbCommands.SetNfc(true), Targeted("shell", "svc", "nfc", "enable"));
         yield return Case(AdbCommands.KillBackgroundApps(), Targeted("shell", "am kill-all"));
         yield return Case(AdbCommands.OpenBatteryOptimizationSettings(),
             Targeted("shell", "am", "start", "-a", "android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"));

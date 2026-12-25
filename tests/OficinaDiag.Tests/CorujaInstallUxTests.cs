@@ -127,7 +127,8 @@ public sealed class CorujaInstallUxTests
         var bad = new RecipeArtifactEntry("coruja-apk", "http://cdn.example.com/apk.apk", "1.0.0", HexA, HexB);
         var result = InstallCatalogPreflightChecker.Validate(recipe, ClaimWith(bad));
         Assert.False(result.Ok);
-        Assert.Equal("install.catalog.artifactinvalid", result.MessageKey);
+        Assert.Equal("install.catalog.server", result.MessageKey);
+        Assert.NotEqual("install.catalog.server", L10n.T("install.catalog.server"));
     }
 
     [Fact]

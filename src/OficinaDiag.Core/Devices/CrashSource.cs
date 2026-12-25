@@ -20,12 +20,37 @@ public sealed partial record CrashSource(string Id, int Count, int Read)
         ("phone", "rede móvel", ["com.android.phone", "/rild"]),
     ];
 
+    /// <summary>Minutos desde a última falha, à hora do telemóvel. null quando não se leu.</summary>
+    public int? MinutesSinceLast { get; init; }
+
+    /// <summary>«há 5 minutos», na língua da interface. null quando não se leu.</summary>
+    public string? LastSeen => MinutesSinceLast switch
+    {
+        null => null,
+        < 120 => L10n.F("crash.last.minutes", MinutesSinceLast),
+        < 2880 => L10n.F("crash.last.hours", MinutesSinceLast / 60),
+        _ => L10n.F("crash.last.days", MinutesSinceLast / 1440),
+    };
+
+    /// <summary>Duas linhas: a hora da última falha e a hora do telemóvel.</summary>
+    public static int? MinutesBetween(string? output)
+    {
+        var times = (output ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return times.Length == 2 && Time(times[0]) is { } last && Time(times[1]) is { } now && now >= last
+            ? (int)Math.Min((now - last).TotalMinutes, 5_256_000)
+            : null;
+
+        static DateTime? Time(string text) => DateTime.TryParseExact(text, "yyyy-MM-dd HH:mm:ss",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null;
+    }
+
     /// <summary>Nome na língua da interface.</summary>
     public string Name => L10n.T("crash.source." + Id);
 
     /// <summary>Texto guardado no detalhe de logs.crashes, lido de volta por <see cref="Parse"/>.</summary>
     public string Detail =>
-        $"componente que mais falha: {Known.First(k => k.Id == Id).Text}, {Count} de {Read} falhas lidas";
+        $"componente que mais falha: {Known.First(k => k.Id == Id).Text}, {Count} de {Read} falhas lidas"
+        + (MinutesSinceLast is { } minutes ? $", última há {minutes} min" : "");
 
     /// <summary>Linhas «  384 >>> com.android.nfc &lt;&lt;&lt;». null sem uma maioria clara.</summary>
     public static CrashSource? FromProcesses(string? output)
@@ -52,7 +77,10 @@ public sealed partial record CrashSource(string Id, int Count, int Read)
         var id = Known.FirstOrDefault(k => k.Text == m.Groups[1].Value).Id;
         return id is null ? null : new CrashSource(id,
             int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture),
-            int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture));
+            int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture))
+        {
+            MinutesSinceLast = m.Groups[4].Success ? int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) : null,
+        };
     }
 
     public static CrashSource? Of(CheckResult? crashes) =>
@@ -70,6 +98,6 @@ public sealed partial record CrashSource(string Id, int Count, int Read)
     [GeneratedRegex(@"^\s*(\d{1,8}) >>> (\S+) <<<", RegexOptions.Multiline)]
     private static partial Regex ProcessLine();
 
-    [GeneratedRegex(@"componente que mais falha: ([^,]+), (\d{1,8}) de (\d{1,8}) falhas lidas")]
+    [GeneratedRegex(@"componente que mais falha: ([^,]+), (\d{1,8}) de (\d{1,8}) falhas lidas(?:, última há (\d{1,8}) min)?")]
     private static partial Regex SavedText();
 }

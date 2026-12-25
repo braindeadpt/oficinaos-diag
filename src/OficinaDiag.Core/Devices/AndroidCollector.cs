@@ -1146,8 +1146,15 @@ public sealed class AndroidCollector
         // alguns segundos: pergunta-se apenas quando há falhas repetidas.
         if (sysCrashes > 3 && tombstones > 3
             && CrashSource.FromProcesses(await AdbAsync(serial, AdbCommands.ReadTombstoneProcesses(), 25000)) is { } source)
+        {
+            source = source with
+            {
+                MinutesSinceLast = CrashSource.MinutesBetween(
+                    await AdbAsync(serial, AdbCommands.ReadLastTombstoneTime(), 10000)),
+            };
             r.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(appCrashes, anrs, sysCrashes),
                 $"{RepeatedSystemCrashes}, {source.Detail}");
+        }
     }
 
     private const string RepeatedSystemCrashes = "falhas repetidas de componentes de sistema";

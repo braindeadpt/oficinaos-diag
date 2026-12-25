@@ -48,7 +48,10 @@ internal static class InstallCatalogPreflightChecker
             }
             catch (ArtifactStoreException ex)
             {
-                return new InstallCatalogPreflight(false, "install.catalog.artifactinvalid",
+                // Um endereço errado é do servidor: nenhum ficheiro chegou a ser verificado.
+                return new InstallCatalogPreflight(false,
+                    ex.Reason.StartsWith("url-", StringComparison.Ordinal)
+                        ? "install.catalog.server" : "install.catalog.artifactinvalid",
                     artifact.Id + ": " + ex.Message);
             }
         }
