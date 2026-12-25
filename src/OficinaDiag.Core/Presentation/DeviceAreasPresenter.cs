@@ -386,6 +386,7 @@ public static class DeviceAreasPresenter
             case "security.mdm":
                 return check.Status switch
                 {
+                    "pass" when raw == "proteção da Coruja" => L10n.T("area.value.coruja"),
                     "pass" => L10n.T("area.value.unmanaged"),
                     "warn" or "fail" => L10n.T("area.value.managed"),
                     _ => L10n.T("area.value.confirm"),

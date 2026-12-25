@@ -623,7 +623,8 @@ public sealed class AndroidCollector
         // "Device Owner Type: -1" é o dump de um Android SEM gestão: a
         // substring "Device Owner" dava falso positivo e, como security.mdm
         // está nos HardLocks do Grader, capava o grau em D.
-        var mdm = AndroidDecisions.Mdm(AdbParsing.HasDeviceOwner(policy), AdbParsing.HasProfileOwner(policy));
+        var mdm = AndroidDecisions.Mdm(AdbParsing.HasDeviceOwner(policy), AdbParsing.HasProfileOwner(policy),
+            Install.CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy ?? ""));
         r.Set("security.mdm", mdm.Status, mdm.Value, mdm.Note);
 
         // Knox / warranty bit + OEM unlock — o que o fabricante usa para
@@ -696,7 +697,7 @@ public sealed class AndroidCollector
 
         // Sensors inventory
         var sensors = await AdbAsync(serial, AdbCommands.DumpsysSensorService());
-        var sensorCount = sensors?.Split('\n').Count(l => Regex.IsMatch(l, @"^\s*0x[0-9a-f]+\)")) ?? 0;
+        var sensorCount = AdbParsing.CountSensors(sensors);
         // Todos os telemóveis têm sensores: zero é uma lista que não se leu.
         if (sensorCount > 0)
             r.Set("sensors", "info", $"{sensorCount} detetados", "Inventário — falhas individuais só em teste manual");

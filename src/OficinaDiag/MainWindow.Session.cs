@@ -58,14 +58,15 @@ public partial class MainWindow
             Show(L10n.F("ux.other", _current.Label), L10n.T("btn.scan"), StartReading);
             return;
         }
-        if (_testServer is not null)
-        {
-            Show(L10n.T("ux.phone.continue"), L10n.T("busy.cancel"), StopPhoneTest);
-            return;
-        }
+        // Uma novidade vê-se primeiro; fechada, volta a espera pelos testes.
         if (_notice is not null)
         {
             Show(_notice, L10n.T("btn.close"), () => { _notice = null; UpdateSessionBar(); });
+            return;
+        }
+        if (_testServer is not null)
+        {
+            Show(L10n.T("ux.phone.continue"), L10n.T("busy.cancel"), StopPhoneTest);
             return;
         }
         if (_verifyReport is not null && ReferenceEquals(_verifyReport, _report) && CanUseDevice)

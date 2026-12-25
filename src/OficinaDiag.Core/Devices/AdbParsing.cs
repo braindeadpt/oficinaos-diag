@@ -44,6 +44,10 @@ public static class AdbParsing
         return TryInt(sumario.Groups[1].Value, out var n) && n == 0 ? 0 : null;
     }
 
+    /// <summary>Linhas da lista de sensores. O primeiro sai sem «0x» quando o identificador é zero.</summary>
+    public static int CountSensors(string? dump) => dump?.Split('\n')
+        .Count(l => Regex.IsMatch(l, @"^\s*(?:0x[0-9a-f]+\)|[0-9a-f]+\)\s.+\|)")) ?? 0;
+
     /// <summary>
     /// Existe device/profile owner real? `Device Owner Type: -1` é o dump de
     /// um Android SEM gestão — procurar a substring "Device Owner" dava falso
