@@ -24,6 +24,17 @@ public partial class MainWindow
     {
         AssistantScreen.InstallAsked += async (_, text) => await RunCorujaAgentAsync(text);
         AssistantScreen.StopRequested += (_, _) => _agentStop?.Cancel();
+        InstallScreen.InstallRequested += async (_, voucher) => await InstallFromButtonAsync(voucher);
+    }
+
+    /// <summary>O botão do ecrã Instalar é o mesmo pedido, feito sem escrever.</summary>
+    private async Task InstallFromButtonAsync(string? voucher)
+    {
+        if (_busy || _agentStop is not null) return;
+        var request = L10n.T("agent.install.ask");
+        OpenAssistant();
+        AssistantScreen.PersonSaid(request);
+        await RunCorujaAgentAsync(request, voucher);
     }
 
     /// <summary>Fechar a janela a meio para o agente primeiro, para a licença ficar tratada.</summary>
@@ -35,7 +46,7 @@ public partial class MainWindow
         return true;
     }
 
-    private async Task RunCorujaAgentAsync(string request)
+    private async Task RunCorujaAgentAsync(string request, string? voucher = null)
     {
         if (_busy || _agentStop is not null) return;
         var target = _current;
@@ -48,11 +59,11 @@ public partial class MainWindow
         _agentStop = stop;
         _busy = true;
         UpdateAiButtons();
-        RedesignNav.IsEnabled = SessionBar.IsEnabled = DeviceSelector.IsEnabled = false;
+        RedesignNav.IsEnabled = SessionBar.IsEnabled = DeviceSelector.IsEnabled = InstallScreen.IsEnabled = false;
         AssistantScreen.BeginAgent();
         try
         {
-            await InstallCorujaWithAgentAsync(target, _report, request, stop.Token);
+            await InstallCorujaWithAgentAsync(target, _report, request, voucher, stop.Token);
         }
         catch (OperationCanceledException)
         {
@@ -66,7 +77,7 @@ public partial class MainWindow
         finally
         {
             AssistantScreen.EndAgent();
-            RedesignNav.IsEnabled = SessionBar.IsEnabled = DeviceSelector.IsEnabled = true;
+            RedesignNav.IsEnabled = SessionBar.IsEnabled = DeviceSelector.IsEnabled = InstallScreen.IsEnabled = true;
             _agentStop = null;
             _busy = false;
             UpdateAiButtons();
@@ -75,7 +86,7 @@ public partial class MainWindow
     }
 
     private async Task InstallCorujaWithAgentAsync(
-        DetectedDevice target, DeviceReport report, string request, CancellationToken ct)
+        DetectedDevice target, DeviceReport report, string request, string? voucher, CancellationToken ct)
     {
         var serial = target.Id.TrimEnd('!');
         var exec = new DeviceExec(_adbPath);
@@ -88,8 +99,7 @@ public partial class MainWindow
         }
 
         var token = _config.GetShopToken();
-        string? voucher = null;
-        if (token is null)
+        if (token is null && voucher is null)
         {
             AssistantScreen.AgentSaid(L10n.T("agent.voucher"));
             voucher = (await AssistantScreen.NextMessageAsync(action: false, ct)).Trim();

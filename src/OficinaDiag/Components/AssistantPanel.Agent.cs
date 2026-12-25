@@ -47,6 +47,8 @@ public partial class AssistantPanel
         ScrollToEnd();
     }
 
+    public void PersonSaid(string text) => AddLine(new(AgentLineKind.Person, text));
+
     public void AgentSaid(string text) => AddLine(new(AgentLineKind.Assistant, text));
 
     public void AgentStep(string labelKey) => AddLine(new(AgentLineKind.Step, labelKey));

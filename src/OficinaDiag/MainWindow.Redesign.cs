@@ -141,7 +141,6 @@ public partial class MainWindow : Window
         {
             OpenSettingsThen(ShowInstall);
         };
-        InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
         InitializeAssistant();
         InitializeAgent();
         FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);

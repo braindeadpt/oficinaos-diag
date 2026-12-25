@@ -4896,6 +4896,18 @@ internal static partial class Program
             Respirar();
             Verificar("assistente: agente, Parar está sempre à mão e no fim a caixa volta a abrir", parou && caixa.IsEnabled);
 
+            Ux6Invoke(larga, "ShowInstall");
+            var instalar = (InstallView)larga.FindName("InstallScreen");
+            instalar.SetAccess(true);
+            Respirar();
+            var linhas = conversa.Children.Count;
+            Clicar((Button)instalar.FindName("InstallButton"));
+            Respirar();
+            Verificar("assistente: agente, o botão Instalar faz o pedido na conversa e não abre o fluxo antigo",
+                assistente.IsVisible && conversa.Children.Count == linhas + 2
+                && Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("agent.install.ask"))
+                && ((ContentControl)instalar.FindName("FlowHost")).Content is null);
+
             larga.Width = 1000;
             larga.UpdateLayout();
             Respirar();
