@@ -8,7 +8,15 @@ namespace OficinaDiag.Presentation;
 public enum DeviceArea { Battery, Screen, Thermal, Storage, Performance, Network, CameraAudio, Sensors, Exterior, Security, System, Crashes, Apps }
 
 /// <summary>Key é o nome técnico (só o perfil Técnico o vê). Value já vem em linguagem simples.</summary>
-public sealed record AreaReading(string Key, string Label, string Value, string Status, string Note = "");
+public sealed record AreaReading(string Key, string Label, string Value, string Status, string Note = "")
+{
+    /// <summary>
+    /// Identificador inteiro (IMEI, série, SIM, endereços de rede). Só a página da área o mostra,
+    /// a quem está ao computador: é preciso para garantias, operadoras e furtos. Value continua
+    /// encurtado para o assistente e para tudo o resto.
+    /// </summary>
+    public string? FullIdentifier { get; init; }
+}
 
 /// <summary>Tone: "ok", "bar", "dark", "soft", "warn", "empty". Share vai de 0 a 1.</summary>
 public sealed record AreaChartPart(string Label, double Share, string Value, string Tone);
@@ -227,7 +235,11 @@ public static class DeviceAreasPresenter
         var status = check.Status is "pass" or "warn" or "fail" or "skipped" ? check.Status : "info";
         var note = report.ChecklistNotes.TryGetValue(key, out var written) ? written : "";
         return new AreaReading(key, Label(key), Clean(Value(report, key, check, secrets), secrets),
-            status, Clean(note, secrets));
+            status, Clean(note, secrets))
+        {
+            FullIdentifier = check.Status is not ("unavailable" or "skipped") && check.Value?.Trim() is { Length: > 0 } raw
+                && raw != "—" && IsIdentifier(key, raw) ? raw : null,
+        };
     }
 
     /// <summary>Nome de uma leitura na língua da interface.</summary>
@@ -256,9 +268,7 @@ public static class DeviceAreasPresenter
         // Sem teste não há conclusão: estes textos dizem «sim», «desligado» ou «anulado».
         if (check.Status == "skipped" && key is ("device.activation" or "security.root" or "security.oemunlock"
             or "security.warranty" or "security.selinux" or "security.crypto")) return StatusWord(check.Status);
-        if (key is "identity.imei" or "identity.serial" or "identity.iccid" or "battery.serial"
-            || key is "device.wifi" or "device.bluetooth" && raw.ToLowerInvariant() is not ("sim" or "yes" or "não" or "no" or "ok"))
-            return EndsWith(raw);
+        if (IsIdentifier(key, raw)) return EndsWith(raw);
         return Clean(Translate(report, key, check, raw) ?? Fallback(key, check, raw), secrets);
     }
 
@@ -702,6 +712,11 @@ public static class DeviceAreasPresenter
     }
 
     // ── Privacidade e limpeza do texto ──────────────────────────────────
+
+    private static bool IsIdentifier(string key, string raw) =>
+        key is "identity.imei" or "identity.serial" or "identity.iccid" or "battery.serial"
+        || (key is "device.wifi" or "device.bluetooth")
+            && raw.ToLowerInvariant() is not ("sim" or "yes" or "não" or "no" or "ok");
 
     private static string EndsWith(string value) =>
         L10n.F("area.value.endswith", value.Length <= 4 ? "****" : value[^4..]);

@@ -5,6 +5,8 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Sistema: o IMEI, o número de série e os outros identificadores aparecem inteiros a quem está
+  ao computador. Continuam fora do «Mostrar ao cliente», do assistente e do que segue para a IA.
 - Oferta de Natal: a análise completa com IA pode ser pedida sem conta e sem código da loja,
   3 vezes por dia em cada computador, até 16/01/2027 ou até o saldo da oferta acabar. O aviso
   de privacidade continua a aparecer antes de enviar. Quando a oferta termina, o programa
