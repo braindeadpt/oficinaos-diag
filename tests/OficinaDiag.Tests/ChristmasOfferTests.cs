@@ -76,6 +76,7 @@ public sealed class ChristmasOfferTests
     [InlineData(429, "OFFER_DAILY_LIMIT", "cloud.offer.limit")]
     [InlineData(429, "OFFER_CROWDED", "cloud.offer.crowded")]
     [InlineData(503, "AI_BUSY", "cloud.ai.busy")]
+    [InlineData(429, "AI_QUOTA", "cloud.ai.quota")]
     public async Task Recusas_SaemEmFrasesENaoRepetem(int status, string code, string key)
     {
         var servidor = new Servidor((HttpStatusCode)status,

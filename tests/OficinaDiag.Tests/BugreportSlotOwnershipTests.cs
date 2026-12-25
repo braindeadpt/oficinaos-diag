@@ -49,6 +49,39 @@ public sealed class BugreportSlotOwnershipTests
     }
 
     [Fact]
+    public async Task RelatorioDestaLeitura_SaiDoTelemovel_OsOutrosFicam()
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-br-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        var pedido = false;
+        var apagados = new List<string>();
+        try
+        {
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                ToolProcessResult Ok(string output) => new(output, "", 0, false, false, true);
+                if (line.Contains("rm -f /bugreports/")) { lock (apagados) apagados.Add(line.Split('/')[^1]); return Ok(""); }
+                if (line.Contains("ls /bugreports/"))
+                    return Ok("dumpstate-antigo.zip\n" + (pedido ? "dumpstate-novo.zip\ndumpstate-novo-dumpstate_log-1.txt\ndumpstate-novo.tmp\ndumpstate-stats.txt\n" : ""));
+                if (line.Contains("dumpstate.is_running")) return Ok("running=0\nsvcz=stopped\nsvc=stopped\n");
+                if (arguments.Contains("bugreport")) { pedido = true; return Ok(""); }
+                if (line.Contains("getprop"))
+                    return Ok("[ro.product.brand]: [samsung]\n[ro.product.model]: [SM-A105F]\n[ro.build.version.release]: [11]\n");
+                return Ok("");
+            });
+
+            await new AndroidCollector(exec, securityAudit: false, bugreportConsent: true)
+                .CollectAsync("BRLIMPA1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.True(pedido);
+            Assert.Equal(["dumpstate-novo-dumpstate_log-1.txt", "dumpstate-novo.tmp", "dumpstate-novo.zip"], apagados.Order(StringComparer.Ordinal));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public async Task Orfao_StopFalha_MarcadorMortoSobrevive()
     {
         // PR-Agent: os marcadores órfãos eram apagados ANTES do stop — se o

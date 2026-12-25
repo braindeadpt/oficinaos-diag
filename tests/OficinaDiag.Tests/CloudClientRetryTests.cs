@@ -240,7 +240,7 @@ public sealed class CloudClientRetryTests
         var (ok, err) = await ComLimite(cloud.GenerateAiReportAsync("token", new DeviceReport { Platform = "ios" }));
 
         Assert.False(ok);
-        Assert.Equal("sem ligação", err);
+        Assert.Equal(L10n.T("cloud.offline"), err);
         Assert.Equal(1, handler.Pedidos);
         Assert.Equal(0, esperas);
     }
@@ -256,7 +256,7 @@ public sealed class CloudClientRetryTests
 
         Assert.False(ok);
         // O 5xx pode vir depois da geração: repetir podia pagar duas vezes.
-        Assert.Equal("503 — indisponivel", err);
+        Assert.Equal(L10n.F("cloud.ai.refused", "503"), err);
         Assert.Equal(1, handler.Pedidos);
         Assert.Equal(0, esperas);
     }

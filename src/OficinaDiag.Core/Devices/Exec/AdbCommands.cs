@@ -238,6 +238,19 @@ public static class AdbCommands
             Audit(("localPath", localPath)));
     }
 
+    /// <summary>Os relatórios que o Android guarda no próprio telemóvel, um nome por linha.</summary>
+    internal static DeviceCommand ListPhoneBugreports() =>
+        Shell("android.bugreport.list", DeviceRisk.Leitura, "ls /bugreports/");
+
+    /// <summary>Apaga um ficheiro de relatório pelo nome exato, nunca uma pasta nem um padrão.</summary>
+    internal static DeviceCommand RemovePhoneBugreport(string name)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\A(?:dumpstate|bugreport)-[A-Za-z0-9._-]+\.(?:zip|txt|tmp)\z"))
+            throw new ArgumentException("Nome de relatório inesperado.", nameof(name));
+        return Shell("android.bugreport.remove", DeviceRisk.Reversivel, $"rm -f /bugreports/{name}",
+            Audit(("name", name)));
+    }
+
     /// <summary>Estado do serviço que gera o zip — um cliente adb morto não o mata.</summary>
     internal static DeviceCommand ProbeDumpstate() =>
         Shell("android.probe.dumpstate", DeviceRisk.Leitura,

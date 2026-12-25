@@ -623,7 +623,8 @@ public sealed class AndroidCollector
         // "Device Owner Type: -1" é o dump de um Android SEM gestão: a
         // substring "Device Owner" dava falso positivo e, como security.mdm
         // está nos HardLocks do Grader, capava o grau em D.
-        var mdm = AndroidDecisions.Mdm(AdbParsing.HasDeviceOwner(policy), AdbParsing.HasProfileOwner(policy));
+        var mdm = AndroidDecisions.Mdm(AdbParsing.HasDeviceOwner(policy), AdbParsing.HasProfileOwner(policy),
+            Install.CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy ?? ""));
         r.Set("security.mdm", mdm.Status, mdm.Value, mdm.Note);
 
         // Knox / warranty bit + OEM unlock — o que o fabricante usa para
@@ -696,10 +697,11 @@ public sealed class AndroidCollector
 
         // Sensors inventory
         var sensors = await AdbAsync(serial, AdbCommands.DumpsysSensorService());
-        var sensorCount = sensors?.Split('\n').Count(l => Regex.IsMatch(l, @"^\s*0x[0-9a-f]+\)")) ?? 0;
+        var sensorCount = AdbParsing.CountSensors(sensors);
         // Todos os telemóveis têm sensores: zero é uma lista que não se leu.
         if (sensorCount > 0)
-            r.Set("sensors", "info", $"{sensorCount} detetados", "Inventário — falhas individuais só em teste manual");
+            r.Set("sensors", "info", $"{sensorCount} detetados",
+                AdbParsing.SensorList(sensors) is { Length: > 0 } list ? list : null);
         else
             r.Set("sensors", "skipped", "não lido", "a lista de sensores não foi lida neste aparelho");
 
@@ -1215,6 +1217,39 @@ public sealed class AndroidCollector
     }
 
 
+    /// <summary>null quando a pasta não se conseguiu ler: sem o «antes», não se apaga nada.</summary>
+    private async Task<HashSet<string>?> PhoneBugreportsAsync(string serial)
+    {
+        try
+        {
+            var list = await _exec.ExecuteAsync(serial, AdbCommands.ListPhoneBugreports(), 8000, CancellationToken.None);
+            if (list.ExitCode != 0) return null;
+            return (list.Output ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>
+    /// O Android guarda no telemóvel uma cópia de cada relatório, com dados
+    /// pessoais e dezenas de MB. A que esta leitura criou sai com ela.
+    /// </summary>
+    private async Task RemoveNewPhoneBugreportsAsync(string serial, HashSet<string> before)
+    {
+        if (await PhoneBugreportsAsync(serial) is not { } after) return;
+        foreach (var name in after.Except(before).Where(n => n != "dumpstate-stats.txt"))
+        {
+            var removed = false;
+            try
+            {
+                removed = (await _exec.ExecuteAsync(serial, AdbCommands.RemovePhoneBugreport(name), 8000,
+                    CancellationToken.None)).ExitCode == 0;
+            }
+            catch (Exception) { /* nome inesperado ou cabo desligado: os outros ainda se tentam */ }
+            if (!removed) OficinaDiag.Log.AppLog.Write("leitura: ficou um relatório de falhas por apagar no telemóvel");
+        }
+    }
+
     private static long BugreportEstimateFor(long received)
     {
         // Ordem de grandeza dos zips observados no A10 e em Androids
@@ -1368,6 +1403,9 @@ public sealed class AndroidCollector
             // 300 s de comando dentro do teto total do scan, que já inclui
             // uma única retry explícita. O DeviceExec mata a árvore do adb
             // em timeout/cancelamento.
+            // O serviço só faz um relatório de cada vez: o que aparecer entre esta
+            // lista e o fim do nosso pedido é nosso. O que já lá estava fica.
+            var before = await PhoneBugreportsAsync(serial);
             ReportBugreportProgress(progress, stepNumber, totalSteps, "receiving", tmp);
             var activeToken = _stepToken == CancellationToken.None ? _ct : _stepToken;
             // O polling pertence ao passo, não só ao scan: «Saltar este passo»
@@ -1393,6 +1431,10 @@ public sealed class AndroidCollector
             {
                 pollCts.Cancel();
                 try { await polling; } catch { }
+                // Antes de qualquer pergunta ao operador: enquanto ela espera,
+                // outra pessoa pode criar um relatório que não é nosso.
+                if (before is not null && await CleanupBugreportSlotAsync(serial))
+                    await RemoveNewPhoneBugreportsAsync(serial, before);
             }
             // Antes de classificar timeout/erro, o cancelamento do token do
             // passo ganha: foi uma escolha explícita do operador, não uma

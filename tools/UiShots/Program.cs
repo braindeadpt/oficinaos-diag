@@ -2053,6 +2053,22 @@ internal static partial class Program
             Verificar("bancada: o regresso mantém o redesenho e fecha a bancada",
                 redesign.Visibility == Visibility.Visible && bancada.Visibility == Visibility.Collapsed
                 && estado?.Visibility == Visibility.Visible);
+
+            // Durante uma leitura, voltar, mudar de perfil ou abrir a bancada
+            // não pode trocar o ecrã da leitura pelo resultado antigo.
+            var inicio = janela.FindName("HomeScreen") as FrameworkElement;
+            Definir(janela, "_scanReadingActive", true);
+            foreach (var caminho in new[] { "ShowWorkbench", "ShowRedesign" })
+            {
+                var metodo = typeof(MainWindow).GetMethod(caminho, BindingFlags.Instance | BindingFlags.NonPublic)!;
+                metodo.Invoke(janela, metodo.GetParameters().Length == 0 ? null : [false]);
+                Respirar();
+                Verificar($"bancada: a leitura a decorrer fica à vista ({caminho})",
+                    bancada.Visibility == Visibility.Collapsed
+                    && (caminho == "ShowWorkbench" || (inicio?.Visibility == Visibility.Visible
+                        && estado?.Visibility == Visibility.Collapsed)));
+            }
+            Definir(janela, "_scanReadingActive", false);
         }
         finally { Fechar(janela); }
 
@@ -4991,7 +5007,8 @@ internal static partial class Program
         r.Set("battery.temperature", "info", "23.3 °C");
         r.Set("storage", "info", "38% usado");
         r.Set("memory", "info", "1.7 GB RAM");
-        r.Set("sensors", "info", "7 detetados");
+        r.Set("sensors", "info", "8 detetados",
+            "1 LIS2DS Accelerometer; 8 GP2AP110S Proximity; 65560 TC35XXK Grip Sensor; 17 LIS2DS Significant Motion Detector; 22 LIS2DS Tilt Detector; 65604 Camera Light Sensor; 27 Screen Orientation Sensor; 65559 Motion Sensor");
         r.Set("security.accounts", "skipped", "contas não detetáveis");
         r.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(0, 0, 873),
             $"falhas repetidas de componentes de sistema, {(new CrashSource("nfc", 384, 384) { MinutesSinceLast = 5 }).Detail}");

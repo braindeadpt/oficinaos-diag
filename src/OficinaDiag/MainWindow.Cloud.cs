@@ -346,6 +346,7 @@ public partial class MainWindow : Window
                 }
             }
             NotifyUser(L10n.T("log.ai.gen"));
+            AssistantScreen.AgentSaid(L10n.T("assistant.full.working"));
             var reply = offer
                 ? await _cloud.GenerateOfferReportAsync(_config.GetOrCreateAiOfferInstallId(), report, lang, purpose)
                 : await _cloud.RequestAiReportAsync(token, null, report, lang, purpose);
@@ -361,12 +362,14 @@ public partial class MainWindow : Window
                 // As recusas da oferta já são frases completas.
                 NotifyUser(reply.Code?.StartsWith("OFFER_", StringComparison.Ordinal) == true
                     ? reply.Text : L10n.F("log.ai.fail", reply.Text));
+                AssistantScreen.AgentSaid(reply.Text);
                 return;
             }
             var text = reply.Text;
             // O relatório de manutenção é para o técnico/sala; não sobrescreve o
             // diagnóstico que viaja no envio ao cliente.
             if (purpose is null && ReferenceEquals(_report, report)) _lastAiReport = text;
+            AssistantScreen.AgentSaid(L10n.T("assistant.full.ready"));
             // Guarda em HTML renderizado (entregável ao cliente) e abre no browser.
             var prefix = purpose == "maintenance" ? "ai-maint-report-" : "ai-report-";
             var dlg = new SaveFileDialog { Filter = L10n.T("dlg.ai.filter"), FileName = $"{prefix}{report.CollectedAt:yyyyMMdd-HHmm}.html" };
