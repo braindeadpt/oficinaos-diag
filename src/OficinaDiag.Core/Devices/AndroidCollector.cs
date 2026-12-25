@@ -1183,6 +1183,8 @@ public sealed class AndroidCollector
         IProgress<AndroidScanProgress>? progress, int stepNumber, int totalSteps)
     {
         var outcome = BugreportAttemptOutcome.NotProduced;
+        // O que já lá estava não é nosso e fica.
+        var before = await PhoneBugreportsAsync(serial);
         for (var attempt = 1; attempt <= BugreportMaxAttempts; attempt++)
         {
             try
@@ -1202,7 +1204,11 @@ public sealed class AndroidCollector
                 // a prova de posse tem de sobreviver — sem ela o scan seguinte
                 // classificava o nosso próprio dumpstate como alheio e nunca
                 // mais o libertava.
-                if (await CleanupBugreportSlotAsync(serial))
+                // Sem marcador nosso, o relatório novo pode ser de outra recolha.
+                var ours = File.Exists(BugreportMarkerPath(serial, Environment.ProcessId));
+                var free = await CleanupBugreportSlotAsync(serial);
+                if (free && ours && before is not null) await RemoveNewPhoneBugreportsAsync(serial, before);
+                if (free)
                     try { File.Delete(BugreportMarkerPath(serial, Environment.ProcessId)); } catch { }
             }
 
@@ -1216,6 +1222,33 @@ public sealed class AndroidCollector
         return outcome == BugreportAttemptOutcome.Produced;
     }
 
+
+    /// <summary>null quando a pasta não se conseguiu ler: sem o «antes», não se apaga nada.</summary>
+    private async Task<HashSet<string>?> PhoneBugreportsAsync(string serial)
+    {
+        try
+        {
+            var list = await _exec.ExecuteAsync(serial, AdbCommands.ListPhoneBugreports(), 8000, CancellationToken.None);
+            if (list.ExitCode != 0) return null;
+            return (list.Output ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>
+    /// O Android guarda no telemóvel uma cópia de cada relatório, com dados
+    /// pessoais e dezenas de MB. A que esta leitura criou sai com ela.
+    /// </summary>
+    private async Task RemoveNewPhoneBugreportsAsync(string serial, HashSet<string> before)
+    {
+        if (await PhoneBugreportsAsync(serial) is not { } after) return;
+        foreach (var name in after.Except(before))
+        {
+            try { await _exec.ExecuteAsync(serial, AdbCommands.RemovePhoneBugreport(name), 8000, CancellationToken.None); }
+            catch (Exception) { /* nome inesperado ou cabo desligado: os outros ainda se tentam */ }
+        }
+    }
 
     private static long BugreportEstimateFor(long received)
     {

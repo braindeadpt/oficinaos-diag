@@ -226,6 +226,7 @@ public sealed class DeepReadingsTests
     [InlineData("FS/data/system/dropbox/system_app_crash@1.txt", "appcrash")]
     [InlineData("FS/data/system/dropbox/data_app_anr@2.txt", "anr")]
     [InlineData("bugreport-ramdump_kernel_panic.txt", "kernelpanic")]
+    [InlineData("FS/cache/recovery/last_kmsg.10", "bootlog")]
     [InlineData("FS/data/system/dropbox/system_server_crash@3.txt", "systemcrash")]
     [InlineData("bugreport-SQQ3A.txt", null)]
     [InlineData("dumpstate_board.txt", null)]
@@ -269,6 +270,35 @@ public sealed class DeepReadingsTests
         Assert.Equal(0, counts.KernelPanics);
         Assert.Equal(6, counts.Total);
     }
+
+    [Fact]
+    public void RegistosDeArranque_SoContamComPanicEscrito()
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (nome, texto) in new[]
+            {
+                ("FS/cache/recovery/last_kmsg", "arranque normal"),
+                ("FS/cache/recovery/last_kmsg.1", "arranque normal"),
+                ("FS/cache/recovery/last_kmsg.2", "antes\n[ 1.0] Kernel panic - not syncing: Fatal exception\ndepois"),
+            })
+            {
+                using var w = new StreamWriter(zip.CreateEntry(nome).Open());
+                w.Write(texto);
+            }
+        ms.Position = 0;
+        using var read = new ZipArchive(ms);
+        Assert.Equal(1, BugreportCrashes.CountEntries(read).KernelPanics);
+    }
+
+    [Theory]
+    [InlineData("../dumpstate-1.zip")]
+    [InlineData("dumpstate-1.zip; rm -rf /sdcard")]
+    [InlineData("dumpstate-*.zip")]
+    [InlineData("fotos.zip")]
+    [InlineData("")]
+    public void ApagarRelatorio_SoComNomeExato(string nome) =>
+        Assert.Throws<ArgumentException>(() => OficinaDiag.Devices.Exec.AdbCommands.RemovePhoneBugreport(nome));
 
     [Fact]
     public void BugreportSummarize_SoContagensETipos()
