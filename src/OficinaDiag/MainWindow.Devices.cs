@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Presentation;
 
 namespace OficinaDiag;
 
