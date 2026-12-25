@@ -424,9 +424,10 @@ public sealed partial class CloudClient
                     "OFFER_DAILY_LIMIT" => "cloud.offer.limit",
                     "OFFER_CROWDED" => "cloud.offer.crowded",
                     "AI_BUSY" => "cloud.ai.busy",
+                    "AI_QUOTA" => "cloud.ai.quota",
                     _ => null,
                 };
-                return new(false, key is null ? $"{(int)res.StatusCode} — {body}" : L10n.T(key), code);
+                return new(false, key is null ? L10n.F("cloud.ai.refused", code ?? $"{(int)res.StatusCode}") : L10n.T(key), code);
             }
             using var doc = JsonDocument.Parse(body);
             return doc.RootElement.ValueKind == JsonValueKind.Object
@@ -439,6 +440,7 @@ public sealed partial class CloudClient
         {
             return new(false, L10n.T("cloud.ai.timeout"));
         }
+        catch (HttpRequestException) { return new(false, L10n.T("cloud.offline")); }
         catch (Exception ex) { return new(false, ex.Message); }
     }
 

@@ -1183,8 +1183,6 @@ public sealed class AndroidCollector
         IProgress<AndroidScanProgress>? progress, int stepNumber, int totalSteps)
     {
         var outcome = BugreportAttemptOutcome.NotProduced;
-        // O que já lá estava não é nosso e fica.
-        var before = await PhoneBugreportsAsync(serial);
         for (var attempt = 1; attempt <= BugreportMaxAttempts; attempt++)
         {
             try
@@ -1204,11 +1202,7 @@ public sealed class AndroidCollector
                 // a prova de posse tem de sobreviver — sem ela o scan seguinte
                 // classificava o nosso próprio dumpstate como alheio e nunca
                 // mais o libertava.
-                // Sem marcador nosso, o relatório novo pode ser de outra recolha.
-                var ours = File.Exists(BugreportMarkerPath(serial, Environment.ProcessId));
-                var free = await CleanupBugreportSlotAsync(serial);
-                if (free && ours && before is not null) await RemoveNewPhoneBugreportsAsync(serial, before);
-                if (free)
+                if (await CleanupBugreportSlotAsync(serial))
                     try { File.Delete(BugreportMarkerPath(serial, Environment.ProcessId)); } catch { }
             }
 
@@ -1243,7 +1237,7 @@ public sealed class AndroidCollector
     private async Task RemoveNewPhoneBugreportsAsync(string serial, HashSet<string> before)
     {
         if (await PhoneBugreportsAsync(serial) is not { } after) return;
-        foreach (var name in after.Except(before))
+        foreach (var name in after.Except(before).Where(n => n != "dumpstate-stats.txt"))
         {
             try { await _exec.ExecuteAsync(serial, AdbCommands.RemovePhoneBugreport(name), 8000, CancellationToken.None); }
             catch (Exception) { /* nome inesperado ou cabo desligado: os outros ainda se tentam */ }
@@ -1403,6 +1397,9 @@ public sealed class AndroidCollector
             // 300 s de comando dentro do teto total do scan, que já inclui
             // uma única retry explícita. O DeviceExec mata a árvore do adb
             // em timeout/cancelamento.
+            // O serviço só faz um relatório de cada vez: o que aparecer entre esta
+            // lista e o fim do nosso pedido é nosso. O que já lá estava fica.
+            var before = await PhoneBugreportsAsync(serial);
             ReportBugreportProgress(progress, stepNumber, totalSteps, "receiving", tmp);
             var activeToken = _stepToken == CancellationToken.None ? _ct : _stepToken;
             // O polling pertence ao passo, não só ao scan: «Saltar este passo»
@@ -1428,6 +1425,10 @@ public sealed class AndroidCollector
             {
                 pollCts.Cancel();
                 try { await polling; } catch { }
+                // Antes de qualquer pergunta ao operador: enquanto ela espera,
+                // outra pessoa pode criar um relatório que não é nosso.
+                if (before is not null && await CleanupBugreportSlotAsync(serial))
+                    await RemoveNewPhoneBugreportsAsync(serial, before);
             }
             // Antes de classificar timeout/erro, o cancelamento do token do
             // passo ganha: foi uma escolha explícita do operador, não uma

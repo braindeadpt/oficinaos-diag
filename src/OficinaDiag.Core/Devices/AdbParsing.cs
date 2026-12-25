@@ -46,7 +46,7 @@ public static class AdbParsing
 
     /// <summary>Linhas da lista de sensores. O primeiro sai sem «0x» quando o identificador é zero.</summary>
     public static int CountSensors(string? dump) => dump?.Split('\n')
-        .Count(l => Regex.IsMatch(l, @"^\s*(?:0x[0-9a-f]+\)|[0-9a-f]+\)\s.+\|)")) ?? 0;
+        .Count(l => Regex.IsMatch(l, @"^\s*(?:0x)?[0-9a-f]+\)\s.+\|")) ?? 0;
 
     /// <summary>«número do tipo + nome do fabricante» de cada sensor, separados por «; ».</summary>
     public static string SensorList(string? dump) => string.Join("; ",

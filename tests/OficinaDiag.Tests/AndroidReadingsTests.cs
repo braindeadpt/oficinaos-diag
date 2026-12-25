@@ -72,7 +72,7 @@ public sealed class AndroidReadingsTests
 
     [Fact]
     public void OPrimeiroSensor_SemPrefixo_TambemConta() => Assert.Equal(2, AdbParsing.CountSensors(
-        "Total 2 h/w sensors:\nSensor List:\n0000000000) LIS2DS Accelerometer | STM | ver: 1\n\tcontinuous | minRate=5.00Hz\n0x00000003) GP2AP110S Proximity | SHARP | ver: 1\n\t 1 (ts=53466.05, wall=12-25) -0.5, 9.9,"));
+        "Total 2 h/w sensors:\nSensor List:\n0000000000) LIS2DS Accelerometer | STM | ver: 1\n\tcontinuous | minRate=5.00Hz\n0x00000003) GP2AP110S Proximity | SHARP | ver: 1\n0x00000003) active-count = 1; sampling_period(ms) = {66.7}\n\t 1 (ts=53466.05, wall=12-25) -0.5, 9.9,"));
 
     [Fact]
     public void AProtecaoDaCoruja_NaoEGestaoDeEmpresa()

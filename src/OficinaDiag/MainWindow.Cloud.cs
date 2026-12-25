@@ -362,8 +362,7 @@ public partial class MainWindow : Window
                 // As recusas da oferta já são frases completas.
                 NotifyUser(reply.Code?.StartsWith("OFFER_", StringComparison.Ordinal) == true
                     ? reply.Text : L10n.F("log.ai.fail", reply.Text));
-                AssistantScreen.AgentSaid(reply.Code?.StartsWith("OFFER_", StringComparison.Ordinal) == true
-                    ? reply.Text : L10n.T("assistant.full.failed"));
+                AssistantScreen.AgentSaid(reply.Text);
                 return;
             }
             var text = reply.Text;

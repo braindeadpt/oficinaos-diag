@@ -64,7 +64,7 @@ public sealed class BugreportSlotOwnershipTests
                 ToolProcessResult Ok(string output) => new(output, "", 0, false, false, true);
                 if (line.Contains("rm -f /bugreports/")) { lock (apagados) apagados.Add(line.Split('/')[^1]); return Ok(""); }
                 if (line.Contains("ls /bugreports/"))
-                    return Ok("dumpstate-antigo.zip\n" + (pedido ? "dumpstate-novo.zip\ndumpstate-novo-dumpstate_log-1.txt\n" : ""));
+                    return Ok("dumpstate-antigo.zip\n" + (pedido ? "dumpstate-novo.zip\ndumpstate-novo-dumpstate_log-1.txt\ndumpstate-novo.tmp\ndumpstate-stats.txt\n" : ""));
                 if (line.Contains("dumpstate.is_running")) return Ok("running=0\nsvcz=stopped\nsvc=stopped\n");
                 if (arguments.Contains("bugreport")) { pedido = true; return Ok(""); }
                 if (line.Contains("getprop"))
@@ -76,7 +76,7 @@ public sealed class BugreportSlotOwnershipTests
                 .CollectAsync("BRLIMPA1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.True(pedido);
-            Assert.Equal(["dumpstate-novo-dumpstate_log-1.txt", "dumpstate-novo.zip"], apagados.Order(StringComparer.Ordinal));
+            Assert.Equal(["dumpstate-novo-dumpstate_log-1.txt", "dumpstate-novo.tmp", "dumpstate-novo.zip"], apagados.Order(StringComparer.Ordinal));
         }
         finally { dir.Delete(true); }
     }
