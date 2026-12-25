@@ -118,8 +118,10 @@ public sealed class LeituraHonestaTests
         Assert.Contains(answer.Evidence, e => e.Text.Contains("NFC", StringComparison.Ordinal));
         Assert.Contains(answer.Evidence, e =>
             e.Text == L10n.F("assistant.evidence.memory", DeviceAreasPresenter.ValueOf(r, "memory")!));
-        Assert.Equal(L10n.T("assistant.action.savereport.crashes.title"), answer.Proposal!.Title);
-        Assert.NotEqual("assistant.action.savereport.crashes.title", answer.Proposal.Title);
+        // Desligar o NFC resolve-se no Reparar: repor de fábrica apagava tudo sem precisar.
+        Assert.Equal(AssistantAction.OpenResolver, answer.Proposal!.Action);
+        Assert.Equal(L10n.T("assistant.action.savereport.crashes.title"),
+            AssistantGuide.Answer(AssistantTopic.Slow, r, canApply: false).Proposal!.Title);
     }
 
     [Fact]

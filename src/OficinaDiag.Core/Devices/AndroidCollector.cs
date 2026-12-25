@@ -1153,6 +1153,8 @@ public sealed class AndroidCollector
             {
                 MinutesSinceLast = CrashSource.MinutesBetween(
                     await AdbAsync(serial, AdbCommands.ReadLastTombstoneTime(), 10000)),
+                Off = source.Id == "nfc"
+                    && CrashSource.NfcOn(await AdbAsync(serial, AdbCommands.DumpsysNfc(), 10000)) == false,
             };
             r.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(appCrashes, anrs, sysCrashes),
                 $"{RepeatedSystemCrashes}, {source.Detail}");

@@ -13,7 +13,8 @@ public sealed record InstallPlan(
     TvBoxVerdict TvBox,
     string? Brand = null,
     string? Model = null,
-    int? Sdk = null);
+    int? Sdk = null,
+    bool Installed = false);
 
 /// <summary>
 /// Compatibilidade da Coruja e deteção da box TV Bela a partir do relatório.
@@ -33,7 +34,8 @@ public static class InstallPlanner
         var compatibility = EvaluateCompatibility(report, tvBox);
 
         return new InstallPlan(compatibility, name, report.Device.OsVersion, tvBox,
-            report.Device.Brand, report.Device.Model, SdkLevel(report));
+            report.Device.Brand, report.Device.Model, SdkLevel(report),
+            report.Results.TryGetValue("security.mdm", out var owner) && owner.Value == AndroidDecisions.CorujaOwner);
     }
 
     /// <summary>Android 9 = API 28 — o mínimo da Coruja (minSdkVersion 28).</summary>

@@ -159,7 +159,7 @@ public sealed class AgentTests
     [Fact]
     public async Task Desfazer_RepoeOValorDeOrigem()
     {
-        var phone = new Phone { Reply = c => c.Contains("settings get") ? Out("60\n") : null };
+        var phone = new Phone { Reply = c => c.Contains("settings get") ? Out("60\n") : c.Contains("dumpsys nfc") ? Out("State: on\n") : null };
         var box = new AgentToolbox(phone.Execute);
         foreach (var value in new[] { "185", "200" })
             await Run(box, "mudar_definicao", ("grupo", "system"), ("chave", "screen_brightness"), ("valor", value));
@@ -183,9 +183,21 @@ public sealed class AgentTests
     }
 
     [Fact]
-    public async Task NfcJaComoSePediu_NaoContaComoMudanca()
+    public async Task NfcQueNaoSeConsegueLer_NaoSeMuda()
     {
-        var phone = new Phone { Reply = c => c.Contains("dumpsys nfc") ? Out("mState=off\n") : null };
+        var phone = new Phone();
+        var box = new AgentToolbox(phone.Execute);
+        Assert.False((await Run(box, "mudar_nfc", ("ligado", false))).Ok);
+        Assert.Empty(box.Changes);
+        Assert.DoesNotContain(phone.Commands, c => c.Contains("svc nfc"));
+    }
+
+    [Theory]
+    [InlineData("mState=off\n")]
+    [InlineData("State: off\nScreen State: OFF_UNLOCKED\n")] // A10 real
+    public async Task NfcJaComoSePediu_NaoContaComoMudanca(string dump)
+    {
+        var phone = new Phone { Reply = c => c.Contains("dumpsys nfc") ? Out(dump) : null };
         var box = new AgentToolbox(phone.Execute);
         Assert.True((await Run(box, "mudar_nfc", ("ligado", false))).Ok);
         Assert.Empty(box.Changes);

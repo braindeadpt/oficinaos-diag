@@ -124,14 +124,14 @@ public static class AssistantGuide
         var plan = ResolutionPlanner.Build(report);
         bool Software(params string[] findings) =>
             canApply && report.Platform.Equals("android", StringComparison.OrdinalIgnoreCase)
-            && plan.Software.Any(f => findings.Contains(f.Key));
+            && plan.Software.Any(f => findings.Contains(f.Key) && f.Actions.Count > 0);
         bool Hardware(string key) => plan.Hardware.Any(f => f.Key == key);
         var screenUntested = ScreenUntested(report);
         var exteriorUntested = ExteriorUntested(report);
 
         AssistantAction? action = topic switch
         {
-            AssistantTopic.Slow when Software("storage", "thermal") => AssistantAction.OpenResolver,
+            AssistantTopic.Slow when Software("storage", "thermal", "crash-nfc") => AssistantAction.OpenResolver,
             AssistantTopic.Hot when Software("thermal") => AssistantAction.OpenResolver,
             AssistantTopic.BatteryDrain when Hardware("battery") => AssistantAction.AddBatteryToQuote,
             AssistantTopic.BatteryDrain when Software("battery-drain") => AssistantAction.OpenResolver,
@@ -159,8 +159,8 @@ public static class AssistantGuide
             && topic is AssistantTopic.Slow or AssistantTopic.Hot or AssistantTopic.BatteryDrain
             && plan.Software.Any(f => f.Key is "storage" or "thermal" or "battery-drain");
         if (needsPhone) slug += ".connect";
-        else if (chosen == AssistantAction.SaveReport && topic == AssistantTopic.Slow && CrashSource.Of(report) is not null)
-            slug += ".crashes";
+        else if (chosen == AssistantAction.SaveReport && topic == AssistantTopic.Slow && CrashSource.Of(report) is { } source)
+            slug += source.Off ? ".nfcoff" : ".crashes";
         return new AssistantProposal(chosen,
             L10n.T($"assistant.action.{slug}.title"),
             L10n.T($"assistant.action.{slug}.explain"),

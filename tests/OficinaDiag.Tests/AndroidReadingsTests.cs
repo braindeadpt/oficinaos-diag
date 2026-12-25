@@ -185,6 +185,7 @@ public sealed class AndroidReadingsTests
         var system = 893;
         Task<DeviceReport> Read() => Scan(line =>
         {
+            if (line.Contains("dumpsys nfc")) return Ok("State: off\n");
             if (!line.Contains("dropbox")) return Ok("");
             if (line.Contains("tail -n 1")) return Ok("2026-12-25 04:27:52\n2026-12-25 04:32:45\n");
             if (!line.Contains("--print")) return Ok($"    {system} SYSTEM_TOMBSTONE \n");
@@ -194,7 +195,7 @@ public sealed class AndroidReadingsTests
 
         var report = await Read();
         Assert.Equal("warn", report.Results["logs.crashes"].Status);
-        Assert.Equal(new CrashSource("nfc", 384, 384) { MinutesSinceLast = 4 }, CrashSource.Of(report));
+        Assert.Equal(new CrashSource("nfc", 384, 384) { MinutesSinceLast = 4, Off = true }, CrashSource.Of(report));
         Assert.Equal(1, asked);
 
         // Sem falhas repetidas não se gasta tempo com a leitura demorada.
