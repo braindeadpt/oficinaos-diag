@@ -47,6 +47,32 @@ public class ToolProcessTests
     }
 
     [Fact]
+    public async Task ThreadpoolOcupado_NaoAtrasaALeituraDaResposta()
+    {
+        // No A10 real, com a recolha longa em curso, o adb respondia em 100 ms
+        // e a leitura esperava mais de 2 s por uma thread livre.
+        using var libertar = new ManualResetEventSlim();
+        var ocupados = Enumerable.Range(0, Environment.ProcessorCount * 32)
+            .Select(_ => Task.Run(() => libertar.Wait(TimeSpan.FromSeconds(30)))).ToArray();
+        try
+        {
+            var (exe, args) = OperatingSystem.IsWindows()
+                ? ("cmd.exe", new[] { "/c", "echo ok" })
+                : ("/bin/echo", new[] { "ok" });
+
+            var result = ToolProcess.RunDetailed(exe, args, 5000);
+
+            Assert.True(result.Completed);
+            Assert.Equal("ok", result.Stdout?.TrimEnd('\r', '\n'));
+        }
+        finally
+        {
+            libertar.Set();
+            await Task.WhenAll(ocupados);
+        }
+    }
+
+    [Fact]
     public void StdoutEncodingUtf8_PreservaAcentos()
     {
         // O plist do ideviceinstaller sai em UTF-8; sem encoding explícito

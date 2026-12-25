@@ -73,8 +73,11 @@ internal static class ToolProcess
             // dependia de quem chegasse primeiro. A leitura termina quando o
             // pipe fecha (processo morto pelo kill) e a decisão «cancelado →
             // null» fica num sítio só, depois do `WaitForExit`.
-            var stdout = p.StandardOutput.ReadToEndAsync();
-            var stderr = p.StandardError.ReadToEndAsync();
+            // Threads próprias, não o threadpool: ler um pipe bloqueia a thread, e
+            // num PC de 4 núcleos uma recolha longa esgotava-as. A leitura ficava
+            // em fila mais do que a folga e uma resposta pronta passava por timeout.
+            var stdout = ReadOnOwnThread(p.StandardOutput);
+            var stderr = ReadOnOwnThread(p.StandardError);
 
             var timeoutFired = 0;
             void KillTree()
@@ -265,6 +268,10 @@ internal static class ToolProcess
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool CloseHandle(IntPtr handle);
     }
+
+    private static Task<string> ReadOnOwnThread(StreamReader reader) =>
+        Task.Factory.StartNew(reader.ReadToEnd, CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     private static string SafeResult(Task<string> read)
     {
