@@ -4870,17 +4870,17 @@ internal static partial class Program
 
             var caixa = (TextBox)assistente.FindName("QuestionBox");
             var pedido = MostrarAgente(larga);
-            Verificar("agente: à espera do sim, não se escreve nem se avança",
+            Verificar("assistente: agente, à espera do sim, não se escreve nem se avança",
                 !caixa.IsEnabled && !pedido.IsCompleted);
             Clicar(Descendentes<Button>(conversa).First(b => (string?)b.Content == L10n.T("agent.confirm.no")));
             Respirar();
-            Verificar("agente: carregar em Não recusa o passo sem volta", pedido is { IsCompletedSuccessfully: true, Result: false });
+            Verificar("assistente: agente, carregar em Não recusa o passo sem volta", pedido is { IsCompletedSuccessfully: true, Result: false });
             var resposta = assistente.NextMessageAsync(true, CancellationToken.None);
             Respirar();
             caixa.Text = "coruja-family://setup?v=1&key=segredo";
             Clicar((Button)assistente.FindName("SendButton"));
             Respirar();
-            Verificar("agente: o código da família chega ao programa e não fica no ecrã",
+            Verificar("assistente: agente, o código da família chega ao programa e não fica no ecrã",
                 resposta is { IsCompletedSuccessfully: true } && resposta.Result.Contains("segredo")
                 && !Descendentes<TextBlock>(conversa).Any(t => t.Text.Contains("segredo")));
             var parou = false;
@@ -4888,7 +4888,7 @@ internal static partial class Program
             Clicar(Descendentes<Button>(conversa).First(b => (string?)b.Content == L10n.T("agent.stop")));
             assistente.EndAgent();
             Respirar();
-            Verificar("agente: Parar está sempre à mão e no fim a caixa volta a abrir", parou && caixa.IsEnabled);
+            Verificar("assistente: agente, Parar está sempre à mão e no fim a caixa volta a abrir", parou && caixa.IsEnabled);
 
             larga.Width = 1000;
             larga.UpdateLayout();
