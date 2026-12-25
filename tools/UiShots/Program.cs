@@ -2053,6 +2053,22 @@ internal static partial class Program
             Verificar("bancada: o regresso mantém o redesenho e fecha a bancada",
                 redesign.Visibility == Visibility.Visible && bancada.Visibility == Visibility.Collapsed
                 && estado?.Visibility == Visibility.Visible);
+
+            // Durante uma leitura, voltar, mudar de perfil ou abrir a bancada
+            // não pode trocar o ecrã da leitura pelo resultado antigo.
+            var inicio = janela.FindName("HomeScreen") as FrameworkElement;
+            Definir(janela, "_scanReadingActive", true);
+            foreach (var caminho in new[] { "ShowWorkbench", "ShowRedesign" })
+            {
+                var metodo = typeof(MainWindow).GetMethod(caminho, BindingFlags.Instance | BindingFlags.NonPublic)!;
+                metodo.Invoke(janela, metodo.GetParameters().Length == 0 ? null : [false]);
+                Respirar();
+                Verificar($"bancada: a leitura a decorrer fica à vista ({caminho})",
+                    bancada.Visibility == Visibility.Collapsed
+                    && (caminho == "ShowWorkbench" || (inicio?.Visibility == Visibility.Visible
+                        && estado?.Visibility == Visibility.Collapsed)));
+            }
+            Definir(janela, "_scanReadingActive", false);
         }
         finally { Fechar(janela); }
 

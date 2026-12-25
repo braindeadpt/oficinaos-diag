@@ -108,7 +108,7 @@ public partial class MainWindow
 
     private void RestoreTab(string tab)
     {
-        if (_report is null || _zoneChecklistOpen) return;
+        if (_report is null || _zoneChecklistOpen || _scanReadingActive) return;
         if (tab == "resolver") ShowResolver();
         else if (tab == "instalar") ShowInstall();
         else if (tab == "entregar") ShowDelivery();
