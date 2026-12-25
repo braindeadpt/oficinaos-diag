@@ -65,7 +65,8 @@ public class ToolProcessTests
                 Console.Out.Write("Médis-Ação")
                 """, new System.Text.UTF8Encoding(true));
 
-            var saida = ToolProcess.Run("dotnet", ["fsi", script], 20_000,
+            // o primeiro arranque do fsi numa máquina de CI fria já passou dos 20 s
+            var saida = ToolProcess.Run("dotnet", ["fsi", script], 90_000,
                 outputEncoding: System.Text.Encoding.UTF8);
 
             Assert.Contains("Médis-Ação", saida);

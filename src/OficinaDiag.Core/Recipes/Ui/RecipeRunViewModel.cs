@@ -755,7 +755,7 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
         UpdateStopText();
         _runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var request = _baseRequest with { Inputs = CollectInputs(), ResumeRunId = resumeRunId };
-        var progress = new Progress<RecipeEvent>(OnEngineEvent);
+        var progress = new OrderedProgress(this);
 
         RecipeRunResult result;
         try
@@ -1076,6 +1076,17 @@ public sealed class RecipeRunViewModel : INotifyPropertyChanged
             return false;
         Stop();
         return true;
+    }
+
+    /// <summary>
+    /// Entrega os eventos do motor pela ordem em que saíram. O <c>Progress&lt;T&gt;</c>
+    /// sem contexto de sincronização atira cada um para a ThreadPool: um «começou»
+    /// que chegasse depois do «acabou» deixava o passo a correr e o botão em
+    /// «Parar e desfazer» já passado o ponto sem retorno.
+    /// </summary>
+    private sealed class OrderedProgress(RecipeRunViewModel vm) : IProgress<RecipeEvent>
+    {
+        public void Report(RecipeEvent value) => vm.Post(() => vm.OnEngineEvent(value));
     }
 
     // ── confirmação de passos ─────────────────────────────────────────
