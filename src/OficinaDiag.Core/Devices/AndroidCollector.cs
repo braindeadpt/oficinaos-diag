@@ -700,7 +700,8 @@ public sealed class AndroidCollector
         var sensorCount = AdbParsing.CountSensors(sensors);
         // Todos os telemóveis têm sensores: zero é uma lista que não se leu.
         if (sensorCount > 0)
-            r.Set("sensors", "info", $"{sensorCount} detetados", "Inventário — falhas individuais só em teste manual");
+            r.Set("sensors", "info", $"{sensorCount} detetados",
+                AdbParsing.SensorList(sensors) is { Length: > 0 } list ? list : null);
         else
             r.Set("sensors", "skipped", "não lido", "a lista de sensores não foi lida neste aparelho");
 
