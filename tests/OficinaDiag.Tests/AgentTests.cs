@@ -1,0 +1,279 @@
+using System.Net;
+using System.Net.Http;
+using System.Text.Json.Nodes;
+using OficinaDiag.Agent;
+using OficinaDiag.Cloud;
+using OficinaDiag.Devices.Exec;
+using OficinaDiag.Install;
+using Xunit;
+
+namespace OficinaDiag.Tests;
+
+/// <summary>
+/// O agente decide, o programa trava. Estes testes fazem de IA e de telemóvel
+/// para provar que nenhuma decisão do modelo passa por cima dos travões.
+/// </summary>
+public sealed class AgentTests
+{
+    private const string Owner = "pt.oficinaos.coruja/org.abueloos.os.AbueloDeviceAdminReceiver";
+
+    private sealed class Phone
+    {
+        public readonly List<string> Commands = [];
+        public Func<string, DeviceExecResult?> Reply = _ => null;
+
+        public Task<DeviceExecResult> Execute(DeviceCommand command, int ms, DeviceAuditUndo? undo, CancellationToken ct)
+        {
+            var line = string.Join(' ', command.Arguments);
+            Commands.Add(line);
+            return Task.FromResult(Reply(line) ?? Out(""));
+        }
+    }
+
+    private static DeviceExecResult Out(string text, int exit = 0) =>
+        new() { Started = true, Completed = true, ExitCode = exit, StandardOutput = text };
+
+    private static AgentToolbox Install(Phone phone, bool? confirm = null) => new(phone.Execute)
+    {
+        ResolveArtifact = (id, _) => id == "coruja-apk"
+            ? Task.FromResult(Path.Combine(Path.GetTempPath(), "coruja.apk"))
+            : throw new InvalidOperationException("artefacto fora desta instalação"),
+        ConfirmOwner = confirm is { } yes ? _ => Task.FromResult(yes) : null,
+        AskPerson = (_, _) => Task.FromResult("feito"),
+        Wait = (_, _) => Task.CompletedTask,
+    };
+
+    private static Task<AgentToolResult> Run(AgentToolbox box, string name, params (string, JsonNode)[] args) =>
+        box.RunAsync(name, new JsonObject(args.Select(a => KeyValuePair.Create(a.Item1, (JsonNode?)a.Item2))), default);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public async Task OPassoSemVolta_SemConfirmacao_NuncaChegaAoTelemovel(bool? confirm)
+    {
+        var phone = new Phone();
+        var result = await Run(Install(phone, confirm), "tornar_administrador", ("componente", Owner));
+        Assert.False(result.Ok);
+        Assert.Empty(phone.Commands);
+    }
+
+    [Fact]
+    public async Task OPassoSemVolta_Confirmado_SoContaDepoisDeVerificado()
+    {
+        var phone = new Phone { Reply = c => c.Contains("device_policy") ? Out("Device Owner: " + Owner) : null };
+        var box = Install(phone, true);
+        Assert.True((await Run(box, "tornar_administrador", ("componente", Owner))).Ok);
+        Assert.True(box.PastPointOfNoReturn);
+
+        var refused = Install(new Phone(), true);
+        Assert.False((await Run(refused, "tornar_administrador", ("componente", Owner))).Ok);
+        Assert.False(refused.PastPointOfNoReturn);
+    }
+
+    [Fact]
+    public async Task ForaDasListas_NadaChegaAoTelemovel()
+    {
+        var phone = new Phone();
+        var box = Install(phone, true);
+        AgentToolResult[] results =
+        [
+            await Run(box, "shell", ("cmd", "rm")),
+            await Run(box, "mudar_definicao", ("grupo", "global"), ("chave", "adb_enabled"), ("valor", "0")),
+            await Run(box, "mudar_definicao", ("grupo", "global"), ("chave", "package_verifier_enable"), ("valor", "0")),
+            await Run(box, "tornar_administrador", ("componente", "com.mau.app/.Admin")),
+            await Run(box, "dar_papel", ("papel", "HOME"), ("pacote", "com.mau.app")),
+            await Run(box, "dar_permissao", ("pacote", "com.mau.app"), ("permissao", "READ_CONTACTS")),
+            await Run(box, "dar_permissao", ("pacote", "pt.oficinaos.coruja"), ("permissao", "WRITE_SECURE_SETTINGS")),
+            await Run(box, "mudar_operacao", ("pacote", "com.mau.app"), ("operacao", "WRITE_SETTINGS"), ("modo", "allow")),
+            await Run(box, "abrir_aplicacao", ("componente", "com.mau.app/.Main")),
+            await Run(box, "instalar_aplicacao", ("artefacto", "outra")),
+            await Run(box, "parar_aplicacao", ("pacote", "com.a; reboot")),
+            await Run(box, "mudar_nfc"),
+        ];
+        Assert.All(results, r => Assert.False(r.Ok));
+        Assert.Empty(phone.Commands);
+    }
+
+    [Fact]
+    public async Task NoDiagnostico_NaoHaFerramentasDeInstalacao()
+    {
+        var box = new AgentToolbox(new Phone().Execute);
+        Assert.DoesNotContain("instalar_aplicacao", box.Names);
+        Assert.DoesNotContain("tornar_administrador", box.Names);
+        Assert.False((await Run(box, "tornar_administrador", ("componente", Owner))).Ok);
+    }
+
+    [Fact]
+    public async Task Desfazer_RepoeOValorDeOrigem()
+    {
+        var phone = new Phone { Reply = c => c.Contains("settings get") ? Out("60\n") : null };
+        var box = new AgentToolbox(phone.Execute);
+        foreach (var value in new[] { "185", "200" })
+            await Run(box, "mudar_definicao", ("grupo", "system"), ("chave", "screen_brightness"), ("valor", value));
+        await Run(box, "mudar_nfc", ("ligado", false));
+        phone.Commands.Clear();
+
+        Assert.Equal(0, await box.UndoAsync());
+        Assert.Equal(["shell svc nfc enable", "shell settings put system screen_brightness 60"], phone.Commands);
+        Assert.Empty(box.Changes);
+    }
+
+    [Fact]
+    public async Task SemLerOValorAnterior_NaoMuda()
+    {
+        var phone = new Phone { Reply = _ => Out("", 1) };
+        var result = await Run(new AgentToolbox(phone.Execute), "mudar_definicao",
+            ("grupo", "system"), ("chave", "screen_brightness"), ("valor", "185"));
+        Assert.False(result.Ok);
+        Assert.DoesNotContain(phone.Commands, c => c.Contains("settings put"));
+    }
+
+    [Fact]
+    public async Task ContasIlegiveis_NuncaContamComoNenhuma()
+    {
+        var phone = new Phone { Reply = _ => Out("Account {name=ana@example.com, type=com.google}") };
+        var result = await Run(new AgentToolbox(phone.Execute), "ver_estado", ("parte", "contas"));
+        Assert.False(result.Ok);
+        Assert.DoesNotContain("ana@", result.Text);
+    }
+
+    private static AgentTurn Say(string text) => new(true, text, [], "senha");
+    private static AgentTurn Use(string name, JsonObject? args = null) =>
+        new(true, "", [new AgentCall("c" + name, name, args ?? [])], "senha");
+
+    [Fact]
+    public async Task OCiclo_VeOResultadoEContinuaAteConcluir()
+    {
+        var turns = new Queue<AgentTurn>(
+        [
+            Say("Vou ver.") with { Calls = [new("c1", "ver_estado", new JsonObject { ["parte"] = "bateria" })] },
+            Use("concluir", new JsonObject { ["resultado"] = "resolvido", ["resumo"] = "Está pronto.", ["falta"] = "" }),
+        ]);
+        var sent = new List<(JsonArray Messages, string? Job)>();
+        var said = new List<string>();
+        var phone = new Phone { Reply = _ => Out("level: 80 serial R58M123CE5M") };
+        var session = new AgentSession(new AgentToolbox(phone.Execute), (m, job, _) =>
+        {
+            sent.Add((m, job));
+            return Task.FromResult(turns.Dequeue());
+        }, ["R58M123CE5M"]);
+        session.Said += said.Add;
+
+        Assert.Equal(AgentEnd.Finished, await session.RunAsync("está lento", default));
+        Assert.Equal("resolvido", session.Outcome);
+        Assert.Equal(["Vou ver.", "Está pronto."], said);
+        Assert.Null(sent[0].Job);
+        Assert.Equal("senha", sent[1].Job);
+        var tool = sent[1].Messages[^1]!;
+        Assert.Equal("c1", (string?)tool["callId"]);
+        Assert.Contains("level: 80", (string?)tool["text"]);
+        Assert.DoesNotContain("R58M123CE5M", sent[1].Messages.ToJsonString());
+    }
+
+    [Fact]
+    public async Task ServidorOcupado_RepeteEDepoisDiz()
+    {
+        var count = 0;
+        var session = new AgentSession(new AgentToolbox(new Phone().Execute),
+            (_, _, _) => { count++; return Task.FromResult(new AgentTurn(false, "", [], null, "AI_BUSY")); }, [])
+        { RetryDelay = (_, _) => Task.CompletedTask };
+        Assert.Equal(AgentEnd.ServerFailed, await session.RunAsync("olá", default));
+        Assert.Equal(3, count);
+        Assert.Equal("AI_BUSY", session.LastError);
+    }
+
+    [Fact]
+    public async Task UmCicloSemFim_Para()
+    {
+        var session = new AgentSession(new AgentToolbox(new Phone().Execute),
+            (_, _, _) => Task.FromResult(Use("ver_estado", new JsonObject { ["parte"] = "bateria" })), []);
+        Assert.Equal(AgentEnd.TooLong, await session.RunAsync("olá", default));
+    }
+
+    [Fact]
+    public async Task PararAMeio_DeixaTodasAsFerramentasComResposta()
+    {
+        using var stop = new CancellationTokenSource();
+        JsonArray? last = null;
+        var first = true;
+        var box = new AgentToolbox(new Phone().Execute)
+        {
+            Wait = (_, _) => { stop.Cancel(); throw new OperationCanceledException(); },
+        };
+        var session = new AgentSession(box, (m, _, _) =>
+        {
+            last = m;
+            if (!first) return Task.FromResult(Say("ok"));
+            first = false;
+            return Task.FromResult(new AgentTurn(true, "",
+            [
+                new("a", "esperar", new JsonObject { ["segundos"] = 5 }),
+                new("b", "ver_estado", new JsonObject { ["parte"] = "bateria" }),
+            ], "senha"));
+        }, []);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.RunAsync("olá", stop.Token));
+        await session.RunAsync("continua", default);
+        Assert.Equal(["a", "b"], last!.Where(m => (string?)m!["role"] == "tool").Select(m => (string?)m!["callId"]));
+    }
+
+    [Fact]
+    public async Task OCodigoDaFamilia_NuncaChegaAIa()
+    {
+        const string key = "chave-de-teste-com-mais-de-vinte";
+        var code = CorujaFamilySetupCode.Build("https://familia.example.com", key, "avo");
+        var phone = new Phone { Reply = c => c.StartsWith("logcat -d", StringComparison.Ordinal) ? Out("cloud config saved") : null };
+        var box = Install(phone, true);
+        Assert.False((await Run(box, "ligar_familia")).Ok);
+
+        var sent = "";
+        var session = new AgentSession(box, (m, _, _) => { sent = m.ToJsonString(); return Task.FromResult(Say("ok")); }, []);
+        await session.RunAsync("é este: " + code, default);
+        Assert.DoesNotContain(key, sent);
+        Assert.True((await Run(box, "ligar_familia")).Ok);
+        Assert.Contains(phone.Commands, c => c.Contains(key));
+    }
+
+    private sealed class Server(HttpStatusCode code, string body) : HttpMessageHandler
+    {
+        public string Sent = "";
+        public HttpRequestMessage? Request;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Request = request;
+            Sent = await request.Content!.ReadAsStringAsync(ct);
+            return new HttpResponseMessage(code) { Content = new StringContent(body) };
+        }
+    }
+
+    private static CloudClient Client(HttpMessageHandler handler) =>
+        new(new DiagConfig { CloudUrl = "http://127.0.0.1:1" }, new HttpMessageInvoker(handler),
+            TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), _ => Task.CompletedTask);
+
+    [Fact]
+    public async Task OPedido_LevaSoOQueOServidorAceita()
+    {
+        var server = new Server(HttpStatusCode.OK,
+            """{"calls":[{"id":"c1","name":"mudar_nfc","args":{"ligado":false}}],"job":"s","text":""}""");
+        var turn = await Client(server).AgentTurnAsync(
+            new("diagnose", null, "balcao", "pt", ["ver_estado"], ComputerId: new string('a', 32)), [], null);
+        Assert.True(turn.Ok);
+        Assert.Equal("mudar_nfc", turn.Calls[0].Name);
+        Assert.False((bool)turn.Calls[0].Args["ligado"]!);
+        var body = JsonNode.Parse(server.Sent)!.AsObject();
+        Assert.Equal(["goal", "profile", "lang", "tools", "messages", "computerId"], body.Select(p => p.Key));
+        Assert.Null(server.Request!.Headers.Authorization);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Gone, """{"error":{"code":"OFFER_ENDED"}}""", "OFFER_ENDED")]
+    [InlineData(HttpStatusCode.OK, "{}", "AI_BAD_RESPONSE")]
+    [InlineData(HttpStatusCode.OK, "não é json", "AI_BAD_RESPONSE")]
+    public async Task RespostaMa_DaUmCodigoENaoRebenta(HttpStatusCode status, string body, string expected)
+    {
+        var turn = await Client(new Server(status, body)).AgentTurnAsync(
+            new("diagnose", null, "balcao", "pt", ["ver_estado"]), [], null);
+        Assert.False(turn.Ok);
+        Assert.Equal(expected, turn.ErrorCode);
+    }
+}

@@ -1,0 +1,346 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using OficinaDiag.Devices.Exec;
+using OficinaDiag.Install;
+using OficinaDiag.Recipes;
+
+namespace OficinaDiag.Agent;
+
+public sealed record AgentToolResult(bool Ok, string Text);
+
+/// <summary>Uma mudança feita pelo agente e o comando que a desfaz.</summary>
+public sealed record AgentChange(string Key, DeviceCommand Undo);
+
+public delegate Task<DeviceExecResult> AgentExecutor(
+    DeviceCommand command, int timeoutMs, DeviceAuditUndo? undo, CancellationToken ct);
+
+/// <summary>
+/// As mãos do agente. A IA escolhe a ferramenta; aqui decide-se o que ela pode
+/// mesmo fazer. A IA lê registos que qualquer aplicação do telemóvel pode
+/// escrever, por isso as escritas saem de listas fechadas e o passo sem volta
+/// pede sempre a confirmação da pessoa, diga o modelo o que disser.
+/// </summary>
+public sealed class AgentToolbox(AgentExecutor execute)
+{
+    private const int MaxOutput = 6000;
+
+    private static readonly HashSet<string> OwnPackages =
+        new(StringComparer.Ordinal) { CorujaCleanup.CorujaPackage };
+
+    private static readonly HashSet<string> WritableSettings = new(StringComparer.Ordinal)
+    {
+        "system/screen_off_timeout", "system/screen_brightness_mode", "system/screen_brightness",
+        "global/window_animation_scale", "global/transition_animation_scale", "global/animator_duration_scale",
+        "global/airplane_mode_radios", "global/low_power", "global/stay_on_while_plugged_in",
+        "secure/volume_hush_gesture", "secure/tts_default_engine",
+    };
+
+    private static readonly HashSet<string> GrantablePermissions = new(StringComparer.Ordinal)
+    {
+        "RECORD_AUDIO", "CALL_PHONE", "READ_CONTACTS", "READ_CALL_LOG", "ACCESS_FINE_LOCATION",
+        "SEND_SMS", "POST_NOTIFICATIONS", "CAMERA",
+    };
+
+    private static readonly HashSet<string> OwnAppOps = new(StringComparer.Ordinal)
+    {
+        "WRITE_SETTINGS", "SCHEDULE_EXACT_ALARM",
+    };
+
+    private readonly List<AgentChange> _changes = [];
+
+    public IReadOnlyList<AgentChange> Changes => _changes;
+
+    /// <summary>Verdade depois do passo sem volta: já não há «desfazer tudo».</summary>
+    public bool PastPointOfNoReturn { get; private set; }
+
+    /// <summary>Confirmação da pessoa antes do que não tem volta. Sem ela, recusa.</summary>
+    public Func<CancellationToken, Task<bool>>? ConfirmOwner { get; init; }
+
+    /// <summary>Mostra um pedido à pessoa e devolve o que ela respondeu.</summary>
+    public Func<string, CancellationToken, Task<string>>? AskPerson { get; init; }
+
+    /// <summary>Devolve o ficheiro já verificado de um artefacto desta instalação.</summary>
+    public Func<string, CancellationToken, Task<string>>? ResolveArtifact { get; init; }
+
+    public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
+
+    /// <summary>Só se anuncia o que esta sessão sabe mesmo fazer.</summary>
+    public IReadOnlyList<string> Names
+    {
+        get
+        {
+            List<string> names =
+            [
+                "ver_estado", "ver_aplicacao", "ver_definicao", "esperar", "concluir", "mudar_nfc",
+                "mudar_definicao", "mudar_operacao", "parar_aplicacao", "libertar_temporarios", "tecla",
+            ];
+            if (AskPerson is not null) names.Add("pedir_a_pessoa");
+            if (ResolveArtifact is not null)
+                names.AddRange(["instalar_aplicacao", "tornar_administrador", "dar_papel", "dar_permissao",
+                    "abrir_aplicacao", "abrir_ligacoes", "acertar_hora", "botoes_navegacao",
+                    "desligar_bloqueio_ecra", "isentar_bateria", "permitir_nao_incomodar", "ligar_familia"]);
+            return names;
+        }
+    }
+
+    public async Task<AgentToolResult> RunAsync(string name, JsonObject args, CancellationToken ct)
+    {
+        if (!Names.Contains(name)) return Refuse("esta ferramenta não existe aqui");
+        try
+        {
+            return await DispatchAsync(name, args, ct);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            return Refuse(ex.Message);
+        }
+    }
+
+    /// <summary>Repõe o que mudou, da última mudança para a primeira. Devolve quantas falharam.</summary>
+    public async Task<int> UndoAsync(CancellationToken ct = default)
+    {
+        for (var i = _changes.Count - 1; i >= 0; i--)
+            if ((await execute(_changes[i].Undo, 15000, null, ct)).ExitOk)
+                _changes.RemoveAt(i);
+        return _changes.Count;
+    }
+
+    private async Task<AgentToolResult> DispatchAsync(string name, JsonObject args, CancellationToken ct)
+    {
+        switch (name)
+        {
+            case "ver_estado": return await ReadStateAsync(Text(args, "parte"), ct);
+            case "ver_aplicacao": return await ReadPackageAsync(Text(args, "pacote"), ct);
+            case "ver_definicao":
+                return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
+            case "esperar":
+                var seconds = Math.Clamp(Number(args, "segundos"), 1, 300);
+                await Wait(TimeSpan.FromSeconds(seconds), ct);
+                return new(true, $"passaram {seconds} segundos");
+            case "pedir_a_pessoa":
+                return new(true, "A pessoa respondeu: " + KeepFamilyCode(await AskPerson!(Text(args, "instrucao"), ct)));
+            case "mudar_nfc":
+                var on = Flag(args, "ligado");
+                return await ChangeAsync("nfc", AdbCommands.SetNfc(on), AdbCommands.SetNfc(!on), ct);
+            case "mudar_definicao": return await ChangeSettingAsync(args, ct);
+            case "mudar_operacao": return await ChangeAppOpAsync(args, ct);
+            case "parar_aplicacao": return await RunAsync(AdbCommands.ForceStop(Text(args, "pacote")), ct);
+            case "libertar_temporarios": return await RunAsync(AdbCommands.TrimCaches(), ct, 120000);
+            case "tecla":
+                return Text(args, "tecla") switch
+                {
+                    "WAKEUP" => await RunAsync(AdbCommands.KeyEvent("KEYCODE_WAKEUP"), ct),
+                    _ => Refuse("só a tecla WAKEUP está disponível; pede à pessoa para carregar nas outras"),
+                };
+
+            case "instalar_aplicacao":
+                var path = await ResolveArtifact!(Text(args, "artefacto"), ct);
+                return await RunAsync(AdbCommands.Install(path), ct, 180000);
+            case "tornar_administrador": return await SetOwnerAsync(OwnComponent(args), ct);
+            case "dar_papel":
+                return await CompositeAsync(CorujaRecipeActions.EnsureRoleAsync, ct,
+                    ("role", Text(args, "papel")), ("package", OwnPackage(args)));
+            case "dar_permissao":
+                var permission = Text(args, "permissao").Replace("android.permission.", "", StringComparison.Ordinal);
+                if (!GrantablePermissions.Contains(permission)) return Refuse("permissão fora da lista permitida");
+                return await RunAsync(AdbCommands.PmGrant(OwnPackage(args), "android.permission." + permission), ct);
+            case "abrir_aplicacao": return await RunAsync(AdbCommands.StartActivity(OwnComponent(args)), ct);
+            case "abrir_ligacoes":
+                return await RunAsync(AdbCommands.SetAppLinksAllowed(Text(args, "pacote"), Flag(args, "permitir")), ct);
+            case "acertar_hora":
+                return await RunAsync(AdbCommands.BroadcastCorujaTime(
+                    CorujaCleanup.CorujaPackage + "/org.abueloos.os.AbueloDeviceAdminReceiver",
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ct);
+            case "botoes_navegacao": return await RunAsync(AdbCommands.EnableThreeButtonOverlay(), ct);
+            case "desligar_bloqueio_ecra": return await RunAsync(AdbCommands.DisableLockSettings(), ct);
+            case "isentar_bateria": return await RunAsync(AdbCommands.DeviceIdleWhitelistAdd(OwnPackage(args)), ct);
+            case "permitir_nao_incomodar": return await RunAsync(AdbCommands.NotificationAllowDnd(OwnPackage(args)), ct);
+            case "ligar_familia":
+                if (_family is null) return Refuse("ainda não há código da família; pede à pessoa para o colar aqui na conversa");
+                return await CompositeAsync(CorujaRecipeActions.ConfigureCloudAsync, ct,
+                    ("url", _family.CloudUrl), ("key", _family.CloudKey), ("elderId", _family.ElderId),
+                    ("component", CorujaCleanup.CorujaPackage + "/org.abueloos.os.CloudConfigReceiver"));
+            default: return Refuse("esta ferramenta não existe aqui");
+        }
+    }
+
+    private CorujaFamilySetup? _family;
+
+    /// <summary>
+    /// O código da família traz uma chave. Quando a pessoa o cola na conversa
+    /// fica guardado aqui e o texto que segue para a IA já não o leva.
+    /// </summary>
+    public string KeepFamilyCode(string personText)
+    {
+        var kept = personText;
+        foreach (var word in personText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!word.StartsWith(CorujaFamilySetupCode.Scheme + ":", StringComparison.OrdinalIgnoreCase)) continue;
+            var valid = CorujaFamilySetupCode.TryParse(word, out var setup);
+            if (valid) _family = setup;
+            kept = kept.Replace(word, valid ? "[código da família guardado]" : "[código da família inválido]", StringComparison.Ordinal);
+        }
+        return kept;
+    }
+
+    private async Task<AgentToolResult> ReadStateAsync(string part, CancellationToken ct)
+    {
+        switch (part)
+        {
+            case "sistema":
+                var text = new StringBuilder();
+                foreach (var prop in new[] { "ro.product.manufacturer", "ro.product.model", "ro.build.version.release",
+                             "ro.build.version.sdk", "ro.build.version.security_patch", "ro.product.cpu.abi" })
+                    text.Append(prop).Append('=')
+                        .AppendLine((await execute(AdbCommands.GetProp(prop), 10000, null, ct)).Output?.Trim() ?? "sem leitura");
+                return new(true, text.ToString().TrimEnd());
+            case "bateria": return await RunAsync(AdbCommands.DumpsysBattery(), ct);
+            case "armazenamento": return await RunAsync(AdbCommands.DfData(), ct);
+            case "memoria": return await RunAsync(AdbCommands.ReadMemInfo(), ct);
+            case "aplicacoes": return await RunAsync(AdbCommands.ListPackages(userOnly: true), ct);
+            case "falhas": return await RunAsync(AdbCommands.ReadDropboxCrashCounts(), ct, 30000);
+            case "componentes_que_falham": return await RunAsync(AdbCommands.ReadTombstoneProcesses(), ct, 30000);
+            case "ultima_falha":
+                var last = await RunAsync(AdbCommands.ReadLastTombstoneTime(), ct, 30000);
+                return last.Ok ? new(true, "última falha registada, depois a hora atual do telemóvel:\n" + last.Text) : last;
+            case "contas":
+                // Os nomes das contas nunca chegam à IA: só quantas são.
+                var accounts = await execute(AdbCommands.DumpsysAccount(), 10000, null, ct);
+                var count = accounts.ExitOk ? CorujaInstallPrechecks.ParseAccountsCount(accounts.Output ?? "") : null;
+                return new(count is not null, count is null
+                    ? "não consegui ler quantas contas há; isto não quer dizer que não haja nenhuma"
+                    : $"contas no telemóvel: {count}");
+            case "administrador":
+                var policy = await execute(AdbCommands.DumpsysDevicePolicy(), 10000, null, ct);
+                return policy.ExitOk
+                    ? new(true, "administrador: " + (CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "") ?? "nenhum"))
+                    : Failure(policy);
+            case "papeis":
+                var roles = await execute(AdbCommands.DumpsysRole(), 10000, null, ct);
+                return roles.ExitOk
+                    ? new(true, string.Join('\n', CorujaRoleParser.Parse(roles.Output ?? "")
+                        .Where(r => r.Key is "android.app.role.HOME" or "android.app.role.DIALER"
+                            or "android.app.role.CALL_SCREENING" or "android.app.role.BROWSER")
+                        .Select(r => r.Key + "=" + string.Join(',', r.Value))) is { Length: > 0 } held ? held : "nenhum papel lido")
+                    : Failure(roles);
+            default: return Refuse("parte desconhecida");
+        }
+    }
+
+    // O dumpsys de uma aplicação tem centenas de linhas; à IA interessam estas.
+    private static readonly Regex PackageLines = new(
+        @"versionName=|versionCode=|granted=|User 0:|firstInstallTime=|lastUpdateTime=", RegexOptions.Compiled);
+
+    private async Task<AgentToolResult> ReadPackageAsync(string package, CancellationToken ct)
+    {
+        var dump = await execute(AdbCommands.DumpsysPackage(package), 10000, null, ct);
+        if (!dump.ExitOk) return Failure(dump);
+        var output = dump.Output ?? "";
+        if (!output.Contains("Package [" + package + "]", StringComparison.Ordinal))
+            return new(true, package + " não está instalada");
+        return new(true, Clip(string.Join('\n', output.Split('\n')
+            .Where(l => PackageLines.IsMatch(l)).Select(l => l.Trim()).Distinct())));
+    }
+
+    private async Task<AgentToolResult> ChangeSettingAsync(JsonObject args, CancellationToken ct)
+    {
+        var (group, key, value) = (Text(args, "grupo"), Text(args, "chave"), Text(args, "valor"));
+        if (!WritableSettings.Contains(group + "/" + key)) return Refuse("definição fora da lista permitida");
+        var before = await execute(AdbCommands.SettingsGet(group, key), 8000, null, ct);
+        // Sem saber o valor anterior não havia como desfazer: não se muda.
+        if (!before.ExitOk) return Failure(before);
+        var old = (before.Output ?? "").Trim();
+        var undo = old is "" or "null" ? AdbCommands.SettingsDelete(group, key) : AdbCommands.SettingsPut(group, key, old);
+        return await ChangeAsync(group + "/" + key, AdbCommands.SettingsPut(group, key, value), undo, ct);
+    }
+
+    private async Task<AgentToolResult> ChangeAppOpAsync(JsonObject args, CancellationToken ct)
+    {
+        var (package, op, mode) = (Text(args, "pacote"), Text(args, "operacao"), Text(args, "modo"));
+        // Nas aplicações dos outros só se calam ou repõem avisos.
+        var allowed = OwnPackages.Contains(package) && ResolveArtifact is not null
+            ? OwnAppOps.Contains(op)
+            : op == "POST_NOTIFICATION" && mode is "ignore" or "default";
+        if (!allowed) return Refuse("operação fora da lista permitida");
+        return await ChangeAsync(package + "/" + op, AdbCommands.AppOpsSet(package, op, mode),
+            AdbCommands.AppOpsSet(package, op, "default"), ct);
+    }
+
+    private async Task<AgentToolResult> SetOwnerAsync(string component, CancellationToken ct)
+    {
+        if (ConfirmOwner is null || !await ConfirmOwner(ct))
+            return Refuse("a pessoa não confirmou este passo");
+        var result = await CompositeAsync(CorujaRecipeActions.SetDeviceOwnerAsync, ct, ("component", component));
+        PastPointOfNoReturn |= result.Ok;
+        return result;
+    }
+
+    private async Task<AgentToolResult> ChangeAsync(string key, DeviceCommand command, DeviceCommand undo, CancellationToken ct)
+    {
+        var result = await execute(command, 15000, new DeviceAuditUndo(undo.Id, undo.AuditArguments), ct);
+        // Mesmo sem resposta o comando pode ter entrado: guarda-se o desfazer.
+        // Vale o primeiro, que é o que traz o valor de origem.
+        if (!result.Rejected && _changes.All(c => c.Key != key)) _changes.Add(new(key, undo));
+        return result.ExitOk ? Success(result) : Failure(result);
+    }
+
+    private async Task<AgentToolResult> RunAsync(DeviceCommand command, CancellationToken ct, int timeoutMs = 15000)
+    {
+        // Última rede: nada sem volta passa por aqui sem confirmação própria.
+        if (command.Risk == DeviceRisk.Destrutivo) return Refuse("este passo precisa da confirmação da pessoa");
+        var result = await execute(command, timeoutMs, null, ct);
+        return result.ExitOk ? Success(result) : Failure(result);
+    }
+
+    private async Task<AgentToolResult> CompositeAsync(
+        Func<string, IReadOnlyDictionary<string, JsonElement>, RecipeActionContext, CancellationToken, Task<DeviceExecResult>> action,
+        CancellationToken ct, params (string Key, string Value)[] values)
+    {
+        var result = await action("", values.ToDictionary(v => v.Key, v => JsonSerializer.SerializeToElement(v.Value)),
+            new RecipeActionContext { ExecuteCommand = (command, ms, token) => execute(command, ms, null, token) }, ct);
+        return result.ExitOk ? new(true, "feito e confirmado") : Failure(result);
+    }
+
+    private static AgentToolResult Success(DeviceExecResult result) =>
+        new(true, (result.Output ?? "").Trim() is { Length: > 0 } text ? Clip(text) : "feito");
+
+    private static AgentToolResult Failure(DeviceExecResult result)
+    {
+        if (result.Rejected) return Refuse(result.RejectReason ?? "recusado");
+        if (result.TimedOut) return new(false, "falhou: o telemóvel não respondeu a tempo");
+        var text = ((result.StandardOutput ?? "") + "\n" + result.StandardError).Trim();
+        return new(false, "falhou: " + (text.Length > 0 ? Clip(text) : "sem mensagem do telemóvel"));
+    }
+
+    private static AgentToolResult Refuse(string reason) => new(false, "recusado pelo programa: " + reason);
+
+    private static string Clip(string text) =>
+        text.Length <= MaxOutput ? text : text[..MaxOutput] + "\n(cortado)";
+
+    private static string OwnPackage(JsonObject args)
+    {
+        var package = Text(args, "pacote");
+        return OwnPackages.Contains(package) ? package : throw new ArgumentException("só nas aplicações da OficinaOS");
+    }
+
+    private static string OwnComponent(JsonObject args)
+    {
+        var component = Text(args, "componente");
+        return OwnPackages.Contains(component.Split('/')[0])
+            ? component : throw new ArgumentException("só nas aplicações da OficinaOS");
+    }
+
+    private static string Text(JsonObject args, string key) =>
+        args[key] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0
+            ? text : throw new ArgumentException("falta o campo " + key);
+
+    private static bool Flag(JsonObject args, string key) =>
+        args[key] is JsonValue value && value.TryGetValue<bool>(out var flag)
+            ? flag : throw new ArgumentException("falta o campo " + key);
+
+    private static int Number(JsonObject args, string key) =>
+        args[key] is JsonValue value && value.TryGetValue<int>(out var number)
+            ? number : throw new ArgumentException("falta o campo " + key);
+}

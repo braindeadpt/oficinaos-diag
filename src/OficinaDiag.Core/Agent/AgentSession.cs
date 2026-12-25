@@ -1,0 +1,148 @@
+using System.Text.Json.Nodes;
+using OficinaDiag.Security;
+
+namespace OficinaDiag.Agent;
+
+public sealed record AgentCall(string Id, string Name, JsonObject Args);
+
+/// <summary>Resposta do servidor a uma volta. <see cref="ErrorCode"/> só vem quando falhou.</summary>
+public sealed record AgentTurn(
+    bool Ok, string Text, IReadOnlyList<AgentCall> Calls, string? Job, string? ErrorCode = null);
+
+public enum AgentEnd { WaitingForPerson, Finished, ServerFailed, TooLong }
+
+/// <summary>
+/// O ciclo do agente: a IA decide, o programa faz, a IA vê o resultado e
+/// continua até acabar ou precisar da pessoa. A conversa vive só aqui; o
+/// servidor recebe-a em cada volta, já sem identificadores.
+/// </summary>
+public sealed class AgentSession(
+    AgentToolbox tools,
+    Func<JsonArray, string?, CancellationToken, Task<AgentTurn>> think,
+    IReadOnlyCollection<string?> sensitiveValues)
+{
+    internal const int MaxRounds = 60;
+    private const int MaxChars = 110_000;
+    private const int KeepRecent = 12;
+
+    // Falhas de passagem do servidor: repetir não mexe no telemóvel.
+    private static readonly HashSet<string> Transient = new(StringComparer.Ordinal)
+    {
+        "AI_BUSY", "AI_BAD_RESPONSE", "network",
+    };
+
+    private readonly List<JsonObject> _messages = [];
+    private string? _job;
+
+    public event Action<string>? Said;
+    public event Action<AgentCall>? Working;
+
+    /// <summary>Resultado declarado pela IA em «concluir»; null enquanto não acabou.</summary>
+    public string? Outcome { get; private set; }
+
+    /// <summary>Código da última falha do servidor.</summary>
+    public string? LastError { get; private set; }
+
+    public Func<int, CancellationToken, Task> RetryDelay { get; init; } =
+        (attempt, ct) => Task.Delay(TimeSpan.FromSeconds(3 * attempt), ct);
+
+    /// <summary>Junta o que a pessoa disse e trabalha até acabar, falhar ou precisar dela.</summary>
+    public async Task<AgentEnd> RunAsync(string personText, CancellationToken ct)
+    {
+        Outcome = null;
+        Add("user", tools.KeepFamilyCode(personText));
+        for (var round = 0; round < MaxRounds; round++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var turn = await ThinkAsync(ct);
+            if (!turn.Ok)
+            {
+                LastError = turn.ErrorCode;
+                return AgentEnd.ServerFailed;
+            }
+            _job = turn.Job ?? _job;
+            AddAssistant(turn);
+            if (turn.Text.Length > 0) Said?.Invoke(turn.Text);
+            if (turn.Calls.Count == 0) return AgentEnd.WaitingForPerson;
+            await RunCallsAsync(turn.Calls, ct);
+            if (Outcome is not null) return AgentEnd.Finished;
+        }
+        return AgentEnd.TooLong;
+    }
+
+    private async Task<AgentTurn> ThinkAsync(CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var turn = await think(Snapshot(), _job, ct);
+            if (turn.Ok || attempt == 3 || !Transient.Contains(turn.ErrorCode ?? "")) return turn;
+            await RetryDelay(attempt, ct);
+        }
+    }
+
+    private async Task RunCallsAsync(IReadOnlyList<AgentCall> calls, CancellationToken ct)
+    {
+        var answered = 0;
+        try
+        {
+            foreach (var call in calls)
+            {
+                ct.ThrowIfCancellationRequested();
+                AgentToolResult result;
+                if (call.Name == "concluir")
+                {
+                    Outcome = (string?)call.Args["resultado"] ?? "parcial";
+                    foreach (var key in new[] { "resumo", "falta" })
+                        if (call.Args[key] is JsonValue value && value.TryGetValue<string>(out var text) && text.Trim().Length > 0)
+                            Said?.Invoke(text.Trim());
+                    result = new(true, "terminado");
+                }
+                else
+                {
+                    Working?.Invoke(call);
+                    result = await tools.RunAsync(call.Name, call.Args, ct);
+                }
+                Add("tool", (result.Ok ? "" : "[falhou] ") + result.Text, call.Id);
+                answered++;
+            }
+        }
+        finally
+        {
+            // Uma ferramenta sem resposta estraga a conversa para o modelo:
+            // depois de parar, a pessoa tem de poder continuar daqui.
+            foreach (var call in calls.Skip(answered))
+                Add("tool", "[falhou] interrompido pela pessoa; não se sabe se chegou a ser feito", call.Id);
+        }
+    }
+
+    private void Add(string role, string text, string? callId = null)
+    {
+        var message = new JsonObject { ["role"] = role, ["text"] = Redactor.RedactText(text, sensitiveValues) };
+        if (callId is not null) message["callId"] = callId;
+        _messages.Add(message);
+    }
+
+    private void AddAssistant(AgentTurn turn)
+    {
+        var message = new JsonObject { ["role"] = "assistant", ["text"] = turn.Text };
+        if (turn.Calls.Count > 0)
+            message["calls"] = new JsonArray(turn.Calls.Select(c => (JsonNode)new JsonObject
+            {
+                ["id"] = c.Id, ["name"] = c.Name, ["args"] = c.Args.DeepClone(),
+            }).ToArray());
+        _messages.Add(message);
+    }
+
+    /// <summary>Numa conversa comprida encurtam-se as leituras antigas, nunca o pedido nem o que é recente.</summary>
+    private JsonArray Snapshot()
+    {
+        var total = _messages.Sum(m => ((string?)m["text"])?.Length ?? 0);
+        for (var i = 1; i < _messages.Count - KeepRecent && total > MaxChars; i++)
+        {
+            if ((string?)_messages[i]["role"] != "tool" || (string?)_messages[i]["text"] is not { Length: > 300 } text) continue;
+            total -= text.Length - 300;
+            _messages[i]["text"] = text[..280] + "\n(leitura antiga)";
+        }
+        return new JsonArray(_messages.Select(m => m.DeepClone()).ToArray());
+    }
+}

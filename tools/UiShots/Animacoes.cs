@@ -203,7 +203,8 @@ internal static partial class Program
                 inicio.UpdateScanProgress(Leitura(50));
                 Passar(100);
                 inicio.UpdateScanProgress(Leitura(90));
-                Passar(ligadas ? 500 : 60);
+                // 500 ms não chegavam numa máquina de CI carregada.
+                Passar(ligadas ? 1300 : 60);
                 Verificar($"animação ({modo}): duas percentagens seguidas não prendem a onda",
                     Peca<TranslateTransform>(telemovel, "Level").Y < 395 - 3.35 * 70);
 
