@@ -243,7 +243,7 @@ public sealed class DeviceAreasTests
         Assert.Equal(Imei, readings.Single(x => x.Key == "identity.imei").FullIdentifier);
         Assert.Equal(Serial, readings.Single(x => x.Key == "identity.serial").FullIdentifier);
         Assert.Equal(Iccid, readings.Single(x => x.Key == "identity.iccid").FullIdentifier);
-        Assert.Null(readings.Single(x => x.Key == "identity.model").FullIdentifier);
+        Assert.Null(Area(r, DeviceArea.Storage).Readings.Single(x => x.Key == "storage").FullIdentifier);
         // Um IMEI que não se leu não é um número a mostrar.
         r.Set("identity.imei", "unavailable", null);
         Assert.Null(Area(r, DeviceArea.System).Readings.Single(x => x.Key == "identity.imei").FullIdentifier);
