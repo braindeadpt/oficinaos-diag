@@ -5,6 +5,7 @@ using Xunit;
 namespace OficinaDiag.Tests;
 
 /// <summary>«O telemóvel não liga»: o que se conclui do cabo, e o que nunca se conclui.</summary>
+[Collection(SerialCollection.Name)] // muda a língua do programa inteiro
 public sealed class CableListenerTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);

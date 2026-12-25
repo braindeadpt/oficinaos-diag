@@ -11,6 +11,7 @@ namespace OficinaDiag.Tests;
 /// língua; um x:Key só num tema deixa um DynamicResource por resolver. Ambos
 /// os erros passam a quebrar aqui, tal como hex fora dos dicionários de tema.
 /// </summary>
+[Collection(SerialCollection.Name)] // muda a língua do programa inteiro
 public sealed class L10nAndThemesTests
 {
     private static readonly Regex Placeholder = new(@"\{(\d+)\}", RegexOptions.Compiled);

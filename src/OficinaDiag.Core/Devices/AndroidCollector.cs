@@ -1239,8 +1239,14 @@ public sealed class AndroidCollector
         if (await PhoneBugreportsAsync(serial) is not { } after) return;
         foreach (var name in after.Except(before).Where(n => n != "dumpstate-stats.txt"))
         {
-            try { await _exec.ExecuteAsync(serial, AdbCommands.RemovePhoneBugreport(name), 8000, CancellationToken.None); }
+            var removed = false;
+            try
+            {
+                removed = (await _exec.ExecuteAsync(serial, AdbCommands.RemovePhoneBugreport(name), 8000,
+                    CancellationToken.None)).ExitCode == 0;
+            }
             catch (Exception) { /* nome inesperado ou cabo desligado: os outros ainda se tentam */ }
+            if (!removed) OficinaDiag.Log.AppLog.Write("leitura: ficou um relatório de falhas por apagar no telemóvel");
         }
     }
 
