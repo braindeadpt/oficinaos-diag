@@ -88,9 +88,22 @@ public sealed class ChristmasOfferTests
     }
 
     [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("{\"report\":7}")]
+    public async Task RespostaSemTexto_EFalhaComFraseClara(string body)
+    {
+        var reply = await Cliente(new Servidor(HttpStatusCode.OK, body))
+            .GenerateOfferReportAsync(InstallId, new DeviceReport());
+        Assert.False(reply.Ok);
+        Assert.Equal(L10n.T("cloud.ai.busy"), reply.Text);
+    }
+
+    [Theory]
     [InlineData(200, "{\"active\":true}", CloudClient.AiOfferStatus.Active)]
     [InlineData(200, "{\"active\":false}", CloudClient.AiOfferStatus.Ended)]
     [InlineData(404, "{}", CloudClient.AiOfferStatus.Ended)]
+    [InlineData(403, "{}", CloudClient.AiOfferStatus.Unreachable)]
     [InlineData(429, "{}", CloudClient.AiOfferStatus.Unreachable)]
     [InlineData(503, "{}", CloudClient.AiOfferStatus.Unreachable)]
     [InlineData(200, "<html>", CloudClient.AiOfferStatus.Unreachable)]

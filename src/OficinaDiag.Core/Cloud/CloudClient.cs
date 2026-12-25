@@ -370,9 +370,10 @@ public sealed partial class CloudClient
             using var res = await SendWithRetryAsync(
                 () => new HttpRequestMessage(HttpMethod.Get, new Uri(BaseUri, "reports/diagnostic/offer")),
                 _fastAttempt);
-            var code = (int)res.StatusCode;
-            if (code >= 500 || code is 408 or 429) return AiOfferStatus.Unreachable;
-            if (!res.IsSuccessStatusCode) return AiOfferStatus.Ended;
+            // Só a própria Cloud pode dizer que acabou: um 403 de um proxy não é
+            // resposta. 404 é uma Cloud sem oferta.
+            if (res.StatusCode == System.Net.HttpStatusCode.NotFound) return AiOfferStatus.Ended;
+            if (!res.IsSuccessStatusCode) return AiOfferStatus.Unreachable;
             using var doc = JsonDocument.Parse(await ReadBodyAsync(res));
             return doc.RootElement.GetProperty("active").GetBoolean() ? AiOfferStatus.Active : AiOfferStatus.Ended;
         }
@@ -428,7 +429,11 @@ public sealed partial class CloudClient
                 return new(false, key is null ? $"{(int)res.StatusCode} — {body}" : L10n.T(key), code);
             }
             using var doc = JsonDocument.Parse(body);
-            return new(true, doc.RootElement.GetProperty("report").GetString() ?? "");
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("report", out var text)
+                && text.ValueKind == JsonValueKind.String
+                    ? new(true, text.GetString()!)
+                    : new(false, L10n.T("cloud.ai.busy"));
         }
         catch (TaskCanceledException)
         {
