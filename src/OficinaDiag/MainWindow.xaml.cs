@@ -432,6 +432,11 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (StopAgentBeforeClosing())
+        {
+            e.Cancel = true;
+            return;
+        }
         if (_corujaFlowActive)
         {
             e.Cancel = true;

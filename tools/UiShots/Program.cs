@@ -426,6 +426,8 @@ internal static partial class Program
                 ("assistente-resposta", 1440, 860, UserProfile.Balcao, w => Perguntar(w, AssistantTopic.Hot)),
                 ("assistente-aberto-960", 960, 640, UserProfile.Balcao, w => { AbrirAssistente(w); Perguntar(w, AssistantTopic.Slow); }),
                 ("assistente-aberto-min", 700, 480, UserProfile.Particular, AbrirAssistente),
+                ("assistente-agente", 1440, 860, UserProfile.Balcao, w => MostrarAgente(w)),
+                ("assistente-aberto-agente-min", 700, 480, UserProfile.Particular, w => { AbrirAssistente(w); MostrarAgente(w); }),
             })
                 Capturar(() =>
                     {
@@ -4777,6 +4779,20 @@ internal static partial class Program
         Respirar();
     }
 
+    /// <summary>A IA a instalar a Coruja, parada na confirmação do passo sem volta.</summary>
+    private static Task<bool> MostrarAgente(MainWindow janela, CancellationToken ct = default)
+    {
+        var painel = (AssistantPanel)janela.FindName("AssistantScreen");
+        painel.BeginAgent();
+        painel.AgentSaid("Vou ver se o telemóvel está pronto e instalar a Coruja.");
+        foreach (var passo in new[] { "agent.tool.ver_estado", "agent.tool.instalar_aplicacao" })
+            painel.AgentStep(passo);
+        painel.AgentSaid("A Coruja já está instalada. Falta ativá-la.");
+        var pedido = painel.ConfirmAsync(L10n.T("agent.confirm.owner"), ct);
+        Respirar();
+        return pedido;
+    }
+
     private static void Perguntar(MainWindow janela, AssistantTopic tema)
     {
         (janela.FindName("AssistantScreen") as AssistantPanel)?.Ask(tema);
@@ -4851,6 +4867,28 @@ internal static partial class Program
             Respirar();
             Verificar("assistente: uma queixa desconhecida mostra os temas em vez de inventar",
                 Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("assistant.nomatch")));
+
+            var caixa = (TextBox)assistente.FindName("QuestionBox");
+            var pedido = MostrarAgente(larga);
+            Verificar("agente: à espera do sim, não se escreve nem se avança",
+                !caixa.IsEnabled && !pedido.IsCompleted);
+            Clicar(Descendentes<Button>(conversa).First(b => (string?)b.Content == L10n.T("agent.confirm.no")));
+            Respirar();
+            Verificar("agente: carregar em Não recusa o passo sem volta", pedido is { IsCompletedSuccessfully: true, Result: false });
+            var resposta = assistente.NextMessageAsync(true, CancellationToken.None);
+            Respirar();
+            caixa.Text = "coruja-family://setup?v=1&key=segredo";
+            Clicar((Button)assistente.FindName("SendButton"));
+            Respirar();
+            Verificar("agente: o código da família chega ao programa e não fica no ecrã",
+                resposta is { IsCompletedSuccessfully: true } && resposta.Result.Contains("segredo")
+                && !Descendentes<TextBlock>(conversa).Any(t => t.Text.Contains("segredo")));
+            var parou = false;
+            assistente.StopRequested += (_, _) => parou = true;
+            Clicar(Descendentes<Button>(conversa).First(b => (string?)b.Content == L10n.T("agent.stop")));
+            assistente.EndAgent();
+            Respirar();
+            Verificar("agente: Parar está sempre à mão e no fim a caixa volta a abrir", parou && caixa.IsEnabled);
 
             larga.Width = 1000;
             larga.UpdateLayout();

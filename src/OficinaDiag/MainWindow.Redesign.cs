@@ -143,6 +143,7 @@ public partial class MainWindow : Window
         };
         InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
         InitializeAssistant();
+        InitializeAgent();
         FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);
         UpdateHomeFooter();
         _ = VerifyToolsForHomeAsync();

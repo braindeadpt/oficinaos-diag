@@ -233,6 +233,27 @@ public sealed class AgentTests
         Assert.Contains(phone.Commands, c => c.Contains(key));
     }
 
+    [Theory]
+    [InlineData("instala a Coruja", true)]
+    [InlineData("Põe-me a coruja neste telemóvel", true)]
+    [InlineData("install Coruja", true)]
+    [InlineData("instalar la Coruja", true)]
+    [InlineData("installe Coruja", true)]
+    [InlineData("não instales a coruja", false)]
+    [InlineData("don't install Coruja", false)]
+    [InlineData("tira a coruja", false)]
+    [InlineData("o que é a Coruja?", false)]
+    [InlineData("o telemóvel está lento", false)]
+    public void ReconheceOPedidoDeInstalar(string text, bool expected) =>
+        Assert.Equal(expected, AgentIntent.IsCorujaInstall(text));
+
+    [Fact]
+    public void CadaFerramenta_TemNomeParaAPessoa()
+    {
+        foreach (var name in Install(new Phone(), true).Names.Where(n => n != "concluir"))
+            Assert.NotEqual("agent.tool." + name, L10n.T("agent.tool." + name));
+    }
+
     private sealed class Server(HttpStatusCode code, string body) : HttpMessageHandler
     {
         public string Sent = "";

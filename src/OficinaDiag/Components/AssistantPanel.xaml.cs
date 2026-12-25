@@ -16,7 +16,7 @@ namespace OficinaDiag.Components;
 public partial class AssistantPanel : UserControl
 {
     /// <summary>Uma pergunta feita: guarda-se o tema e não a resposta, para ela seguir a língua e o relatório.</summary>
-    private sealed record Turn(string? Written, AssistantTopic? Topic);
+    private sealed record Turn(string? Written, AssistantTopic? Topic, AgentLine? Line = null);
 
     private readonly List<Turn> _turns = [];
     private DeviceReport? _report;
@@ -54,7 +54,7 @@ public partial class AssistantPanel : UserControl
     {
         // Outro telemóvel é outra conversa: uma resposta antiga ficava a falar
         // das medições do aparelho anterior.
-        if (state?.ReportId != _reportId)
+        if (state?.ReportId != _reportId && !_agentActive)
         {
             _turns.Clear();
             QuestionBox.Clear();
@@ -115,10 +115,16 @@ public partial class AssistantPanel : UserControl
         AddIntro();
         foreach (var turn in _turns)
         {
+            if (turn.Line is { } line)
+            {
+                Conversation.Children.Add(AgentElement(line));
+                continue;
+            }
             Conversation.Children.Add(Question(turn.Topic is { } asked && turn.Written is null
                 ? AssistantGuide.TopicText(asked, _personal) : turn.Written ?? ""));
             Conversation.Children.Add(turn.Topic is { } topic ? Answer(topic) : NoMatch());
         }
+        RenderAgentState();
     }
 
     private void AddIntro()
@@ -290,6 +296,7 @@ public partial class AssistantPanel : UserControl
         var text = QuestionBox.Text.Trim();
         if (text.Length == 0 || _report is null) { QuestionBox.Focus(); return; }
         QuestionBox.Clear();
+        if (TakeAgentMessage(text)) return;
         Add(new Turn(text, AssistantGuide.Match(text)));
     }
 
