@@ -213,6 +213,10 @@ public partial class MainWindow : Window
             {
                 fresh.PreserveManualFrom(_report);
             }
+            else if (SavedReading(scannedId) is { } earlier)
+            {
+                fresh.PreserveManualFrom(earlier);
+            }
             else if (_report is not null && _reportDeviceId is null && _report.HasManualData())
             {
                 // Checklist/serviço/notas feitos sem USB não têm
@@ -244,6 +248,7 @@ public partial class MainWindow : Window
                 _reference = null;
             }
             _verifyReport = null;
+            KeepReading();
             _report = fresh;
             _reportDeviceId = scannedId;
             // O parecer de IA era do relatório anterior — só se invalida

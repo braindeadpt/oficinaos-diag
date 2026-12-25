@@ -75,6 +75,8 @@ public partial class MainWindow : Window
             {
                 _autoScanAttempted.Remove(canonicoAttach);
                 _autoScanAttempted.Remove(canonicoAttach + "!");
+                // Voltou depois de sair mesmo: a leitura antiga já pode não valer.
+                _readings.Remove(canonicoAttach);
             }
         }
         var existing = _devices.FirstOrDefault(x => x.Id == d.Id);
@@ -105,7 +107,6 @@ public partial class MainWindow : Window
         // nem consentimento sem o técnico ter mexido no cabo.
         var canonico = DeviceIds.Canonical(d.Id) ?? d.Id;
         _autoScanDetachedUtc[canonico] = DateTimeOffset.UtcNow;
-        _readings.Remove(canonico);
         var existing = _devices.FirstOrDefault(x => x.Id == d.Id);
         if (existing is not null) _devices.Remove(existing);
         SyncSelector();

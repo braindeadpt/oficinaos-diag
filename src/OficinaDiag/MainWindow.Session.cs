@@ -55,7 +55,10 @@ public partial class MainWindow
         }
         if (_current is not null && _report is not null && !MatchesReport)
         {
-            Show(L10n.F("ux.other", _current.Label), L10n.T("btn.scan"), StartReading);
+            if (_current is { } plugged && SavedReading(plugged.Id) is not null)
+                Show(L10n.F("ux.other", plugged.Label), L10n.T("ux.reading.open"), () => SwitchToDevice(plugged));
+            else
+                Show(L10n.F("ux.other", _current.Label), L10n.T("btn.scan"), StartReading);
             return;
         }
         // Uma novidade vê-se primeiro; fechada, volta a espera pelos testes.
@@ -94,11 +97,14 @@ public partial class MainWindow
     /// <summary>A pessoa escolheu outro aparelho: o ecrã passa a ser o dele, com a leitura que já tiver.</summary>
     private void SwitchToDevice(DetectedDevice device)
     {
-        if (_busy || _sendBusy || _aiBusy) return;
-        if (!DeviceIds.Same(_reportDeviceId, device.Id))
+        if (_busy || _sendBusy || _aiBusy) { SyncSelector(); return; }
+        // O que foi escrito sem aparelho ligado não tem dono: fica aberto, e a
+        // leitura seguinte pergunta de quem é.
+        var loose = _reportDeviceId is null && _report?.HasManualData() == true;
+        if (!loose && !DeviceIds.Same(_reportDeviceId, device.Id))
         {
-            if (_report is not null && _reportDeviceId is { } open) _readings[DeviceIds.Canonical(open) ?? open] = _report;
-            _report = _readings.GetValueOrDefault(DeviceIds.Canonical(device.Id) ?? device.Id);
+            KeepReading();
+            _report = SavedReading(device.Id);
             _reportDeviceId = _report is null ? null : device.Id;
             _verifyReport = null;
             _reference = null;
@@ -107,15 +113,30 @@ public partial class MainWindow
             CompareHost.Content = null;
             ResultsList.ItemsSource = null;
             CloseTalk();
-            // Sem leitura guardada, escolher o aparelho é pedir que se leia.
-            if (_report is null) _autoScanAttempted.Remove(device.Id);
+            if (_report is null)
+            {
+                VerificarStatus.Text = "";
+                HealthText.Text = "";
+                HealthText.Visibility = Visibility.Collapsed;
+                RedesignNav.DeviceName = "";
+            }
         }
+        // Sem leitura dele, escolher o aparelho é pedir que se leia.
+        if (!DeviceIds.Same(_reportDeviceId, device.Id))
+            _autoScanAttempted.RemoveWhere(id => DeviceIds.Same(id, device.Id));
         WorkbenchScreen.Visibility = Visibility.Collapsed;
         SelectDevice(device, announce: true);
         SyncSelector();
         ShowRedesign();
         RefreshResults();
         SyncReportButtons();
+    }
+
+    private DeviceReport? SavedReading(string id) => _readings.GetValueOrDefault(DeviceIds.Canonical(id) ?? id);
+
+    private void KeepReading()
+    {
+        if (_report is not null && _reportDeviceId is { } id) _readings[DeviceIds.Canonical(id) ?? id] = _report;
     }
 
     private void StartReading()
@@ -178,8 +199,8 @@ public partial class MainWindow
         _reference = null;
         _sessionAction = null;
         _report = null;
+        if (_reportDeviceId is { } ended) _readings.Remove(DeviceIds.Canonical(ended) ?? ended);
         _reportDeviceId = null;
-        _readings.Clear();
         _lastAiReport = null;
         _notice = null;
         CompareHost.Content = null;
@@ -219,7 +240,7 @@ public partial class MainWindow
                 {
                     SwitchToDevice(device);
                 }
-            }, _current?.Id != device.Id);
+            }, _current?.Id != device.Id || (_report is not null && !MatchesReport));
         }
         if (_devices.Count > 0) menu.Items.Add(new Separator());
         Add(L10n.T(_report is null || !MatchesReport ? "btn.scan" : "ux.rescan"),

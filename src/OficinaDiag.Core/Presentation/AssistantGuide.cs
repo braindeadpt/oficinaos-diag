@@ -45,7 +45,7 @@ public static class AssistantGuide
         (AssistantTopic.Slow, Rx(@"\b(lento|lenta|lentos|devagar|slow|slowly|sluggish|lag|lags|laggy|lagging|freezes|freezing|encrava\w*|trava|travando|engasga\w*|rame|ramer|rament|lent)\b|\b(est|tres|trop|si) lente\b")),
         (AssistantTopic.Hot, Rx(@"\b(aquec\w*|sobreaquec\w*|quente|calor|calienta\w*|caliente|hot|heats?|heating|overheat\w*|chauff\w*|surchauff\w*|chaud)\b")),
         (AssistantTopic.BatteryDrain, Rx(@"\bsem bateria\b|\bsin bateria\b|\bplus de batterie\b|\bbateria (\w+ ){0,2}?(acaba\w*|dura|descarrega\w*|gasta\w*|agota\w*|descarga|aguenta|vai abaixo)\b|\b(gasta|consome|come|gasto de|consume|gastando)( \w+){0,3}? (a )?bateria\b|\b(se )?descarrega\b|\bse descarga\b|\bbattery (\w+ ){0,2}?(drain\w*|dies|dying|runs|running|life|lasts?)\b|\bdrain\w*\b|\bbatterie (\w+ ){0,2}?(vide|vider|decharge|tient|dure)\b|\bse (vide|decharge)\b|\bautonom\w+")),
-        (AssistantTopic.Charging, Rx(@"\b(nao|no|ne|not|wont|cant|doesnt|isnt) (\w+ ){0,2}?(carrega|carregar|carga|cargar|charge|charging|recharge)\b|\b(carrega|carregar|carga|charges?) (muito )?(devagar|mal|lento|lentamente|slowly)\b|\b(carregamento|carregador|cargador|charger|charging|chargeur|recharge|porta de carga|puerto de carga|charging port|port de charge)\b|\b(carrega|carregar|cargar)\b")),
+        (AssistantTopic.Charging, Rx(@"\b(nao|no|ne|not|wont|cant|doesnt|isnt) (\w+ ){0,2}?(carrega|carregar|carga|cargar|charge|charging|recharge)\b|\b(carrega|carregar|carga|charges?) (muito )?(devagar|mal|lento|lentamente|slowly)\b|\b(carregamento|carregador|cargador|charger|charging|chargeur|recharge|porta de carga|puerto de carga|charging port|port de charge)\b(( (e|es|esta|is|est|muito|muy|tres|very|too|trop)){0,2} (lent\w*|devagar|despacio|slow\w*)\b)?|\b(carrega|carregar|cargar)\b")),
         (AssistantTopic.Screen, Rx(@"\b(ecra|pantalla|screen|display|ecran|toque|touch|touchscreen|tactil|tactile|vidro partido)\b")),
         (AssistantTopic.Network, Rx(@"\b(wi ?fi|bluetooth|sem rede|a rede|de rede|sinal|signal|senal|reseau|cobertura|coverage|network|internet|cartao sim|sim card|tarjeta sim|carte sim|no sim)\b|\b(sin|la|de) red\b")),
         (AssistantTopic.Selling, Rx(@"\b(vender|vendo|venda|venta|revender|revenda|retoma|sell|selling|resale|trade ?in|vendre|revendre|vente|reprise)\b")),
@@ -64,14 +64,13 @@ public static class AssistantGuide
     {
         if (string.IsNullOrWhiteSpace(text)) return [];
         var normal = Normalize(text);
-        var hits = new List<(AssistantTopic Topic, System.Text.RegularExpressions.Match Hit)>();
-        foreach (var next in Patterns
-            .Select(p => (p.Topic, Hit: p.Pattern.Match(normal)))
-            .Where(x => x.Hit.Success)
+        var hits = new List<(AssistantTopic Topic, int End)>();
+        foreach (var (topic, hit) in Patterns
+            .SelectMany(p => p.Pattern.Matches(normal).Select(m => (p.Topic, Hit: m)))
             .OrderBy(x => x.Hit.Index)
             .ThenByDescending(x => x.Hit.Length))
             // «carrega devagar» é uma queixa só, não também «lento».
-            if (hits.TrueForAll(h => next.Hit.Index >= h.Hit.Index + h.Hit.Length)) hits.Add(next);
+            if (hits.TrueForAll(h => h.Topic != topic && hit.Index >= h.End)) hits.Add((topic, hit.Index + hit.Length));
         // «bateria» sozinha só conta quando nada mais específico apareceu.
         if (hits.Count == 0) return BareBattery.IsMatch(normal) ? [AssistantTopic.BatteryDrain] : [];
         return [.. hits.Select(h => h.Topic)];
@@ -163,7 +162,8 @@ public static class AssistantGuide
         var needsPhone = chosen == AssistantAction.SaveReport && !canApply
             && report.Platform.Equals("android", StringComparison.OrdinalIgnoreCase)
             && topic is AssistantTopic.Slow or AssistantTopic.Hot or AssistantTopic.BatteryDrain
-            && plan.Software.Any(f => f.Key is "storage" or "thermal" or "battery-drain");
+            && plan.Software.Any(f => f.Actions.Count > 0
+                && f.Key is ("storage" or "thermal" or "battery-drain" or "crash-nfc"));
         if (needsPhone) slug += ".connect";
         else if (chosen == AssistantAction.SaveReport && topic == AssistantTopic.Slow && CrashSource.Of(report) is { } source)
             slug += source.Off ? ".nfcoff" : ".crashes";

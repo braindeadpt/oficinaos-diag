@@ -120,7 +120,7 @@ public sealed class LeituraHonestaTests
             e.Text == L10n.F("assistant.evidence.memory", DeviceAreasPresenter.ValueOf(r, "memory")!));
         // Desligar o NFC resolve-se no Reparar: repor de fábrica apagava tudo sem precisar.
         Assert.Equal(AssistantAction.OpenResolver, answer.Proposal!.Action);
-        Assert.Equal(L10n.T("assistant.action.savereport.crashes.title"),
+        Assert.Equal(L10n.T("assistant.action.savereport.connect.title"),
             AssistantGuide.Answer(AssistantTopic.Slow, r, canApply: false).Proposal!.Title);
     }
 

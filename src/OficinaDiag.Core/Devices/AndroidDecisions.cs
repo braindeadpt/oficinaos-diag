@@ -69,6 +69,8 @@ internal static class AndroidDecisions
     /// MDM a partir do `dumpsys device_policy`. `security.mdm` está nos
     /// HardLocks do Grader: qualquer falso positivo capa o grau em D.
     /// </summary>
+    internal const string ManagedProfile = "perfil gerido, por confirmar";
+
     /// <remarks>
     /// Um perfil de trabalho ou de supervisão parental não prova que o
     /// aparelho é de uma empresa, mas também não deixa dizer «sem gestão».
@@ -78,7 +80,7 @@ internal static class AndroidDecisions
         // Fomos nós que a pusemos, a pedido: não é uma empresa a mandar no aparelho.
         true when owner == Install.CorujaInstallPrechecks.CorujaPackage => new Reading("pass", CorujaOwner,
             "a Coruja protege este telemóvel; antes de o vender, tira a proteção no ecrã Família"),
-        not true when hasProfileOwner => new Reading("skipped", "perfil gerido, por confirmar",
+        not true when hasProfileOwner => new Reading("skipped", ManagedProfile,
             "há um perfil de trabalho ou de supervisão, confirma nas Definições se é do dono e se pode ser retirado"),
         true => new Reading("warn", "gestão remota ativa",
             "device/profile owner definido — pode estar bloqueado a empresa ou contrato de leasing"),

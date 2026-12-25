@@ -33,7 +33,7 @@ public static class MaintenanceParsing
             // Só a partição de dados interessa. Com encriptação por ficheiros, o Samsung
             // responde ao mesmo pedido com /storage/enc_emulated/0.
             if (!line.Contains("/data", StringComparison.Ordinal)
-                && !line.Contains("/storage/", StringComparison.Ordinal)) continue;
+                && !line.Contains("/storage/enc_emulated/", StringComparison.Ordinal)) continue;
             return (usedKb, availKb);
         }
         return null;
