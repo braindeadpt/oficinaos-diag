@@ -10,6 +10,8 @@ namespace OficinaDiag.Agent;
 
 public sealed record AgentToolResult(bool Ok, string Text);
 
+public sealed record AgentContact(string Name, string Relation, string Phone);
+
 /// <summary>Uma mudança feita pelo agente e o comando que a desfaz.</summary>
 public sealed record AgentChange(string Key, DeviceCommand Undo);
 
@@ -68,6 +70,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// <summary>Confirmação da pessoa antes do que não tem volta. Sem ela, recusa.</summary>
     public Func<CancellationToken, Task<bool>>? ConfirmOwner { get; init; }
 
+    /// <summary>Mostra os contactos com os números à vista e pede o sim. O segundo valor é quem a Urgência chama.</summary>
+    public Func<IReadOnlyList<AgentContact>, AgentContact?, CancellationToken, Task<bool>>? ConfirmContacts { get; init; }
+
     /// <summary>Mostra um pedido à pessoa e devolve o que ela respondeu.</summary>
     public Func<string, CancellationToken, Task<string>>? AskPerson { get; init; }
 
@@ -87,6 +92,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 "mudar_definicao", "mudar_operacao", "parar_aplicacao", "libertar_temporarios", "tecla",
             ];
             if (AskPerson is not null) names.Add("pedir_a_pessoa");
+            if (ConfirmContacts is not null) names.Add("por_contactos");
             if (ResolveArtifact is not null)
                 names.AddRange(["instalar_aplicacao", "tornar_administrador", "dar_papel", "dar_permissao",
                     "abrir_aplicacao", "abrir_ligacoes", "acertar_hora", "botoes_navegacao",
@@ -130,7 +136,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 await Wait(TimeSpan.FromSeconds(seconds), ct);
                 return new(true, $"passaram {seconds} segundos");
             case "pedir_a_pessoa":
-                return new(true, "A pessoa respondeu: " + KeepFamilyCode(await AskPerson!(Text(args, "instrucao"), ct)));
+                return new(true, "A pessoa respondeu: " + KeepPrivate(await AskPerson!(Text(args, "instrucao"), ct)));
             case "mudar_nfc":
                 var on = Flag(args, "ligado");
                 // Já estar como se pediu não é uma mudança: desfazê-la trocava o estado de origem.
@@ -177,14 +183,87 @@ public sealed class AgentToolbox(AgentExecutor execute)
             case "permitir_nao_incomodar": return await RunAsync(AdbCommands.NotificationAllowDnd(OwnPackage(args)), ct);
             case "ligar_familia":
                 if (_family is null) return Refuse("ainda não há código da família; pede à pessoa para o colar aqui na conversa");
-                return await CompositeAsync(CorujaRecipeActions.ConfigureCloudAsync, ct,
+                var linked = await CompositeAsync(CorujaRecipeActions.ConfigureCloudAsync, ct,
                     ("url", _family.CloudUrl), ("key", _family.CloudKey), ("elderId", _family.ElderId),
                     ("component", CorujaCleanup.CorujaPackage + "/org.abueloos.os.CloudConfigReceiver"));
+                _familyLinked |= linked.Ok;
+                return linked;
+            case "por_contactos": return await SetContactsAsync(args, ct);
             default: return Refuse("esta ferramenta não existe aqui");
         }
     }
 
     private CorujaFamilySetup? _family;
+    private bool _familyLinked;
+    private readonly List<string> _phones = [];
+
+    private static readonly Regex PhoneNumber = new(@"(?<!\w)(?:\+|00)?\d(?:[ .-]?\d){8,14}(?!\w)", RegexOptions.Compiled);
+
+    /// <summary>
+    /// O que a pessoa escreve, sem o que a IA não precisa de ver: o código da
+    /// família e, numa instalação, os números de telefone. A IA recebe
+    /// «[número 1]» e é por essa marca que os pede de volta ao programa.
+    /// </summary>
+    public string KeepPrivate(string personText)
+    {
+        var text = KeepFamilyCode(personText);
+        return ConfirmContacts is null ? text : PhoneNumber.Replace(text, match =>
+        {
+            var digits = new string(match.Value.Where(char.IsAsciiDigit).ToArray());
+            var phone = match.Value[0] == '+' ? "+" + digits
+                : digits.StartsWith("00", StringComparison.Ordinal) ? "+" + digits[2..] : digits;
+            var index = _phones.IndexOf(phone);
+            if (index < 0) { index = _phones.Count; _phones.Add(phone); }
+            return $"[número {index + 1}]";
+        });
+    }
+
+    private string? PhoneOf(string mark)
+    {
+        // Só a marca: um número escrito pela IA nunca serve.
+        var match = Regex.Match(mark, @"\A\D*(\d{1,2})\D*\z");
+        return match.Success && int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) is var n
+            && n >= 1 && n <= _phones.Count ? _phones[n - 1] : null;
+    }
+
+    private async Task<AgentToolResult> SetContactsAsync(JsonObject args, CancellationToken ct)
+    {
+        if (_familyLinked) return Refuse("com a família ligada, os contactos mudam-se na aplicação Coruja Família");
+        List<AgentContact> contacts = [];
+        foreach (var item in args["contactos"] as JsonArray ?? [])
+        {
+            if (item is not JsonObject contact) return Refuse("cada contacto precisa de nome, parentesco e numero");
+            var name = OptionalText(contact, "nome");
+            var relation = OptionalText(contact, "parentesco");
+            if (name.Length is 0 or > 40 || relation.Length > 40) return Refuse("nome em falta ou demasiado comprido");
+            if (PhoneOf(OptionalText(contact, "numero")) is not { } phone)
+                return Refuse($"não tenho o número de {name}; pede-o à pessoa e usa a marca [número N] que aparece na conversa");
+            contacts.Add(new(name, relation, phone));
+        }
+        if (contacts.Count is 0 or > 20) return Refuse("são precisos entre 1 e 20 contactos");
+
+        var mark = OptionalText(args, "urgencia");
+        var urgent = mark.Length == 0 ? null : contacts.FirstOrDefault(c => c.Phone == PhoneOf(mark));
+        if (mark.Length > 0 && urgent is null) return Refuse("quem a Urgência chama tem de ser um destes contactos");
+        if (!await ConfirmContacts!(contacts, urgent, ct)) return Refuse("a pessoa não confirmou os contactos; pergunta o que está errado");
+
+        var ids = contacts.Select(_ => Guid.NewGuid().ToString()).ToList();
+        var config = new JsonObject
+        {
+            ["contacts"] = new JsonArray(contacts.Select((c, i) => (JsonNode)new JsonObject
+            {
+                ["id"] = ids[i], ["name"] = c.Name, ["relation"] = c.Relation, ["phone"] = c.Phone,
+            }).ToArray()),
+        };
+        if (urgent is not null)
+            config["elder"] = new JsonObject { ["show_sos_tile"] = true, ["urgent_contact_id"] = ids[contacts.IndexOf(urgent)] };
+        var sent = await execute(AdbCommands.BroadcastCorujaConfig(
+            CorujaCleanup.CorujaPackage + "/org.abueloos.os.LocalConfigReceiver", config), 20000, null, ct);
+        // O am diz sempre que entregou; só a resposta da Coruja prova que guardou.
+        return sent.ExitOk && (sent.Output ?? "").Contains($"applied: {contacts.Count} contacts", StringComparison.Ordinal)
+            ? new(true, $"feito e confirmado pela Coruja: {contacts.Count} contactos" + (urgent is null ? "" : " e botão Urgência ligado"))
+            : Failure(sent);
+    }
 
     /// <summary>O código em qualquer sítio da frase, também entre parênteses ou aspas.</summary>
     public static readonly Regex FamilyCode = new(
@@ -368,6 +447,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
     private static string Text(JsonObject args, string key) =>
         args[key] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0
             ? text : throw new ArgumentException("falta o campo " + key);
+
+    private static string OptionalText(JsonObject args, string key) =>
+        args[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text.Trim() : "";
 
     private static bool Flag(JsonObject args, string key) =>
         args[key] is JsonValue value && value.TryGetValue<bool>(out var flag)

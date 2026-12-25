@@ -192,6 +192,59 @@ public sealed class AgentTests
         Assert.DoesNotContain(phone.Commands, c => c.Contains("svc nfc"));
     }
 
+    private static JsonObject Contact(string name, string relation, string mark) =>
+        new() { ["nome"] = name, ["parentesco"] = relation, ["numero"] = mark };
+
+    private static AgentToolbox WithContacts(Phone phone, bool confirm, List<AgentContact>? seen = null) => new(phone.Execute)
+    {
+        ConfirmContacts = (contacts, _, _) => { seen?.AddRange(contacts); return Task.FromResult(confirm); },
+    };
+
+    [Fact]
+    public async Task Contactos_AIaSoVeMarcasEOProgramaPoeOsNumeros()
+    {
+        var phone = new Phone { Reply = c => c.Contains("SET_LOCAL_CONFIG") ? Out("Broadcast completed: result=1, data=\"applied: 2 contacts, -1 reminders, 0 album photos\"") : null };
+        List<AgentContact> seen = [];
+        var box = WithContacts(phone, confirm: true, seen);
+
+        var text = box.KeepPrivate("a filha Ana é 900 000 001 e o Zé d'Ávila +351 900000002, e outra vez 900000001");
+        Assert.Equal("a filha Ana é [número 1] e o Zé d'Ávila [número 2], e outra vez [número 1]", text);
+
+        var result = await Run(box, "por_contactos", ("contactos", new JsonArray(
+            Contact("Ana", "Filha", "[número 1]"), Contact("Zé d'Ávila \"x\"; reboot", "", "[número 2]"))), ("urgencia", "[número 2]"));
+
+        Assert.True(result.Ok, result.Text);
+        Assert.DoesNotContain("90000000", result.Text);
+        Assert.Equal(["900000001", "+351900000002"], seen.Select(c => c.Phone));
+        var line = Assert.Single(phone.Commands);
+        var quoted = line[(line.IndexOf("--es json ", StringComparison.Ordinal) + 10)..];
+        // Só as plicas de fora: um nome não consegue sair para a shell.
+        Assert.Equal(2, quoted.Count(c => c == '\''));
+        var config = JsonNode.Parse(quoted.Trim('\''))!;
+        Assert.Equal("Zé d'Ávila \"x\"; reboot", (string?)config["contacts"]![1]!["name"]);
+        Assert.Equal((string?)config["contacts"]![1]!["id"], (string?)config["elder"]!["urgent_contact_id"]);
+        Assert.True((bool)config["elder"]!["show_sos_tile"]!);
+    }
+
+    [Fact]
+    public async Task Contactos_SemSimOuSemNumero_NadaChegaAoTelemovel()
+    {
+        var phone = new Phone();
+        var box = WithContacts(phone, confirm: false);
+        box.KeepPrivate("900000001");
+        Assert.False((await Run(box, "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", ""))).Ok);
+        Assert.False((await Run(WithContacts(phone, true), "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", ""))).Ok);
+        Assert.Empty(phone.Commands);
+    }
+
+    [Fact]
+    public async Task Contactos_SemRespostaDaCoruja_NaoContaComoFeito()
+    {
+        var box = WithContacts(new Phone { Reply = _ => Out("Broadcast completed: result=0") }, confirm: true);
+        box.KeepPrivate("900000001");
+        Assert.False((await Run(box, "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", ""))).Ok);
+    }
+
     [Fact]
     public async Task SemLerOValorAnterior_NaoMuda()
     {

@@ -493,6 +493,10 @@ public static class AdbCommands
             [BroadcastExtra.Int64("epoch_ms", epochMs)]);
     }
 
+    /// <summary>Contactos e opções da Coruja. O registo só guarda que foi enviado, nunca o conteúdo.</summary>
+    internal static DeviceCommand BroadcastCorujaConfig(string component, System.Text.Json.Nodes.JsonObject config) =>
+        Broadcast("org.abueloos.os.SET_LOCAL_CONFIG", component, [BroadcastExtra.Json("json", config)]);
+
     public static DeviceCommand ReverseAdd(int port)
     {
         port = DeviceValidation.RequirePort(port);

@@ -111,6 +111,19 @@ public sealed record BroadcastExtra
         return new BroadcastExtra(name, value, "--es");
     }
 
+    /// <summary>
+    /// JSON inteiro entre plicas. O serializador escreve plicas, aspas de texto
+    /// e acentos como \uXXXX, por isso nada do que a pessoa escreveu consegue
+    /// sair das plicas na shell do telemóvel.
+    /// </summary>
+    internal static BroadcastExtra Json(string name, System.Text.Json.Nodes.JsonObject value)
+    {
+        ValidateName(name);
+        var text = value.ToJsonString();
+        if (text.Contains('\'')) throw new ArgumentException("JSON com plicas por escapar.", nameof(value));
+        return new BroadcastExtra(name, "'" + text + "'", "--es");
+    }
+
     public static BroadcastExtra Int32(string name, int value)
     {
         ValidateName(name);

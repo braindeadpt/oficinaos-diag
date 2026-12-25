@@ -50,7 +50,7 @@ public sealed class AgentSession(
     public async Task<AgentEnd> RunAsync(string personText, CancellationToken ct)
     {
         Outcome = null;
-        Add("user", tools.KeepFamilyCode(personText));
+        Add("user", tools.KeepPrivate(personText));
         for (var round = 0; round < MaxRounds; round++)
         {
             ct.ThrowIfCancellationRequested();

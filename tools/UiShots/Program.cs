@@ -4908,6 +4908,15 @@ internal static partial class Program
                 && Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("agent.install.ask"))
                 && ((ContentControl)instalar.FindName("FlowHost")).Content is null);
 
+            var continuou = "";
+            assistente.Continued += (_, texto) => continuou = texto;
+            assistente.Listening = true;
+            caixa.Text = "zzz qqq";
+            Clicar((Button)assistente.FindName("SendButton"));
+            Respirar();
+            Verificar("assistente: agente, depois de instalar as dúvidas continuam a ir para a IA", continuou == "zzz qqq");
+            assistente.Listening = false;
+
             larga.Width = 1000;
             larga.UpdateLayout();
             Respirar();

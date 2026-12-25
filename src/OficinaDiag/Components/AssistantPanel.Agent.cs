@@ -27,6 +27,18 @@ public partial class AssistantPanel
     public event EventHandler<string>? InstallAsked;
     public event EventHandler? StopRequested;
 
+    /// <summary>A pessoa continuou a conversa que ficou aberta com o agente.</summary>
+    public event EventHandler<string>? Continued;
+
+    /// <summary>O que se escreve segue para o agente, e não para as respostas locais.</summary>
+    public bool Listening
+    {
+        get => _listening;
+        set { _listening = value; Render(); }
+    }
+
+    private bool _listening;
+
     /// <summary>Há um agente a trabalhar: o painel tem de ficar sempre à mão.</summary>
     public bool AgentActive => _agentActive;
 
@@ -112,6 +124,12 @@ public partial class AssistantPanel
         }
         // Com o agente a trabalhar, a caixa está fechada; nada se perde aqui.
         if (_agentActive) return true;
+        if (_listening)
+        {
+            AddLine(new(AgentLineKind.Person, HideCode(text)));
+            Continued?.Invoke(this, text);
+            return true;
+        }
         if (!Agent.AgentIntent.IsCorujaInstall(text)) return false;
         AddLine(new(AgentLineKind.Person, text));
         InstallAsked?.Invoke(this, text);

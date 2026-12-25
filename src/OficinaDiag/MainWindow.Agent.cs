@@ -19,11 +19,14 @@ public partial class MainWindow
 {
     private CancellationTokenSource? _agentStop;
     private bool _closeAfterAgent;
+    // A conversa que ficou aberta depois da instalação, e o telemóvel dela.
+    private (string DeviceId, AgentSession Session)? _talk;
 
     private void InitializeAgent()
     {
         AssistantScreen.InstallAsked += async (_, text) => await RunCorujaAgentAsync(text);
         AssistantScreen.StopRequested += (_, _) => _agentStop?.Cancel();
+        AssistantScreen.Continued += async (_, text) => await ContinueAgentAsync(text);
         InstallScreen.InstallRequested += async (_, voucher) => await InstallFromButtonAsync(voucher);
     }
 
@@ -46,7 +49,31 @@ public partial class MainWindow
         return true;
     }
 
-    private async Task RunCorujaAgentAsync(string request, string? voucher = null)
+    private Task RunCorujaAgentAsync(string request, string? voucher = null) =>
+        RunAgentAsync((target, report, ct) =>
+        {
+            _talk = null;
+            AssistantScreen.Listening = false;
+            return InstallCorujaWithAgentAsync(target, report, request, voucher, ct);
+        });
+
+    /// <summary>Dúvidas e mudanças depois de instalar: a mesma conversa, com as mesmas ferramentas.</summary>
+    private Task ContinueAgentAsync(string text) => RunAgentAsync(async (target, _, ct) =>
+    {
+        if (_talk is not { } talk || !DeviceIds.Same(talk.DeviceId, target.Id))
+        {
+            AssistantScreen.AgentSaid(L10n.T("agent.connect"));
+            return;
+        }
+        var end = await talk.Session.RunAsync(text, ct);
+        if (end == AgentEnd.TooLong) AssistantScreen.AgentSaid(L10n.T("agent.toolong"));
+        if (end != AgentEnd.ServerFailed) return;
+        var error = AgentErrorKey(talk.Session.LastError);
+        AssistantScreen.AgentSaid(L10n.T(error == "agent.err.expired" ? "agent.talk.expired" : error));
+        if (error == "agent.err.expired") AssistantScreen.Listening = false;
+    });
+
+    private async Task RunAgentAsync(Func<DetectedDevice, DeviceReport, CancellationToken, Task> work)
     {
         if (_busy || _agentStop is not null) return;
         var target = _current;
@@ -63,7 +90,7 @@ public partial class MainWindow
         AssistantScreen.BeginAgent();
         try
         {
-            await InstallCorujaWithAgentAsync(target, _report, request, voucher, stop.Token);
+            await work(target, _report, stop.Token);
         }
         catch (OperationCanceledException)
         {
@@ -131,6 +158,10 @@ public partial class MainWindow
             // Só volta quando se leu que a Coruja não ficou administradora.
             if (!completed) await AbortInstallQuietlyAsync(claim);
         }
+        if (_talk is null) return;
+        if (!completed) { _talk = null; return; }
+        AssistantScreen.Listening = true;
+        AssistantScreen.AgentSaid(L10n.T("agent.talk.open"));
     }
 
     /// <summary>A receita assinada continua a ser a prova de que os ficheiros são os nossos.</summary>
@@ -162,6 +193,10 @@ public partial class MainWindow
         var tools = new AgentToolbox((command, ms, undo, token) => exec.ExecuteAsync(serial, command, ms, token, undo))
         {
             ConfirmOwner = token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.confirm.owner"), token)),
+            ConfirmContacts = (contacts, urgent, token) => OnScreen(() => AssistantScreen.ConfirmAsync(
+                L10n.F("agent.confirm.contacts", string.Join('\n', contacts.Select(c =>
+                    c.Relation.Length == 0 ? $"{c.Name}: {c.Phone}" : $"{c.Name} ({c.Relation}): {c.Phone}")))
+                + (urgent is null ? "" : "\n" + L10n.F("agent.confirm.urgent", urgent.Name)), token)),
             AskPerson = (text, token) => OnScreen(() =>
             {
                 AssistantScreen.AgentSaid(text);
@@ -189,6 +224,7 @@ public partial class MainWindow
             claim.ShopToken, claim.Voucher, claim.License.InstallId);
         var session = new AgentSession(tools, (messages, senha, token) => _cloud.AgentTurnAsync(job, messages, senha, token),
             AgentSecrets(serial));
+        _talk = (serial, session);
         session.Said += AssistantScreen.AgentSaid;
         session.Working += call => AssistantScreen.AgentStep("agent.tool." + call.Name);
 
