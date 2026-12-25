@@ -30,7 +30,10 @@ public static class BugreportCrashes
         if (n.Contains("/tombstone", StringComparison.OrdinalIgnoreCase)) return "tombstone";
         if (Regex.IsMatch(n, @"system_app_crash|app_crash", RegexOptions.IgnoreCase)) return "appcrash";
         if (Regex.IsMatch(n, @"anr", RegexOptions.IgnoreCase)) return "anr";
-        if (Regex.IsMatch(n, @"kernel_panic|last_kmsg|ramdump", RegexOptions.IgnoreCase)) return "kernelpanic";
+        if (Regex.IsMatch(n, @"kernel_panic|ramdump", RegexOptions.IgnoreCase)) return "kernelpanic";
+        // Registo de um arranque anterior, que existe sem haver falha nenhuma
+        // (os Samsung guardam onze do modo de recuperação).
+        if (Regex.IsMatch(n, @"/last_kmsg[^/]*$", RegexOptions.IgnoreCase)) return "bootlog";
         if (Regex.IsMatch(n, @"system_server_crash|system_crash", RegexOptions.IgnoreCase)) return "systemcrash";
         return null;
     }
@@ -76,6 +79,7 @@ public static class BugreportCrashes
                     else appCrashes++;
                     break;
                 case "kernelpanic": kernelPanics++; break;
+                case "bootlog" when HasKernelPanic(e): kernelPanics++; break;
             }
         }
 
@@ -112,6 +116,15 @@ public static class BugreportCrashes
         }
 
         return new Counts(tombstones.Count, appCrashes, anrs, kernelPanics, systemCrashes);
+    }
+
+    /// <summary>Só a frase com que o kernel anuncia a paragem prova um panic; mais nada sai daqui.</summary>
+    private static bool HasKernelPanic(ZipArchiveEntry entry)
+    {
+        using var reader = new StreamReader(entry.Open());
+        while (reader.ReadLine() is { } line)
+            if (line.Contains("Kernel panic - not syncing", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     /// <summary>Resumo de uma linha para o relatório — contagens e tipos só.</summary>

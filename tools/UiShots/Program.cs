@@ -426,6 +426,8 @@ internal static partial class Program
                 ("assistente-resposta", 1440, 860, UserProfile.Balcao, w => Perguntar(w, AssistantTopic.Hot)),
                 ("assistente-aberto-960", 960, 640, UserProfile.Balcao, w => { AbrirAssistente(w); Perguntar(w, AssistantTopic.Slow); }),
                 ("assistente-aberto-min", 700, 480, UserProfile.Particular, AbrirAssistente),
+                ("assistente-agente", 1440, 860, UserProfile.Balcao, w => MostrarAgente(w)),
+                ("assistente-aberto-agente-min", 700, 480, UserProfile.Particular, w => { AbrirAssistente(w); MostrarAgente(w); }),
             })
                 Capturar(() =>
                     {
@@ -2051,6 +2053,22 @@ internal static partial class Program
             Verificar("bancada: o regresso mantém o redesenho e fecha a bancada",
                 redesign.Visibility == Visibility.Visible && bancada.Visibility == Visibility.Collapsed
                 && estado?.Visibility == Visibility.Visible);
+
+            // Durante uma leitura, voltar, mudar de perfil ou abrir a bancada
+            // não pode trocar o ecrã da leitura pelo resultado antigo.
+            var inicio = janela.FindName("HomeScreen") as FrameworkElement;
+            Definir(janela, "_scanReadingActive", true);
+            foreach (var caminho in new[] { "ShowWorkbench", "ShowRedesign" })
+            {
+                var metodo = typeof(MainWindow).GetMethod(caminho, BindingFlags.Instance | BindingFlags.NonPublic)!;
+                metodo.Invoke(janela, metodo.GetParameters().Length == 0 ? null : [false]);
+                Respirar();
+                Verificar($"bancada: a leitura a decorrer fica à vista ({caminho})",
+                    bancada.Visibility == Visibility.Collapsed
+                    && (caminho == "ShowWorkbench" || (inicio?.Visibility == Visibility.Visible
+                        && estado?.Visibility == Visibility.Collapsed)));
+            }
+            Definir(janela, "_scanReadingActive", false);
         }
         finally { Fechar(janela); }
 
@@ -4777,6 +4795,20 @@ internal static partial class Program
         Respirar();
     }
 
+    /// <summary>A IA a instalar a Coruja, parada na confirmação do passo sem volta.</summary>
+    private static Task<bool> MostrarAgente(MainWindow janela, CancellationToken ct = default)
+    {
+        var painel = (AssistantPanel)janela.FindName("AssistantScreen");
+        painel.BeginAgent();
+        painel.AgentSaid("Vou ver se o telemóvel está pronto e instalar a Coruja.");
+        foreach (var passo in new[] { "agent.tool.ver_estado", "agent.tool.instalar_aplicacao" })
+            painel.AgentStep(passo);
+        painel.AgentSaid("A Coruja já está instalada. Falta ativá-la.");
+        var pedido = painel.ConfirmAsync(L10n.T("agent.confirm.owner"), ct);
+        Respirar();
+        return pedido;
+    }
+
     private static void Perguntar(MainWindow janela, AssistantTopic tema)
     {
         (janela.FindName("AssistantScreen") as AssistantPanel)?.Ask(tema);
@@ -4852,6 +4884,55 @@ internal static partial class Program
             Verificar("assistente: uma queixa desconhecida mostra os temas em vez de inventar",
                 Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("assistant.nomatch")));
 
+            var caixa = (TextBox)assistente.FindName("QuestionBox");
+            var pedido = MostrarAgente(larga);
+            Verificar("assistente: agente, à espera do sim, não se escreve nem se avança",
+                !caixa.IsEnabled && !pedido.IsCompleted);
+            Verificar("assistente: agente, a confirmação também deixa parar tudo",
+                Descendentes<Button>(conversa).Any(b => b.Content as string == L10n.T("agent.stop")));
+            typeof(MainWindow).GetMethod("ShowWorkbench", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(larga, [false]);
+            Respirar();
+            Verificar("assistente: agente, a bancada não tapa a conversa a meio", assistente.IsVisible);
+            Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.confirm.no")));
+            Respirar();
+            Verificar("assistente: agente, carregar em Não recusa o passo sem volta", pedido is { IsCompletedSuccessfully: true, Result: false });
+            var resposta = assistente.NextMessageAsync(true, CancellationToken.None);
+            Respirar();
+            caixa.Text = "coruja-family://setup?v=1&key=segredo";
+            Clicar((Button)assistente.FindName("SendButton"));
+            Respirar();
+            Verificar("assistente: agente, o código da família chega ao programa e não fica no ecrã",
+                resposta is { IsCompletedSuccessfully: true } && resposta.Result.Contains("segredo")
+                && !Descendentes<TextBlock>(conversa).Any(t => t.Text.Contains("segredo")));
+            var parou = false;
+            assistente.StopRequested += (_, _) => parou = true;
+            Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.stop")));
+            assistente.EndAgent();
+            Respirar();
+            Verificar("assistente: agente, Parar está sempre à mão e no fim a caixa volta a abrir", parou && caixa.IsEnabled);
+
+            Ux6Invoke(larga, "ShowInstall");
+            var instalar = (InstallView)larga.FindName("InstallScreen");
+            instalar.SetAccess(true);
+            Respirar();
+            var linhas = conversa.Children.Count;
+            Clicar((Button)instalar.FindName("InstallButton"));
+            Respirar();
+            Verificar("assistente: agente, o botão Instalar faz o pedido na conversa e não abre o fluxo antigo",
+                assistente.IsVisible && conversa.Children.Count == linhas + 2
+                && Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("agent.install.ask"))
+                && ((ContentControl)instalar.FindName("FlowHost")).Content is null);
+
+            var continuou = "";
+            assistente.Continued += (_, texto) => continuou = texto;
+            assistente.Listening = true;
+            caixa.Text = "zzz qqq";
+            Clicar((Button)assistente.FindName("SendButton"));
+            Respirar();
+            Verificar("assistente: agente, depois de instalar as dúvidas continuam a ir para a IA", continuou == "zzz qqq");
+            assistente.Listening = false;
+
             larga.Width = 1000;
             larga.UpdateLayout();
             Respirar();
@@ -4926,7 +5007,8 @@ internal static partial class Program
         r.Set("battery.temperature", "info", "23.3 °C");
         r.Set("storage", "info", "38% usado");
         r.Set("memory", "info", "1.7 GB RAM");
-        r.Set("sensors", "info", "7 detetados");
+        r.Set("sensors", "info", "8 detetados",
+            "1 LIS2DS Accelerometer; 8 GP2AP110S Proximity; 65560 TC35XXK Grip Sensor; 17 LIS2DS Significant Motion Detector; 22 LIS2DS Tilt Detector; 65604 Camera Light Sensor; 27 Screen Orientation Sensor; 65559 Motion Sensor");
         r.Set("security.accounts", "skipped", "contas não detetáveis");
         r.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(0, 0, 873),
             $"falhas repetidas de componentes de sistema, {(new CrashSource("nfc", 384, 384) { MinutesSinceLast = 5 }).Detail}");

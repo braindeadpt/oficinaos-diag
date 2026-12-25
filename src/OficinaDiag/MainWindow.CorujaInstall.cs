@@ -69,6 +69,9 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// Fluxo antigo, sem botão: o ecrã Instalar abre a conversa com o agente.
+    /// Fica até o agente estar provado num telemóvel real.
+    ///
     /// Instalação real da Coruja. A Cloud reserva a licença e devolve a receita
     /// assinada; o Diag verifica a assinatura antes de executar qualquer byte
     /// do manifesto. O ponto sem retorno continua a ser o dpm da receita.

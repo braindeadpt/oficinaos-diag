@@ -102,6 +102,9 @@ public partial class MainWindow : Window
             // Mesmo quando o arranque veio do Estado/Resolver, a leitura passa
             // a ser o conteúdo principal — a barra fina no rodapé sozinha era
             // o «parece bloqueado» que o dono reportou.
+            // A bancada também: ficava desenhada por cima da leitura.
+            WorkbenchScreen.Visibility = Visibility.Collapsed;
+            StopTelemetry();
             StateScreen.Visibility = Visibility.Collapsed;
             ChecklistScreen.Visibility = Visibility.Collapsed;
             ResolverScreen.Visibility = Visibility.Collapsed;

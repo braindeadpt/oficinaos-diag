@@ -95,6 +95,8 @@ public partial class MainWindow
     private void SyncAssistantContext()
     {
         var canApply = CanUseDevice && _current?.Kind == DeviceKind.Android;
+        // Ler outra vez o mesmo telemóvel não acaba a conversa; mudar de telemóvel, sim.
+        if (_talk is { } talk && _reportDeviceId is not null && !DeviceIds.Same(talk.DeviceId, _reportDeviceId)) CloseTalk();
         AssistantScreen.SetContext(_report, _report is null ? null : _statePresentation, canApply,
             MatchesReport && _current?.State == "ready",
             _profile == UserProfile.Particular);
@@ -124,7 +126,8 @@ public partial class MainWindow
     private void LayoutAssistant()
     {
         var width = WorkArea.ActualWidth;
-        var available = _report is not null && InteractiveHost.Visibility != Visibility.Visible
+        // Com o agente a trabalhar fica sempre visível: é aqui que se responde e se para.
+        var available = AssistantScreen.AgentActive || _report is not null && InteractiveHost.Visibility != Visibility.Visible
             && (StateScreen.Visibility == Visibility.Visible || ResolverScreen.Visibility == Visibility.Visible
                 || DeliveryScreen.Visibility == Visibility.Visible || InstallScreen.Visibility == Visibility.Visible);
         var docked = ShellLayout.AssistantDocked(width);

@@ -238,6 +238,19 @@ public static class AdbCommands
             Audit(("localPath", localPath)));
     }
 
+    /// <summary>Os relatórios que o Android guarda no próprio telemóvel, um nome por linha.</summary>
+    internal static DeviceCommand ListPhoneBugreports() =>
+        Shell("android.bugreport.list", DeviceRisk.Leitura, "ls /bugreports/");
+
+    /// <summary>Apaga um ficheiro de relatório pelo nome exato, nunca uma pasta nem um padrão.</summary>
+    internal static DeviceCommand RemovePhoneBugreport(string name)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\A(?:dumpstate|bugreport)-[A-Za-z0-9._-]+\.(?:zip|txt|tmp)\z"))
+            throw new ArgumentException("Nome de relatório inesperado.", nameof(name));
+        return Shell("android.bugreport.remove", DeviceRisk.Reversivel, $"rm -f /bugreports/{name}",
+            Audit(("name", name)));
+    }
+
     /// <summary>Estado do serviço que gera o zip — um cliente adb morto não o mata.</summary>
     internal static DeviceCommand ProbeDumpstate() =>
         Shell("android.probe.dumpstate", DeviceRisk.Leitura,
@@ -336,6 +349,16 @@ public static class AdbCommands
         key = DeviceValidation.RequireSettingsKey(key);
         return Cmd("android.settings.delete", DeviceRisk.Reversivel,
             ShellTokens("settings", "delete", ns, key), Audit(("namespace", ns), ("key", key)));
+    }
+
+    public static DeviceCommand AppOpsGet(string package, string op)
+    {
+        package = RequirePackage(package);
+        if (!DeviceValidation.IsValidAppOp(op))
+            throw new ArgumentException("App-op inválido.", nameof(op));
+        return Cmd("android.appops.get", DeviceRisk.Leitura,
+            ShellTokens("cmd", "appops", "get", package, op),
+            Audit(("package", package), ("op", op)));
     }
 
     public static DeviceCommand AppOpsSet(string package, string op, string mode)
@@ -483,6 +506,10 @@ public static class AdbCommands
             [BroadcastExtra.Int64("epoch_ms", epochMs)]);
     }
 
+    /// <summary>Contactos e opções da Coruja. O registo só guarda que foi enviado, nunca o conteúdo.</summary>
+    internal static DeviceCommand BroadcastCorujaConfig(string component, System.Text.Json.Nodes.JsonObject config) =>
+        Broadcast("org.abueloos.os.SET_LOCAL_CONFIG", component, [BroadcastExtra.Json("json", config)]);
+
     public static DeviceCommand ReverseAdd(int port)
     {
         port = DeviceValidation.RequirePort(port);
@@ -544,6 +571,9 @@ public static class AdbCommands
         Cmd("android.stay-awake", DeviceRisk.Reversivel,
             ShellTokens("svc", "power", "stayon", enabled ? "true" : "false"),
             Audit(("enabled", enabled ? "true" : "false")));
+
+    public static DeviceCommand DumpsysNfc() =>
+        Cmd("android.dumpsys.nfc", DeviceRisk.Leitura, ShellTokens("dumpsys", "nfc"));
 
     public static DeviceCommand SetNfc(bool enabled) =>
         Cmd("android.set-nfc", DeviceRisk.Reversivel,

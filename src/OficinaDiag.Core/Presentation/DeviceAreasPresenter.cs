@@ -234,10 +234,39 @@ public static class DeviceAreasPresenter
 
     // ── Leituras ────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Os sensores em palavras de todos os dias. Os que o fabricante inventou e
+    /// não se reconhecem contam-se, para a lista bater certo com o número.
+    /// </summary>
+    private static string SensorNames(string? detail)
+    {
+        var known = new List<string>();
+        var others = 0;
+        foreach (Match m in Regex.Matches(detail ?? "", @"(?:^|; )(\d+) ([^;]+)"))
+        {
+            var (type, name) = (m.Groups[1].Value, m.Groups[2].Value);
+            var id = type switch
+            {
+                "1" or "2" or "4" or "5" or "6" or "8" or "9" or "10" or "17" or "18" or "19" or "21" or "22" or "27" => type,
+                "11" or "15" or "20" => "rotation",
+                _ when name.Contains("Grip", StringComparison.OrdinalIgnoreCase) => "grip",
+                _ when name.Contains("Camera Light", StringComparison.OrdinalIgnoreCase) => "cameralight",
+                _ when name.Contains("Motion Sensor", StringComparison.OrdinalIgnoreCase) => "motion",
+                _ => null,
+            };
+            if (id is null) others++;
+            else known.Add(L10n.T($"sensor.{id}"));
+        }
+        var text = string.Join(", ", known.GroupBy(n => n).Select(g => g.Count() > 1 ? L10n.F("sensor.times", g.Key, g.Count()) : g.Key));
+        if (others == 0) return text;
+        return text.Length == 0 ? L10n.F("sensor.others", others) : $"{text}, {L10n.F("sensor.others", others)}";
+    }
+
     private static AreaReading Reading(DeviceReport report, string key, CheckResult check, IReadOnlyList<string> secrets)
     {
         var status = check.Status is "pass" or "warn" or "fail" or "skipped" ? check.Status : "info";
-        var note = report.ChecklistNotes.TryGetValue(key, out var written) ? written : "";
+        var note = report.ChecklistNotes.TryGetValue(key, out var written) ? written
+            : key == "sensors" && check.Status == "info" ? SensorNames(check.Detail) : "";
         return new AreaReading(key, Label(key), Clean(Value(report, key, check, secrets), secrets),
             status, Clean(note, secrets))
         {
@@ -386,6 +415,7 @@ public static class DeviceAreasPresenter
             case "security.mdm":
                 return check.Status switch
                 {
+                    "pass" when raw == "proteção da Coruja" => L10n.T("area.value.coruja"),
                     "pass" => L10n.T("area.value.unmanaged"),
                     "warn" or "fail" => L10n.T("area.value.managed"),
                     _ => L10n.T("area.value.confirm"),

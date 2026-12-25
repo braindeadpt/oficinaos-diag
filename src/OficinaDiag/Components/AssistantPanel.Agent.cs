@@ -1,0 +1,226 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+namespace OficinaDiag.Components;
+
+/// <summary>
+/// A parte da conversa em que o agente trabalha: o que a pessoa disse, o que a
+/// IA respondeu, os passos que está a fazer e os pedidos de confirmação. O
+/// painel só mostra e devolve respostas; quem executa é a janela.
+/// </summary>
+public partial class AssistantPanel
+{
+    private enum AgentLineKind { Person, Assistant, Step }
+
+    /// <summary>Uma linha da conversa. Os passos guardam a chave para seguirem a língua.</summary>
+    private sealed record AgentLine(AgentLineKind Kind, string Text);
+
+    private TaskCompletionSource<string>? _nextMessage;
+    private TaskCompletionSource<bool>? _confirmation;
+    private string? _confirmText;
+    private bool _agentActive;
+    private bool _agentWorking;
+    private bool _askingAction;
+
+    /// <summary>A pessoa pediu por escrito a instalação da Coruja.</summary>
+    public event EventHandler<string>? InstallAsked;
+    public event EventHandler? StopRequested;
+
+    /// <summary>A pessoa continuou a conversa que ficou aberta com o agente.</summary>
+    public event EventHandler<string>? Continued;
+
+    /// <summary>O que se escreve segue para o agente, e não para as respostas locais.</summary>
+    public bool Listening
+    {
+        get => _listening;
+        set { _listening = value; Render(); }
+    }
+
+    private bool _listening;
+
+    /// <summary>Há um agente a trabalhar: o painel tem de ficar sempre à mão.</summary>
+    public bool AgentActive => _agentActive;
+
+    public void BeginAgent()
+    {
+        _agentActive = true;
+        SetAgentWorking(true);
+    }
+
+    public void EndAgent()
+    {
+        _agentActive = _agentWorking = _askingAction = false;
+        _nextMessage?.TrySetCanceled();
+        _confirmation?.TrySetCanceled();
+        _nextMessage = null;
+        _confirmation = null;
+        Render();
+        ScrollToEnd();
+    }
+
+    public void PersonSaid(string text) => AddLine(new(AgentLineKind.Person, text));
+
+    public void AgentSaid(string text) => AddLine(new(AgentLineKind.Assistant, text));
+
+    public void AgentStep(string labelKey) => AddLine(new(AgentLineKind.Step, labelKey));
+
+    public void SetAgentWorking(bool working)
+    {
+        _agentWorking = working;
+        Render();
+        ScrollToEnd();
+    }
+
+    /// <summary>Espera pelo que a pessoa escrever. Com <paramref name="action"/> há também um botão «Já está».</summary>
+    public async Task<string> NextMessageAsync(bool action, CancellationToken ct)
+    {
+        var wait = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _nextMessage = wait;
+        _askingAction = action;
+        SetAgentWorking(false);
+        FocusQuestion();
+        try
+        {
+            using (ct.Register(() => wait.TrySetCanceled(ct)))
+                return await wait.Task;
+        }
+        finally
+        {
+            if (ReferenceEquals(_nextMessage, wait)) _nextMessage = null;
+            _askingAction = false;
+            if (_agentActive) SetAgentWorking(true);
+        }
+    }
+
+    /// <summary>Confirmação do que não tem volta. O texto é do programa, nunca da IA.</summary>
+    public async Task<bool> ConfirmAsync(string text, CancellationToken ct)
+    {
+        var wait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _confirmation = wait;
+        _confirmText = text;
+        SetAgentWorking(false);
+        try
+        {
+            using (ct.Register(() => wait.TrySetCanceled(ct)))
+                return await wait.Task;
+        }
+        finally
+        {
+            _confirmation = null;
+            _confirmText = null;
+            if (_agentActive) SetAgentWorking(true);
+        }
+    }
+
+    /// <summary>Verdade quando a mensagem é do agente e não das respostas locais.</summary>
+    private bool TakeAgentMessage(string text)
+    {
+        if (_nextMessage is { } waiting)
+        {
+            AddLine(new(AgentLineKind.Person, HideCode(text)));
+            waiting.TrySetResult(text);
+            return true;
+        }
+        // Com o agente a trabalhar, a caixa está fechada; nada se perde aqui.
+        if (_agentActive) return true;
+        if (_listening)
+        {
+            AddLine(new(AgentLineKind.Person, HideCode(text)));
+            Continued?.Invoke(this, text);
+            return true;
+        }
+        if (!Agent.AgentIntent.IsCorujaInstall(text)) return false;
+        AddLine(new(AgentLineKind.Person, text));
+        InstallAsked?.Invoke(this, text);
+        return true;
+    }
+
+    /// <summary>O código da família traz uma chave: não fica escrito no ecrã.</summary>
+    private static string HideCode(string text) =>
+        Agent.AgentToolbox.FamilyCode.Replace(text, _ => L10n.T("agent.familycode"));
+
+    private void AddLine(AgentLine line)
+    {
+        _turns.Add(new Turn(null, null, line));
+        Render();
+        ScrollToEnd();
+    }
+
+    private void ScrollToEnd() => Dispatcher.InvokeAsync(ConversationScroll.ScrollToEnd,
+        System.Windows.Threading.DispatcherPriority.Loaded);
+
+    private FrameworkElement AgentElement(AgentLine line) => line.Kind switch
+    {
+        AgentLineKind.Person => Question(line.Text),
+        AgentLineKind.Assistant => Text(line.Text, 14, "FgBrush", margin: new Thickness(0, 14, 0, 0)),
+        _ => Text(L10n.T(line.Text), 13, "BodyDimBrush", margin: new Thickness(0, 6, 0, 0)),
+    };
+
+    private void RenderAgentState()
+    {
+        AiOffer.Visibility = _agentActive ? Visibility.Collapsed : Visibility.Visible;
+        QuestionBox.IsEnabled = SendButton.IsEnabled = !_agentActive || _nextMessage is not null;
+        if (!_agentActive) return;
+
+        if (_confirmation is not null)
+        {
+            Conversation.Children.Add(ConfirmCard());
+            return;
+        }
+        var row = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
+        if (_agentWorking)
+        {
+            var working = Text(L10n.T("agent.working"), 14, "BodyDimBrush", margin: new Thickness(0, 0, 14, 0));
+            working.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(working);
+        }
+        else if (_askingAction)
+        {
+            row.Children.Add(AgentButton("agent.done", primary: true, () =>
+            {
+                var text = L10n.T("agent.done");
+                AddLine(new(AgentLineKind.Person, text));
+                _nextMessage?.TrySetResult(text);
+            }));
+        }
+        row.Children.Add(StopButton());
+        Conversation.Children.Add(row);
+    }
+
+    private Button StopButton() =>
+        AgentButton("agent.stop", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));
+
+    private Border ConfirmCard()
+    {
+        var body = new StackPanel();
+        body.Children.Add(Text(L10n.T("agent.confirm.title"), 15, "FgBrush", FontWeights.SemiBold));
+        body.Children.Add(Text(_confirmText ?? "", 14, "BodyDimBrush", margin: new Thickness(0, 4, 0, 12)));
+        var buttons = new WrapPanel();
+        buttons.Children.Add(AgentButton("agent.confirm.yes", primary: true, () => _confirmation?.TrySetResult(true)));
+        buttons.Children.Add(AgentButton("agent.confirm.no", primary: false, () => _confirmation?.TrySetResult(false)));
+        // «Não» recusa só este passo; para desistir de tudo é preciso Parar.
+        buttons.Children.Add(StopButton());
+        body.Children.Add(buttons);
+        var card = new Border
+        {
+            Margin = new Thickness(0, 14, 0, 0),
+            Padding = new Thickness(14, 12, 14, 6),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Child = body,
+        };
+        card.SetResourceReference(Border.BorderBrushProperty, "AccentTextBrush");
+        return card;
+    }
+
+    private static Button AgentButton(string key, bool primary, Action click)
+    {
+        var button = new Button { Content = L10n.T(key), Margin = new Thickness(0, 0, 8, 8) };
+        if (primary) button.Tag = "ativo";
+        button.SetResourceReference(StyleProperty, primary ? "TermStageButton" : "TermButton");
+        AutomationProperties.SetName(button, L10n.T(key));
+        button.Click += (_, _) => click();
+        return button;
+    }
+}

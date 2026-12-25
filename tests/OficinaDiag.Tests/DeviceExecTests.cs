@@ -77,6 +77,8 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.ResolveHomeActivity(), Targeted("shell", "cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"));
         yield return Case(AdbCommands.ResolveHomeActivity(useCmdPackage: false), Targeted("shell", "pm resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"));
         yield return Case(AdbCommands.Bugreport("out/bugreport.zip"), Targeted("bugreport", "out/bugreport.zip"));
+        yield return Case(AdbCommands.ListPhoneBugreports(), Targeted("shell", "ls /bugreports/"));
+        yield return Case(AdbCommands.RemovePhoneBugreport("dumpstate-2026-12-19-00-17-35.zip"), Targeted("shell", "rm -f /bugreports/dumpstate-2026-12-19-00-17-35.zip"));
         yield return Case(AdbCommands.ProbeDumpstate(), Targeted("shell", "echo running=$(getprop dumpstate.is_running); echo svcz=$(getprop init.svc.dumpstatez); echo svc=$(getprop init.svc.dumpstate); ps -A -o ARGS 2>/dev/null | grep \"[d]umpstate -S\""));
         yield return Case(AdbCommands.StopDumpstate(), Targeted("shell", "setprop ctl.stop dumpstatez 2>/dev/null; setprop ctl.stop dumpstate 2>/dev/null"));
 

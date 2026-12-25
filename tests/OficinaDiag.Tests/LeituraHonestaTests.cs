@@ -133,4 +133,18 @@ public sealed class LeituraHonestaTests
         var sensors = Area(r, DeviceArea.Sensors);
         Assert.Equal(L10n.F("area.headline.reading", L10n.T("area.reading.sensors"), "7"), sensors.Headline);
     }
+
+    [Fact]
+    public void OsSensoresDizemQuaisSao()
+    {
+        var r = Report();
+        r.Set("sensors", "info", "4 detetados", AdbParsing.SensorList(
+            "0000000000) LIS2DS Accelerometer      | STM | ver: 1 | type: android.sensor.accelerometer(1) | perm: n/a\n\tcontinuous | minRate=5.00Hz\n"
+            + "0x00000003) GP2AP110S Proximity | SHARP | ver: 1 | type: android.sensor.proximity(8) | perm: n/a\n"
+            + "0x5f617273) Screen Orientation Sensor | Samsung Electronics | ver: 3 | type:           (27) | perm: n/a\n"
+            + "0x5f6d7299) Algo Novo | Marca | ver: 1 | type: com.marca.novo(70000) | perm: n/a\n"));
+
+        Assert.Equal("movimento, proximidade, orientação do ecrã, outros do fabricante: 1",
+            Area(r, DeviceArea.Sensors).Readings.Single(x => x.Key == "sensors").Note);
+    }
 }

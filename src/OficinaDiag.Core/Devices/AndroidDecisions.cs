@@ -70,8 +70,11 @@ internal static class AndroidDecisions
     /// Um perfil de trabalho ou de supervisão parental não prova que o
     /// aparelho é de uma empresa, mas também não deixa dizer «sem gestão».
     /// </remarks>
-    internal static Reading Mdm(bool? hasDeviceOwner, bool hasProfileOwner = false) => hasDeviceOwner switch
+    internal static Reading Mdm(bool? hasDeviceOwner, bool hasProfileOwner = false, string? owner = null) => hasDeviceOwner switch
     {
+        // Fomos nós que a pusemos, a pedido: não é uma empresa a mandar no aparelho.
+        true when owner == Install.CorujaInstallPrechecks.CorujaPackage => new Reading("pass", "proteção da Coruja",
+            "a Coruja protege este telemóvel; antes de o vender, tira a proteção no ecrã Família"),
         not true when hasProfileOwner => new Reading("skipped", "perfil gerido, por confirmar",
             "há um perfil de trabalho ou de supervisão, confirma nas Definições se é do dono e se pode ser retirado"),
         true => new Reading("warn", "gestão remota ativa",

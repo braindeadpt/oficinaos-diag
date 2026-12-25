@@ -141,8 +141,8 @@ public partial class MainWindow : Window
         {
             OpenSettingsThen(ShowInstall);
         };
-        InstallScreen.InstallRequested += async (_, voucher) => await OpenCorujaInstallAsync(voucher);
         InitializeAssistant();
+        InitializeAgent();
         FirstRunScreen.Completed += (_, profile) => CompleteFirstRun(profile);
         UpdateHomeFooter();
         _ = VerifyToolsForHomeAsync();
@@ -475,6 +475,8 @@ public partial class MainWindow : Window
     /// <summary>Abre a Bancada Técnica integrada dentro do shell do redesenho.</summary>
     private void ShowWorkbench(bool focusCompare = false)
     {
+        // A bancada mexe no mesmo telemóvel em que o agente está a trabalhar.
+        if (AssistantScreen.AgentActive || _scanReadingActive) return;
         _zoneChecklistOpen = false;
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
@@ -560,8 +562,10 @@ public partial class MainWindow : Window
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "estado";
         RedesignNav.Visibility = Visibility.Visible;
-        HomeScreen.Visibility = Visibility.Collapsed;
-        StateScreen.Visibility = Visibility.Visible;
+        // Com uma leitura a decorrer, o ecrã dela manda: o resultado antigo
+        // com tudo bloqueado parecia um programa encravado.
+        HomeScreen.Visibility = _scanReadingActive ? Visibility.Visible : Visibility.Collapsed;
+        StateScreen.Visibility = _scanReadingActive ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private string ConnectedText()
