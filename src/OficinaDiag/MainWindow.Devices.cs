@@ -105,6 +105,7 @@ public partial class MainWindow : Window
         // nem consentimento sem o técnico ter mexido no cabo.
         var canonico = DeviceIds.Canonical(d.Id) ?? d.Id;
         _autoScanDetachedUtc[canonico] = DateTimeOffset.UtcNow;
+        _readings.Remove(canonico);
         var existing = _devices.FirstOrDefault(x => x.Id == d.Id);
         if (existing is not null) _devices.Remove(existing);
         SyncSelector();
@@ -121,7 +122,7 @@ public partial class MainWindow : Window
         if (_busy) return;
         if (DeviceSelector.SelectedItem is not Devices.DetectedDevice d) return;
         if (_current?.Id == d.Id) return;
-        SelectDevice(d, announce: true);
+        SwitchToDevice(d);
     }
 
     /// <summary>O seletor só aparece quando há mais do que um aparelho.</summary>

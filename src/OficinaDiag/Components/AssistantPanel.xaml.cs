@@ -298,7 +298,9 @@ public partial class AssistantPanel : UserControl
         if (text.Length == 0 || _report is null) { QuestionBox.Focus(); return; }
         QuestionBox.Clear();
         if (TakeAgentMessage(text)) return;
-        Add(new Turn(text, AssistantGuide.Match(text)));
+        var topics = AssistantGuide.MatchAll(text);
+        Add(new Turn(text, topics.Count > 0 ? topics[0] : null));
+        foreach (var other in topics.Skip(1)) Add(new Turn(null, other));
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);

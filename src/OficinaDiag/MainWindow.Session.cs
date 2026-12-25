@@ -88,6 +88,36 @@ public partial class MainWindow
         SessionBar.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>Leituras dos aparelhos ligados, para ir e voltar sem ler tudo outra vez.</summary>
+    private readonly Dictionary<string, DeviceReport> _readings = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A pessoa escolheu outro aparelho: o ecrã passa a ser o dele, com a leitura que já tiver.</summary>
+    private void SwitchToDevice(DetectedDevice device)
+    {
+        if (_busy || _sendBusy || _aiBusy) return;
+        if (!DeviceIds.Same(_reportDeviceId, device.Id))
+        {
+            if (_report is not null && _reportDeviceId is { } open) _readings[DeviceIds.Canonical(open) ?? open] = _report;
+            _report = _readings.GetValueOrDefault(DeviceIds.Canonical(device.Id) ?? device.Id);
+            _reportDeviceId = _report is null ? null : device.Id;
+            _verifyReport = null;
+            _reference = null;
+            _lastAiReport = null;
+            _notice = null;
+            CompareHost.Content = null;
+            ResultsList.ItemsSource = null;
+            CloseTalk();
+            // Sem leitura guardada, escolher o aparelho é pedir que se leia.
+            if (_report is null) _autoScanAttempted.Remove(device.Id);
+        }
+        WorkbenchScreen.Visibility = Visibility.Collapsed;
+        SelectDevice(device, announce: true);
+        SyncSelector();
+        ShowRedesign();
+        RefreshResults();
+        SyncReportButtons();
+    }
+
     private void StartReading()
     {
         if (_current?.State == "ready" && !_busy && ScanButton.IsEnabled)
@@ -149,6 +179,7 @@ public partial class MainWindow
         _sessionAction = null;
         _report = null;
         _reportDeviceId = null;
+        _readings.Clear();
         _lastAiReport = null;
         _notice = null;
         CompareHost.Content = null;
@@ -186,9 +217,7 @@ public partial class MainWindow
             {
                 if (_devices.Contains(device) && LeaveInspection())
                 {
-                    SelectDevice(device, true);
-                    SyncSelector();
-                    ShowRedesign();
+                    SwitchToDevice(device);
                 }
             }, _current?.Id != device.Id);
         }

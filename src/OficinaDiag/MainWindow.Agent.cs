@@ -140,6 +140,12 @@ public partial class MainWindow
         {
             AssistantScreen.AgentSaid(L10n.T("agent.voucher"));
             voucher = (await AssistantScreen.NextMessageAsync(action: false, ct)).Trim();
+            // Uma frase não é um código: não sai do computador.
+            while (!VoucherFormat.IsValidOrEmpty(voucher))
+            {
+                AssistantScreen.AgentSaid(L10n.T("agent.voucher.format"));
+                voucher = (await AssistantScreen.NextMessageAsync(action: false, ct)).Trim();
+            }
         }
 
         var model = string.IsNullOrWhiteSpace(report.Device.Model) ? target.Label : report.Device.Model;

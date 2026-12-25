@@ -56,19 +56,25 @@ public static class AssistantGuide
     private static Regex Rx(string pattern) => new(pattern, RegexOptions.Compiled);
 
     /// <summary>Reconhece a queixa escrita nas quatro línguas. null quando não reconhece.</summary>
-    public static AssistantTopic? Match(string text)
+    public static AssistantTopic? Match(string text) =>
+        MatchAll(text) is [var first, ..] ? first : null;
+
+    /// <summary>Todas as queixas da frase, pela ordem em que foram escritas.</summary>
+    public static IReadOnlyList<AssistantTopic> MatchAll(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (string.IsNullOrWhiteSpace(text)) return [];
         var normal = Normalize(text);
-        var first = Patterns
+        var hits = new List<(AssistantTopic Topic, System.Text.RegularExpressions.Match Hit)>();
+        foreach (var next in Patterns
             .Select(p => (p.Topic, Hit: p.Pattern.Match(normal)))
             .Where(x => x.Hit.Success)
             .OrderBy(x => x.Hit.Index)
-            .ThenByDescending(x => x.Hit.Length)
-            .Select(x => (AssistantTopic?)x.Topic)
-            .FirstOrDefault();
+            .ThenByDescending(x => x.Hit.Length))
+            // «carrega devagar» é uma queixa só, não também «lento».
+            if (hits.TrueForAll(h => next.Hit.Index >= h.Hit.Index + h.Hit.Length)) hits.Add(next);
         // «bateria» sozinha só conta quando nada mais específico apareceu.
-        return first ?? (BareBattery.IsMatch(normal) ? AssistantTopic.BatteryDrain : null);
+        if (hits.Count == 0) return BareBattery.IsMatch(normal) ? [AssistantTopic.BatteryDrain] : [];
+        return [.. hits.Select(h => h.Topic)];
     }
 
     private static string Normalize(string text)

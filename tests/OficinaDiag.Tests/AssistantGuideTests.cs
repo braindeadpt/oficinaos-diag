@@ -44,6 +44,14 @@ public sealed class AssistantGuideTests
     [InlineData("a lente está riscada")]
     public void TextoSemRelacaoNaoETema(string text) => Assert.Null(AssistantGuide.Match(text));
 
+    [Fact]
+    public void DuasQueixasNaMesmaFraseTemAsDuasRespostas()
+    {
+        Assert.Equal([AssistantTopic.Slow, AssistantTopic.BatteryDrain],
+            AssistantGuide.MatchAll("está lento e a bateria acaba depressa"));
+        Assert.Equal([AssistantTopic.Charging], AssistantGuide.MatchAll("o telemóvel carrega devagar"));
+    }
+
     [Theory]
     [InlineData("pt")]
     [InlineData("en")]
