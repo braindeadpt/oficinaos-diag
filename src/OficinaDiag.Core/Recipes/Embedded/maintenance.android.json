@@ -44,7 +44,7 @@
       "action": "android.df-data",
       "params": {},
       "label": "maint.snap.storage",
-      "captures": { "before_df": { "contains": "/data" } },
+      "captures": { "before_df": { "line": 1 } },
       "onFail": "warn",
       "timeoutMs": 15000
     },
@@ -251,7 +251,7 @@
       "action": "android.df-data",
       "params": {},
       "label": "maint.snap.storage",
-      "captures": { "after_df": { "contains": "/data" } },
+      "captures": { "after_df": { "line": 1 } },
       "onFail": "warn",
       "timeoutMs": 15000
     },

@@ -107,4 +107,11 @@ public class MaintenanceDiffTests
         Assert.Single(report.Actions);
         Assert.Contains(report.Deltas, d => d.Key == "storage.free");
     }
+
+    [Theory]
+    [InlineData(583, 580, "neutral")]
+    [InlineData(583, 700, "up-good")]
+    public void MemoriaQueSoOscilouNaoPiorouNemMelhorou(long before, long after, string direction) =>
+        Assert.Equal(direction, MaintenanceDiff.Compute(Snap(mem: before << 20), Snap(mem: after << 20))
+            .Single(r => r.Key == "memory.available").Direction);
 }

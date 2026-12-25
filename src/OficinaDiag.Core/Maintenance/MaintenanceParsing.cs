@@ -30,8 +30,10 @@ public static class MaintenanceParsing
                     CultureInfo.InvariantCulture, out var availKb)) continue;
             if (!long.TryParse(cols[capIndex - 2], NumberStyles.Integer,
                     CultureInfo.InvariantCulture, out var usedKb)) continue;
-            // Só a linha de /data interessa — um df de outro mount não é storage do sistema.
-            if (!line.Contains("/data", StringComparison.Ordinal)) continue;
+            // Só a partição de dados interessa. Com encriptação por ficheiros, o Samsung
+            // responde ao mesmo pedido com /storage/enc_emulated/0.
+            if (!line.Contains("/data", StringComparison.Ordinal)
+                && !line.Contains("/storage/", StringComparison.Ordinal)) continue;
             return (usedKb, availKb);
         }
         return null;
