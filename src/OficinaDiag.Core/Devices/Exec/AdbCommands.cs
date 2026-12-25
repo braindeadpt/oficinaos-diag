@@ -174,6 +174,14 @@ public static class AdbCommands
         Shell("android.read-tombstone-processes", DeviceRisk.Leitura,
             "dumpsys -t 20 dropbox --print SYSTEM_TOMBSTONE 2>/dev/null | grep -oE \">>> [^ ]+ <<<\" | sort | uniq -c");
 
+    /// <summary>
+    /// Hora da última falha nativa e hora do telemóvel. O Android só guarda os últimos
+    /// registos: a contagem não desce quando a causa desaparece, a hora sim.
+    /// </summary>
+    public static DeviceCommand ReadLastTombstoneTime() =>
+        Shell("android.read-last-tombstone-time", DeviceRisk.Leitura,
+            "dumpsys dropbox 2>/dev/null | grep \"SYSTEM_TOMBSTONE \" | tail -n 1 | cut -c1-19; date \"+%Y-%m-%d %H:%M:%S\"");
+
     public static DeviceCommand CountProcesses() =>
         Shell("android.count-processes", DeviceRisk.Leitura,
             "ps -A 2>/dev/null | wc -l");

@@ -4929,7 +4929,7 @@ internal static partial class Program
         r.Set("sensors", "info", "7 detetados");
         r.Set("security.accounts", "skipped", "contas não detetáveis");
         r.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(0, 0, 873),
-            $"falhas repetidas de componentes de sistema, {new CrashSource("nfc", 384, 384).Detail}");
+            $"falhas repetidas de componentes de sistema, {(new CrashSource("nfc", 384, 384) { MinutesSinceLast = 5 }).Detail}");
         return r;
     }
 

@@ -62,6 +62,20 @@ public sealed class ResolutionPlannerTests
         Assert.NotEmpty(step.When);
     }
 
+    [Theory]
+    [InlineData("2026-12-25 04:27:52\n2026-12-25 04:32:45\n", 4)]
+    [InlineData("2026-12-25 04:32:45\n", null)]                      // nenhuma falha guardada
+    [InlineData("2026-12-25 04:32:45\n2026-12-25 04:27:52\n", null)] // relógio acertado para trás
+    [InlineData(null, null)]
+    public void AHoraDaUltimaFalhaSobreviveAoRelatorio(string? output, int? minutes)
+    {
+        Assert.Equal(minutes, CrashSource.MinutesBetween(output));
+        var saved = CrashSource.Parse((new CrashSource("nfc", 384, 384) { MinutesSinceLast = minutes }).Detail);
+        Assert.Equal(minutes, saved!.MinutesSinceLast);
+        Assert.Equal(384, saved.Read);
+        Assert.Equal(minutes is null, saved.LastSeen is null);
+    }
+
     [Fact]
     public void OutraParteQueFalhaApareceSemPassoInventado()
     {

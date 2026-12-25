@@ -124,8 +124,12 @@ public static class DeviceAreasPresenter
         }
 
         if (CrashSource.Of(report) is { } source)
+        {
             ListFor(DeviceArea.Crashes).Add(new AreaReading("logs.crashes.source", Label("logs.crashes.source"),
                 L10n.F("area.value.crashsource", source.Name, source.Count, source.Read), "info"));
+            if (source.LastSeen is { } last)
+                ListFor(DeviceArea.Crashes).Add(new AreaReading("logs.crashes.last", Label("logs.crashes.last"), last, "info"));
+        }
 
         // O scan por USB não corre os testes no ecrã: aparece como por testar.
         if (!report.Results.ContainsKey("test.touch") && !report.Results.ContainsKey("test.screen"))
