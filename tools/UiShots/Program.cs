@@ -421,6 +421,7 @@ internal static partial class Program
                 ("diagnostico-particular", 1280, 800, UserProfile.Particular, null),
                 ("diagnostico-bateria", 1280, 800, UserProfile.Balcao, w => AbrirArea(w, DeviceArea.Battery)),
                 ("diagnostico-temperatura-tecnico", 1440, 860, UserProfile.Tecnico, w => AbrirArea(w, DeviceArea.Thermal)),
+                ("diagnostico-sistema", 1280, 800, UserProfile.Balcao, w => AbrirArea(w, DeviceArea.System)),
                 ("diagnostico-seguranca-min", 700, 480, UserProfile.Tecnico, w => AbrirArea(w, DeviceArea.Security)),
                 ("assistente-resposta", 1440, 860, UserProfile.Balcao, w => Perguntar(w, AssistantTopic.Hot)),
                 ("assistente-aberto-960", 960, 640, UserProfile.Balcao, w => { AbrirAssistente(w); Perguntar(w, AssistantTopic.Slow); }),

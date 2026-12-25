@@ -234,6 +234,21 @@ public sealed class DeviceAreasTests
         Assert.Equal(L10n.F("area.value.endswith", "0007"), readings.Single(x => x.Key == "identity.iccid").Value);
     }
 
+    [Fact]
+    public void QuemEstaAoComputadorVeOIdentificadorInteiro()
+    {
+        var r = Iphone();
+        var readings = Area(r, DeviceArea.System).Readings;
+
+        Assert.Equal(Imei, readings.Single(x => x.Key == "identity.imei").FullIdentifier);
+        Assert.Equal(Serial, readings.Single(x => x.Key == "identity.serial").FullIdentifier);
+        Assert.Equal(Iccid, readings.Single(x => x.Key == "identity.iccid").FullIdentifier);
+        Assert.Null(Area(r, DeviceArea.Storage).Readings.Single(x => x.Key == "storage").FullIdentifier);
+        // Um IMEI que não se leu não é um número a mostrar.
+        r.Set("identity.imei", "unavailable", null);
+        Assert.Null(Area(r, DeviceArea.System).Readings.Single(x => x.Key == "identity.imei").FullIdentifier);
+    }
+
     [Theory]
     [InlineData("device.wifi")]
     [InlineData("device.bluetooth")]

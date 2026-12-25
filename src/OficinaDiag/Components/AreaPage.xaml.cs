@@ -117,8 +117,9 @@ public partial class AreaPage : UserControl
         }
         grid.Children.Add(name);
 
+        var shown = reading.FullIdentifier ?? DeviceValueText.Sentence(reading.Value);
         var value = new StackPanel();
-        value.Children.Add(Text(DeviceValueText.Sentence(reading.Value), 14, "FgBrush", FontWeights.SemiBold));
+        value.Children.Add(Text(shown, 14, "FgBrush", FontWeights.SemiBold));
         if (reading.Note.Length > 0) value.Children.Add(Text(DeviceValueText.Sentence(reading.Note), 13, "BodyDimBrush"));
         Grid.SetColumn(value, 1);
         grid.Children.Add(value);
@@ -138,7 +139,7 @@ public partial class AreaPage : UserControl
             row.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         }
         var word = problem ? L10n.T("status." + reading.Status) + ". " : "";
-        AutomationProperties.SetName(row, $"{reading.Label}: {word}{reading.Value}");
+        AutomationProperties.SetName(row, $"{reading.Label}: {word}{shown}");
         return row;
     }
 
