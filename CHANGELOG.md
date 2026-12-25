@@ -5,6 +5,10 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Oferta de Natal: a análise completa com IA pode ser pedida sem conta e sem código da loja,
+  3 vezes por dia em cada computador, até 16/01/2027 ou até o saldo da oferta acabar. O aviso
+  de privacidade continua a aparecer antes de enviar. Quando a oferta termina, o programa
+  diz isso e volta a pedir o código.
 - Falhas repetidas do sistema: o programa diz que componente falha (NFC, Bluetooth, Wi-Fi,
   câmara, som ou rede móvel) quando a maioria das falhas lidas é dele, e o cartão deixa de se
   chamar «Temperatura». O teste gráfico e a biometria também ficam com o seu nome.

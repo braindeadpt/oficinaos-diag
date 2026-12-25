@@ -71,6 +71,9 @@ public partial class AssistantPanel : UserControl
 
     public void SetAiEnabled(bool enabled) => AiOffer.IsEnabled = enabled;
 
+    /// <summary>Volta a escrever os textos sem mudar a conversa.</summary>
+    public void RefreshTexts() => Render();
+
     public void FocusQuestion() => QuestionBox.Focus();
 
     public void Ask(AssistantTopic topic) => Add(new Turn(null, topic));
@@ -103,8 +106,9 @@ public partial class AssistantPanel : UserControl
         AutomationProperties.SetName(QuestionBox, placeholder);
         AutomationProperties.SetName(this, TitleText.Text);
 
-        OfferTitle.Text = L10n.T("assistant.full.title");
-        OfferText.Text = L10n.T("assistant.full.desc");
+        var christmas = Cloud.ChristmasOffer.Announced;
+        OfferTitle.Text = L10n.T(christmas ? "assistant.full.offer.title" : "assistant.full.title");
+        OfferText.Text = L10n.T(christmas ? "assistant.full.offer.desc" : "assistant.full.desc");
         OfferButton.Content = L10n.T("assistant.full.action");
 
         Conversation.Children.Clear();

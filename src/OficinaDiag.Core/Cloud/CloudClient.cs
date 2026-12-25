@@ -353,30 +353,102 @@ public sealed partial class CloudClient
     public async Task<(bool ok, string reportOrError)> GenerateAiReportAsync(
         string shopToken, DeviceReport report, string lang = "pt", string? purpose = null)
     {
-        if (!IntakeRules.NotesWithinLimit(report.Notes))
-            return (false, L10n.F("err.notes.long", IntakeRules.NotesMaxLength));
+        var reply = await RequestAiReportAsync(shopToken, null, report, lang, purpose);
+        return (reply.Ok, reply.Text);
+    }
+
+    /// <summary>Resposta a um pedido de análise. <c>Code</c> é o código de recusa da Cloud, se houve.</summary>
+    public sealed record AiReply(bool Ok, string Text, string? Code = null);
+
+    public enum AiOfferStatus { Active, Ended, Unreachable }
+
+    /// <summary>Pergunta à Cloud se a oferta de Natal está aberta. Não envia dados nenhuns.</summary>
+    public async Task<AiOfferStatus> GetAiOfferStatusAsync()
+    {
         try
         {
+            using var res = await SendWithRetryAsync(
+                () => new HttpRequestMessage(HttpMethod.Get, new Uri(BaseUri, "reports/diagnostic/offer")),
+                _fastAttempt);
+            var code = (int)res.StatusCode;
+            if (code >= 500 || code is 408 or 429) return AiOfferStatus.Unreachable;
+            if (!res.IsSuccessStatusCode) return AiOfferStatus.Ended;
+            using var doc = JsonDocument.Parse(await ReadBodyAsync(res));
+            return doc.RootElement.GetProperty("active").GetBoolean() ? AiOfferStatus.Active : AiOfferStatus.Ended;
+        }
+        catch (Exception) { return AiOfferStatus.Unreachable; }
+    }
+
+    /// <summary>Análise da oferta de Natal: sem conta nem código, só com o número aleatório da instalação.</summary>
+    public Task<AiReply> GenerateOfferReportAsync(
+        string installId, DeviceReport report, string lang = "pt", string? purpose = null) =>
+        RequestAiReportAsync(null, installId, report, lang, purpose);
+
+    /// <summary>Com token de loja vai pelo módulo Pro; sem ele, pela oferta.</summary>
+    public async Task<AiReply> RequestAiReportAsync(
+        string? shopToken, string? installId, DeviceReport report, string lang, string? purpose)
+    {
+        if (!IntakeRules.NotesWithinLimit(report.Notes))
+            return new(false, L10n.F("err.notes.long", IntakeRules.NotesMaxLength));
+        try
+        {
+            var json = Reports.ReportBuilder.ToCloudJson(report, lang, purpose);
+            if (shopToken is null)
+            {
+                // Depois da redação: ela tomava o número por um identificador e mascarava-o.
+                var payload = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+                payload["installId"] = installId;
+                json = payload.ToJsonString();
+            }
             // Cada chamada gasta uma geração paga: PaidOnce só repete quando o
             // pedido não chegou a sair (DNS/ligação/TLS).
             using var res = await SendWithRetryAsync(() =>
             {
-                var req = new HttpRequestMessage(HttpMethod.Post, new Uri(BaseUri, "reports/diagnostic"))
+                var req = new HttpRequestMessage(HttpMethod.Post,
+                    new Uri(BaseUri, shopToken is null ? "reports/diagnostic/offer" : "reports/diagnostic"))
                 {
-                    Content = new StringContent(Reports.ReportBuilder.ToCloudJson(report, lang, purpose), Encoding.UTF8, "application/json"),
+                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
                 };
-                req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", shopToken);
+                if (shopToken is not null)
+                    req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", shopToken);
                 return req;
             }, _aiAttempt, RetryMode.PaidOnce);
             var body = await ReadBodyAsync(res);
-            if (!res.IsSuccessStatusCode) return (false, $"{(int)res.StatusCode} — {body}");
+            if (!res.IsSuccessStatusCode)
+            {
+                var code = ErrorCode(body);
+                var key = code switch
+                {
+                    "OFFER_ENDED" => "cloud.offer.ended",
+                    "OFFER_DAILY_LIMIT" => "cloud.offer.limit",
+                    "OFFER_CROWDED" => "cloud.offer.crowded",
+                    "AI_BUSY" => "cloud.ai.busy",
+                    _ => null,
+                };
+                return new(false, key is null ? $"{(int)res.StatusCode} — {body}" : L10n.T(key), code);
+            }
             using var doc = JsonDocument.Parse(body);
-            return (true, doc.RootElement.GetProperty("report").GetString() ?? "");
+            return new(true, doc.RootElement.GetProperty("report").GetString() ?? "");
         }
         catch (TaskCanceledException)
         {
-            return (false, L10n.T("cloud.ai.timeout"));
+            return new(false, L10n.T("cloud.ai.timeout"));
         }
-        catch (Exception ex) { return (false, ex.Message); }
+        catch (Exception ex) { return new(false, ex.Message); }
+    }
+
+    /// <summary>Código em <c>{"error":{"code":"…"}}</c>; null quando a resposta não tem essa forma.</summary>
+    private static string? ErrorCode(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.Object
+                && error.TryGetProperty("code", out var code)
+                && code.ValueKind == JsonValueKind.String ? code.GetString() : null;
+        }
+        catch (JsonException) { return null; }
     }
 }
