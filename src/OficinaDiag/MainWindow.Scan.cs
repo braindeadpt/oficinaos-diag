@@ -232,8 +232,8 @@ public partial class MainWindow : Window
                 else
                     Log(L10n.T("scan.manual.discard"));
             }
-            // Por último: só completa o que ainda falta.
-            if (SavedReading(scannedId) is { } earlier) fresh.PreserveManualFrom(earlier);
+            // Veio de outro aparelho aberto: completa com o que este já tinha.
+            if (!DeviceIds.Same(_reportDeviceId, scannedId) && SavedReading(scannedId) is { } earlier) fresh.PreserveManualFrom(earlier);
             ct.ThrowIfCancellationRequested();
             CloseCustomerView();
             StopPhoneTest();
