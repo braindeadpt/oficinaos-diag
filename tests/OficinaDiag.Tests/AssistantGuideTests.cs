@@ -56,7 +56,9 @@ public sealed class AssistantGuideTests
     [Theory]
     [InlineData("o telemóvel carrega devagar")]
     [InlineData("carregamento lento")]
+    [InlineData("carrega bastante devagar")]
     [InlineData("charging is slow")]
+    [InlineData("slow charging")]
     [InlineData("la recharge est lente")]
     public void CarregarDevagarEUmaQueixaSo(string text) =>
         Assert.Equal([AssistantTopic.Charging], AssistantGuide.MatchAll(text));

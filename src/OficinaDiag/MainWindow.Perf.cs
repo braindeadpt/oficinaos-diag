@@ -39,6 +39,7 @@ public partial class MainWindow : Window
 
         StopPhoneTest();
         await _tunnel.ClearAsync(); // túnel da sessão anterior não fica pendurado
+        if (await CorujaBlocksPagesAsync(d) || _busy || HasInteractive) return;
         if (_current is null || !DeviceIds.Same(_current.Id, d.Id) || _current.State != "ready")
             return;
         var server = _testServer = new TestServer(

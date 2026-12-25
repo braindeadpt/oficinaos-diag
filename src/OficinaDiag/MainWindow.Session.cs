@@ -55,8 +55,9 @@ public partial class MainWindow
         }
         if (_current is not null && _report is not null && !MatchesReport)
         {
-            if (_reportDeviceId is not null && _current is { } plugged && SavedReading(plugged.Id) is not null)
-                Show(L10n.F("ux.other", plugged.Label), L10n.T("ux.reading.open"), () => SwitchToDevice(plugged));
+            if (_reportDeviceId is not null && _current is { } plugged && CurrentReading(plugged.Id) is not null)
+                Show(L10n.F("ux.other", plugged.Label), L10n.T("ux.reading.open"),
+                    () => { if (LeaveInspection()) SwitchToDevice(plugged); });
             else
                 Show(L10n.F("ux.other", _current.Label), L10n.T("btn.scan"), StartReading);
             return;
@@ -93,6 +94,7 @@ public partial class MainWindow
 
     /// <summary>Leituras dos aparelhos ligados, para ir e voltar sem ler tudo outra vez.</summary>
     private readonly Dictionary<string, DeviceReport> _readings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _outdatedReadings = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A pessoa escolheu outro aparelho: o ecrã passa a ser o dele, com a leitura que já tiver.</summary>
     private void SwitchToDevice(DetectedDevice device)
@@ -104,7 +106,7 @@ public partial class MainWindow
         if (!loose && !DeviceIds.Same(_reportDeviceId, device.Id))
         {
             KeepReading();
-            _report = SavedReading(device.Id);
+            _report = CurrentReading(device.Id);
             _reportDeviceId = _report is null ? null : device.Id;
             _verifyReport = null;
             _reference = null;
@@ -134,9 +136,16 @@ public partial class MainWindow
 
     private DeviceReport? SavedReading(string id) => _readings.GetValueOrDefault(DeviceIds.Canonical(id) ?? id);
 
+    /// <summary>Só a que ainda vale: quem saiu do cabo e voltou lê-se de novo, e guarda-se o que foi escrito à mão.</summary>
+    private DeviceReport? CurrentReading(string id) =>
+        _outdatedReadings.Contains(DeviceIds.Canonical(id) ?? id) ? null : SavedReading(id);
+
     private void KeepReading()
     {
-        if (_report is not null && _reportDeviceId is { } id) _readings[DeviceIds.Canonical(id) ?? id] = _report;
+        if (_report is null || _reportDeviceId is not { } id) return;
+        var key = DeviceIds.Canonical(id) ?? id;
+        _readings[key] = _report;
+        _outdatedReadings.Remove(key);
     }
 
     private void StartReading()
@@ -240,7 +249,8 @@ public partial class MainWindow
                 {
                     SwitchToDevice(device);
                 }
-            }, _current?.Id != device.Id || (_report is not null && !MatchesReport));
+            }, _current?.Id != device.Id
+                || (!MatchesReport && (_report is not null || CurrentReading(device.Id) is not null)));
         }
         if (_devices.Count > 0) menu.Items.Add(new Separator());
         Add(L10n.T(_report is null || !MatchesReport ? "btn.scan" : "ux.rescan"),

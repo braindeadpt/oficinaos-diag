@@ -247,6 +247,7 @@ public partial class MainWindow : Window
             }
             _verifyReport = null;
             KeepReading();
+            _readings.Remove(DeviceIds.Canonical(scannedId) ?? scannedId); // a que fica aberta é a nova
             _report = fresh;
             _reportDeviceId = scannedId;
             // O parecer de IA era do relatório anterior — só se invalida

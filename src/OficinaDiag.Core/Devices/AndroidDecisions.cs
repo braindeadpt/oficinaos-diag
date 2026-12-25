@@ -65,12 +65,12 @@ internal static class AndroidDecisions
     /// <summary>Valor de security.mdm quando quem manda no telemóvel é a Coruja.</summary>
     internal const string CorujaOwner = "proteção da Coruja";
 
+    internal const string ManagedProfile = "perfil gerido, por confirmar";
+
     /// <summary>
     /// MDM a partir do `dumpsys device_policy`. `security.mdm` está nos
     /// HardLocks do Grader: qualquer falso positivo capa o grau em D.
     /// </summary>
-    internal const string ManagedProfile = "perfil gerido, por confirmar";
-
     /// <remarks>
     /// Um perfil de trabalho ou de supervisão parental não prova que o
     /// aparelho é de uma empresa, mas também não deixa dizer «sem gestão».

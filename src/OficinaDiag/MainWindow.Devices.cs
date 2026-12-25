@@ -76,7 +76,7 @@ public partial class MainWindow : Window
                 _autoScanAttempted.Remove(canonicoAttach);
                 _autoScanAttempted.Remove(canonicoAttach + "!");
                 // Voltou depois de sair mesmo: a leitura antiga já pode não valer.
-                _readings.Remove(canonicoAttach);
+                _outdatedReadings.Add(canonicoAttach);
             }
         }
         var existing = _devices.FirstOrDefault(x => x.Id == d.Id);
