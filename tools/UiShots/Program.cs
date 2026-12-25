@@ -490,6 +490,21 @@ internal static partial class Program
                 Path.Combine(destino, $"resolver-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal,
                 ajustar: w => MostrarRedesign(w, "ShowResolver", $"resolver-{tema}-min"));
+            // Uma peça do sistema que falha sem parar, e um telemóvel sem nada a resolver.
+            var semProblemas = RelatorioComFalhas();
+            semProblemas.Remove("logs.crashes");
+            semProblemas.Remove("battery.cycles");
+            foreach (var (nome, origem) in new[] { ("resolver-nfc", RelatorioComFalhas()), ("resolver-limpo", semProblemas) })
+            {
+                Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), origem),
+                    Path.Combine(destino, $"{nome}-{tema}.png"), 1280, 800,
+                    areaEcra: areaPrincipal,
+                    ajustar: w => MostrarRedesign(w, "ShowResolver", $"{nome}-{tema}"));
+                Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), origem),
+                    Path.Combine(destino, $"{nome}-{tema}-min.png"), 700, 480,
+                    areaEcra: areaPrincipal,
+                    ajustar: w => MostrarRedesign(w, "ShowResolver", $"{nome}-{tema}-min"));
+            }
             Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
                 Path.Combine(destino, $"checklist-zonas-{tema}-min.png"), 700, 480,
                 areaEcra: areaPrincipal,

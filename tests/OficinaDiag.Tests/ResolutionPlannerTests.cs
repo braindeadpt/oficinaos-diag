@@ -39,6 +39,61 @@ public sealed class ResolutionPlannerTests
         Assert.Equal(ResolutionPlanner.EmptyStateCopy(false), ResolutionPlanner.EmptyStateCopy(false, hasProblems: true));
     }
 
+    private static DeviceReport ComFalhasDe(string id)
+    {
+        var report = new DeviceReport { Platform = "android" };
+        report.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(0, 0, 873),
+            new CrashSource(id, 384, 384).Detail);
+        return report;
+    }
+
+    [Fact]
+    public void NfcQueFalhaSemPararTemUmPassoQueSeDesfaz()
+    {
+        var plan = ResolutionPlanner.Build(ComFalhasDe("nfc"));
+
+        var finding = Assert.Single(plan.Software);
+        Assert.Contains("NFC", finding.Title);
+        Assert.Equal(ResolverAction.DisableNfc, Assert.Single(finding.Actions).Action);
+        Assert.Equal(true, ResolutionPlanner.RecipeInputs([ResolverAction.DisableNfc])["nfcoff"]);
+        Assert.Equal(false, ResolutionPlanner.RecipeInputs([ResolverAction.TrimCaches])["nfcoff"]);
+        var step = Assert.Single(Recipes.EmbeddedRecipes.LoadMaintenance().Steps, s => s.Action == "android.set-nfc");
+        Assert.NotNull(step.Undo);
+        Assert.NotEmpty(step.When);
+    }
+
+    [Fact]
+    public void OutraParteQueFalhaApareceSemPassoInventado()
+    {
+        var finding = Assert.Single(ResolutionPlanner.Build(ComFalhasDe("camera")).Software);
+
+        Assert.Empty(finding.Actions);
+        Assert.NotEqual(finding.SummaryKey, L10n.T(finding.SummaryKey));
+    }
+
+    [Fact]
+    public void SemProblemasMostraOQueVerificouEAManutencaoPossivel()
+    {
+        var report = new DeviceReport { Platform = "android" };
+        report.Set("storage", "info", "38% usado");
+        report.Set("battery.health", "unavailable", null);
+
+        var plan = ResolutionPlanner.Build(report);
+
+        Assert.False(plan.HasSteps);
+        Assert.Equal("pass", plan.Checks.Single(c => c.TitleKey == "resolver.check.storage").Status);
+        Assert.Equal("skipped", plan.Checks.Single(c => c.TitleKey == "resolver.check.battery").Status);
+        Assert.Equal("skipped", plan.Checks.Single(c => c.TitleKey == "resolver.check.crashes").Status);
+        Assert.Equal([ResolverAction.TrimCaches, ResolverAction.CloseBackgroundApps],
+            plan.Maintenance.Select(a => a.Action));
+        foreach (var check in plan.Checks)
+        {
+            Assert.NotEqual(check.TitleKey, L10n.T(check.TitleKey));
+            Assert.NotEqual("resolver.check.status." + check.Status, L10n.T("resolver.check.status." + check.Status));
+        }
+        Assert.Empty(ResolutionPlanner.Build(new DeviceReport { Platform = "ios" }).Maintenance);
+    }
+
     [Fact]
     public void SemEvidenciaNaoInventaPassos()
     {

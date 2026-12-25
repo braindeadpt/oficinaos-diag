@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using OficinaDiag.Components;
 using OficinaDiag.Presentation;
 using OficinaDiag.Devices;
 
@@ -99,7 +100,7 @@ public sealed partial class ResolverView : UserControl
         ActionCards.Children.Clear();
         _actions.Clear();
         var hasFindings = _plan.HasSteps;
-        TitleText.Text = hasFindings && _plan.Software.Count > 0
+        TitleText.Text = _plan.Software.Any(f => f.Actions.Count > 0)
             ? L10n.T("resolver.title")
             : L10n.T("resolver.title.none");
         DescText.Text = L10n.T("resolver.desc");
@@ -131,12 +132,14 @@ public sealed partial class ResolverView : UserControl
                 });
                 foreach (var group in actions)
                 {
-                    var names = string.Join(", ", group.Findings.Select(x => L10n.T(x.TitleKey)).Distinct());
+                    var names = string.Join(", ", group.Findings.Select(x => x.Title).Distinct());
                     panel.Children.Add(ActionLine(group.Action, names));
                 }
                 ActionCards.Children.Add(card);
             }
         }
+        if (_hasScan && _plan.Checks.Count > 0) FindingsPanel.Children.Add(ChecksCard());
+        if (_hasScan && _plan.Maintenance.Count > 0) ActionCards.Children.Add(MaintenanceCard());
 
         Grid.SetColumnSpan(FindingsPanel, ResolutionColumns.ActualWidth < 790 || ActionCards.Children.Count == 0 ? 3 : 1);
         LockedCard.Visibility = !_technician && _plan.HasTechnicianOnlySuggestion
@@ -166,11 +169,60 @@ public sealed partial class ResolverView : UserControl
         return card;
     }
 
+    private Border ChecksCard()
+    {
+        var card = Card();
+        var panel = (StackPanel)card.Child;
+        panel.Children.Add(new TextBlock
+        {
+            Text = L10n.T("resolver.checks.title"),
+            Style = (Style)FindResource("DiagSectionTitle"),
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+        foreach (var check in _plan.Checks)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            row.Children.Add(new StatusGlyph { Status = check.Status, Margin = new Thickness(0, 0, 10, 0) });
+            var word = new TextBlock
+            {
+                Text = L10n.T("resolver.check.status." + check.Status),
+                FontSize = 13.5,
+                Margin = new Thickness(12, 0, 0, 0),
+                Foreground = (Brush)FindResource("DimBrush"),
+            };
+            DockPanel.SetDock(word, Dock.Right);
+            row.Children.Add(word);
+            row.Children.Add(new TextBlock
+            {
+                Text = L10n.T(check.TitleKey),
+                FontSize = 14,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)FindResource("FgBrush"),
+            });
+            panel.Children.Add(row);
+        }
+        return card;
+    }
+
+    private Border MaintenanceCard()
+    {
+        var card = Card();
+        var panel = (StackPanel)card.Child;
+        panel.Children.Add(new TextBlock
+        {
+            Text = L10n.T("resolver.maintenance.title"),
+            Style = (Style)FindResource("DiagSectionTitle"),
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+        foreach (var action in _plan.Maintenance) panel.Children.Add(ActionLine(action, null));
+        return card;
+    }
+
     private Border SoftwareCard(ResolverFinding finding)
     {
         var card = Card();
         var panel = (StackPanel)card.Child;
-        panel.Children.Add(HeaderLine(finding.TitleKey, MarkerNumber(finding.Key)));
+        panel.Children.Add(HeaderLine(finding.Title, MarkerNumber(finding.Key)));
         panel.Children.Add(new TextBlock
         {
             Text = L10n.T(finding.SummaryKey),
@@ -187,7 +239,7 @@ public sealed partial class ResolverView : UserControl
     {
         var card = Card();
         var panel = (StackPanel)card.Child;
-        panel.Children.Add(HeaderLine(finding.TitleKey, MarkerNumber(finding.Key)));
+        panel.Children.Add(HeaderLine(L10n.T(finding.TitleKey), MarkerNumber(finding.Key)));
         panel.Children.Add(new TextBlock
         {
             Text = L10n.T(finding.SummaryKey),
@@ -234,7 +286,7 @@ public sealed partial class ResolverView : UserControl
         return titleKey.Length == 0 ? null : _state?.Markers.FirstOrDefault(m => m.Label == L10n.T(titleKey))?.Number;
     }
 
-    private Grid HeaderLine(string titleKey, int? number)
+    private Grid HeaderLine(string heading, int? number)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -260,7 +312,7 @@ public sealed partial class ResolverView : UserControl
         grid.Children.Add(badge);
         var title = new TextBlock
         {
-            Text = L10n.T(titleKey),
+            Text = heading,
             Style = (Style)FindResource("DiagSectionTitle"),
             Margin = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
@@ -270,7 +322,8 @@ public sealed partial class ResolverView : UserControl
         return grid;
     }
 
-    private Border ActionLine(ResolverActionPlan action, string findings)
+    /// <param name="findings">Problemas em que ajuda. null na manutenção livre, que nunca vem escolhida.</param>
+    private Border ActionLine(ResolverActionPlan action, string? findings)
     {
         var border = new Border
         {
@@ -284,7 +337,7 @@ public sealed partial class ResolverView : UserControl
 
         var box = new CheckBox
         {
-            IsChecked = _selection.GetValueOrDefault(action.Action, !action.TechnicianOnly),
+            IsChecked = _selection.GetValueOrDefault(action.Action, findings is not null && !action.TechnicianOnly),
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 0, 0, 2),
         };
@@ -299,7 +352,8 @@ public sealed partial class ResolverView : UserControl
         });
         text.Children.Add(new TextBlock
         {
-            Text = L10n.T(action.SummaryKey) + Environment.NewLine + L10n.F("resolver.action.for", findings),
+            Text = L10n.T(action.SummaryKey)
+                + (findings is null ? "" : Environment.NewLine + L10n.F("resolver.action.for", findings)),
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),

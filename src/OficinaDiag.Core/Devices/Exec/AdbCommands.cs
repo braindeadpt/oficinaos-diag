@@ -537,6 +537,11 @@ public static class AdbCommands
             ShellTokens("svc", "power", "stayon", enabled ? "true" : "false"),
             Audit(("enabled", enabled ? "true" : "false")));
 
+    public static DeviceCommand SetNfc(bool enabled) =>
+        Cmd("android.set-nfc", DeviceRisk.Reversivel,
+            ShellTokens("svc", "nfc", enabled ? "enable" : "disable"),
+            Audit(("enabled", enabled ? "true" : "false")));
+
     public static DeviceCommand KillBackgroundApps() =>
         Shell("android.kill-background-apps", DeviceRisk.Reversivel, "am kill-all");
 

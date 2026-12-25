@@ -371,6 +371,8 @@ public sealed class RecipeActionRegistry
             v => AdbCommands.KeyEvent(RecipeActionDefinition.String(v, "keyEvent"))));
         Add(Sync("android.stay-awake", DeviceRisk.Reversivel, [P("enabled", RecipeParamType.Boolean)],
             v => AdbCommands.SetStayAwake(RecipeActionDefinition.Bool(v, "enabled", false))));
+        Add(Sync("android.set-nfc", DeviceRisk.Reversivel, [P("enabled", RecipeParamType.Boolean)],
+            v => AdbCommands.SetNfc(RecipeActionDefinition.Bool(v, "enabled", false))));
         Add(Sync("android.kill-background-apps", DeviceRisk.Reversivel, [], _ => AdbCommands.KillBackgroundApps()));
         Add(Sync("android.open-battery-optimization", DeviceRisk.Reversivel, [], _ => AdbCommands.OpenBatteryOptimizationSettings()));
         Add(Sync("android.open-url", DeviceRisk.Reversivel, [P("url", RecipeParamType.Url)],

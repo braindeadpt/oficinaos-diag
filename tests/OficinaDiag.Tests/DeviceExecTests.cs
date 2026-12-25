@@ -121,6 +121,8 @@ public sealed class DeviceExecTests
         // Comandos compostos existentes na app — ficam tipados porque já eram comportamento visível.
         yield return Case(AdbCommands.KeyEvent("KEYCODE_WAKEUP"), Targeted("shell", "input", "keyevent", "KEYCODE_WAKEUP"));
         yield return Case(AdbCommands.SetStayAwake(true), Targeted("shell", "svc", "power", "stayon", "true"));
+        yield return Case(AdbCommands.SetNfc(false), Targeted("shell", "svc", "nfc", "disable"));
+        yield return Case(AdbCommands.SetNfc(true), Targeted("shell", "svc", "nfc", "enable"));
         yield return Case(AdbCommands.KillBackgroundApps(), Targeted("shell", "am kill-all"));
         yield return Case(AdbCommands.OpenBatteryOptimizationSettings(),
             Targeted("shell", "am", "start", "-a", "android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS"));

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "maintenance.android",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "product": null,
   "platforms": ["android"],
   "profiles": [],
@@ -13,6 +13,7 @@
     { "id": "animoff", "type": "boolean", "required": false, "default": "false", "label": "maint.act.animoff" },
     { "id": "animrestore", "type": "boolean", "required": false, "default": "false", "label": "maint.act.animrestore" },
     { "id": "batteryopt", "type": "boolean", "required": false, "default": "false", "label": "maint.act.batteryopt" },
+    { "id": "nfcoff", "type": "boolean", "required": false, "default": "false", "label": "maint.act.nfcoff" },
     {
       "id": "saver",
       "type": "choice",
@@ -234,6 +235,15 @@
       "params": {},
       "label": "maint.act.batteryopt",
       "when": { "input": "batteryopt", "equals": "true" },
+      "onFail": "warn",
+      "timeoutMs": 15000
+    },
+    {
+      "action": "android.set-nfc",
+      "params": { "enabled": false },
+      "label": "maint.act.nfcoff",
+      "when": { "input": "nfcoff", "equals": "true" },
+      "undo": { "action": "android.set-nfc", "params": { "enabled": true } },
       "onFail": "warn",
       "timeoutMs": 15000
     },
