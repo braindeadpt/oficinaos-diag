@@ -45,7 +45,15 @@ public sealed class AreaChartView : StackPanel
         var value = Text(main.Value, "FgBrush", new Thickness(8, 0, 0, 0), true);
         DockPanel.SetDock(value, Dock.Right);
         caption.Children.Add(value);
-        caption.Children.Add(Text(title, "FgBrush", default, true));
+        // Um nome comprido encolhe em vez de se partir a meio da palavra.
+        var name = Text(title, "FgBrush", default, true);
+        name.TextWrapping = TextWrapping.NoWrap;
+        caption.Children.Add(new Viewbox
+        {
+            Child = name,
+            StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        });
         Children.Insert(0, caption);
         AutomationProperties.SetName(this, string.Join(", ", chart.Parts.Select(p => $"{p.Label}: {p.Value}")));
     }

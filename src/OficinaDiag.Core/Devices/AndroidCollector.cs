@@ -1238,7 +1238,11 @@ public sealed class AndroidCollector
     /// </summary>
     private async Task RemoveNewPhoneBugreportsAsync(string serial, HashSet<string> before)
     {
-        if (await PhoneBugreportsAsync(serial) is not { } after) return;
+        if (await PhoneBugreportsAsync(serial) is not { } after)
+        {
+            OficinaDiag.Log.AppLog.Write("leitura: não se confirmou se ficou um relatório de falhas no telemóvel");
+            return;
+        }
         foreach (var name in after.Except(before).Where(n => n != "dumpstate-stats.txt"))
         {
             var removed = false;
