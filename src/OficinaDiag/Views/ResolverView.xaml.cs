@@ -341,6 +341,7 @@ public sealed partial class ResolverView : UserControl
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 0, 0, 2),
         };
+        AutomationProperties.SetName(box, L10n.T(action.TitleKey));
         var text = new StackPanel();
         text.Children.Add(new TextBlock
         {
