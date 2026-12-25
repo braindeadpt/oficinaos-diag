@@ -40,6 +40,14 @@ public sealed class DeviceDetector : IDisposable
     private long _serviceModesFailedAt = -1;   // TickCount64 do último registo; -1 = sem falha
     private long _serverRecoveryAt = -1;       // TickCount64 da última recuperação tentada
     private int _polling;
+    private int _adbFailedRounds;              // rondas seguidas em que o adb não respondeu como deve ser
+
+    /// <summary>
+    /// Rondas falhadas seguidas em que se mantêm os Androids já vistos. Não ler
+    /// a lista não é o mesmo que a lista vir vazia: tratar uma falha solta como
+    /// cabo desligado cancelava leituras de minutos com o telemóvel ligado.
+    /// </summary>
+    internal const int MaxAdbFailedRounds = 3;
 
     /// <summary>
     /// Uma tentativa por janela de 30 s — suficiente para sarar sem martelar
@@ -188,12 +196,14 @@ public sealed class DeviceDetector : IDisposable
         var found = new List<DetectedDevice>();
         if (!AdbAvailable) return found;
 
+        var read = false;
         try
         {
             var result = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
                 .GetAwaiter().GetResult();
             if (result.StandardOutput is not null)
                 found.AddRange(ParseAdbDevices(result.StandardOutput));
+            read = result.ExitOk;
 
             // Servidor enfiado: com o cabo ligado e o Windows a ver as
             // interfaces, o adb devolve vazio e o operador julga o telemóvel
@@ -210,13 +220,19 @@ public sealed class DeviceDetector : IDisposable
                     .GetAwaiter().GetResult();
                 if (retry.StandardOutput is not null)
                     found.AddRange(ParseAdbDevices(retry.StandardOutput));
+                read = retry.ExitOk;
             }
+
+            if (!read && _adbFailedRounds == 0)
+                AppLog.Write($"DeviceDetector: adb devices falhou (arrancou={result.Started}, "
+                    + $"tempo={result.TimedOut}, saída={result.ExitCode?.ToString() ?? "nenhuma"})");
 
             // `fastboot devices` custa um processo: só vale a pena
             // quando nenhum Android chegou a `ready` (bootloader/recovery).
             if (!found.Any(d => d.State == "ready")) found.AddRange(FastbootDevices());
         }
         catch { /* adb falhou — ignora nesta ronda */ }
+        _adbFailedRounds = read ? 0 : _adbFailedRounds + 1;
         return found;
     }
 
@@ -341,13 +357,21 @@ public sealed class DeviceDetector : IDisposable
     {
         var now = DedupeById(_current());
         List<DetectedDevice>? attached = null, detached = null;
+        // Um Android visto por outra via (modo Download, fastboot) prova que
+        // saiu do estado anterior: aí a falha do adb já não segura nada.
+        var keepAndroids = _adbFailedRounds is > 0 and <= MaxAdbFailedRounds
+            && !now.Values.Any(d => d.Kind == DeviceKind.Android);
         lock (_seen)
         {
             foreach (var (id, d) in now)
                 if (_seen.Remove(id)) _seen[id] = d;   // refresca label (unauthorized→device)
                 else { _seen[id] = d; (attached ??= new()).Add(d); }
             foreach (var (id, d) in _seen.ToArray())
-                if (!now.ContainsKey(id)) { _seen.Remove(id); (detached ??= new()).Add(d); }
+                if (!now.ContainsKey(id) && !(keepAndroids && d.Kind == DeviceKind.Android))
+                {
+                    _seen.Remove(id);
+                    (detached ??= new()).Add(d);
+                }
         }
         // Eventos FORA do lock: os handlers fazem Dispatcher.Invoke síncrono —
         // invocá-los com _seen tomado era um deadlock latente contra qualquer

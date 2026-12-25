@@ -163,4 +163,75 @@ public sealed class AdbServerRecoveryTests
         }
         finally { dir.Delete(true); }
     }
+
+    private static readonly ToolProcessResult Ligado =
+        new("List of devices attached\nR58MTEST\tdevice\n", "", 0, false, false, true);
+    private static readonly ToolProcessResult ListaVazia =
+        new("List of devices attached\n", "", 0, false, false, true);
+
+    /// <summary>Uma ronda por resposta do adb; devolve os ids anunciados como desligados em cada uma.</summary>
+    private static List<string[]> Rondas(params ToolProcessResult[] respostas)
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-rondas-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var atual = respostas[0];
+            var exec = new DeviceExec(adb, null, (_, _, _, _, _) => atual);
+            using var det = new DeviceDetector(adb, exec, foreignAdbRunning: () => true);
+            var desligados = new List<string>();
+            det.Detached += d => desligados.Add(d.Id);
+            var porRonda = new List<string[]>();
+            foreach (var resposta in respostas)
+            {
+                atual = resposta;
+                desligados.Clear();
+                det.Poll();
+                porRonda.Add(desligados.ToArray());
+            }
+            return porRonda;
+        }
+        finally { dir.Delete(true); }
+    }
+
+    public static TheoryData<string> Falhas => new() { "tempo", "nao-arrancou", "saida-com-erro" };
+
+    private static ToolProcessResult Falha(string tipo) => tipo switch
+    {
+        "tempo" => new(null, "", null, true, false, true),
+        "nao-arrancou" => new(null, "", null, false, false, false),
+        _ => new("", "error: sintoma desconhecido", 1, false, false, true),
+    };
+
+    [Theory]
+    [MemberData(nameof(Falhas))]
+    public void RondaFalhada_NaoAnunciaOTelemovelComoDesligado(string tipo)
+    {
+        // No A10 real, uma ronda falhada ao fim de dois minutos cancelava a leitura inteira.
+        Assert.All(Rondas(Ligado, Falha(tipo), Ligado), Assert.Empty);
+    }
+
+    [Fact]
+    public void ListaVaziaLidaBem_AnunciaLogoODesligar()
+    {
+        Assert.Equal(["R58MTEST"], Rondas(Ligado, ListaVazia)[1]);
+    }
+
+    [Fact]
+    public void AdbQueNaoVolta_AcabaPorAnunciarODesligar()
+    {
+        var falha = Falha("tempo");
+        var rondas = Rondas(Ligado, falha, falha, falha, falha);
+
+        Assert.All(rondas.Take(1 + DeviceDetector.MaxAdbFailedRounds), Assert.Empty);
+        Assert.Equal(["R58MTEST"], rondas[^1]);
+    }
+
+    [Fact]
+    public void RondaBoaNoMeio_RecomecaAContagemDasFalhas()
+    {
+        var f = Falha("tempo");
+        Assert.All(Rondas(Ligado, f, f, f, Ligado, f, f, f, Ligado), Assert.Empty);
+    }
 }
