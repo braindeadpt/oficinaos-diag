@@ -172,17 +172,10 @@ public sealed class AdbServerRecoveryTests
     /// <summary>Uma ronda por resposta do adb; devolve os ids anunciados como desligados em cada uma.</summary>
     private static List<string[]> Rondas(params ToolProcessResult[] respostas)
     {
-        var dir = Directory.CreateTempSubdirectory("oficinadiag-rondas-");
-        var adb = Path.Combine(dir.FullName, "adb.exe");
-        File.WriteAllText(adb, "fake");
-        try
+        var atual = respostas[0];
+        var porRonda = new List<string[]>();
+        ComDetetor(_ => atual, adbAlheio: true, (det, _, desligados) =>
         {
-            var atual = respostas[0];
-            var exec = new DeviceExec(adb, null, (_, _, _, _, _) => atual);
-            using var det = new DeviceDetector(adb, exec, foreignAdbRunning: () => true);
-            var desligados = new List<string>();
-            det.Detached += d => desligados.Add(d.Id);
-            var porRonda = new List<string[]>();
             foreach (var resposta in respostas)
             {
                 atual = resposta;
@@ -190,9 +183,8 @@ public sealed class AdbServerRecoveryTests
                 det.Poll();
                 porRonda.Add(desligados.ToArray());
             }
-            return porRonda;
-        }
-        finally { dir.Delete(true); }
+        });
+        return porRonda;
     }
 
     public static TheoryData<string> Falhas => new() { "tempo", "nao-arrancou", "saida-com-erro" };
@@ -226,6 +218,88 @@ public sealed class AdbServerRecoveryTests
 
         Assert.All(rondas.Take(1 + DeviceDetector.MaxAdbFailedRounds), Assert.Empty);
         Assert.Equal(["R58MTEST"], rondas[^1]);
+    }
+
+    [Fact]
+    public void AtrasoSolto_NaoReiniciaOServidor_ESegundoSeguidoReinicia()
+    {
+        // Sem outro adb a correr o programa pode reiniciar o servidor, e isso
+        // corta a leitura em curso: um atraso só não chega para o fazer.
+        var atual = Ligado;
+        var reinicios = 0;
+        ComDetetor(args =>
+        {
+            if (!args.Contains("kill-server")) return atual;
+            reinicios++;
+            atual = ListaVazia;   // o servidor renasce antes de ver o telemóvel
+            return new ToolProcessResult("", "", 0, false, false, true);
+        }, adbAlheio: false, (det, _, desligados) =>
+        {
+            det.Poll();
+            atual = Falha("tempo");
+            det.Poll();
+            Assert.Equal(0, reinicios);
+            det.Poll();
+            Assert.Equal(1, reinicios);
+            Assert.Empty(desligados);
+            atual = Ligado;
+            det.Poll();
+            Assert.Empty(desligados);
+        });
+    }
+
+    [Fact]
+    public void AdbQueDesapareceDepoisDeFalhar_NaoDeixaTelemovelFantasma()
+    {
+        var atual = Ligado;
+        ComDetetor(_ => atual, adbAlheio: true, (det, adb, desligados) =>
+        {
+            det.Poll();
+            atual = Falha("nao-arrancou");
+            det.Poll();
+            File.Delete(adb);
+            for (var i = 0; i < DeviceDetector.MaxAdbFailedRounds; i++) det.Poll();
+            Assert.Equal(["R58MTEST"], desligados);
+        });
+    }
+
+    [Theory]
+    [InlineData("OUTRO123", false)]
+    [InlineData("R58MTEST", true)]
+    public void FastbootNumaRondaFalhada_SoLibertaOMesmoTelemovel(string emFastboot, bool liberta)
+    {
+        var falhou = false;
+        ComDetetor((exe, _) => exe.Contains("fastboot")
+            ? new ToolProcessResult($"{emFastboot}\tfastboot\n", "", 0, false, false, true)
+            : falhou ? Falha("tempo") : Ligado, adbAlheio: true, (det, adb, desligados) =>
+        {
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(adb)!, "fastboot.exe"), "fake");
+            det.Poll();
+            falhou = true;
+            det.Poll();
+            Assert.Equal(liberta, desligados.Contains("R58MTEST"));
+        });
+    }
+
+    private static void ComDetetor(Func<IReadOnlyList<string>, ToolProcessResult> adbResponde, bool adbAlheio,
+        Action<DeviceDetector, string, List<string>> corpo) =>
+        ComDetetor((_, args) => adbResponde(args), adbAlheio, corpo);
+
+    private static void ComDetetor(Func<string, IReadOnlyList<string>, ToolProcessResult> responde, bool adbAlheio,
+        Action<DeviceDetector, string, List<string>> corpo)
+    {
+        var dir = Directory.CreateTempSubdirectory("oficinadiag-rondas-");
+        var adb = Path.Combine(dir.FullName, "adb.exe");
+        File.WriteAllText(adb, "fake");
+        try
+        {
+            var exec = new DeviceExec(adb, null, (exe, args, _, _, _) => responde(Path.GetFileName(exe), args));
+            using var det = new DeviceDetector(adb, exec, foreignAdbRunning: () => adbAlheio);
+            var desligados = new List<string>();
+            det.Detached += d => desligados.Add(d.Id);
+            corpo(det, adb, desligados);
+        }
+        finally { dir.Delete(true); }
     }
 
     [Fact]

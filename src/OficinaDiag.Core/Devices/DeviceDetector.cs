@@ -194,9 +194,10 @@ public sealed class DeviceDetector : IDisposable
     private List<DetectedDevice> AdbDevices()
     {
         var found = new List<DetectedDevice>();
-        if (!AdbAvailable) return found;
+        if (!AdbAvailable) { _adbFailedRounds++; return found; }
 
         var read = false;
+        var startedAt = Environment.TickCount64;
         try
         {
             var result = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
@@ -204,13 +205,19 @@ public sealed class DeviceDetector : IDisposable
             if (result.StandardOutput is not null)
                 found.AddRange(ParseAdbDevices(result.StandardOutput));
             read = result.ExitOk;
+            if (!read && _adbFailedRounds == 0)
+                AppLog.Write($"DeviceDetector: adb devices falhou em {Environment.TickCount64 - startedAt} ms "
+                    + $"(arrancou={result.Started}, tempo={result.TimedOut}, saída={result.ExitCode?.ToString() ?? "nenhuma"})");
 
             // Servidor enfiado: com o cabo ligado e o Windows a ver as
             // interfaces, o adb devolve vazio e o operador julga o telemóvel
             // desligado. A decisão avalia SÓ o resultado do adb, antes de
             // misturar o fastboot — um aparelho no bootloader é prova de
             // fastboot são, não de adb são. Recuperação throttled.
-            if (ShouldAttemptServerRecovery(found.Count, result.StandardError, result.TimedOut)
+            // Um atraso solto não chega: reiniciar o servidor corta todos os
+            // comandos em curso, e com eles uma leitura de minutos.
+            if (ShouldAttemptServerRecovery(found.Count, result.StandardError,
+                    result.TimedOut && _adbFailedRounds > 0)
                 && MaybeRecoverServer())
             {
                 // Recuperação confirmada: reler já — devolver a lista vazia
@@ -220,12 +227,10 @@ public sealed class DeviceDetector : IDisposable
                     .GetAwaiter().GetResult();
                 if (retry.StandardOutput is not null)
                     found.AddRange(ParseAdbDevices(retry.StandardOutput));
-                read = retry.ExitOk;
+                // Um servidor acabado de nascer ainda pode não ter visto o
+                // telemóvel: lista vazia aqui não prova cabo desligado.
+                read = retry.ExitOk && found.Count > 0;
             }
-
-            if (!read && _adbFailedRounds == 0)
-                AppLog.Write($"DeviceDetector: adb devices falhou (arrancou={result.Started}, "
-                    + $"tempo={result.TimedOut}, saída={result.ExitCode?.ToString() ?? "nenhuma"})");
 
             // `fastboot devices` custa um processo: só vale a pena
             // quando nenhum Android chegou a `ready` (bootloader/recovery).
@@ -357,21 +362,22 @@ public sealed class DeviceDetector : IDisposable
     {
         var now = DedupeById(_current());
         List<DetectedDevice>? attached = null, detached = null;
-        // Um Android visto por outra via (modo Download, fastboot) prova que
-        // saiu do estado anterior: aí a falha do adb já não segura nada.
-        var keepAndroids = _adbFailedRounds is > 0 and <= MaxAdbFailedRounds
-            && !now.Values.Any(d => d.Kind == DeviceKind.Android);
+        var adbUnread = _adbFailedRounds is > 0 and <= MaxAdbFailedRounds;
         lock (_seen)
         {
             foreach (var (id, d) in now)
                 if (_seen.Remove(id)) _seen[id] = d;   // refresca label (unauthorized→device)
                 else { _seen[id] = d; (attached ??= new()).Add(d); }
             foreach (var (id, d) in _seen.ToArray())
-                if (!now.ContainsKey(id) && !(keepAndroids && d.Kind == DeviceKind.Android))
-                {
-                    _seen.Remove(id);
-                    (detached ??= new()).Add(d);
-                }
+            {
+                if (now.ContainsKey(id)) continue;
+                // Só o MESMO telemóvel visto noutro estado (fastboot) prova que
+                // saiu deste; outro aparelho na bancada não prova nada.
+                if (adbUnread && d.Kind == DeviceKind.Android
+                    && !now.Keys.Any(k => DeviceIds.Same(k, id))) continue;
+                _seen.Remove(id);
+                (detached ??= new()).Add(d);
+            }
         }
         // Eventos FORA do lock: os handlers fazem Dispatcher.Invoke síncrono —
         // invocá-los com _seen tomado era um deadlock latente contra qualquer

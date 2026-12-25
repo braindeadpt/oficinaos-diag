@@ -6,7 +6,8 @@ Versões seguem o tag `v*` do release.
 ## Unreleased
 
 - Leitura do telemóvel: uma falha de um instante a listar os aparelhos ligados já não conta como
-  cabo desligado, e a leitura deixa de ser cancelada com o telemóvel ligado.
+  cabo desligado, e a leitura deixa de ser cancelada com o telemóvel ligado. Um atraso solto também
+  já não reinicia a ligação a meio.
 - A janela já não ocupa quase todo o ecrã nos monitores grandes: abre no máximo a 1280 por 800.
 - Reparar: quando o NFC falha sem parar, aparece aqui com o passo de o desligar para confirmar a causa.
   Sem problemas a resolver, o ecrã mostra o que foi verificado e a manutenção que se pode fazer.
