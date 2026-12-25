@@ -172,6 +172,27 @@ public sealed class AgentTests
     }
 
     [Fact]
+    public async Task Desfazer_RepoeOModoQueAAplicacaoTinha()
+    {
+        var phone = new Phone { Reply = c => c.Contains("appops get") ? Out("POST_NOTIFICATION: ignore; time=+1h ago\n") : null };
+        var box = new AgentToolbox(phone.Execute);
+        await Run(box, "mudar_operacao", ("pacote", "com.exemplo.app"), ("operacao", "POST_NOTIFICATION"), ("modo", "default"));
+        phone.Commands.Clear();
+        await box.UndoAsync();
+        Assert.EndsWith("appops set com.exemplo.app POST_NOTIFICATION ignore", Assert.Single(phone.Commands));
+    }
+
+    [Fact]
+    public async Task NfcJaComoSePediu_NaoContaComoMudanca()
+    {
+        var phone = new Phone { Reply = c => c.Contains("dumpsys nfc") ? Out("mState=off\n") : null };
+        var box = new AgentToolbox(phone.Execute);
+        Assert.True((await Run(box, "mudar_nfc", ("ligado", false))).Ok);
+        Assert.Empty(box.Changes);
+        Assert.DoesNotContain(phone.Commands, c => c.Contains("svc nfc"));
+    }
+
+    [Fact]
     public async Task SemLerOValorAnterior_NaoMuda()
     {
         var phone = new Phone { Reply = _ => Out("", 1) };

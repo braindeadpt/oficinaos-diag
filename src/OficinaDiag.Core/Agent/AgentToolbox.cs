@@ -53,6 +53,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
         "WRITE_SETTINGS", "SCHEDULE_EXACT_ALARM",
     };
 
+    private static readonly Regex NfcState = new(@"\bmState=(on|off)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private readonly List<AgentChange> _changes = [];
 
     public IReadOnlyList<AgentChange> Changes => _changes;
@@ -131,6 +133,11 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 return new(true, "A pessoa respondeu: " + KeepFamilyCode(await AskPerson!(Text(args, "instrucao"), ct)));
             case "mudar_nfc":
                 var on = Flag(args, "ligado");
+                // Já estar como se pediu não é uma mudança: desfazê-la trocava o estado de origem.
+                var nfc = await execute(AdbCommands.DumpsysNfc(), 10000, null, ct);
+                var state = NfcState.Match(nfc.Output ?? "");
+                if (state.Success && state.Groups[1].Value.Equals("on", StringComparison.OrdinalIgnoreCase) == on)
+                    return new(true, on ? "o NFC já estava ligado" : "o NFC já estava desligado");
                 return await ChangeAsync("nfc", AdbCommands.SetNfc(on), AdbCommands.SetNfc(!on), ct);
             case "mudar_definicao": return await ChangeSettingAsync(args, ct);
             case "mudar_operacao": return await ChangeAppOpAsync(args, ct);
@@ -281,8 +288,14 @@ public sealed class AgentToolbox(AgentExecutor execute)
             ? OwnAppOps.Contains(op)
             : op == "POST_NOTIFICATION" && mode is "ignore" or "default";
         if (!allowed) return Refuse("operação fora da lista permitida");
+        var before = await execute(AdbCommands.AppOpsGet(package, op), 8000, null, ct);
+        if (!before.ExitOk) return Failure(before);
+        // Sem linha própria, a aplicação está no valor por omissão.
+        var old = Regex.Match(before.Output ?? "", @"^\s*" + Regex.Escape(op) + @":\s*(allow|ignore|deny|default|foreground)\b",
+            RegexOptions.Multiline);
+        var previous = old.Success ? old.Groups[1].Value : "default";
         return await ChangeAsync(package + "/" + op, AdbCommands.AppOpsSet(package, op, mode),
-            AdbCommands.AppOpsSet(package, op, "default"), ct);
+            AdbCommands.AppOpsSet(package, op, previous), ct);
     }
 
     private async Task<AgentToolResult> SetOwnerAsync(string component, CancellationToken ct)

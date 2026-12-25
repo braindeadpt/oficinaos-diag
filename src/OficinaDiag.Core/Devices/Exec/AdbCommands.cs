@@ -338,6 +338,16 @@ public static class AdbCommands
             ShellTokens("settings", "delete", ns, key), Audit(("namespace", ns), ("key", key)));
     }
 
+    public static DeviceCommand AppOpsGet(string package, string op)
+    {
+        package = RequirePackage(package);
+        if (!DeviceValidation.IsValidAppOp(op))
+            throw new ArgumentException("App-op inválido.", nameof(op));
+        return Cmd("android.appops.get", DeviceRisk.Leitura,
+            ShellTokens("cmd", "appops", "get", package, op),
+            Audit(("package", package), ("op", op)));
+    }
+
     public static DeviceCommand AppOpsSet(string package, string op, string mode)
     {
         package = RequirePackage(package);
@@ -544,6 +554,9 @@ public static class AdbCommands
         Cmd("android.stay-awake", DeviceRisk.Reversivel,
             ShellTokens("svc", "power", "stayon", enabled ? "true" : "false"),
             Audit(("enabled", enabled ? "true" : "false")));
+
+    public static DeviceCommand DumpsysNfc() =>
+        Cmd("android.dumpsys.nfc", DeviceRisk.Leitura, ShellTokens("dumpsys", "nfc"));
 
     public static DeviceCommand SetNfc(bool enabled) =>
         Cmd("android.set-nfc", DeviceRisk.Reversivel,
