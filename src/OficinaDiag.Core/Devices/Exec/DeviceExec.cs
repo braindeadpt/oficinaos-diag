@@ -133,9 +133,11 @@ public sealed class DeviceExec
         DeviceAuditUndo? undo,
         RecipeAuditContext? recipe)
     {
-        // CancellationToken.None no Task.Run de propósito: o token tem de chegar
-        // ao runner mesmo se for pedido depois do arranque, para matar a árvore.
-        return Task.Run(() => ExecuteCore(target, command, timeoutMs, ct, undo, recipe), CancellationToken.None);
+        // CancellationToken.None de propósito: o token tem de chegar ao runner
+        // mesmo se for pedido depois do arranque, para matar a árvore.
+        // Thread própria: a espera pelo processo pode durar minutos.
+        return Task.Factory.StartNew(() => ExecuteCore(target, command, timeoutMs, ct, undo, recipe),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     private DeviceExecResult ExecuteCore(
