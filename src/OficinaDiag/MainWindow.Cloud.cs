@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
+using OficinaDiag.Cloud;
 using OficinaDiag.Devices.Exec;
 using OficinaDiag.Profiles;
 using OficinaDiag.Reports;
@@ -269,10 +270,6 @@ public partial class MainWindow : Window
     {
         if (_report is null || _aiBusy || _busy) return;
         var report = _report;
-        // Aviso de privacidade: crash logs (~40KB com paths e usernames) vão
-        // para o LLM via cloud — o técnico confirma antes de enviar.
-        if (!AppConfirmDialog.Confirm(this, L10n.T("dlg.ai.privacy"), L10n.T("dlg.ai.token.title")))
-            return;
         var token = _config.GetShopToken();
         _aiBusy = true;
         AiButton.IsEnabled = false;
@@ -280,8 +277,34 @@ public partial class MainWindow : Window
         AssistantScreen.SetAiEnabled(false);
         try
         {
+            // Sem loja emparelhada vale a oferta de Natal, se ainda estiver
+            // aberta. Pergunta-se antes do aviso de privacidade para ninguém
+            // aceitar um envio que já não existe.
+            var offer = false;
+            if (token is null && ChristmasOffer.Announced)
+            {
+                switch (await _cloud.GetAiOfferStatusAsync())
+                {
+                    case Cloud.CloudClient.AiOfferStatus.Active:
+                        offer = true;
+                        break;
+                    case Cloud.CloudClient.AiOfferStatus.Unreachable:
+                        NotifyUser(L10n.T("cloud.offline"));
+                        return;
+                    default:
+                        EndChristmasOffer();
+                        if (!AppConfirmDialog.Confirm(this, L10n.T("dlg.ai.offer.ended"), L10n.T("dlg.ai.token.title")))
+                            return;
+                        break;
+                }
+            }
+            // Aviso de privacidade: crash logs (~40KB com paths e usernames) vão
+            // para o LLM via cloud — o técnico confirma antes de enviar.
+            if (!AppConfirmDialog.Confirm(this, L10n.T("dlg.ai.privacy"),
+                    L10n.T(offer ? "assistant.full.offer.title" : "dlg.ai.token.title")))
+                return;
             string lang;
-            if (token is not null)
+            if (token is not null || offer)
             {
                 // O relatório sai no idioma da UI — forçar "pt" ignorava as
                 // Opções e devolvia texto PT a quem trabalha em EN.
@@ -323,8 +346,24 @@ public partial class MainWindow : Window
                 }
             }
             NotifyUser(L10n.T("log.ai.gen"));
-            var (ok, text) = await _cloud.GenerateAiReportAsync(token!, report, lang, purpose);
-            if (!ok) { NotifyUser(L10n.F("log.ai.fail", text)); return; }
+            var reply = offer
+                ? await _cloud.GenerateOfferReportAsync(_config.GetOrCreateAiOfferInstallId(), report, lang, purpose)
+                : await _cloud.RequestAiReportAsync(token, null, report, lang, purpose);
+            // Uma loja cujo módulo acabou não fica pior do que quem não tem
+            // conta: os mesmos dados, já autorizados, seguem pela oferta.
+            if (reply.Code == "MODULE_NOT_ENTITLED" && ChristmasOffer.Announced
+                && await _cloud.GetAiOfferStatusAsync() == Cloud.CloudClient.AiOfferStatus.Active)
+                reply = await _cloud.GenerateOfferReportAsync(
+                    _config.GetOrCreateAiOfferInstallId(), report, lang, purpose);
+            if (reply.Code == "OFFER_ENDED") EndChristmasOffer();
+            if (!reply.Ok)
+            {
+                // As recusas da oferta já são frases completas.
+                NotifyUser(reply.Code?.StartsWith("OFFER_", StringComparison.Ordinal) == true
+                    ? reply.Text : L10n.F("log.ai.fail", reply.Text));
+                return;
+            }
+            var text = reply.Text;
             // O relatório de manutenção é para o técnico/sala; não sobrescreve o
             // diagnóstico que viaja no envio ao cliente.
             if (purpose is null && ReferenceEquals(_report, report)) _lastAiReport = text;
@@ -347,6 +386,14 @@ public partial class MainWindow : Window
             _aiBusy = false;
             UpdateAiButtons();
         }
+    }
+
+    /// <summary>A oferta acabou: os botões voltam a dizer que a análise é Pro.</summary>
+    private void EndChristmasOffer()
+    {
+        ChristmasOffer.Ended = true;
+        ApplyStrings();
+        AssistantScreen.RefreshTexts();
     }
 
     private Cloud.CloudOutbox? _outbox;

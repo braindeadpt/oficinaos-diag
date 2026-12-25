@@ -115,6 +115,23 @@ public sealed class DiagConfig
     /// <summary>Nome devolvido pela Cloud no emparelhamento — só para apresentação local.</summary>
     public string? PairedShopName { get; set; }
 
+    /// <summary>
+    /// Número aleatório que conta as análises da oferta de Natal. Não vem do
+    /// aparelho nem do computador: não identifica nenhum dos dois.
+    /// </summary>
+    public string? AiOfferInstallId { get; set; }
+
+    /// <summary>Devolve o número da oferta; cria e guarda um se faltar ou estiver estragado.</summary>
+    public string GetOrCreateAiOfferInstallId()
+    {
+        if (AiOfferInstallId is not { Length: 32 } id || !id.All(char.IsAsciiHexDigitLower))
+        {
+            AiOfferInstallId = id = RandomNumberGenerator.GetHexString(32, lowercase: true);
+            Save();
+        }
+        return id;
+    }
+
     // Identidade da loja — carimbo do relatório para seguradora.
     // Guardada localmente; pedida na 1ª emissão e pré-preenchida depois.
     public string? ShopName { get; set; }

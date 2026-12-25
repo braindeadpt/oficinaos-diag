@@ -59,7 +59,7 @@ On first launch, choose your language (**Português, English, Español, Françai
 
 ### Pro — optional via `oficinaos-cloud`
 
-- **AI diagnostic & maintenance reports:** turns scan/maintenance data into a plain-language report generated on the OficinaOS server in the active UI language (opt-in, with explicit privacy confirmation before upload).
+- **AI diagnostic & maintenance reports:** turns scan/maintenance data into a plain-language report generated on the OficinaOS server in the active UI language (opt-in, with explicit privacy confirmation before upload). During the Christmas campaign (until 16 January 2027, or until its budget runs out) it needs no account: 3 analyses a day per computer.
 - **Send to shop (intake + offline outbox):** sends a diagnostic to a shop's OficinaOS instance using a shop code, backed by a durable local outbox (`CloudOutbox`) that retries automatically when connectivity returns.
 - **Shop pairing:** enter a one-time pairing code (`XXXX-YYYY` from the shop's OficinaOS app) in **Settings** to exchange it for a `diag`-scoped token protected locally via Windows DPAPI.
 
@@ -136,7 +136,9 @@ The scan runs 100% locally. Nothing leaves the PC unless the user chooses
 "Send to shop", "AI", or "Send log" — and even then the first destination is the
 OficinaOS server. AI reports go through that OficinaOS server to an external AI
 provider, and only after you explicitly accept. What is sent can include failure
-logs containing file paths and user names.
+logs containing file paths and user names. The Christmas offer also sends a random
+number created by the app to count the daily analyses; it is not derived from the
+computer or the phone.
 
 ## License
 

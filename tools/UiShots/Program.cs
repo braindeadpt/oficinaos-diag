@@ -157,6 +157,9 @@ internal static partial class Program
         var soMovimento = args.Contains("--movimento");
         // As capturas são do estado final: o movimento tem provas próprias.
         OficinaDiag.Components.Motion.Override = false;
+        // A oferta de Natal tem capturas próprias; as outras não podem mudar
+        // sozinhas no dia em que ela acaba.
+        OficinaDiag.Cloud.ChristmasOffer.Override = false;
         Directory.CreateDirectory(destino);
         // O servidor adb é um singleton na porta 5037 que qualquer comando
         // arranca sozinho — e fica vivo depois de a app fechar (foi o adb
@@ -435,6 +438,31 @@ internal static partial class Program
                     fundoDoTema: !nome.StartsWith("assistente-aberto", StringComparison.Ordinal),
                     areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 1920, 1080),
                     ajustar: w => { Respirar(); preparar?.Invoke((MainWindow)w); });
+            OficinaDiag.Cloud.ChristmasOffer.Override = true;
+            foreach (var (nome, largura, altura) in new[]
+            {
+                ("assistente-oferta", 1440.0, 860.0),
+                ("assistente-oferta-min", 700.0, 480.0),
+            })
+                Capturar(() =>
+                    {
+                        var w = ComRelatorio(new MainWindow(), RelatorioCompleto());
+                        Definir(w, "_profile", UserProfile.Balcao);
+                        ((AppHeader)w.FindName("RedesignHeader")).CurrentProfile = UserProfile.Balcao;
+                        return w;
+                    },
+                    Path.Combine(destino, $"{nome}-{tema}.png"), largura, altura,
+                    fundoDoTema: largura > 1000,
+                    areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 1920, 1080),
+                    ajustar: w =>
+                    {
+                        Respirar();
+                        if (largura < 1000) AbrirAssistente((MainWindow)w);
+                        ((w.FindName("AssistantScreen") as AssistantPanel)?.FindName("ConversationScroll")
+                            as ScrollViewer)?.ScrollToEnd();
+                        Respirar();
+                    });
+            OficinaDiag.Cloud.ChristmasOffer.Override = false;
             // DG-UX3: os três ecrãs novos dentro da janela real, não como
             // controlos soltos — assim a captura inclui header/nav/estado.
             Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),

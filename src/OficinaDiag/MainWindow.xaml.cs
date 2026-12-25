@@ -268,8 +268,8 @@ public partial class MainWindow : Window
         MaintenanceButton.Content = L10n.Btn("btn.maint");
         MirrorButton.Content = L10n.Btn("btn.mirror");
         CompareButton.Content = L10n.Btn("btn.compare");
-        AiButton.Content = L10n.Btn("btn.ai");
-        MaintenanceAiButton.Content = L10n.Btn("btn.ai.maint");
+        AiButton.Content = L10n.Btn(Cloud.ChristmasOffer.Announced ? "btn.ai.offer" : "btn.ai");
+        MaintenanceAiButton.Content = L10n.Btn(Cloud.ChristmasOffer.Announced ? "btn.ai.maint.offer" : "btn.ai.maint");
         LogButton.Content = L10n.Btn("btn.log");
         ConfigButton.Content = L10n.Btn("btn.settings");
         GroupDeviceText.Text = L10n.T("group.device");
