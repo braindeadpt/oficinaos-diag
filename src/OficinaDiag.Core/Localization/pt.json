@@ -1742,7 +1742,7 @@
   "agent.voucher": "Escreve aqui o código de instalação da Coruja. Se tens loja, também podes ligá-la nas Definições.",
   "agent.stopped": "Parei aqui. O que já ficou feito no telemóvel mantém-se.",
   "agent.error": "O programa falhou a meio e parei por segurança. Podes pedir outra vez.",
-  "agent.toolong": "Já tentei muitas coisas sem acabar. Diz se queres que continue ou para tudo aqui.",
+  "agent.toolong": "Já tentei muitas coisas sem acabar. Diz se queres que eu insista ou para tudo aqui.",
   "agent.err.network": "Não consigo falar com o nosso servidor. Vê a ligação à Internet e escreve continua.",
   "agent.err.busy": "A IA não respondeu. O telemóvel ficou como estava. Escreve continua para tentar de novo.",
   "agent.err.expired": "Esta conversa ficou demasiado longa. Para tudo aqui e pede de novo, que eu vejo o que já está feito.",
