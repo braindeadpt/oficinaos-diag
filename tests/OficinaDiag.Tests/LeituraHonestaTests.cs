@@ -99,6 +99,17 @@ public sealed class LeituraHonestaTests
     }
 
     [Fact]
+    public void ClienteNaoVeAvisosDeSeguranca()
+    {
+        var r = Report();
+        r.Set("security.accounts", "warn", "2 conta(s)");
+        var customer = DeviceStatePresenter.BuildCustomer(DeviceStatePresenter.Build(r), "Loja Centro");
+
+        Assert.Equal(2, customer.Issues.Count);
+        Assert.DoesNotContain(customer.Issues, i => i.Title.Contains("conta", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void AssistenteExplicaALentidaoEDizOPassoSeguinte()
     {
         var r = Report();

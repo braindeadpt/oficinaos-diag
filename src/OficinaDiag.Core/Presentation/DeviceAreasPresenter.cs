@@ -477,7 +477,11 @@ public static class DeviceAreasPresenter
             var key = culprit.Key;
             if (key == "battery.capacity" && Percent(report.Results[key].Value) is not null) return Capacity(culprit);
             if (key == "battery.cycles")
-                return Text(L10n.F("area.headline.cycles", culprit.Value), culprit.Value, "area.explain.cycles");
+            {
+                // Na lista, um número sozinho não diz que são ciclos.
+                var used = L10n.F("area.headline.cycles", culprit.Value);
+                return Text(used, used, "area.explain.cycles");
+            }
             if (key == "power.charge")
                 return Text(L10n.T("area.headline.charge"), L10n.T("area.headline.charge"), "area.explain.port");
             if (key == "checklist.charge_port")

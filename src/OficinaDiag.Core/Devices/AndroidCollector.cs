@@ -827,14 +827,15 @@ public sealed class AndroidCollector
                     return Sysfs(node);
             return null;
         }
-        // A Samsung conta os ciclos em battery_cycle.
-        var cycles = FirstNumeric("battery/cycle_count", "battery/battery_cycle")
-            ?? Sysfs("battery/cycle_count");
+        var cycles = Sysfs("battery/cycle_count");
         var chargeFull = FirstNumeric("battery/charge_full",
             "bms/charge_full", "max170xx_battery/charge_full");
         var chargeDesign = FirstNumeric("battery/charge_full_design",
             "bms/charge_full_design", "max170xx_battery/charge_full_design");
-        if ((DeepReadingParsing.ParseCycleCount(cycles) ?? AdbParsing.ParseSavedCycles(batt)) is { } c and > 0)
+        // A Samsung conta os ciclos em battery_cycle; sem ele, no dumpsys.
+        if ((DeepReadingParsing.ParseCycleCount(cycles)
+                ?? DeepReadingParsing.ParseCycleCount(Sysfs("battery/battery_cycle"))
+                ?? AdbParsing.ParseSavedCycles(batt)) is { } c and > 0)
             r.Set("battery.cycles", c > 800 ? "warn" : "info",
                 c.ToString(CultureInfo.InvariantCulture),
                 c > 800 ? "acima de ~800 ciclos a degradação é esperada" : null);

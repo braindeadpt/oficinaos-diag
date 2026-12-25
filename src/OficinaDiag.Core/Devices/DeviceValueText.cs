@@ -16,6 +16,8 @@ public static class DeviceValueText
     private static readonly Regex CrashCountsPartial = new(
         @"^(\d+) app crashes? — ANRs/sistema por recolher$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex SystemCrashCount = new(@"falhas de sistema: (\d+)$", RegexOptions.Compiled);
+
     private static readonly Regex IosCrashCounts = new(
         @"^(\d+) apps?, (\d+) jetsam$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -339,7 +341,7 @@ public static class DeviceValueText
     }
 
     public static int? SystemCrashes(string? value) =>
-        CrashCounts.Match(CrashLogCounts(value ?? "")) is { Success: true } m ? Count(m.Groups[3].Value) : null;
+        SystemCrashCount.Match(CrashLogCounts(value ?? "")) is { Success: true } m ? Count(m.Groups[1].Value) : null;
 
     private static int Count(string digits) => int.TryParse(digits, out var count) ? count : 0;
 

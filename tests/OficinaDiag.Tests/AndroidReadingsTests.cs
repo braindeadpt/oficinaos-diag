@@ -192,6 +192,7 @@ public sealed class AndroidReadingsTests
 
     [Theory]
     [InlineData("battery/cycle_count:missing\nbattery/battery_cycle:value:837\n", "", "837", "warn")]
+    [InlineData("battery/cycle_count:value:999999999\nbattery/battery_cycle:value:837\n", "", "837", "warn")]
     [InlineData("battery/cycle_count:value:0\nbattery/battery_cycle:value:120\n", "", "120", "info")]
     [InlineData("battery/cycle_count:value:412\nbattery/battery_cycle:value:837\n", "", "412", "info")]
     [InlineData("battery/cycle_count:missing\n", "  mSavedBatteryUsage: 83718\n", "837", "warn")]
