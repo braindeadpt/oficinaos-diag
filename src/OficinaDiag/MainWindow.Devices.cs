@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Presentation;
 
 namespace OficinaDiag;
 
@@ -147,7 +148,8 @@ public partial class MainWindow : Window
             _deviceConnectedSince = d is null ? null : DateTimeOffset.Now;
         UpdateSessionBar();
         if (_statePresentation is not null)
-            StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile);
+            StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile,
+                ResolutionPlanner.Build(_report).HasSteps);
         SyncAssistantContext();
         if (ResolverScreen.Visibility == Visibility.Visible) ShowResolver();
         var busy = _busy;

@@ -159,6 +159,8 @@ public static class AssistantGuide
             && topic is AssistantTopic.Slow or AssistantTopic.Hot or AssistantTopic.BatteryDrain
             && plan.Software.Any(f => f.Key is "storage" or "thermal" or "battery-drain");
         if (needsPhone) slug += ".connect";
+        else if (chosen == AssistantAction.SaveReport && topic == AssistantTopic.Slow && CrashSource.Of(report) is not null)
+            slug += ".crashes";
         return new AssistantProposal(chosen,
             L10n.T($"assistant.action.{slug}.title"),
             L10n.T($"assistant.action.{slug}.explain"),
@@ -180,8 +182,10 @@ public static class AssistantGuide
         void Cite(string key)
         {
             if (!report.Results.TryGetValue(key, out var check) || check.Status == "unavailable") return;
-            var text = L10n.F("assistant.evidence", DeviceAreasPresenter.Label(key),
-                DeviceAreasPresenter.Value(report, key, check, secrets));
+            var value = DeviceAreasPresenter.Value(report, key, check, secrets);
+            var text = key == "memory" ? L10n.F("assistant.evidence.memory", value)
+                : (key == "logs.crashes" ? CrashSource.Summary(check) : null)
+                    ?? L10n.F("assistant.evidence", DeviceAreasPresenter.Label(key), value);
             list.Add((DeviceAreasPresenter.Clean(text, secrets), DeviceAreasPresenter.AreaOf(key)!.Value,
                 Math.Max(1, DeviceAreasPresenter.Rank(check.Status))));
         }

@@ -552,7 +552,8 @@ public partial class MainWindow : Window
         StateScreen.SetState(_statePresentation, DeviceAreasPresenter.Build(_report, _statePresentation),
             DeviceAreasPresenter.Identity(_report), Console.Text, _config.AttendantName, version,
             family, _profile == UserProfile.Tecnico);
-        StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile);
+        StateScreen.ConfigureNext(_statePresentation, CanUseDevice, MatchesReport || _current is null, _profile,
+            ResolutionPlanner.Build(_report).HasSteps);
         SyncAssistantContext();
         RedesignNav.DeviceReading = DeviceReadingText(_report);
         RedesignNav.DeviceName = _statePresentation.DeviceName;

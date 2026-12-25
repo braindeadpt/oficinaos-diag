@@ -98,7 +98,7 @@ public sealed partial class ResolverView : UserControl
         FindingsPanel.Children.Clear();
         ActionCards.Children.Clear();
         _actions.Clear();
-        var hasFindings = _plan.Software.Count > 0 || _plan.Hardware.Count > 0;
+        var hasFindings = _plan.HasSteps;
         TitleText.Text = hasFindings && _plan.Software.Count > 0
             ? L10n.T("resolver.title")
             : L10n.T("resolver.title.none");
@@ -106,7 +106,8 @@ public sealed partial class ResolverView : UserControl
 
         if (!hasFindings)
         {
-            var (titleKey, descKey) = ResolutionPlanner.EmptyStateCopy(_hasScan);
+            var (titleKey, descKey) = ResolutionPlanner.EmptyStateCopy(_hasScan,
+                _report?.Results.Values.Any(c => c.Status is "warn" or "fail") == true);
             FindingsPanel.Children.Add(SimpleCard(
                 L10n.T(titleKey), L10n.T(descKey)));
         }

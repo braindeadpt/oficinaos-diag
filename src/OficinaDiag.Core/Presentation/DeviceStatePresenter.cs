@@ -89,7 +89,7 @@ public static class DeviceStatePresenter
 
     public static DeviceStatePresentation Build(DeviceReport report)
     {
-        var grouped = new Dictionary<GroupId, List<Entry>>();
+        var grouped = new Dictionary<(GroupId Group, string TitleKey), List<Entry>>();
         foreach (var (key, check) in report.Results.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             if (FunctionalTests.IsMeta(key)) continue;
@@ -108,7 +108,8 @@ public static class DeviceStatePresenter
             if (FunctionalTests.IsTechnicalOnlyReading(key, check)) continue;
             var text = HumanText(key, check);
             if (string.IsNullOrWhiteSpace(text)) continue;
-            if (!grouped.TryGetValue(group, out var entries)) grouped[group] = entries = [];
+            var slot = Slot(group, key);
+            if (!grouped.TryGetValue(slot, out var entries)) grouped[slot] = entries = [];
             entries.Add(new Entry(key, check.Status, text, ZoneMap.ForTest(key)));
         }
 
@@ -117,14 +118,15 @@ public static class DeviceStatePresenter
         // nome — para a cobertura e o botão «testar agora» contarem uma vez.
         if (!report.Results.ContainsKey("test.touch") && !report.Results.ContainsKey("test.screen"))
         {
-            if (!grouped.TryGetValue(GroupId.Screen, out var screenEntries))
-                grouped[GroupId.Screen] = screenEntries = [];
+            var slot = Slot(GroupId.Screen, "test.screen");
+            if (!grouped.TryGetValue(slot, out var screenEntries))
+                grouped[slot] = screenEntries = [];
             screenEntries.Add(new Entry("test.screen", "skipped",
                 L10n.T("state.item.screentest.summary"), DeviceZone.Screen));
         }
 
         var items = new List<DeviceStateItem>();
-        foreach (var (group, entries) in grouped.OrderBy(kv => GroupOrder(kv.Key)))
+        foreach (var ((group, titleKey), entries) in grouped.OrderBy(kv => GroupOrder(kv.Key.Group)))
         {
             var status = CombinedStatus(entries);
             // Segurança verde/info esconde-se do «Está bem» (não é conversa
@@ -149,10 +151,10 @@ public static class DeviceStatePresenter
             items.Add(new DeviceStateItem(
                 Key: entries[0].Key,
                 Status: status,
-                Title: GroupTitle(group),
+                Title: L10n.T(titleKey),
                 Summary: summary,
-                CustomerTitle: CustomerIssueTitle(culprit.Key),
-                CustomerSummary: CustomerIssueSummary(culprit.Key),
+                CustomerTitle: CustomerIssueTitle(report, culprit.Key),
+                CustomerSummary: CustomerIssueSummary(report, culprit.Key),
                 Detail: detail,
                 Zone: entries.Select(e => e.Zone).FirstOrDefault(z => z is not null),
                 CanTest: canTest,
@@ -277,12 +279,20 @@ public static class DeviceStatePresenter
             (i.Status is "warn" or "fail" && !physical.Contains(i))
             || (i.Status == "skipped" && i.Key.StartsWith("security.", StringComparison.Ordinal)));
         var incomplete = state.FunctionalGrade.Provisional || state.Items.Any(i => i.Status == "skipped");
-        var headline = needsValidation
+        // Com a avaliação por fechar, diz-se na mesma o que já se encontrou.
+        var partial = (needsValidation || incomplete) && issues.Count > 0;
+        var headline = partial
+            ? failCount > 0 ? L10n.T("client.headline.fail")
+                : issues.Count == 1 ? L10n.T("client.headline.found.one")
+                : L10n.F("client.headline.found.many", issues.Count)
+            : needsValidation
             ? L10n.T("client.headline.validation")
             : failCount > 0
             ? L10n.T("client.headline.fail")
             : incomplete || issues.Count > 0 ? L10n.T("client.headline.completed") : L10n.T("client.headline.ok");
-        var subtitle = needsValidation || incomplete
+        var subtitle = partial
+            ? L10n.T("client.subtitle.partial")
+            : needsValidation || incomplete
             ? ""
             : failCount > 0
             ? L10n.T("client.subtitle.fail")
@@ -310,11 +320,21 @@ public static class DeviceStatePresenter
 
     // O texto do cliente sai da chave que falhou, não do grupo visual:
     // biometria não é «câmaras e som» e falhas de sistema não são «aquece».
-    private static string CustomerIssueTitle(string key) =>
-        L10n.T(IssueAreas.CustomerTitleKey(IssueAreas.ForKey(key)));
+    private static string CustomerIssueTitle(DeviceReport report, string key) => key switch
+    {
+        // Muitos ciclos não medem a capacidade: não se diz que está fraca.
+        "battery.cycles" => L10n.T("client.issue.cycles.title"),
+        "logs.crashes" when CrashSource.Of(report) is { } source =>
+            L10n.F("client.issue.crashsource.title", source.Name),
+        _ => L10n.T(IssueAreas.CustomerTitleKey(IssueAreas.ForKey(key))),
+    };
 
-    private static string CustomerIssueSummary(string key) =>
-        L10n.T(IssueAreas.CustomerSummaryKey(IssueAreas.ForKey(key)));
+    private static string CustomerIssueSummary(DeviceReport report, string key) => key switch
+    {
+        "battery.cycles" => L10n.T("client.issue.cycles.summary"),
+        "logs.crashes" when CrashSource.Of(report) is not null => L10n.T("client.issue.crashsource.summary"),
+        _ => L10n.T(IssueAreas.CustomerSummaryKey(IssueAreas.ForKey(key))),
+    };
 
     private static string BatteryCustomerSummary(int percent) => L10n.T(
         percent >= 85 ? "client.battery.good"
@@ -359,6 +379,8 @@ public static class DeviceStatePresenter
         Add(report.Notes);
         foreach (var (key, check) in report.Results)
         {
+            // O modelo é o nome que o cliente conhece, não um identificador.
+            if (key == "identity.model") continue;
             if (!key.StartsWith("identity.", StringComparison.Ordinal)
                 && !key.Equals("battery.serial", StringComparison.Ordinal)
                 && !key.EndsWith(".serial", StringComparison.Ordinal)
@@ -407,6 +429,9 @@ public static class DeviceStatePresenter
 
     private static string HumanText(string key, CheckResult check)
     {
+        if (key == "logs.crashes" && CrashSource.Summary(check) is { } crashes) return crashes;
+        if (key == "battery.cycles" && check.Status == "warn" && !string.IsNullOrWhiteSpace(check.Value))
+            return L10n.F("area.headline.cycles", check.Value.Trim());
         var value = DeviceValueText.Simple(key, check.Value)?.Trim() ?? "";
         var detail = DeviceValueText.Detail(key, check.Detail)?.Trim() ?? "";
         if (value.Length == 0) return detail;
@@ -443,7 +468,22 @@ public static class DeviceStatePresenter
         return preferred.Text;
     }
 
-    private static string GroupTitle(GroupId group) => L10n.T(group switch
+    /// <summary>
+    /// O grupo de cobertura junta coisas diferentes: falhas do sistema e o teste
+    /// gráfico não são temperatura. Cada uma fica com o seu cartão e o seu título.
+    /// </summary>
+    private static (GroupId Group, string TitleKey) Slot(GroupId group, string key) => IssueAreas.ForKey(key) switch
+    {
+        IssueArea.System => (group, "area.title.crashes"),
+        IssueArea.Graphics => (group, "area.reading.test.gpu"),
+        IssueArea.Biometrics => (group, "area.reading.checklist.biometrics"),
+        IssueArea.Battery => (GroupId.Battery, GroupTitleKey(GroupId.Battery)),
+        _ => (group, GroupTitleKey(group)),
+    };
+
+    private static string GroupTitle(GroupId group) => L10n.T(GroupTitleKey(group));
+
+    private static string GroupTitleKey(GroupId group) => group switch
     {
         GroupId.Screen => "state.item.screen",
         GroupId.Battery => "state.item.battery",
@@ -456,7 +496,7 @@ public static class DeviceStatePresenter
         GroupId.Storage => "state.item.storage",
         GroupId.Exterior => "state.item.exterior",
         _ => "state.item.security",
-    });
+    };
 
     private static int GroupOrder(GroupId group) => group switch
     {

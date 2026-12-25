@@ -36,6 +36,8 @@ public sealed record ResolutionPlan(
     bool HasTechnicianOnlySuggestion)
 {
     public static readonly ResolutionPlan Empty = new([], [], false);
+
+    public bool HasSteps => Software.Count > 0 || Hardware.Count > 0;
 };
 
 public sealed record ResolverActionGroup(ResolverActionPlan Action, IReadOnlyList<ResolverFinding> Findings);
@@ -76,8 +78,10 @@ public static class ResolutionPlanner
     /// fazia um telemóvel são (100/100) dizer «execute um scan primeiro»
     /// logo a seguir ao scan (bug visto no Samsung A10).
     /// </summary>
-    public static (string TitleKey, string DescKey) EmptyStateCopy(bool hasScan) =>
-        hasScan
+    public static (string TitleKey, string DescKey) EmptyStateCopy(bool hasScan, bool hasProblems = false) =>
+        hasScan && hasProblems
+            ? ("resolver.empty.nosteps.title", "resolver.empty.nosteps.desc")
+        : hasScan
             ? ("resolver.empty.clean.title", "resolver.empty.clean.desc")
             : ("resolver.empty.title", "resolver.empty.desc");
 

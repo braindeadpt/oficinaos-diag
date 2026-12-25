@@ -50,6 +50,14 @@ public static class AdbParsing
     /// positivo (e, por estar nos HardLocks, capava o grau em D).
     /// </summary>
     /// <summary>
+    /// Samsung: `mSavedBatteryUsage` são os ciclos de carga em centésimos
+    /// (A10 real: 83718, com o kernel a dizer 837).
+    /// </summary>
+    public static int? ParseSavedCycles(string? dumpsysBattery) =>
+        Regex.Match(dumpsysBattery ?? "", @"mSavedBatteryUsage:\s*(\d{3,6})\b") is { Success: true } m
+            ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) / 100 : null;
+
+    /// <summary>
     /// Samsung OneUI: `mSavedBatteryAsoc` é a Absolute State of Charge que o
     /// fuel gauge calcula — a saúde real da célula quando o kernel não expõe
     /// `charge_full` no sysfs. 0–100; fora disso é lixo de dumpsys.

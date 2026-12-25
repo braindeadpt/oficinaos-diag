@@ -832,7 +832,10 @@ public sealed class AndroidCollector
             "bms/charge_full", "max170xx_battery/charge_full");
         var chargeDesign = FirstNumeric("battery/charge_full_design",
             "bms/charge_full_design", "max170xx_battery/charge_full_design");
-        if (DeepReadingParsing.ParseCycleCount(cycles) is { } c)
+        // A Samsung conta os ciclos em battery_cycle; sem ele, no dumpsys.
+        if ((DeepReadingParsing.ParseCycleCount(cycles)
+                ?? DeepReadingParsing.ParseCycleCount(Sysfs("battery/battery_cycle"))
+                ?? AdbParsing.ParseSavedCycles(batt)) is { } c and > 0)
             r.Set("battery.cycles", c > 800 ? "warn" : "info",
                 c.ToString(CultureInfo.InvariantCulture),
                 c > 800 ? "acima de ~800 ciclos a degradação é esperada" : null);
@@ -1136,9 +1139,18 @@ public sealed class AndroidCollector
             sysCrashes > 3 ? "warn" : "info",
             DeviceValueText.CrashCountsText(appCrashes, anrs, sysCrashes),
             sysCrashes > 3
-                ? "falhas repetidas de componentes de sistema — investigar"
+                ? RepeatedSystemCrashes
                 : "crashes de apps = software, informativo — não é defeito de hardware");
+
+        // Só o conteúdo das falhas diz que parte do telemóvel está a cair. Demora
+        // alguns segundos: pergunta-se apenas quando há falhas repetidas.
+        if (sysCrashes > 3 && tombstones > 3
+            && CrashSource.FromProcesses(await AdbAsync(serial, AdbCommands.ReadTombstoneProcesses(), 25000)) is { } source)
+            r.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(appCrashes, anrs, sysCrashes),
+                $"{RepeatedSystemCrashes}, {source.Detail}");
     }
+
+    private const string RepeatedSystemCrashes = "falhas repetidas de componentes de sistema";
 
     private enum BugreportAttemptOutcome
     {

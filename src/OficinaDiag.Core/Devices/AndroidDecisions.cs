@@ -30,7 +30,7 @@ internal static class AndroidDecisions
     internal static Reading SecurityAccounts(int? count) => count switch
     {
         null => new Reading("skipped", "não verificável neste modelo",
-            "confirma em Definições › Contas — um reset pode disparar FRP"),
+            "confirma em Definições, Contas. Repor o telemóvel com uma conta ativa pode bloqueá-lo"),
         0 => new Reading("pass", "sem contas", "sem contas — FRP não dispara num reset"),
         { } n => new Reading("warn", $"{n} conta(s)",
             "conta(s) do fabricante/Google ativas — um reset dispara FRP; desvincular antes de vender"),

@@ -530,6 +530,18 @@ internal static partial class Program
                 areaEcra: areaPrincipal,
                 ajustar: w => Verificar($"scan-erro-{tema}: ações de erro visíveis",
                     ((w.FindName("HomeScreen") as HomeView)?.FindName("ScanRetryButton") as Button)?.IsVisible == true));
+            // Um componente a falhar, muitos ciclos e verificações ainda por fazer.
+            Capturar(() => ComRelatorio(new MainWindow(), RelatorioComFalhas()),
+                Path.Combine(destino, $"estado-falhas-{tema}.png"), 1280, 800,
+                areaEcra: areaPrincipal);
+            Capturar(() => JanelaCliente(RelatorioComFalhas()),
+                Path.Combine(destino, $"cliente-falhas-{tema}.png"), 1280, 800,
+                ajustar: w =>
+                {
+                    w.WindowState = WindowState.Normal;
+                    w.Width = 1280;
+                    w.Height = 800;
+                });
             Capturar(() => JanelaCliente(relatorio),
                 Path.Combine(destino, $"cliente-{tema}.png"), 1280, 800,
                 ajustar: w =>
@@ -4850,6 +4862,30 @@ internal static partial class Program
         r.Set("os.version", "info", "Android 14", "SDK 34, patch 2024-09-01");
         r.Set("logs.crashes", "info", "falhas de aplicações: 2; bloqueios de aplicações (ANR): 0; falhas de sistema: 0");
         r.Set("identity.imei", "info", "000000000000004");
+        return r;
+    }
+
+    private static DeviceReport RelatorioComFalhas()
+    {
+        var r = new DeviceReport
+        {
+            Platform = "android",
+            Device =
+            {
+                Brand = "samsung", Model = "SM-A105FN", MarketingName = "Galaxy A10",
+                Os = "Android", OsVersion = "11", Serial = "EXEMPLO0011",
+            },
+        };
+        r.Set("identity.model", "info", "Samsung Galaxy A10", "código: SM-A105FN");
+        r.Set("battery.level", "info", "100%");
+        r.Set("battery.cycles", "warn", "837", "acima de ~800 ciclos a degradação é esperada");
+        r.Set("battery.temperature", "info", "23.3 °C");
+        r.Set("storage", "info", "38% usado");
+        r.Set("memory", "info", "1.7 GB RAM");
+        r.Set("sensors", "info", "7 detetados");
+        r.Set("security.accounts", "skipped", "contas não detetáveis");
+        r.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(0, 0, 873),
+            $"falhas repetidas de componentes de sistema, {new CrashSource("nfc", 384, 384).Detail}");
         return r;
     }
 

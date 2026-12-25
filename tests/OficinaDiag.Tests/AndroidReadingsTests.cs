@@ -149,6 +149,65 @@ public sealed class AndroidReadingsTests
         Assert.Equal(DeviceValueText.CrashCountsText(apps, 0, system), crashes.Value);
     }
 
+    [Theory]
+    [InlineData("    384 >>> com.android.nfc <<<\n", "nfc", 384, 384)]                      // A10 real
+    [InlineData("  5 >>> /vendor/bin/hw/android.hardware.nfc@1.2-service <<<\n  2 >>> com.android.nfc <<<\n", "nfc", 7, 7)]
+    [InlineData("  6 >>> /system/bin/cameraserver <<<\n  5 >>> /system/bin/surfaceflinger <<<\n", "camera", 6, 11)]
+    [InlineData("  5 >>> com.android.nfc <<<\n  5 >>> com.android.bluetooth <<<\n", null, 0, 0)] // sem maioria
+    [InlineData("  3 >>> com.android.nfc <<<\n", null, 0, 0)]                               // poucas
+    [InlineData("  90 >>> com.exemplo.privada <<<\n", null, 0, 0)]                          // nunca se nomeia
+    [InlineData("", null, 0, 0)]
+    [InlineData(null, null, 0, 0)]
+    public void SoNomeiaUmComponenteConhecidoComMaioria(string? output, string? id, int count, int read)
+    {
+        var source = CrashSource.FromProcesses(output);
+
+        Assert.Equal(id is null ? null : new CrashSource(id, count, read), source);
+        if (source is not null) Assert.Equal(source, CrashSource.Parse($"falhas repetidas, {source.Detail}"));
+    }
+
+    [Fact]
+    public async Task FalhasRepetidasDizemQueComponenteFalha()
+    {
+        var asked = 0;
+        var system = 893;
+        Task<DeviceReport> Read() => Scan(line =>
+        {
+            if (!line.Contains("dropbox")) return Ok("");
+            if (!line.Contains("--print")) return Ok($"    {system} SYSTEM_TOMBSTONE \n");
+            asked++;
+            return Ok("    384 >>> com.android.nfc <<<\n");
+        });
+
+        var report = await Read();
+        Assert.Equal("warn", report.Results["logs.crashes"].Status);
+        Assert.Equal(new CrashSource("nfc", 384, 384), CrashSource.Of(report));
+        Assert.Equal(1, asked);
+
+        // Sem falhas repetidas não se gasta tempo com a leitura demorada.
+        system = 3;
+        Assert.Null(CrashSource.Of(await Read()));
+        Assert.Equal(1, asked);
+    }
+
+    [Theory]
+    [InlineData("battery/cycle_count:missing\nbattery/battery_cycle:value:837\n", "", "837", "warn")]
+    [InlineData("battery/cycle_count:value:999999999\nbattery/battery_cycle:value:837\n", "", "837", "warn")]
+    [InlineData("battery/cycle_count:value:0\nbattery/battery_cycle:value:120\n", "", "120", "info")]
+    [InlineData("battery/cycle_count:value:412\nbattery/battery_cycle:value:837\n", "", "412", "info")]
+    [InlineData("battery/cycle_count:missing\n", "  mSavedBatteryUsage: 83718\n", "837", "warn")]
+    [InlineData("battery/cycle_count:missing\n", "  mSavedBatteryUsage: -1\n", null, "unavailable")]
+    public async Task CiclosDaSamsungSaoLidos(string sysfs, string dump, string? cycles, string status)
+    {
+        var report = await Scan(line => Ok(
+            line.EndsWith("dumpsys battery", StringComparison.Ordinal) ? BatteryDump + "\n" + dump
+            : line.Contains("cycle_count") ? sysfs : ""));
+
+        var read = report.Results["battery.cycles"];
+        Assert.Equal(status, read.Status);
+        if (cycles is not null) Assert.Equal(cycles, read.Value);
+    }
+
     [Fact]
     public async Task BloqueiosDeSistemaNaoContamDuasVezes()
     {

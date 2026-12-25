@@ -115,6 +115,10 @@ public static class DeviceAreasPresenter
             ListFor(area).Add(Reading(report, key, check, secrets));
         }
 
+        if (CrashSource.Of(report) is { } source)
+            ListFor(DeviceArea.Crashes).Add(new AreaReading("logs.crashes.source", Label("logs.crashes.source"),
+                L10n.F("area.value.crashsource", source.Name, source.Count, source.Read), "info"));
+
         // O scan por USB não corre os testes no ecrã: aparece como por testar.
         if (!report.Results.ContainsKey("test.touch") && !report.Results.ContainsKey("test.screen"))
             ListFor(DeviceArea.Screen).Add(new AreaReading("test.screen", Label("test.screen"),
@@ -203,6 +207,7 @@ public static class DeviceAreasPresenter
         var items = state.Items.Where(i => i.Status is "warn" or "fail" && i.Zone is not null).ToList();
         foreach (var (item, marker) in items.Zip(state.Markers))
         {
+            if (item.CauseKey is { } cause && AreaOf(cause) is { } own && result.TryAdd(own, marker.Number)) continue;
             if (!FunctionalTests.TryGroup(item.Key, out var group)) continue;
             var area = report.Results
                 .Where(kv => kv.Value.Status == item.Status
@@ -329,6 +334,10 @@ public static class DeviceAreasPresenter
             case "device.sim":
                 return string.Join(", ", raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     .Select(SimState).Distinct());
+            case "device.baseband":
+                // Com dois cartões o telemóvel repete a mesma versão.
+                return string.Join(", ", raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct());
             case "device.telephony":
                 return L10n.T(lower.Contains("wi-fi only") || lower.Contains("wifi only")
                     ? "area.value.wifionly" : "area.value.mobile");
@@ -450,6 +459,10 @@ public static class DeviceAreasPresenter
         DeviceReport report, DeviceArea area, string status, IReadOnlyList<AreaReading> readings)
     {
         var culprit = readings[0];
+        // O registo completo só diz «a rever»; as contagens dizem o que se passou.
+        if (culprit is { Key: "logs.bugreport", Status: "warn" }
+            && readings.FirstOrDefault(r => r is { Key: "logs.crashes", Status: "warn" }) is { } counted)
+            culprit = counted;
         var bad = culprit.Status is "warn" or "fail";
         AreaReading? Find(params string[] keys) => keys
             .Select(k => readings.FirstOrDefault(r => r.Key == k
@@ -464,7 +477,11 @@ public static class DeviceAreasPresenter
             var key = culprit.Key;
             if (key == "battery.capacity" && Percent(report.Results[key].Value) is not null) return Capacity(culprit);
             if (key == "battery.cycles")
-                return Text(L10n.F("area.headline.cycles", culprit.Value), culprit.Value, "area.explain.cycles");
+            {
+                // Na lista, um número sozinho não diz que são ciclos.
+                var used = L10n.F("area.headline.cycles", culprit.Value);
+                return Text(used, used, "area.explain.cycles");
+            }
             if (key == "power.charge")
                 return Text(L10n.T("area.headline.charge"), L10n.T("area.headline.charge"), "area.explain.port");
             if (key == "checklist.charge_port")
@@ -481,6 +498,11 @@ public static class DeviceAreasPresenter
                 return Text(L10n.T("area.headline.activation"), culprit.Value, "area.explain.activation");
             if (key == "device.sim")
                 return Text(L10n.F("area.headline.sim", culprit.Value), culprit.Value, "area.explain.sim");
+            if (key == "logs.crashes" && CrashSource.Of(report) is { } source)
+            {
+                var failing = L10n.F("area.headline.crashsource", source.Name);
+                return Text(failing, failing, "area.explain.crashsource");
+            }
             if (key == "logs.panics")
                 return Text(L10n.F("area.headline.panics", culprit.Value), culprit.Value, "area.explain.panics");
             var headline = L10n.F("area.headline.reading", culprit.Label, culprit.Value);
@@ -506,7 +528,7 @@ public static class DeviceAreasPresenter
             case DeviceArea.Battery when Find("battery.capacity") is { } capacity && Percent(report.Results[capacity.Key].Value) is not null:
                 return Capacity(capacity);
             case DeviceArea.Battery when Find("battery.level") is { } level:
-                return Text(L10n.F("area.headline.level", level.Value), level.Value);
+                return Text(L10n.F("area.headline.level", level.Value), L10n.F("area.summary.level", level.Value));
             case DeviceArea.Thermal when Find("battery.temperature", "battery.temp", "power.temp") is { } temp:
                 return Text(L10n.F("area.headline.batterytemp", temp.Value), temp.Value);
             case DeviceArea.Storage when Find("storage") is { } storage:
@@ -514,6 +536,9 @@ public static class DeviceAreasPresenter
                     UsedShare(report) >= 0.85 ? "area.explain.storage.full" : null);
             case DeviceArea.Performance when Find("memory") is { } memory:
                 return Text(L10n.F("area.headline.memory", memory.Value), memory.Value);
+            case DeviceArea.Sensors when status == "info" && Find("sensors") is { } sensors
+                && FirstNumber(sensors.Value) is { } detected:
+                return Text(L10n.F("area.headline.reading", sensors.Label, Number(detected)), sensors.Value);
             case DeviceArea.System when Find("os.version") is { } os:
                 return Text(L10n.F("area.headline.system", os.Value), os.Value);
         }

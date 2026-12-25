@@ -60,7 +60,7 @@ public static class ZoneMap
             "device.wifi" or "device.bluetooth" or "power.temp"
                 or "power.resistance" or "power.thermal"
                 or "perf.battery" or "perf.current" or "perf.thermal" or "perf.throttle"
-                or "logs.panics" or "logs.thermal" or "sensor.speaker" or "sensor.earpiece"
+                or "logs.panics" or "logs.crashes" or "logs.thermal" or "sensor.speaker" or "sensor.earpiece"
                 or "sensor.mic" or "sensor.vibrate"
                 or "checklist.speaker" or "checklist.earpiece" or "checklist.mic"
                 or "checklist.biometrics" or "checklist.liquid" or "test.gpu" or "test.gps"
