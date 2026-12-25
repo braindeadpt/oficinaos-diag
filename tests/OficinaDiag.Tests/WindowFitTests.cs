@@ -159,9 +159,31 @@ public class WindowFitTests
     [Fact]
     public void PrimeiroArranqueUsa85PorCentoDaAreaUtil()
     {
-        var c = WindowFit.TamanhoInicial(new AreaEcra(0, 0, 1920, 1040));
-        Assert.Equal(1632, c.Width, 3);
-        Assert.Equal(884, c.Height, 3);
+        var c = WindowFit.TamanhoInicial(new AreaEcra(0, 0, 1400, 900));
+        Assert.Equal(1190, c.Width, 3);
+        Assert.Equal(765, c.Height, 3);
+    }
+
+    [Theory]
+    [InlineData(1920, 1040)]
+    [InlineData(2560, 1400)]
+    [InlineData(3840, 2120)]
+    public void NumEcraGrandeAJanelaNaoTomaContaDele(double largura, double altura)
+    {
+        var c = WindowFit.TamanhoInicial(new AreaEcra(0, 0, largura, altura));
+        Assert.Equal(1280, c.Width, 3);
+        Assert.Equal(800, c.Height, 3);
+    }
+
+    [Fact]
+    public void SoOTamanhoAutomaticoAntigoDeixaDeContarComoEscolha()
+    {
+        var area = new AreaEcra(0, 0, 1920, 1040);
+        Assert.True(WindowFit.EraOTamanhoAutomaticoAntigo(area, 1632, 884));
+        Assert.False(WindowFit.EraOTamanhoAutomaticoAntigo(area, 1700, 884));
+        Assert.False(WindowFit.EraOTamanhoAutomaticoAntigo(area, 1280, 800));
+        // Num ecrã onde o automático não mudou, a memória fica como está.
+        Assert.False(WindowFit.EraOTamanhoAutomaticoAntigo(new AreaEcra(0, 0, 1366, 728), 1161, 640));
     }
 
     [Fact]

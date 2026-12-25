@@ -59,17 +59,27 @@ public static class WindowFit
 
     /// <summary>
     /// Tamanho do primeiro arranque: cerca de 85% da área útil, sem descer de
-    /// 960×640 quando há espaço. Num ecrã mais pequeno que esse mínimo manda a
-    /// área real — a janela nunca nasce maior que o monitor.
+    /// 960×640 quando há espaço nem passar de 1280×800, a medida para que os
+    /// ecrãs foram desenhados. Num ecrã mais pequeno que o mínimo manda a área
+    /// real — a janela nunca nasce maior que o monitor.
     /// </summary>
     public static MedidaJanela TamanhoInicial(
         AreaEcra? area, double larguraMinima = 960, double alturaMinima = 640, double proporcao = 0.85)
     {
         if (area is not { } a || !a.Valida) return new MedidaJanela(larguraMinima, alturaMinima);
         return new MedidaJanela(
-            Math.Min(a.Width, Math.Max(larguraMinima, a.Width * proporcao)),
-            Math.Min(a.Height, Math.Max(alturaMinima, a.Height * proporcao)));
+            Math.Min(a.Width, Math.Max(larguraMinima, Math.Min(1280, a.Width * proporcao))),
+            Math.Min(a.Height, Math.Max(alturaMinima, Math.Min(800, a.Height * proporcao))));
     }
+
+    /// <summary>
+    /// Verdadeiro para o tamanho que as versões anteriores davam sozinhas (85%
+    /// da área, sem teto) e gravavam ao fechar: ninguém o escolheu.
+    /// </summary>
+    public static bool EraOTamanhoAutomaticoAntigo(AreaEcra area, double largura, double altura) =>
+        area.Valida && area.Width * 0.85 > 1280
+        && Math.Abs(largura - area.Width * 0.85) <= 2
+        && Math.Abs(altura - Math.Max(640, area.Height * 0.85)) <= 2;
 
     /// <summary>
     /// Uma posição guardada só é restaurada quando continua visível num dos
