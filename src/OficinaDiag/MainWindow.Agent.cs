@@ -52,8 +52,7 @@ public partial class MainWindow
     private Task RunCorujaAgentAsync(string request, string? voucher = null) =>
         RunAgentAsync((target, report, ct) =>
         {
-            _talk = null;
-            AssistantScreen.Listening = false;
+            CloseTalk();
             return InstallCorujaWithAgentAsync(target, report, request, voucher, ct);
         });
 
@@ -70,12 +69,23 @@ public partial class MainWindow
         if (end != AgentEnd.ServerFailed) return;
         var error = AgentErrorKey(talk.Session.LastError);
         AssistantScreen.AgentSaid(L10n.T(error == "agent.err.expired" ? "agent.talk.expired" : error));
-        if (error == "agent.err.expired") AssistantScreen.Listening = false;
+        if (error == "agent.err.expired") CloseTalk();
     });
+
+    private void CloseTalk()
+    {
+        _talk = null;
+        AssistantScreen.Listening = false;
+    }
 
     private async Task RunAgentAsync(Func<DetectedDevice, DeviceReport, CancellationToken, Task> work)
     {
-        if (_busy || _agentStop is not null) return;
+        if (_agentStop is not null) return;
+        if (_busy)
+        {
+            AssistantScreen.AgentSaid(L10n.T("agent.wait"));
+            return;
+        }
         var target = _current;
         if (!CanUseDevice || target?.Kind != DeviceKind.Android || _report is null)
         {
@@ -196,7 +206,7 @@ public partial class MainWindow
             ConfirmContacts = (contacts, urgent, token) => OnScreen(() => AssistantScreen.ConfirmAsync(
                 L10n.F("agent.confirm.contacts", string.Join('\n', contacts.Select(c =>
                     c.Relation.Length == 0 ? $"{c.Name}: {c.Phone}" : $"{c.Name} ({c.Relation}): {c.Phone}")))
-                + (urgent is null ? "" : "\n" + L10n.F("agent.confirm.urgent", urgent.Name)), token)),
+                + "\n" + (urgent is null ? L10n.T("agent.confirm.nourgent") : L10n.F("agent.confirm.urgent", urgent.Name)), token)),
             AskPerson = (text, token) => OnScreen(() =>
             {
                 AssistantScreen.AgentSaid(text);

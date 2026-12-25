@@ -135,6 +135,7 @@ public partial class MainWindow
     private void EndSession()
     {
         if (_busy || _sendBusy || _aiBusy || !LeaveInspection()) return;
+        CloseTalk();
         CloseCustomerView();
         StopPhoneTest();
         InstallScreen.ClearSession();

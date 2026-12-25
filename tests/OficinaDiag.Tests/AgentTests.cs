@@ -232,8 +232,33 @@ public sealed class AgentTests
         var phone = new Phone();
         var box = WithContacts(phone, confirm: false);
         box.KeepPrivate("900000001");
+        Assert.False((await Run(box, "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", "desligada"))).Ok);
+        Assert.False((await Run(WithContacts(phone, true), "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", "desligada"))).Ok);
+        Assert.Empty(phone.Commands);
+    }
+
+    [Theory]
+    [InlineData("912\u00a0345\u00a0678", "[número 1]")]
+    [InlineData("912 345\u2013678", "[número 1]")]
+    [InlineData("+351 (912) 345 678", "[número 1]")]
+    [InlineData("351 912 345 678", "[número 1]")]
+    [InlineData("06 12 34 56 78", "[número 1]")]
+    [InlineData("22345678", "[número 1]")]
+    [InlineData("1 900 000 001", "1 [número 1]")]
+    [InlineData("900000001 112", "[número 1] 112")]
+    [InlineData("900 000 001 900 000 002", "[número 1] [número 2]")]
+    [InlineData("+351 900 000 001 900 000 002", "[número 1] [número 2]")]
+    [InlineData("a Coruja 3.4.2 no Android 11, liga ao 112", "a Coruja 3.4.2 no Android 11, liga ao 112")]
+    public void OsNumeros_FicamNoPrograma(string written, string seen) =>
+        Assert.Equal(seen, WithContacts(new Phone(), true).KeepPrivate(written));
+
+    [Fact]
+    public async Task Contactos_SemDizerQuemAUrgenciaChama_NadaMuda()
+    {
+        var phone = new Phone();
+        var box = WithContacts(phone, confirm: true);
+        box.KeepPrivate("900000001");
         Assert.False((await Run(box, "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", ""))).Ok);
-        Assert.False((await Run(WithContacts(phone, true), "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", ""))).Ok);
         Assert.Empty(phone.Commands);
     }
 
@@ -242,7 +267,7 @@ public sealed class AgentTests
     {
         var box = WithContacts(new Phone { Reply = _ => Out("Broadcast completed: result=0") }, confirm: true);
         box.KeepPrivate("900000001");
-        Assert.False((await Run(box, "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", ""))).Ok);
+        Assert.False((await Run(box, "por_contactos", ("contactos", new JsonArray(Contact("Ana", "", "[número 1]"))), ("urgencia", "desligada"))).Ok);
     }
 
     [Fact]

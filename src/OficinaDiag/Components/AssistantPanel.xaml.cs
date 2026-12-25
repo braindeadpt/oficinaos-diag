@@ -54,10 +54,9 @@ public partial class AssistantPanel : UserControl
     {
         // Outro telemóvel é outra conversa: uma resposta antiga ficava a falar
         // das medições do aparelho anterior.
-        if (state?.ReportId != _reportId && !_agentActive)
+        if (state?.ReportId != _reportId && !_agentActive && !_listening)
         {
             _turns.Clear();
-            _listening = false;
             QuestionBox.Clear();
             ConversationScroll.ScrollToTop();
         }

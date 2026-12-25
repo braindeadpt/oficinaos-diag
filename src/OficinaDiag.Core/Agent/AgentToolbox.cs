@@ -197,7 +197,15 @@ public sealed class AgentToolbox(AgentExecutor execute)
     private bool _familyLinked;
     private readonly List<string> _phones = [];
 
-    private static readonly Regex PhoneNumber = new(@"(?<!\w)(?:\+|00)?\d(?:[ .-]?\d){8,14}(?!\w)", RegexOptions.Compiled);
+    // Espaços e traços de qualquer tipo, pontos, barras e parênteses, na mesma linha.
+    private const string Gap = @"(?:[^\S\r\n]|[.()/\-\u2010-\u2015]){0,3}";
+
+    // Pela ordem: português com indicativo, outro indicativo, nove algarismos e
+    // o resto. Assim dois números seguidos não se colam num só, nem o «1.» de
+    // uma lista entra no número.
+    private static readonly Regex PhoneNumber = new(
+        $@"(?<!\w)(?:(?:\+|00)?351{Gap}[29](?:{Gap}\d){{8}}|(?:\+|00)[1-9](?:{Gap}\d){{6,13}}|[2-9](?:{Gap}\d){{8}}"
+        + $@"|(?!\d(?=\D){Gap}[2-9](?:{Gap}\d){{8}}(?!\w))\d(?:{Gap}\d){{6,14}})(?!\w)", RegexOptions.Compiled);
 
     /// <summary>
     /// O que a pessoa escreve, sem o que a IA não precisa de ver: o código da
@@ -211,7 +219,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
         {
             var digits = new string(match.Value.Where(char.IsAsciiDigit).ToArray());
             var phone = match.Value[0] == '+' ? "+" + digits
-                : digits.StartsWith("00", StringComparison.Ordinal) ? "+" + digits[2..] : digits;
+                : digits.StartsWith("00", StringComparison.Ordinal) ? "+" + digits[2..]
+                : digits.Length == 12 && digits.StartsWith("351", StringComparison.Ordinal) ? "+" + digits : digits;
             var index = _phones.IndexOf(phone);
             if (index < 0) { index = _phones.Count; _phones.Add(phone); }
             return $"[número {index + 1}]";
@@ -243,8 +252,11 @@ public sealed class AgentToolbox(AgentExecutor execute)
         if (contacts.Count is 0 or > 20) return Refuse("são precisos entre 1 e 20 contactos");
 
         var mark = OptionalText(args, "urgencia");
-        var urgent = mark.Length == 0 ? null : contacts.FirstOrDefault(c => c.Phone == PhoneOf(mark));
-        if (mark.Length > 0 && urgent is null) return Refuse("quem a Urgência chama tem de ser um destes contactos");
+        // Sem escolha dita, a Coruja ligava ao primeiro da lista nova sem ninguém saber.
+        var off = mark.Equals("desligada", StringComparison.OrdinalIgnoreCase);
+        var urgent = off ? null : contacts.FirstOrDefault(c => c.Phone == PhoneOf(mark));
+        if (!off && urgent is null)
+            return Refuse("falta dizer quem a Urgência chama: a marca de um destes contactos, ou desligada; se não sabes, pergunta à pessoa");
         if (!await ConfirmContacts!(contacts, urgent, ct)) return Refuse("a pessoa não confirmou os contactos; pergunta o que está errado");
 
         var ids = contacts.Select(_ => Guid.NewGuid().ToString()).ToList();
@@ -254,14 +266,17 @@ public sealed class AgentToolbox(AgentExecutor execute)
             {
                 ["id"] = ids[i], ["name"] = c.Name, ["relation"] = c.Relation, ["phone"] = c.Phone,
             }).ToArray()),
+            ["elder"] = new JsonObject
+            {
+                ["show_sos_tile"] = urgent is not null,
+                ["urgent_contact_id"] = urgent is null ? "" : ids[contacts.IndexOf(urgent)],
+            },
         };
-        if (urgent is not null)
-            config["elder"] = new JsonObject { ["show_sos_tile"] = true, ["urgent_contact_id"] = ids[contacts.IndexOf(urgent)] };
         var sent = await execute(AdbCommands.BroadcastCorujaConfig(
             CorujaCleanup.CorujaPackage + "/org.abueloos.os.LocalConfigReceiver", config), 20000, null, ct);
         // O am diz sempre que entregou; só a resposta da Coruja prova que guardou.
         return sent.ExitOk && (sent.Output ?? "").Contains($"applied: {contacts.Count} contacts", StringComparison.Ordinal)
-            ? new(true, $"feito e confirmado pela Coruja: {contacts.Count} contactos" + (urgent is null ? "" : " e botão Urgência ligado"))
+            ? new(true, $"feito e confirmado pela Coruja: {contacts.Count} contactos" + (urgent is null ? ", botão Urgência desligado" : ", botão Urgência ligado"))
             : Failure(sent);
     }
 

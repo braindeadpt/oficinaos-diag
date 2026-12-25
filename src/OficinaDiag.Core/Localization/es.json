@@ -1745,6 +1745,8 @@
   "agent.talk.expired": "Esta conversación ha terminado. Coruja sigue instalada.",
   "assistant.placeholder.agent": "Escribe aquí",
   "agent.tool.por_contactos": "Poniendo los contactos",
+  "agent.confirm.nourgent": "El botón Urgencia queda desactivado.",
+  "agent.wait": "Todavía hay otra lectura en curso. Espera un momento y vuelve a escribir.",
   "agent.connect": "Para eso necesito un móvil Android conectado por cable y ya leído.",
   "agent.voucher": "Escribe aquí el código de instalación de Coruja. Si tienes tienda, también puedes conectarla en Ajustes.",
   "agent.stopped": "He parado aquí. Lo que ya se hizo en el móvil se mantiene.",

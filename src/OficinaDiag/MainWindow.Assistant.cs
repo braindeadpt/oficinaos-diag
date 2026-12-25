@@ -95,6 +95,8 @@ public partial class MainWindow
     private void SyncAssistantContext()
     {
         var canApply = CanUseDevice && _current?.Kind == DeviceKind.Android;
+        // Ler outra vez o mesmo telemóvel não acaba a conversa; mudar de telemóvel, sim.
+        if (_talk is { } talk && _reportDeviceId is not null && !DeviceIds.Same(talk.DeviceId, _reportDeviceId)) CloseTalk();
         AssistantScreen.SetContext(_report, _report is null ? null : _statePresentation, canApply,
             MatchesReport && _current?.State == "ready",
             _profile == UserProfile.Particular);

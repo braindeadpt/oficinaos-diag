@@ -1745,6 +1745,8 @@
   "agent.talk.expired": "This conversation has ended. Coruja is still installed.",
   "assistant.placeholder.agent": "Write here",
   "agent.tool.por_contactos": "Adding the contacts",
+  "agent.confirm.nourgent": "The Emergency button stays off.",
+  "agent.wait": "Another reading is still running. Wait a moment and write again.",
   "agent.connect": "For that I need an Android phone connected by cable and already read.",
   "agent.voucher": "Type the Coruja installation code here. If you have a shop, you can also connect it in Settings.",
   "agent.stopped": "I stopped here. What was already done on the phone stays.",
