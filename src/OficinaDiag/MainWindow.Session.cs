@@ -55,7 +55,7 @@ public partial class MainWindow
         }
         if (_current is not null && _report is not null && !MatchesReport)
         {
-            if (_current is { } plugged && SavedReading(plugged.Id) is not null)
+            if (_reportDeviceId is not null && _current is { } plugged && SavedReading(plugged.Id) is not null)
                 Show(L10n.F("ux.other", plugged.Label), L10n.T("ux.reading.open"), () => SwitchToDevice(plugged));
             else
                 Show(L10n.F("ux.other", _current.Label), L10n.T("btn.scan"), StartReading);

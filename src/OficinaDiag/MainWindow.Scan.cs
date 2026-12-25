@@ -213,10 +213,6 @@ public partial class MainWindow : Window
             {
                 fresh.PreserveManualFrom(_report);
             }
-            else if (SavedReading(scannedId) is { } earlier)
-            {
-                fresh.PreserveManualFrom(earlier);
-            }
             else if (_report is not null && _reportDeviceId is null && _report.HasManualData())
             {
                 // Checklist/serviço/notas feitos sem USB não têm
@@ -236,6 +232,8 @@ public partial class MainWindow : Window
                 else
                     Log(L10n.T("scan.manual.discard"));
             }
+            // Por último: só completa o que ainda falta.
+            if (SavedReading(scannedId) is { } earlier) fresh.PreserveManualFrom(earlier);
             ct.ThrowIfCancellationRequested();
             CloseCustomerView();
             StopPhoneTest();
