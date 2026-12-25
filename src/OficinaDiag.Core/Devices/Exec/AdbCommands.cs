@@ -96,7 +96,7 @@ public static class AdbCommands
 
     public static DeviceCommand ProbeBatterySysfs() =>
         Shell("android.probe.battery-sysfs", DeviceRisk.Leitura,
-            "for f in battery/cycle_count battery/charge_full battery/charge_full_design bms/charge_full bms/charge_full_design max170xx_battery/charge_full max170xx_battery/charge_full_design; do n=/sys/class/power_supply/$f; if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo \"$f:denied\"; else echo \"$f:value:$v\"; fi; else echo \"$f:missing\"; fi; done");
+            "for f in battery/cycle_count battery/battery_cycle battery/charge_full battery/charge_full_design bms/charge_full bms/charge_full_design max170xx_battery/charge_full max170xx_battery/charge_full_design; do n=/sys/class/power_supply/$f; if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo \"$f:denied\"; else echo \"$f:value:$v\"; fi; else echo \"$f:missing\"; fi; done");
 
     public static DeviceCommand DumpsysBatteryStatsCapacity() =>
         Shell("android.dumpsys.batterystats-capacity", DeviceRisk.Leitura,
@@ -168,6 +168,11 @@ public static class AdbCommands
     public static DeviceCommand ReadDropboxCrashCounts() =>
         Shell("android.read-dropbox-crash-counts", DeviceRisk.Leitura,
             "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; echo \"$d\" | grep -oE \"(data_app|system_app|system_server)_(native_crash|crash|anr|watchdog)|SYSTEM_TOMBSTONE \" | sort | uniq -c");
+
+    /// <summary>Quantas falhas nativas guardadas pertencem a cada processo.</summary>
+    public static DeviceCommand ReadTombstoneProcesses() =>
+        Shell("android.read-tombstone-processes", DeviceRisk.Leitura,
+            "dumpsys -t 20 dropbox --print SYSTEM_TOMBSTONE 2>/dev/null | grep -oE \">>> [^ ]+ <<<\" | sort | uniq -c");
 
     public static DeviceCommand CountProcesses() =>
         Shell("android.count-processes", DeviceRisk.Leitura,

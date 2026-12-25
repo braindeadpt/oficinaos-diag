@@ -5,6 +5,14 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Falhas repetidas do sistema: o programa diz que componente falha (NFC, Bluetooth, Wi-Fi,
+  câmara, som ou rede móvel) quando a maioria das falhas lidas é dele, e o cartão deixa de se
+  chamar «Temperatura». O teste gráfico e a biometria também ficam com o seu nome.
+- Ciclos de carga lidos nos Samsung que os guardam noutro sítio.
+- «Mostrar ao cliente» mostra o modelo e o que já se encontrou, mesmo com verificações por
+  fazer. «Reparar» deixa de dizer que não há problemas quando há pontos sem passo automático.
+- Assistente IA: numa queixa de lentidão, liga as falhas repetidas e a memória ao problema e
+  diz o passo seguinte.
 - «O telemóvel não liga», no Início: o programa ouve o cabo e diz se o computador vê o
   telemóvel, se ele falha a identificar-se, se liga e desliga sozinho ou em que modo de
   serviço está. Traz guias para entrar e sair dos modos Samsung Download, iPhone em

@@ -25,6 +25,21 @@ public sealed class ResolutionPlannerTests
     }
 
     [Fact]
+    public void ProblemaSemPassosNaoSaiComoTelemovelSemProblemas()
+    {
+        var report = new DeviceReport { Platform = "android" };
+        report.Set("logs.crashes", "warn", DeviceValueText.CrashCountsText(0, 0, 873));
+
+        Assert.False(ResolutionPlanner.Build(report).HasSteps);
+        var (title, desc) = ResolutionPlanner.EmptyStateCopy(true, hasProblems: true);
+        Assert.NotEqual(ResolutionPlanner.EmptyStateCopy(true), (title, desc));
+        Assert.NotEqual(title, L10n.T(title));
+        Assert.NotEqual(desc, L10n.T(desc));
+        // Sem scan não há problemas conhecidos, mesmo que alguém o diga.
+        Assert.Equal(ResolutionPlanner.EmptyStateCopy(false), ResolutionPlanner.EmptyStateCopy(false, hasProblems: true));
+    }
+
+    [Fact]
     public void SemEvidenciaNaoInventaPassos()
     {
         var plan = ResolutionPlanner.Build(new DeviceReport());

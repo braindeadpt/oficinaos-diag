@@ -338,6 +338,9 @@ public static class DeviceValueText
         return value;
     }
 
+    public static int? SystemCrashes(string? value) =>
+        CrashCounts.Match(CrashLogCounts(value ?? "")) is { Success: true } m ? Count(m.Groups[3].Value) : null;
+
     private static int Count(string digits) => int.TryParse(digits, out var count) ? count : 0;
 
     private static string WithoutIdentityCode(string value) =>

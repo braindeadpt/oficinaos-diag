@@ -222,7 +222,7 @@ public sealed class DGUXFoundationTests
         || key.StartsWith("security.", StringComparison.Ordinal)
         || key is "scan" or "os.version" or "health.score" or "grade.overall" or "suggest.parts"
             or "device.activation" or "power.session" or "perf.session" or "perf.workload"
-            or "logs.crashes" or "logs.bugreport" or "service.delivery";
+            or "logs.bugreport" or "service.delivery";
 
     private static readonly Regex ResultSetKey = new(
         "\\.Set\\(\\s*\\$?\"([a-z0-9_.-]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);

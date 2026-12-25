@@ -49,13 +49,13 @@ public partial class StateView : UserControl
 
     private void Next_Click(object sender, RoutedEventArgs e) => NextRequested?.Invoke(this, _next);
 
-    internal void ConfigureNext(DeviceStatePresentation state, bool connected, bool editable, UserProfile profile)
+    internal void ConfigureNext(DeviceStatePresentation state, bool connected, bool editable, UserProfile profile, bool hasSteps)
     {
         var problem = state.Items.FirstOrDefault(i => i.Status is "fail" or "warn");
         var missing = state.Items.FirstOrDefault(i => i.CanTest);
         var needsTouch = problem?.Key is "test.touch" or "test.screen" or "test.edges";
         (_next, var label) = connected && needsTouch ? ("tests", "ux.repeat")
-            : problem is not null && profile != UserProfile.Particular ? ("resolver", "ux.action")
+            : problem is not null && hasSteps && profile != UserProfile.Particular ? ("resolver", "ux.action")
             : connected && missing is not null && !missing.Key.StartsWith("checklist.", StringComparison.Ordinal)
                 ? ("tests", "ux.tests")
             : editable && state.AspectGrade.Provisional && profile != UserProfile.Particular ? ("inspect", "ux.inspect")

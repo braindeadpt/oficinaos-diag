@@ -53,7 +53,7 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.Uptime(), Targeted("shell", "uptime"));
         yield return Case(AdbCommands.ReadUptimeProc(), Targeted("shell", "cat /proc/uptime"));
         yield return Case(AdbCommands.DumpsysBattery(), Targeted("shell", "dumpsys battery"));
-        yield return Case(AdbCommands.ProbeBatterySysfs(), Targeted("shell", "for f in battery/cycle_count battery/charge_full battery/charge_full_design bms/charge_full bms/charge_full_design max170xx_battery/charge_full max170xx_battery/charge_full_design; do n=/sys/class/power_supply/$f; if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo \"$f:denied\"; else echo \"$f:value:$v\"; fi; else echo \"$f:missing\"; fi; done"));
+        yield return Case(AdbCommands.ProbeBatterySysfs(), Targeted("shell", "for f in battery/cycle_count battery/battery_cycle battery/charge_full battery/charge_full_design bms/charge_full bms/charge_full_design max170xx_battery/charge_full max170xx_battery/charge_full_design; do n=/sys/class/power_supply/$f; if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo \"$f:denied\"; else echo \"$f:value:$v\"; fi; else echo \"$f:missing\"; fi; done"));
         yield return Case(AdbCommands.DumpsysBatteryStatsCapacity(), Targeted("shell", "dumpsys batterystats | grep -i \"learned battery capacity\""));
         yield return Case(AdbCommands.ListPackages(), Targeted("shell", "pm", "list", "packages", "--user", "0"));
         yield return Case(AdbCommands.ListPackages(userOnly: true, includeInstaller: true, includeApkPath: true),
@@ -68,6 +68,7 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.ReadMaintenanceSettings(), Targeted("shell", "settings get global window_animation_scale; settings get global transition_animation_scale; settings get global animator_duration_scale; settings get global low_power"));
         yield return Case(AdbCommands.LogcatCrash(), Targeted("logcat", "-d", "-b", "crash", "-t", "80"));
         yield return Case(AdbCommands.ReadDropboxCrashCounts(), Targeted("shell", "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; echo \"$d\" | grep -oE \"(data_app|system_app|system_server)_(native_crash|crash|anr|watchdog)|SYSTEM_TOMBSTONE \" | sort | uniq -c"));
+        yield return Case(AdbCommands.ReadTombstoneProcesses(), Targeted("shell", "dumpsys -t 20 dropbox --print SYSTEM_TOMBSTONE 2>/dev/null | grep -oE \">>> [^ ]+ <<<\" | sort | uniq -c"));
         yield return Case(AdbCommands.CountProcesses(), Targeted("shell", "ps -A 2>/dev/null | wc -l"));
         yield return Case(AdbCommands.ProbeBatteryLive(), Targeted("shell", "for f in current_now voltage_now temp status capacity; do cat /sys/class/power_supply/battery/$f 2>/dev/null || echo _; done"));
         yield return Case(AdbCommands.ProbeThermalZones(), Targeted("shell", "for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type 2>/dev/null):$(cat $z/temp 2>/dev/null); done"));
