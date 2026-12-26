@@ -19,6 +19,23 @@ public static class AndroidProtectedPackages
         "com.google.android.gsf",
     };
 
+    public const string GoogleVoice = "com.google.android.tts";
+
+    // Sem estas o telemóvel deixa de telefonar, de abrir páginas, de falar ou de
+    // ouvir. O gestor de aplicações deixa-as à pessoa; o agente nunca as tira.
+    private static readonly HashSet<string> NeededPackages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        GoogleVoice, "com.samsung.SMT", "com.google.android.googlequicksearchbox",
+        "com.android.vending", "com.android.chrome", "com.google.android.webview",
+        "com.android.dialer", "com.google.android.dialer", "com.samsung.android.dialer",
+        "com.android.contacts", "com.google.android.contacts", "com.samsung.android.app.contacts",
+        "com.android.mms", "com.google.android.apps.messaging", "com.samsung.android.messaging",
+        "com.android.stk",
+    };
+
+    public static bool IsNeeded(string packageName) =>
+        IsCritical(packageName) || NeededPackages.Contains(packageName);
+
     public static bool IsCritical(string packageName) =>
         CriticalPackages.Contains(packageName);
 

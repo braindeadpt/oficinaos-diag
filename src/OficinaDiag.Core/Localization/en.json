@@ -1824,5 +1824,19 @@
   "agent.tool.desligar_bloqueio_ecra": "Removing the screen lock",
   "agent.tool.isentar_bateria": "Keeping Coruja always active",
   "agent.tool.permitir_nao_incomodar": "Allowing quiet mode",
-  "agent.tool.ligar_familia": "Connecting the family"
+  "agent.tool.ligar_familia": "Connecting the family",
+  "assistant.talk.copy": "Copy conversation",
+  "assistant.talk.copied": "Copied",
+  "assistant.talk.save": "Save conversation",
+  "assistant.talk.saved": "Saved",
+  "assistant.talk.failed": "That failed, try again",
+  "assistant.talk.you": "You",
+  "assistant.talk.phone": "(phone number hidden)",
+  "assistant.talk.voucher": "(code hidden)",
+  "assistant.talk.filter": "Text (*.txt)|*.txt",
+  "agent.confirm.apps.off": "I will turn off these apps. They stay on the phone and can be turned back on:\n{0}",
+  "agent.confirm.apps.erase": "I will delete these apps and their data. Anything they keep only on the phone will be lost:\n{0}",
+  "agent.tool.tirar_aplicacoes": "Removing apps that are not needed",
+  "agent.tool.repor_aplicacao": "Turning an app back on",
+  "agent.tool.abrir_voz": "Opening the voice page"
 }

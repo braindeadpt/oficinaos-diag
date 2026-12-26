@@ -447,6 +447,11 @@ public static class AdbCommands
             ShellTokens("am", "start", "--user", "0", "-n", component), Audit(("component", component)));
     }
 
+    /// <summary>A página onde a pessoa descarrega a voz para falar sem Internet.</summary>
+    public static DeviceCommand OpenVoiceDownload() =>
+        Shell("android.open-voice-download", DeviceRisk.Reversivel,
+            "am start -a android.speech.tts.engine.INSTALL_TTS_DATA -p " + AndroidProtectedPackages.GoogleVoice);
+
     public static DeviceCommand DisableLockSettings() =>
         Shell("android.locksettings.disable", DeviceRisk.Reversivel, "locksettings set-disabled true");
 

@@ -11,6 +11,10 @@
                         <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="19" FontWeight="Bold"
                                    Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="SubtitleText" FontSize="13" Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
+                        <WrapPanel x:Name="TranscriptActions" Margin="0,8,0,0" Visibility="Collapsed">
+                            <Button x:Name="CopyTalkButton" Style="{DynamicResource TermButton}" Margin="0,0,8,0" Click="CopyTalk_Click"/>
+                            <Button x:Name="SaveTalkButton" Style="{DynamicResource TermButton}" Click="SaveTalk_Click"/>
+                        </WrapPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>

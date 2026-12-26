@@ -1824,5 +1824,19 @@
   "agent.tool.desligar_bloqueio_ecra": "A tirar o bloqueio de ecrã",
   "agent.tool.isentar_bateria": "A deixar a Coruja sempre ativa",
   "agent.tool.permitir_nao_incomodar": "A permitir o modo de silêncio",
-  "agent.tool.ligar_familia": "A ligar a família"
+  "agent.tool.ligar_familia": "A ligar a família",
+  "assistant.talk.copy": "Copiar conversa",
+  "assistant.talk.copied": "Copiada",
+  "assistant.talk.save": "Guardar conversa",
+  "assistant.talk.saved": "Guardada",
+  "assistant.talk.failed": "Não deu, tenta outra vez",
+  "assistant.talk.you": "Tu",
+  "assistant.talk.phone": "(telefone escondido)",
+  "assistant.talk.voucher": "(código escondido)",
+  "assistant.talk.filter": "Texto (*.txt)|*.txt",
+  "agent.confirm.apps.off": "Vou desligar estas aplicações. Continuam no telemóvel e podem voltar a ligar-se:\n{0}",
+  "agent.confirm.apps.erase": "Vou apagar estas aplicações e os dados delas. O que tiverem guardado só no telemóvel perde-se:\n{0}",
+  "agent.tool.tirar_aplicacoes": "A tirar aplicações a mais",
+  "agent.tool.repor_aplicacao": "A voltar a ligar uma aplicação",
+  "agent.tool.abrir_voz": "A abrir a página da voz"
 }

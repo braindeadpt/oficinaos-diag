@@ -1824,5 +1824,19 @@
   "agent.tool.desligar_bloqueio_ecra": "Quitando el bloqueo de pantalla",
   "agent.tool.isentar_bateria": "Dejando Coruja siempre activa",
   "agent.tool.permitir_nao_incomodar": "Permitiendo el modo silencio",
-  "agent.tool.ligar_familia": "Conectando la familia"
+  "agent.tool.ligar_familia": "Conectando la familia",
+  "assistant.talk.copy": "Copiar conversación",
+  "assistant.talk.copied": "Copiada",
+  "assistant.talk.save": "Guardar conversación",
+  "assistant.talk.saved": "Guardada",
+  "assistant.talk.failed": "No se pudo, inténtalo otra vez",
+  "assistant.talk.you": "Tú",
+  "assistant.talk.phone": "(teléfono oculto)",
+  "assistant.talk.voucher": "(código oculto)",
+  "assistant.talk.filter": "Texto (*.txt)|*.txt",
+  "agent.confirm.apps.off": "Voy a desactivar estas aplicaciones. Siguen en el teléfono y se pueden volver a activar:\n{0}",
+  "agent.confirm.apps.erase": "Voy a borrar estas aplicaciones y sus datos. Lo que tengan guardado solo en el teléfono se pierde:\n{0}",
+  "agent.tool.tirar_aplicacoes": "Quitando aplicaciones que sobran",
+  "agent.tool.repor_aplicacao": "Volviendo a activar una aplicación",
+  "agent.tool.abrir_voz": "Abriendo la página de la voz"
 }

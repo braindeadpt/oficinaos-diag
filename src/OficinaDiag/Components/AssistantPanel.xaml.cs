@@ -113,6 +113,10 @@ public partial class AssistantPanel : UserControl
         OfferText.Text = L10n.T(christmas ? "assistant.full.offer.desc" : "assistant.full.desc");
         OfferButton.Content = L10n.T("assistant.full.action");
 
+        CopyTalkButton.Content = L10n.T("assistant.talk.copy");
+        SaveTalkButton.Content = L10n.T("assistant.talk.save");
+        TranscriptActions.Visibility = _turns.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
         Conversation.Children.Clear();
         AddIntro();
         foreach (var turn in _turns)

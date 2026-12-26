@@ -1824,5 +1824,19 @@
   "agent.tool.desligar_bloqueio_ecra": "Retrait du verrouillage de l'écran",
   "agent.tool.isentar_bateria": "Coruja maintenue toujours active",
   "agent.tool.permitir_nao_incomodar": "Autorisation du mode silencieux",
-  "agent.tool.ligar_familia": "Connexion de la famille"
+  "agent.tool.ligar_familia": "Connexion de la famille",
+  "assistant.talk.copy": "Copier la conversation",
+  "assistant.talk.copied": "Copiée",
+  "assistant.talk.save": "Enregistrer la conversation",
+  "assistant.talk.saved": "Enregistrée",
+  "assistant.talk.failed": "Échec, réessayez",
+  "assistant.talk.you": "Vous",
+  "assistant.talk.phone": "(numéro masqué)",
+  "assistant.talk.voucher": "(code masqué)",
+  "assistant.talk.filter": "Texte (*.txt)|*.txt",
+  "agent.confirm.apps.off": "Je vais désactiver ces applications. Elles restent sur le téléphone et peuvent être réactivées :\n{0}",
+  "agent.confirm.apps.erase": "Je vais supprimer ces applications et leurs données. Ce qui est enregistré seulement sur le téléphone sera perdu :\n{0}",
+  "agent.tool.tirar_aplicacoes": "Suppression des applications inutiles",
+  "agent.tool.repor_aplicacao": "Réactivation d'une application",
+  "agent.tool.abrir_voz": "Ouverture de la page de la voix"
 }

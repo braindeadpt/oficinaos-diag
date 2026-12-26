@@ -373,7 +373,7 @@ public static class CorujaCleanup
         return result;
     }
 
-    private static async Task<HashSet<string>> ReadDynamicProtectionsAsync(CommandExecutor execute, CancellationToken ct)
+    internal static async Task<HashSet<string>> ReadDynamicProtectionsAsync(CommandExecutor execute, CancellationToken ct)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
         var webview = await execute(AdbCommands.DumpsysWebViewUpdate(), 10000, ct);
@@ -411,7 +411,7 @@ public static class CorujaCleanup
         return match.Success && DeviceValidation.IsValidPackageName(match.Value) ? match.Value : null;
     }
 
-    private static bool IsProtected(string package, HashSet<string> dynamicProtections) =>
+    internal static bool IsProtected(string package, HashSet<string> dynamicProtections) =>
         ExactProtections.Contains(package)
         || dynamicProtections.Contains(package)
         || package.Contains("telephony", StringComparison.OrdinalIgnoreCase)
