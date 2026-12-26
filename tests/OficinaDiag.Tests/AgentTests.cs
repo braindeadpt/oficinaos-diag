@@ -197,7 +197,7 @@ public sealed class AgentTests
 
         public AppsPhone() => Phone.Reply = c =>
         {
-            string[] all = [.. new[] { Game, "com.exemplo.jogo", "com.exemplo.nova", "com.samsung.android.dialer", "com.whatsapp", "com.exemplo.sms", "com.exemplo.camera" }.Where(p => !Gone.Contains(p))];
+            string[] all = [.. new[] { Game, "com.exemplo.jogo", "com.exemplo.nova", "com.samsung.android.dialer", "com.whatsapp", "com.exemplo.sms", "com.exemplo.camera", "com.exemplo.ouvido" }.Where(p => !Gone.Contains(p))];
             string List(IEnumerable<string> names) => string.Join('\n', names.Select(n => "package:" + n));
             var last = c[(c.LastIndexOf(' ') + 1)..];
             if (c.Contains("disable-user")) { if (!Stuck) Off.Add(last); return Out(""); }
@@ -206,6 +206,7 @@ public sealed class AgentTests
             if (c.Contains("resolve-activity") && c.Contains("HOME")) return Out(NoHomeChosen
                 ? "priority=0\nandroid/com.android.internal.app.ResolverActivity" : "priority=0\ncom.exemplo.nova/.Home");
             if (c.Contains("default_input_method")) return Out(NoKeyboard ? "null" : "com.exemplo.teclado/.Ime");
+            if (c.Contains("voice_recognition_service")) return Out("com.exemplo.ouvido/.Service");
             if (c.Contains("dumpsys role")) return Out(NoRoles ? "" : "name=android.app.role.SMS\nholders=com.exemplo.sms");
             if (c.Contains("list packages")) return Out(List(
                 c.Contains(" -d") ? Off : c.Contains(" -3") ? all.Where(p => p.StartsWith("com.exemplo", StringComparison.Ordinal) || p == "com.whatsapp") : all));
@@ -251,6 +252,7 @@ public sealed class AgentTests
     [InlineData("com.whatsapp")]
     [InlineData("com.exemplo.sms")]            // recebe as mensagens, de outra marca
     [InlineData("com.exemplo.camera")]
+    [InlineData("com.exemplo.ouvido")]         // reconhece o que se diz
     [InlineData("com.exemplo.nova")]           // o ecrã inicial em uso
     [InlineData("com.android.systemui")]
     [InlineData("com.exemplo.inexistente")]

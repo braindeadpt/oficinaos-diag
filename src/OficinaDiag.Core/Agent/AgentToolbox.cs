@@ -323,6 +323,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         var roles = await execute(AdbCommands.DumpsysRole(), 10000, null, ct);
         var phoneApp = await execute(AdbCommands.SettingsGet("secure", "dialer_default_application"), 8000, null, ct);
         var smsApp = await execute(AdbCommands.SettingsGet("secure", "sms_default_application"), 8000, null, ct);
+        var listener = await execute(AdbCommands.SettingsGet("secure", "voice_recognition_service"), 8000, null, ct);
         // Sem saber o que está em uso não se sabe o que não se pode tirar. «android»
         // é a pergunta «com que aplicação?»: há vários ecrãs iniciais e nenhum escolhido.
         if (!icons.ExitOk || !all.ExitOk || !off.ExitOk || !user.ExitOk
@@ -338,6 +339,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
 
         var inUse = await CorujaCleanup.ReadDynamicProtectionsAsync((command, ms, token) => execute(command, ms, null, token), ct);
         inUse.UnionWith([launcher, input, .. holders]);
+        // Quem ouve a pessoa: sem ele a Coruja fala mas não percebe.
+        if ((listener.Output ?? "").Contains('/') && AndroidAppParsing.ParseHomePackage(listener.Output) is { } ears) inUse.Add(ears);
         bool IsNeeded(string p) => AndroidProtectedPackages.IsNeeded(p) || CorujaCleanup.IsProtected(p, inUse)
             || p.Contains("camera", StringComparison.OrdinalIgnoreCase);
 
