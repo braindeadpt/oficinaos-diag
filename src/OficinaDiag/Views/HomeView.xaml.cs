@@ -74,34 +74,32 @@ public partial class HomeView : UserControl
     internal async Task ListenUsbAsync()
     {
         // Uma leitura de cada vez: num PC lento pode demorar mais do que o intervalo.
-        if (_usbReading) return;
-        string? seen = null;
-        if (WaitingForPhone)
+        if (_usbReading || !WaitingForPhone || Window.GetWindow(this)?.WindowState == WindowState.Minimized) return;
+        IReadOnlyList<UsbPresence>? now = null;
+        _usbReading = true;
+        try
         {
-            _usbReading = true;
-            try
-            {
-                seen = UsbPresence.AndroidWithoutDebugging(await Task.Run(UsbSource));
-                _usbFailed = false;
-            }
-            catch (Exception ex)
-            {
-                // Sem se conseguir ler, ficam as instruções gerais.
-                if (!_usbFailed) Log.AppLog.Exception("HomeView.ListenUsb", ex);
-                _usbFailed = true;
-            }
-            finally { _usbReading = false; }
-            if (!WaitingForPhone) seen = null;
+            now = await Task.Run(UsbSource);
+            _usbFailed = false;
         }
-        // Ao ligar o cabo, os ficheiros aparecem antes da depuração: só conta à segunda leitura igual.
-        var confirmed = seen == _usbCandidate ? seen : null;
-        _usbCandidate = seen;
-        if (confirmed == SeenWithoutDebugging) return;
-        SeenWithoutDebugging = confirmed;
-        if (confirmed is not null)
+        catch (Exception ex)
         {
-            _iphone = false;
-            ApplyPlatformSteps();
+            if (!_usbFailed) Log.AppLog.Exception("HomeView.ListenUsb", ex);
+            _usbFailed = true;
+        }
+        finally { _usbReading = false; }
+        // Não se conseguiu ler, ou a página já não espera: fica o que se sabia.
+        if (now is null || !WaitingForPhone) return;
+
+        // Ao ligar o cabo, os ficheiros aparecem antes da depuração: só conta à segunda leitura igual.
+        var seen = UsbPresence.AndroidWithoutDebugging(now);
+        var confirmed = seen == _usbCandidate;
+        _usbCandidate = seen;
+        if (!confirmed || seen == SeenWithoutDebugging) return;
+        SeenWithoutDebugging = seen;
+        // Quem escolheu iPhone não é tirado de lá.
+        if (seen is not null && !_iphone)
+        {
             HowToPanel.Visibility = Visibility.Visible;
             TroublePanel.Visibility = Visibility.Collapsed;
         }
@@ -110,7 +108,7 @@ public partial class HomeView : UserControl
 
     private void PaintTitle()
     {
-        var seen = _deviceLabel is null ? SeenWithoutDebugging : null;
+        var seen = _deviceLabel is null && !_iphone ? SeenWithoutDebugging : null;
         TitleText.Text = seen is null ? L10n.T("home.title") : L10n.F("home.seen.title", seen);
         SubtitleText.Text = L10n.T(seen is null ? "home.subtitle" : "home.seen.subtitle");
     }
@@ -199,7 +197,6 @@ public partial class HomeView : UserControl
 
     private void ApplyStrings()
     {
-        PaintTitle();
         PaintDevice();
         ScanButton.Content = L10n.T("home.scan.action");
         AndroidTab.Content = L10n.T("home.tab.android");
@@ -226,6 +223,7 @@ public partial class HomeView : UserControl
 
     private void ApplyPlatformSteps()
     {
+        PaintTitle();
         if (!NoPowerOpen) PreviewPhone.DeviceFamily = _iphone ? "iphone" : "holepunch";
         var prefix = _iphone ? "home.step.iphone." : "home.step.android.";
         Step1Text.Text = L10n.T(prefix + "1");
@@ -301,6 +299,8 @@ public partial class HomeView : UserControl
         NoPowerPanel.DetectedState = state;
         _deviceLabel = string.IsNullOrWhiteSpace(label) ? null : label;
         _deviceCanScan = canScan;
+        // Já foi detetado: se voltar a faltar a depuração, conta como novo.
+        if (_deviceLabel is not null) SeenWithoutDebugging = _usbCandidate = null;
         PaintTitle();
         PaintDevice();
     }

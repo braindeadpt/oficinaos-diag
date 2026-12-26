@@ -160,7 +160,11 @@ public sealed class CableListenerTests
         var semDriver = new UsbPresence(@"USB\VID_18D1&PID_4EE2&MI_01\7&2", "ADB Interface", "", 28);
         var iphone = new UsbPresence(@"USB\VID_05AC&PID_12A8&MI_00\7&3", "Apple iPhone", "WPD");
 
+        var banda = new UsbPresence(@"USB\VID_03F0&PID_0857\7&4", "HP Mobile Broadband Module", "Net");
+        var camara = new UsbPresence(@"USB\VID_04A9&PID_32E1\7&5", "Canon EOS", "WPD");
+
         Assert.Equal("Galaxy A10", UsbPresence.AndroidWithoutDebugging([Mouse, Galaxy, files, modem]));
+        Assert.Equal("Galaxy A10", UsbPresence.AndroidWithoutDebugging([banda, camara, files]));
         Assert.Null(UsbPresence.AndroidWithoutDebugging([Galaxy, files, modem, adb]));
         Assert.Null(UsbPresence.AndroidWithoutDebugging([files, semDriver]));
         Assert.Null(UsbPresence.AndroidWithoutDebugging([iphone]));
