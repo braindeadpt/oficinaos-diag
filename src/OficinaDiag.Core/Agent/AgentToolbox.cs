@@ -82,8 +82,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// <summary>O que o programa já mediu neste telemóvel.</summary>
     public Func<string>? Diagnosis { get; init; }
 
-    /// <summary>Mostra um pedido à pessoa e devolve o que ela respondeu.</summary>
-    public Func<string, CancellationToken, Task<string>>? AskPerson { get; init; }
+    /// <summary>Mostra um pedido à pessoa, com um botão por resposta possível, e devolve o que ela respondeu.</summary>
+    public Func<string, IReadOnlyList<string>, CancellationToken, Task<string>>? AskPerson { get; init; }
 
     /// <summary>Devolve o ficheiro já verificado de um artefacto desta instalação.</summary>
     public Func<string, CancellationToken, Task<string>>? ResolveArtifact { get; init; }
@@ -146,7 +146,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 await Wait(TimeSpan.FromSeconds(seconds), ct);
                 return new(true, $"passaram {seconds} segundos");
             case "pedir_a_pessoa":
-                return new(true, "A pessoa respondeu: " + KeepPrivate(await AskPerson!(Text(args, "instrucao"), ct)));
+                return new(true, "A pessoa respondeu: " + KeepPrivate(await AskPerson!(Text(args, "instrucao"), Answers(args), ct)));
             case "mudar_nfc":
                 var on = Flag(args, "ligado");
                 // Já estar como se pediu não é uma mudança: desfazê-la trocava o estado de origem.
@@ -368,7 +368,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
             if (name.Length is 0 or > 60 || name.Any(char.IsControl)) return Refuse("nome em falta, demasiado comprido ou com mudanças de linha");
             if (phone.Needed.Contains(package)) return Refuse(package + " faz falta ao telemóvel; tira-a da lista e pede outra vez");
             if (!phone.Removable.TryGetValue(package, out var byPerson)) return Refuse(package + " não está nas aplicações que se podem tirar");
-            if (apps.All(a => a.Package != package)) apps.Add(new(name, package, byPerson));
+            if (apps.All(a => a.Package != package)) apps.Add(new(AppNames.Of(package) ?? name, package, byPerson));
         }
         if (apps.Count is 0 or > 40) return Refuse("são precisas entre 1 e 40 aplicações");
         if (!await ConfirmApps!(apps, ct)) return Refuse("a pessoa não quis tirar estas aplicações; pergunta quais ficam ou segue em frente");
@@ -606,6 +606,14 @@ public sealed class AgentToolbox(AgentExecutor execute)
     private static string Text(JsonObject args, string key) =>
         args[key] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0
             ? text : throw new ArgumentException("falta o campo " + key);
+
+    /// <summary>Os botões da resposta. Um que não caiba num botão tira-os todos: metade das escolhas enganava.</summary>
+    private static IReadOnlyList<string> Answers(JsonObject args)
+    {
+        var answers = (args["respostas"] as JsonArray ?? [])
+            .Select(a => a is JsonValue value && value.TryGetValue<string>(out var text) ? text.Trim() : "").Distinct().ToList();
+        return answers.Count <= 3 && answers.All(a => a.Length is > 0 and <= 30 && !a.Any(char.IsControl)) ? answers : [];
+    }
 
     private static string OptionalText(JsonObject args, string key) =>
         args[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text.Trim() : "";

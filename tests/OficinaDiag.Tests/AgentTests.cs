@@ -41,7 +41,7 @@ public sealed class AgentTests
             ? Task.FromResult(Path.Combine(Path.GetTempPath(), "coruja.apk"))
             : throw new InvalidOperationException("artefacto fora desta instalação"),
         ConfirmOwner = confirm is { } yes ? _ => Task.FromResult(yes) : null,
-        AskPerson = (_, _) => Task.FromResult("feito"),
+        AskPerson = (_, _, _) => Task.FromResult("feito"),
         Wait = (_, _) => Task.CompletedTask,
     };
 
@@ -282,6 +282,38 @@ public sealed class AgentTests
         Assert.False((await Run(Cleaner(refused, confirm: true), "tirar_aplicacoes", ("aplicacoes", forged))).Ok);
         Assert.Empty(refused.Gone);
         Assert.DoesNotContain("tirar_aplicacoes", new AgentToolbox(new Phone().Execute).Names);
+    }
+
+    [Fact]
+    public async Task TirarAplicacoes_OProgramaCorrigeONomeQueSabe()
+    {
+        List<AgentApp> seen = [];
+        await Run(Cleaner(new AppsPhone(), confirm: false, seen), "tirar_aplicacoes",
+            ("aplicacoes", Apps("com.samsung.android.game.gamehome", "com.exemplo.jogo")));
+        Assert.Equal(["Game Launcher", "Nome com.exemplo.jogo"], seen.Select(a => a.Name));
+        Assert.Equal("Google Drive", AppNames.Of("com.google.android.apps.docs"));
+    }
+
+    [Theory]
+    [InlineData("""["Sim","Não"]""", 2)]
+    [InlineData("""[" Já está "]""", 1)]
+    [InlineData("[]", 0)]
+    [InlineData("null", 0)]
+    [InlineData("""["a","b","c","d"]""", 0)]
+    [InlineData("""["Sim",""]""", 0)]
+    [InlineData("""["Sim",5]""", 0)]
+    [InlineData("""["Sim","uma resposta que nunca caberia dentro de um botão"]""", 0)]
+    public async Task PedirAPessoa_CadaRespostaCertaEUmBotao(string answers, int buttons)
+    {
+        IReadOnlyList<string>? shown = null;
+        var box = new AgentToolbox(new Phone().Execute)
+        {
+            AskPerson = (_, options, _) => { shown = options; return Task.FromResult("sim"); },
+        };
+        var args = new JsonObject { ["instrucao"] = "Vês a Coruja?", ["respostas"] = JsonNode.Parse(answers) };
+        Assert.True((await box.RunAsync("pedir_a_pessoa", args, default)).Ok);
+        Assert.Equal(buttons, shown!.Count);
+        Assert.All(shown, text => Assert.Equal(text.Trim(), text));
     }
 
     [Fact]

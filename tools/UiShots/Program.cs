@@ -4897,7 +4897,14 @@ internal static partial class Program
             Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.confirm.no")));
             Respirar();
             Verificar("assistente: agente, carregar em Não recusa o passo sem volta", pedido is { IsCompletedSuccessfully: true, Result: false });
-            var resposta = assistente.NextMessageAsync(true, CancellationToken.None);
+            var escolha = assistente.NextMessageAsync(["Sim", "Não"], CancellationToken.None);
+            Respirar();
+            Verificar("assistente: agente, uma pergunta mostra as suas respostas e não «Já está»",
+                !Descendentes<Button>(conversa).Any(b => b.Content as string == L10n.T("agent.done")));
+            Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == "Não"));
+            Respirar();
+            Verificar("assistente: agente, carregar numa resposta é dizê-la", escolha is { IsCompletedSuccessfully: true, Result: "Não" });
+            var resposta = assistente.NextMessageAsync([], CancellationToken.None);
             Respirar();
             caixa.Text = "coruja-family://setup?v=1&key=segredo";
             Clicar((Button)assistente.FindName("SendButton"));

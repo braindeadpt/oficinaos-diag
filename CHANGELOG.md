@@ -5,6 +5,10 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Assistente IA: cada pergunta mostra as suas respostas em botões, por exemplo «Sim» e «Não».
+  «Já está» fica só para o que se faz à mão no telemóvel, e o botão da conversa diz «Enviar».
+- Assistente IA: a lista de aplicações a tirar usa os nomes verdadeiros das mais comuns. O nome
+  técnico só aparece no perfil Técnico ou quando o programa não conhece a aplicação.
 - Leitura do telemóvel: uma falha de um instante a listar os aparelhos ligados já não conta como
   cabo desligado, e a leitura deixa de ser cancelada com o telemóvel ligado. Um atraso solto também
   já não reinicia a ligação a meio, e as respostas do telemóvel deixam de se atrasar durante a

@@ -139,12 +139,12 @@ public partial class MainWindow
         if (token is null && voucher is null)
         {
             AssistantScreen.AgentSaid(L10n.T("agent.voucher"));
-            voucher = (await AssistantScreen.NextMessageAsync(action: false, ct)).Trim();
+            voucher = (await AssistantScreen.NextMessageAsync([], ct)).Trim();
             // Uma frase não é um código: não sai do computador.
             while (!VoucherFormat.IsValidOrEmpty(voucher))
             {
                 AssistantScreen.AgentSaid(L10n.T("agent.voucher.format"));
-                voucher = (await AssistantScreen.NextMessageAsync(action: false, ct)).Trim();
+                voucher = (await AssistantScreen.NextMessageAsync([], ct)).Trim();
             }
         }
 
@@ -222,10 +222,10 @@ public partial class MainWindow
                 return true;
             }),
             Diagnosis = DiagnosisForAgent,
-            AskPerson = (text, token) => OnScreen(() =>
+            AskPerson = (text, answers, token) => OnScreen(() =>
             {
                 AssistantScreen.AgentSaid(text);
-                return AssistantScreen.NextMessageAsync(action: true, token);
+                return AssistantScreen.NextMessageAsync(answers, token);
             }),
             ResolveArtifact = async (id, token) =>
             {
@@ -267,7 +267,7 @@ public partial class MainWindow
                 if (end == AgentEnd.Finished) break;
                 if (end == AgentEnd.ServerFailed) AssistantScreen.AgentSaid(L10n.T(AgentErrorKey(session.LastError)));
                 if (end == AgentEnd.TooLong) AssistantScreen.AgentSaid(L10n.T("agent.toolong"));
-                text = await AssistantScreen.NextMessageAsync(action: false, ct);
+                text = await AssistantScreen.NextMessageAsync([], ct);
             }
         }
         catch (Exception ex) when (tools.OwnerAttempted)
@@ -344,7 +344,7 @@ public partial class MainWindow
         AssistantScreen.AgentSaid(L10n.T(key));
         try
         {
-            await AssistantScreen.NextMessageAsync(action: true, ct);
+            await AssistantScreen.NextMessageAsync([L10n.T("agent.done")], ct);
             return true;
         }
         catch (OperationCanceledException)
@@ -356,8 +356,9 @@ public partial class MainWindow
     /// <summary>Uma lista só: o que se desliga e pode voltar, e o que se apaga com os dados.</summary>
     private static string AppsQuestion(IReadOnlyList<AgentApp> apps)
     {
-        // O nome é escrito pela IA; o pacote ao lado diz a verdade se ela se enganar.
-        string List(bool erases) => string.Join('\n', apps.Where(a => a.Erases == erases).Select(a => $"{a.Name} ({a.Package})"));
+        // Fora da lista do programa, o nome é escrito pela IA: o pacote ao lado diz a verdade se ela se enganar.
+        string List(bool erases) => string.Join('\n', apps.Where(a => a.Erases == erases).Select(a =>
+            _profile != UserProfile.Tecnico && AppNames.Of(a.Package) is not null ? a.Name : $"{a.Name} ({a.Package})"));
         return string.Join("\n\n", new[] { ("agent.confirm.apps.off", List(false)), ("agent.confirm.apps.erase", List(true)) }
             .Where(p => p.Item2.Length > 0).Select(p => L10n.F(p.Item1, p.Item2)));
     }

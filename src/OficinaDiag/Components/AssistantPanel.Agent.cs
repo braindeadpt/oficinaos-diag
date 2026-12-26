@@ -21,7 +21,7 @@ public partial class AssistantPanel
     private string? _confirmText;
     private bool _agentActive;
     private bool _agentWorking;
-    private bool _askingAction;
+    private IReadOnlyList<string> _answers = [];
 
     /// <summary>A pessoa pediu por escrito a instalação da Coruja.</summary>
     public event EventHandler<string>? InstallAsked;
@@ -50,7 +50,8 @@ public partial class AssistantPanel
 
     public void EndAgent()
     {
-        _agentActive = _agentWorking = _askingAction = false;
+        _agentActive = _agentWorking = false;
+        _answers = [];
         _nextMessage?.TrySetCanceled();
         _confirmation?.TrySetCanceled();
         _nextMessage = null;
@@ -72,12 +73,12 @@ public partial class AssistantPanel
         ScrollToEnd();
     }
 
-    /// <summary>Espera pelo que a pessoa escrever. Com <paramref name="action"/> há também um botão «Já está».</summary>
-    public async Task<string> NextMessageAsync(bool action, CancellationToken ct)
+    /// <summary>Espera pelo que a pessoa escrever, ou por um dos botões de <paramref name="answers"/>.</summary>
+    public async Task<string> NextMessageAsync(IReadOnlyList<string> answers, CancellationToken ct)
     {
         var wait = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _nextMessage = wait;
-        _askingAction = action;
+        _answers = answers;
         SetAgentWorking(false);
         FocusQuestion();
         try
@@ -88,7 +89,7 @@ public partial class AssistantPanel
         finally
         {
             if (ReferenceEquals(_nextMessage, wait)) _nextMessage = null;
-            _askingAction = false;
+            _answers = [];
             if (_agentActive) SetAgentWorking(true);
         }
     }
@@ -175,15 +176,9 @@ public partial class AssistantPanel
             working.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(working);
         }
-        else if (_askingAction)
-        {
-            row.Children.Add(AgentButton("agent.done", primary: true, () =>
-            {
-                var text = L10n.T("agent.done");
-                AddLine(new(AgentLineKind.Person, text));
-                _nextMessage?.TrySetResult(text);
-            }));
-        }
+        else foreach (var answer in _answers)
+            // Entre várias respostas nenhuma se destaca: o programa não sugere a escolha.
+            row.Children.Add(TextButton(answer, primary: _answers.Count == 1, () => TakeAgentMessage(answer)));
         row.Children.Add(StopButton());
         Conversation.Children.Add(row);
     }
@@ -214,12 +209,14 @@ public partial class AssistantPanel
         return card;
     }
 
-    private static Button AgentButton(string key, bool primary, Action click)
+    private static Button AgentButton(string key, bool primary, Action click) => TextButton(L10n.T(key), primary, click);
+
+    private static Button TextButton(string text, bool primary, Action click)
     {
-        var button = new Button { Content = L10n.T(key), Margin = new Thickness(0, 0, 8, 8) };
+        var button = new Button { Content = text, Margin = new Thickness(0, 0, 8, 8) };
         if (primary) button.Tag = "ativo";
         button.SetResourceReference(StyleProperty, primary ? "TermStageButton" : "TermButton");
-        AutomationProperties.SetName(button, L10n.T(key));
+        AutomationProperties.SetName(button, text);
         button.Click += (_, _) => click();
         return button;
     }
