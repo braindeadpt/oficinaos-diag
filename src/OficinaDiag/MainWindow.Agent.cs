@@ -213,7 +213,14 @@ public partial class MainWindow
                 L10n.F("agent.confirm.contacts", string.Join('\n', contacts.Select(c =>
                     c.Relation.Length == 0 ? $"{c.Name}: {c.Phone}" : $"{c.Name} ({c.Relation}): {c.Phone}")))
                 + "\n" + (urgent is null ? L10n.T("agent.confirm.nourgent") : L10n.F("agent.confirm.urgent", urgent.Name)), token)),
-            ConfirmApps = (apps, token) => OnScreen(() => AssistantScreen.ConfirmAsync(AppsQuestion(apps), token)),
+            ConfirmApps = (apps, token) => OnScreen(async () =>
+            {
+                var question = AppsQuestion(apps);
+                if (!await AssistantScreen.ConfirmAsync(question, token)) return false;
+                // A pergunta some com o sim: a lista fica na conversa, para se saber o que saiu.
+                AssistantScreen.AgentSaid(question);
+                return true;
+            }),
             Diagnosis = DiagnosisForAgent,
             AskPerson = (text, token) => OnScreen(() =>
             {
