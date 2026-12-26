@@ -21,6 +21,21 @@ internal sealed record UsbPresence(string Id, string Name = "", string Class = "
             || Class.Equals("AndroidUsbDeviceClass", StringComparison.OrdinalIgnoreCase)
             || Has("VID_04E8&PID_6860") || Has("VID_05AC&PID_129") || Has("VID_05AC&PID_12A"));
 
+    /// <summary>A ligação que o adb usa, com ou sem driver instalado.</summary>
+    private bool IsDebugging => Class.Equals("AndroidUsbDeviceClass", StringComparison.OrdinalIgnoreCase)
+        || Has("&ADB") || Name.Contains("ADB", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Nome do Android que partilha ficheiros sem mostrar a depuração USB. Null quando
+    /// não há nenhum, quando não se conseguiu ler ou quando a depuração já aparece.
+    /// </summary>
+    internal static string? AndroidWithoutDebugging(IReadOnlyList<UsbPresence>? now)
+    {
+        if (now is null || now.Any(d => d.IsDebugging)) return null;
+        return now.FirstOrDefault(d => !d.Failed && !d.Has("VID_05AC") && !string.IsNullOrWhiteSpace(d.Name)
+            && d.Class.Equals("WPD", StringComparison.OrdinalIgnoreCase))?.Name.Trim();
+    }
+
     private bool Has(string text) => Id.Contains(text, StringComparison.OrdinalIgnoreCase);
 
     private static bool _failedBefore;

@@ -151,6 +151,24 @@ public sealed class CableListenerTests
     }
 
     [Fact]
+    public void DizQueTelemovelVeQuandoSoFaltaADepuracao()
+    {
+        // Lista real de um A10, com o número de série trocado.
+        var files = new UsbPresence(@"USB\VID_04E8&PID_6860&MS_COMP_MTP&SAMSUNG_ANDROID\7&1&0&0000", "Galaxy A10", "WPD");
+        var modem = new UsbPresence(@"USB\VID_04E8&PID_6860&MODEM\7&1&0&0001", "SAMSUNG Mobile USB Modem", "Modem");
+        var adb = new UsbPresence(@"USB\VID_04E8&PID_6860&ADB\7&1&0&0003", "SAMSUNG Android ADB Interface", "AndroidUsbDeviceClass");
+        var semDriver = new UsbPresence(@"USB\VID_18D1&PID_4EE2&MI_01\7&2", "ADB Interface", "", 28);
+        var iphone = new UsbPresence(@"USB\VID_05AC&PID_12A8&MI_00\7&3", "Apple iPhone", "WPD");
+
+        Assert.Equal("Galaxy A10", UsbPresence.AndroidWithoutDebugging([Mouse, Galaxy, files, modem]));
+        Assert.Null(UsbPresence.AndroidWithoutDebugging([Galaxy, files, modem, adb]));
+        Assert.Null(UsbPresence.AndroidWithoutDebugging([files, semDriver]));
+        Assert.Null(UsbPresence.AndroidWithoutDebugging([iphone]));
+        Assert.Null(UsbPresence.AndroidWithoutDebugging([Mouse, Broken]));
+        Assert.Null(UsbPresence.AndroidWithoutDebugging(null));
+    }
+
+    [Fact]
     public void PaginaAbreNoInicio()
     {
         var home = Repo.Read("src", "OficinaDiag", "Views", "HomeView.xaml");
