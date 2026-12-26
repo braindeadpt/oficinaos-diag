@@ -1,5 +1,6 @@
 using System.Management;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using OficinaDiag.Log;
 
 namespace OficinaDiag.Devices;
@@ -7,7 +8,7 @@ namespace OficinaDiag.Devices;
 /// <summary>Um aparelho USB tal como o Windows o vê agora.</summary>
 /// <param name="Class">Classe do Windows (WPD, HIDClass, USB...).</param>
 /// <param name="Error">Código do Gestor de Dispositivos; 43 é «o aparelho não respondeu como devia».</param>
-internal sealed record UsbPresence(string Id, string Name = "", string Class = "", int Error = 0)
+internal sealed partial record UsbPresence(string Id, string Name = "", string Class = "", int Error = 0)
 {
     /// <summary>
     /// Quando o aparelho não chega a identificar-se, o Windows inventa-lhe um
@@ -20,6 +21,27 @@ internal sealed record UsbPresence(string Id, string Name = "", string Class = "
         && (Class.Equals("WPD", StringComparison.OrdinalIgnoreCase)
             || Class.Equals("AndroidUsbDeviceClass", StringComparison.OrdinalIgnoreCase)
             || Has("VID_04E8&PID_6860") || Has("VID_05AC&PID_129") || Has("VID_05AC&PID_12A"));
+
+    /// <summary>A ligação que o adb usa, com ou sem driver instalado.</summary>
+    private bool IsDebugging => Class.Equals("AndroidUsbDeviceClass", StringComparison.OrdinalIgnoreCase)
+        || Has("&ADB") || AdbWord().IsMatch(Name);
+
+    /// <summary>Palavra inteira: «Mobile Broadband» também tem as letras adb.</summary>
+    [GeneratedRegex(@"\bADB\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AdbWord();
+
+    /// <summary>
+    /// Nome do Android que partilha ficheiros sem mostrar a depuração USB. Null quando
+    /// não há nenhum, quando não se conseguiu ler ou quando a depuração já aparece.
+    /// </summary>
+    internal static string? AndroidWithoutDebugging(IReadOnlyList<UsbPresence>? now)
+    {
+        if (now is null || now.Any(d => d.IsDebugging)) return null;
+        // Uma câmara também partilha ficheiros: quem se diz Android passa à frente.
+        return now.Where(d => !d.Failed && !d.Has("VID_05AC") && !string.IsNullOrWhiteSpace(d.Name)
+                && d.Class.Equals("WPD", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(d => d.Has("ANDROID")).FirstOrDefault()?.Name.Trim();
+    }
 
     private bool Has(string text) => Id.Contains(text, StringComparison.OrdinalIgnoreCase);
 

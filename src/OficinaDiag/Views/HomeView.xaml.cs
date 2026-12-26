@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using OficinaDiag.Components;
 using OficinaDiag.Devices;
 using OficinaDiag.Presentation;
@@ -22,6 +23,10 @@ public partial class HomeView : UserControl
     private bool _operationRunning;
     private double? _operationPercent;
     private ScanProgressSnapshot? _scanSnapshot;
+    private readonly DispatcherTimer _usbTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private bool _usbReading;
+    private bool _usbFailed;
+    private string? _usbCandidate;
 
     public HomeView()
     {
@@ -35,7 +40,17 @@ public partial class HomeView : UserControl
             ApplyStrings();
             ApplyResponsiveLayout();
         };
-        Unloaded += (_, _) => L10n.Changed -= ApplyStrings;
+        Unloaded += (_, _) =>
+        {
+            L10n.Changed -= ApplyStrings;
+            _usbTimer.Stop();
+        };
+        _usbTimer.Tick += (_, _) => _ = ListenUsbAsync();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) _usbTimer.Start();
+            else _usbTimer.Stop();
+        };
         NoPowerPanel.CloseRequested += (_, _) => CloseNoPower();
         NoPowerPanel.Changed += (_, _) => PaintDevice();
     }
@@ -47,6 +62,56 @@ public partial class HomeView : UserControl
     public event EventHandler? ScanRetryRequested;
     public event EventHandler? ScanErrorSkipRequested;
 
+
+    /// <summary>De onde vem a lista USB; as capturas trocam-na por casos fixos.</summary>
+    internal Func<IReadOnlyList<UsbPresence>?> UsbSource { get; set; } = UsbPresence.Read;
+
+    /// <summary>Telemóvel que o Windows já vê, mas a que falta a depuração USB.</summary>
+    internal string? SeenWithoutDebugging { get; private set; }
+
+    private bool WaitingForPhone => _deviceLabel is null && !_operationRunning && _scanSnapshot is null && !NoPowerOpen;
+
+    internal async Task ListenUsbAsync()
+    {
+        // Uma leitura de cada vez: num PC lento pode demorar mais do que o intervalo.
+        if (_usbReading || !WaitingForPhone || Window.GetWindow(this)?.WindowState == WindowState.Minimized) return;
+        IReadOnlyList<UsbPresence>? now = null;
+        _usbReading = true;
+        try
+        {
+            now = await Task.Run(UsbSource);
+            _usbFailed = false;
+        }
+        catch (Exception ex)
+        {
+            if (!_usbFailed) Log.AppLog.Exception("HomeView.ListenUsb", ex);
+            _usbFailed = true;
+        }
+        finally { _usbReading = false; }
+        // Não se conseguiu ler, ou a página já não espera: fica o que se sabia.
+        if (now is null || !WaitingForPhone) return;
+
+        // Ao ligar o cabo, os ficheiros aparecem antes da depuração: só conta à segunda leitura igual.
+        var seen = UsbPresence.AndroidWithoutDebugging(now);
+        var confirmed = seen == _usbCandidate;
+        _usbCandidate = seen;
+        if (!confirmed || seen == SeenWithoutDebugging) return;
+        SeenWithoutDebugging = seen;
+        // Quem escolheu iPhone não é tirado de lá.
+        if (seen is not null && !_iphone)
+        {
+            HowToPanel.Visibility = Visibility.Visible;
+            TroublePanel.Visibility = Visibility.Collapsed;
+        }
+        PaintTitle();
+    }
+
+    private void PaintTitle()
+    {
+        var seen = _deviceLabel is null && !_iphone ? SeenWithoutDebugging : null;
+        TitleText.Text = seen is null ? L10n.T("home.title") : L10n.F("home.seen.title", seen);
+        SubtitleText.Text = L10n.T(seen is null ? "home.subtitle" : "home.seen.subtitle");
+    }
 
     private void Home_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
 
@@ -132,8 +197,6 @@ public partial class HomeView : UserControl
 
     private void ApplyStrings()
     {
-        TitleText.Text = L10n.T("home.title");
-        SubtitleText.Text = L10n.T("home.subtitle");
         PaintDevice();
         ScanButton.Content = L10n.T("home.scan.action");
         AndroidTab.Content = L10n.T("home.tab.android");
@@ -160,6 +223,7 @@ public partial class HomeView : UserControl
 
     private void ApplyPlatformSteps()
     {
+        PaintTitle();
         if (!NoPowerOpen) PreviewPhone.DeviceFamily = _iphone ? "iphone" : "holepunch";
         var prefix = _iphone ? "home.step.iphone." : "home.step.android.";
         Step1Text.Text = L10n.T(prefix + "1");
@@ -235,6 +299,9 @@ public partial class HomeView : UserControl
         NoPowerPanel.DetectedState = state;
         _deviceLabel = string.IsNullOrWhiteSpace(label) ? null : label;
         _deviceCanScan = canScan;
+        // Já foi detetado: se voltar a faltar a depuração, conta como novo.
+        if (_deviceLabel is not null) SeenWithoutDebugging = _usbCandidate = null;
+        PaintTitle();
         PaintDevice();
     }
 
