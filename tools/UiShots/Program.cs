@@ -4905,6 +4905,13 @@ internal static partial class Program
             Verificar("assistente: agente, o código da família chega ao programa e não fica no ecrã",
                 resposta is { IsCompletedSuccessfully: true } && resposta.Result.Contains("segredo")
                 && !Descendentes<TextBlock>(conversa).Any(t => t.Text.Contains("segredo")));
+            assistente.PersonSaid("a Ana é 900 000 001");
+            Respirar();
+            var texto = assistente.Transcript();
+            Verificar("assistente: agente, a conversa copia-se e guarda-se inteira, sem telefones nem códigos",
+                ((FrameworkElement)assistente.FindName("TranscriptActions")).IsVisible
+                && texto.Contains("A Coruja já está instalada. Falta ativá-la.") && texto.Contains(L10n.T("agent.tool.ver_estado"))
+                && texto.Contains(L10n.T("assistant.talk.phone")) && !texto.Contains("900 000 001") && !texto.Contains("segredo"));
             var parou = false;
             assistente.StopRequested += (_, _) => parou = true;
             Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.stop")));

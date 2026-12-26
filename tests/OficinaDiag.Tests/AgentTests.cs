@@ -182,6 +182,156 @@ public sealed class AgentTests
         Assert.EndsWith("appops set com.exemplo.app POST_NOTIFICATION ignore", Assert.Single(phone.Commands));
     }
 
+    /// <summary>Um telemóvel com um jogo de fábrica, uma aplicação da pessoa, o telefone e o WhatsApp.</summary>
+    private sealed class AppsPhone
+    {
+        private const string Game = "com.samsung.android.game.gamehome";
+        public readonly HashSet<string> Off = [];
+        public readonly HashSet<string> Gone = [];
+        public bool Stuck;
+        public bool NoKeyboard;
+        public bool NoHomeChosen;
+        public bool NoIcons;
+        public bool NoRoles;
+        public readonly Phone Phone = new();
+
+        public AppsPhone() => Phone.Reply = c =>
+        {
+            string[] all = [.. new[] { Game, "com.exemplo.jogo", "com.exemplo.nova", "com.samsung.android.dialer", "com.whatsapp", "com.exemplo.sms", "com.exemplo.camera", "com.exemplo.ouvido" }.Where(p => !Gone.Contains(p))];
+            string List(IEnumerable<string> names) => string.Join('\n', names.Select(n => "package:" + n));
+            var last = c[(c.LastIndexOf(' ') + 1)..];
+            if (c.Contains("disable-user")) { if (!Stuck) Off.Add(last); return Out(""); }
+            if (c.Contains("pm uninstall")) { Gone.Add(last); return Out("Success"); }
+            if (c.Contains("query-activities")) return Out(NoIcons ? "" : string.Join('\n', all.Where(p => p != Game && !Off.Contains(p)).Select(p => p + "/.Main")));
+            if (c.Contains("resolve-activity") && c.Contains("HOME")) return Out(NoHomeChosen
+                ? "priority=0\nandroid/com.android.internal.app.ResolverActivity" : "priority=0\ncom.exemplo.nova/.Home");
+            if (c.Contains("default_input_method")) return Out(NoKeyboard ? "null" : "com.exemplo.teclado/.Ime");
+            if (c.Contains("voice_recognition_service")) return Out("com.exemplo.ouvido/.Service");
+            if (c.Contains("dumpsys role")) return Out(NoRoles ? "" : "name=android.app.role.SMS\nholders=com.exemplo.sms");
+            if (c.Contains("list packages")) return Out(List(
+                c.Contains(" -d") ? Off : c.Contains(" -3") ? all.Where(p => p.StartsWith("com.exemplo", StringComparison.Ordinal) || p == "com.whatsapp") : all));
+            return null;
+        };
+    }
+
+    private static JsonArray Apps(params string[] packages) =>
+        new(packages.Select(p => (JsonNode)new JsonObject { ["nome"] = "Nome " + p, ["pacote"] = p }).ToArray());
+
+    private static AgentToolbox Cleaner(AppsPhone phone, bool confirm, List<AgentApp>? seen = null) => new(phone.Phone.Execute)
+    {
+        ConfirmApps = (apps, _) => { seen?.AddRange(apps); return Task.FromResult(confirm); },
+    };
+
+    [Fact]
+    public async Task TirarAplicacoes_DesligaAsDeFabricaEApagaSoAsDaPessoa()
+    {
+        var phone = new AppsPhone();
+        List<AgentApp> seen = [];
+        var box = Cleaner(phone, confirm: true, seen);
+        var list = await Run(box, "ver_estado", ("parte", "aplicacoes_visiveis"));
+        Assert.Contains("com.samsung.android.game.gamehome (de fábrica", list.Text); // sem ícone, mas a mais
+        Assert.Contains("com.exemplo.jogo (instalada depois", list.Text);
+
+        var result = await Run(box, "tirar_aplicacoes", ("aplicacoes", Apps("com.samsung.android.game.gamehome", "com.exemplo.jogo")));
+        Assert.True(result.Ok, result.Text);
+        Assert.Equal([false, true], seen.Select(a => a.Erases));
+        Assert.Equal("com.samsung.android.game.gamehome", Assert.Single(phone.Off));
+        Assert.Equal("com.exemplo.jogo", Assert.Single(phone.Gone));
+
+        // Só o que se desligou se pode voltar a ligar.
+        Assert.Equal("app/com.samsung.android.game.gamehome", Assert.Single(box.Changes).Key);
+        phone.Phone.Commands.Clear();
+        Assert.False((await Run(box, "repor_aplicacao", ("pacote", "com.exemplo.suspeita"))).Ok);
+        Assert.Empty(phone.Phone.Commands);
+        Assert.True((await Run(box, "repor_aplicacao", ("pacote", "com.samsung.android.game.gamehome"))).Ok);
+        Assert.Equal("shell pm enable --user 0 com.samsung.android.game.gamehome", Assert.Single(phone.Phone.Commands));
+    }
+
+    [Theory]
+    [InlineData("com.samsung.android.dialer")] // o telefone
+    [InlineData("com.whatsapp")]
+    [InlineData("com.exemplo.sms")]            // recebe as mensagens, de outra marca
+    [InlineData("com.exemplo.camera")]
+    [InlineData("com.exemplo.ouvido")]         // reconhece o que se diz
+    [InlineData("com.exemplo.nova")]           // o ecrã inicial em uso
+    [InlineData("com.android.systemui")]
+    [InlineData("com.exemplo.inexistente")]
+    public async Task TirarAplicacoes_OQueFazFaltaTravaAListaToda(string package)
+    {
+        var phone = new AppsPhone();
+        List<AgentApp> seen = [];
+        var result = await Run(Cleaner(phone, confirm: true, seen), "tirar_aplicacoes", ("aplicacoes", Apps("com.exemplo.jogo", package)));
+        Assert.False(result.Ok);
+        Assert.Empty(seen);
+        Assert.Empty(phone.Gone);
+        Assert.Empty(phone.Off);
+    }
+
+    [Fact]
+    public async Task TirarAplicacoes_SemSimOuSemLeitura_NadaMuda()
+    {
+        var refused = new AppsPhone();
+        Assert.False((await Run(Cleaner(refused, confirm: false), "tirar_aplicacoes", ("aplicacoes", Apps("com.exemplo.jogo")))).Ok);
+        Assert.Empty(refused.Gone.Concat(refused.Off));
+        foreach (var unread in new AppsPhone[] { new() { NoKeyboard = true }, new() { NoHomeChosen = true }, new() { NoIcons = true }, new() { NoRoles = true } })
+        {
+            Assert.False((await Run(Cleaner(unread, confirm: true), "tirar_aplicacoes", ("aplicacoes", Apps("com.exemplo.jogo")))).Ok);
+            Assert.Empty(unread.Gone.Concat(unread.Off));
+        }
+        var forged = new JsonArray(new JsonObject { ["nome"] = "Jogo\nOutra", ["pacote"] = "com.exemplo.jogo" });
+        Assert.False((await Run(Cleaner(refused, confirm: true), "tirar_aplicacoes", ("aplicacoes", forged))).Ok);
+        Assert.Empty(refused.Gone);
+        Assert.DoesNotContain("tirar_aplicacoes", new AgentToolbox(new Phone().Execute).Names);
+    }
+
+    [Fact]
+    public async Task TirarAplicacoes_SeUmaFicar_NaoDizQueEstaFeito()
+    {
+        var result = await Run(Cleaner(new AppsPhone { Stuck = true }, confirm: true), "tirar_aplicacoes",
+            ("aplicacoes", Apps("com.samsung.android.game.gamehome")));
+        Assert.False(result.Ok);
+        Assert.Contains("ficaram", result.Text);
+    }
+
+    [Fact]
+    public async Task Voz_DizQueFaltaEmVezDeAdivinhar()
+    {
+        var phone = new Phone
+        {
+            Reply = c => c.Contains("AbueloVoice")
+                ? Out("--------- beginning of main\n12-26 03:38:54.038  100  100 W AbueloVoice: Offline voice unavailable for the selected language\n")
+                : c.Contains("tts_default_synth") ? Out("com.google.android.tts\n") : null,
+        };
+        var read = await Run(Install(phone), "ver_estado", ("parte", "voz"));
+        Assert.Contains("tts_default_synth=com.google.android.tts", read.Text);
+        Assert.Contains("não encontrou voz instalada em 12-26 03:38:54", read.Text);
+
+        Assert.True((await Run(Install(phone), "mudar_definicao", ("grupo", "secure"), ("chave", "tts_default_locale"),
+            ("valor", "com.google.android.tts:pt_PT"))).Ok);
+        // Esta não existe no Android: mudá-la parecia resultar e não mudava nada.
+        Assert.False((await Run(Install(phone), "mudar_definicao", ("grupo", "secure"), ("chave", "tts_default_engine"),
+            ("valor", "com.google.android.tts"))).Ok);
+
+        var missing = new Phone { Reply = _ => Out("Error: Activity not started, unable to resolve Intent") };
+        Assert.False((await Run(Install(missing), "abrir_voz")).Ok);
+    }
+
+    [Fact]
+    public async Task EspacoLivre_ChegaLegivelENaoTapadoComoTelefone()
+    {
+        var phone = new Phone { Reply = _ => Out("Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-4 25605120 9218720 16386400 39% /data") };
+        Assert.Equal("espaço livre: 16002 MB", (await Run(Install(phone), "ver_estado", ("parte", "armazenamento"))).Text);
+    }
+
+    [Fact]
+    public void AConversaGuardada_NaoLevaTelefonesNemCodigos() => Assert.Equal(
+        "a Ana é (tel) e o código é (cod), Android 11",
+        AgentToolbox.HidePrivate("a Ana é 900 000 001 e o código é OD-AB12-CD34, Android 11", "(tel)", "(cod)"));
+
+    [Fact]
+    public void AConversaGuardada_NaoLevaAChaveDaFamilia() => Assert.DoesNotContain(
+        "segredo", AgentToolbox.HidePrivate("é este coruja-family://setup?v=1&key=segredo", "(tel)", "(cod)"));
+
     [Fact]
     public async Task NfcQueNaoSeConsegueLer_NaoSeMuda()
     {
@@ -322,8 +472,12 @@ public sealed class AgentTests
             return Task.FromResult(turns.Dequeue());
         }, ["R58M123CE5M"]);
         session.Said += said.Add;
+        var worked = new List<string>();
+        session.Worked += (name, ok, _) => worked.Add($"{name} {ok}");
 
         Assert.Equal(AgentEnd.Finished, await session.RunAsync("está lento", default));
+        Assert.Equal(["ver_estado True"], worked);
+        Assert.Equal(2, session.Rounds);
         Assert.Equal("resolvido", session.Outcome);
         Assert.Equal(["Vou ver.", "Está pronto."], said);
         Assert.Null(sent[0].Job);
@@ -419,7 +573,7 @@ public sealed class AgentTests
     [Fact]
     public void CadaFerramenta_TemNomeParaAPessoa()
     {
-        foreach (var name in Install(new Phone(), true).Names.Where(n => n != "concluir"))
+        foreach (var name in Install(new Phone(), true).Names.Concat(Cleaner(new(), true).Names).Where(n => n != "concluir"))
             Assert.NotEqual("agent.tool." + name, L10n.T("agent.tool." + name));
     }
 

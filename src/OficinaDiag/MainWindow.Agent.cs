@@ -213,6 +213,15 @@ public partial class MainWindow
                 L10n.F("agent.confirm.contacts", string.Join('\n', contacts.Select(c =>
                     c.Relation.Length == 0 ? $"{c.Name}: {c.Phone}" : $"{c.Name} ({c.Relation}): {c.Phone}")))
                 + "\n" + (urgent is null ? L10n.T("agent.confirm.nourgent") : L10n.F("agent.confirm.urgent", urgent.Name)), token)),
+            ConfirmApps = (apps, token) => OnScreen(async () =>
+            {
+                var question = AppsQuestion(apps);
+                if (!await AssistantScreen.ConfirmAsync(question, token)) return false;
+                // A pergunta some com o sim: a lista fica na conversa, para se saber o que saiu.
+                AssistantScreen.AgentSaid(question);
+                return true;
+            }),
+            Diagnosis = DiagnosisForAgent,
             AskPerson = (text, token) => OnScreen(() =>
             {
                 AssistantScreen.AgentSaid(text);
@@ -243,6 +252,11 @@ public partial class MainWindow
         _talk = (serial, session);
         session.Said += AssistantScreen.AgentSaid;
         session.Working += call => AssistantScreen.AgentStep("agent.tool." + call.Name);
+        // Só o nome do passo e o resultado: o que se disse na conversa não vai para o registo.
+        session.Worked += (name, ok, took) => OficinaDiag.Log.AppLog.Write(
+            $"agente: {name} {(ok ? "feito" : "falhou")} em {took.TotalSeconds:0.0} s");
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        OficinaDiag.Log.AppLog.Write("agente: instalação começou");
 
         try
         {
@@ -263,6 +277,11 @@ public partial class MainWindow
             if (ex is not OperationCanceledException)
                 OficinaDiag.Log.AppLog.Write("agente: falhou depois de ativar (" + ex.GetType().Name + ")");
             AssistantScreen.AgentSaid(L10n.T(ex is OperationCanceledException ? "agent.stopped" : "agent.error"));
+        }
+        finally
+        {
+            OficinaDiag.Log.AppLog.Write(
+                $"agente: instalação acabou ({session.Outcome ?? "sem conclusão"}), {session.Rounds} voltas em {started.Elapsed.TotalMinutes:0.0} min");
         }
         return await CloseInstallAsync(claim, exec, serial, sdk, tools.OwnerAttempted, ct);
     }
@@ -333,6 +352,22 @@ public partial class MainWindow
             return false;
         }
     }
+
+    /// <summary>Uma lista só: o que se desliga e pode voltar, e o que se apaga com os dados.</summary>
+    private static string AppsQuestion(IReadOnlyList<AgentApp> apps)
+    {
+        // O nome é escrito pela IA; o pacote ao lado diz a verdade se ela se enganar.
+        string List(bool erases) => string.Join('\n', apps.Where(a => a.Erases == erases).Select(a => $"{a.Name} ({a.Package})"));
+        return string.Join("\n\n", new[] { ("agent.confirm.apps.off", List(false)), ("agent.confirm.apps.erase", List(true)) }
+            .Where(p => p.Item2.Length > 0).Select(p => L10n.F(p.Item1, p.Item2)));
+    }
+
+    /// <summary>As medições do último diagnóstico, sem a identidade do aparelho nem de quem o usa.</summary>
+    private string DiagnosisForAgent() => _report is null ? "" : string.Join('\n', _report.Results
+        .Where(r => !r.Key.StartsWith("identity.", StringComparison.OrdinalIgnoreCase)
+            && r.Key is not ("security.accounts" or "device.wifi" or "device.bluetooth" or "device.sim")
+            && r.Value.Status != "unavailable")
+        .Select(r => $"{r.Key}: {r.Value.Status}; {r.Value.Value}"));
 
     private Task<T> OnScreen<T>(Func<Task<T>> show) => Dispatcher.InvokeAsync(show).Task.Unwrap();
 

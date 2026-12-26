@@ -37,6 +37,12 @@ public sealed class AgentSession(
     public event Action<string>? Said;
     public event Action<AgentCall>? Working;
 
+    /// <summary>Uma ferramenta acabou: qual foi, se resultou e quanto demorou.</summary>
+    public event Action<string, bool, TimeSpan>? Worked;
+
+    /// <summary>Quantas vezes a IA já respondeu nesta conversa.</summary>
+    public int Rounds { get; private set; }
+
     /// <summary>Resultado declarado pela IA em «concluir»; null enquanto não acabou.</summary>
     public string? Outcome { get; private set; }
 
@@ -60,6 +66,7 @@ public sealed class AgentSession(
                 LastError = turn.ErrorCode;
                 return AgentEnd.ServerFailed;
             }
+            Rounds++;
             _job = turn.Job ?? _job;
             AddAssistant(turn);
             if (turn.Text.Length > 0) Said?.Invoke(turn.Text);
@@ -100,7 +107,9 @@ public sealed class AgentSession(
                 else
                 {
                     Working?.Invoke(call);
+                    var started = System.Diagnostics.Stopwatch.StartNew();
                     result = await tools.RunAsync(call.Name, call.Args, ct);
+                    Worked?.Invoke(call.Name, result.Ok, started.Elapsed);
                 }
                 Add("tool", (result.Ok ? "" : "[falhou] ") + result.Text, call.Id);
                 answered++;

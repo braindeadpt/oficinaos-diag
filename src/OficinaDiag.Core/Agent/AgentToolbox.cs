@@ -13,6 +13,9 @@ public sealed record AgentToolResult(bool Ok, string Text);
 
 public sealed record AgentContact(string Name, string Relation, string Phone);
 
+/// <summary>Uma aplicação que o agente propõe tirar. As de fábrica só se desligam; as outras apagam-se com os dados.</summary>
+public sealed record AgentApp(string Name, string Package, bool Erases);
+
 /// <summary>Uma mudança feita pelo agente e o comando que a desfaz.</summary>
 public sealed record AgentChange(string Key, DeviceCommand Undo);
 
@@ -42,7 +45,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         "system/screen_off_timeout", "system/screen_brightness_mode", "system/screen_brightness",
         "global/window_animation_scale", "global/transition_animation_scale", "global/animator_duration_scale",
         "global/airplane_mode_radios", "global/low_power", "global/stay_on_while_plugged_in",
-        "secure/volume_hush_gesture", "secure/tts_default_engine",
+        "secure/volume_hush_gesture", "secure/tts_default_synth", "secure/tts_default_locale",
     };
 
     private static readonly HashSet<string> GrantablePermissions = new(StringComparer.Ordinal)
@@ -73,6 +76,12 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// <summary>Mostra os contactos com os números à vista e pede o sim. O segundo valor é quem a Urgência chama.</summary>
     public Func<IReadOnlyList<AgentContact>, AgentContact?, CancellationToken, Task<bool>>? ConfirmContacts { get; init; }
 
+    /// <summary>Mostra a lista de aplicações a tirar e pede o sim, uma só vez.</summary>
+    public Func<IReadOnlyList<AgentApp>, CancellationToken, Task<bool>>? ConfirmApps { get; init; }
+
+    /// <summary>O que o programa já mediu neste telemóvel.</summary>
+    public Func<string>? Diagnosis { get; init; }
+
     /// <summary>Mostra um pedido à pessoa e devolve o que ela respondeu.</summary>
     public Func<string, CancellationToken, Task<string>>? AskPerson { get; init; }
 
@@ -93,10 +102,11 @@ public sealed class AgentToolbox(AgentExecutor execute)
             ];
             if (AskPerson is not null) names.Add("pedir_a_pessoa");
             if (ConfirmContacts is not null) names.Add("por_contactos");
+            if (ConfirmApps is not null) names.AddRange(["tirar_aplicacoes", "repor_aplicacao"]);
             if (ResolveArtifact is not null)
                 names.AddRange(["instalar_aplicacao", "tornar_administrador", "dar_papel", "dar_permissao",
                     "abrir_aplicacao", "abrir_ligacoes", "acertar_hora", "botoes_navegacao",
-                    "desligar_bloqueio_ecra", "isentar_bateria", "permitir_nao_incomodar", "ligar_familia"]);
+                    "desligar_bloqueio_ecra", "isentar_bateria", "permitir_nao_incomodar", "ligar_familia", "abrir_voz"]);
             return names;
         }
     }
@@ -190,6 +200,17 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 _familyLinked |= linked.Ok;
                 return linked;
             case "por_contactos": return await SetContactsAsync(args, ct);
+            case "tirar_aplicacoes": return await RemoveAppsAsync(args, ct);
+            case "repor_aplicacao":
+                // Só o que se desligou nesta conversa: o resto pode estar desligado de propósito.
+                var back = Text(args, "pacote");
+                return _changes.Any(c => c.Key == "app/" + back) ? await RunAsync(AdbCommands.Enable(back), ct)
+                    : Refuse("esta aplicação não foi desligada nesta conversa");
+            case "abrir_voz":
+                var voice = await RunAsync(AdbCommands.OpenVoiceDownload(), ct);
+                // O am devolve sucesso mesmo quando não há nada para abrir.
+                return voice.Ok && voice.Text.Contains("Error", StringComparison.OrdinalIgnoreCase)
+                    ? new(false, "falhou: este telemóvel não tem a página de voz da Google") : voice;
             default: return Refuse("esta ferramenta não existe aqui");
         }
     }
@@ -227,6 +248,10 @@ public sealed class AgentToolbox(AgentExecutor execute)
             return $"[número {index + 1}]";
         });
     }
+
+    /// <summary>Tapa telefones e códigos de instalação num texto que vai sair do programa.</summary>
+    public static string HidePrivate(string text, string phone, string voucher) =>
+        PhoneNumber.Replace(VoucherFormat.InText.Replace(FamilyCode.Replace(text, voucher), voucher), phone);
 
     private string? PhoneOf(string mark)
     {
@@ -281,6 +306,93 @@ public sealed class AgentToolbox(AgentExecutor execute)
             : Failure(sent);
     }
 
+    private sealed record AppList(IReadOnlyDictionary<string, bool> Removable, IReadOnlySet<string> Needed, IReadOnlySet<string> On);
+
+    /// <summary>
+    /// As aplicações ligadas que a pessoa vê, mais as que se sabe que vêm a mais
+    /// de fábrica, e se foram instaladas depois. Null se não se conseguiu ler.
+    /// </summary>
+    private async Task<AppList?> ReadAppsAsync(CancellationToken ct)
+    {
+        var icons = await execute(AdbCommands.QueryLauncherActivities(), 15000, null, ct);
+        var all = await execute(AdbCommands.ListPackages(), 15000, null, ct);
+        var off = await execute(AdbCommands.ListPackages(disabledOnly: true), 15000, null, ct);
+        var user = await execute(AdbCommands.ListPackages(userOnly: true), 15000, null, ct);
+        var home = await execute(AdbCommands.ResolveHomeActivity(), 10000, null, ct);
+        var keyboard = await execute(AdbCommands.SettingsGet("secure", "default_input_method"), 8000, null, ct);
+        var roles = await execute(AdbCommands.DumpsysRole(), 10000, null, ct);
+        var phoneApp = await execute(AdbCommands.SettingsGet("secure", "dialer_default_application"), 8000, null, ct);
+        var smsApp = await execute(AdbCommands.SettingsGet("secure", "sms_default_application"), 8000, null, ct);
+        var listener = await execute(AdbCommands.SettingsGet("secure", "voice_recognition_service"), 8000, null, ct);
+        // Sem saber o que está em uso não se sabe o que não se pode tirar. «android»
+        // é a pergunta «com que aplicação?»: há vários ecrãs iniciais e nenhum escolhido.
+        if (!icons.ExitOk || !all.ExitOk || !off.ExitOk || !user.ExitOk
+            || AndroidAppParsing.ParseHomePackage(home.Output) is not { } launcher || launcher == "android"
+            || !(keyboard.Output ?? "").Contains('/')
+            || AndroidAppParsing.ParseHomePackage(keyboard.Output) is not { } input) return null;
+
+        // Quem telefona e recebe mensagens pode ser de qualquer marca. O Android 9 não tem papéis.
+        var holders = CorujaRoleParser.Parse(roles.Output ?? "").Values.SelectMany(h => h)
+            .Concat(new[] { phoneApp, smsApp }.Where(r => r.ExitOk).Select(r => (r.Output ?? "").Trim())
+                .Where(p => p != "null" && DeviceValidation.IsValidPackageName(p))).ToList();
+        if (holders.Count == 0) return null;
+
+        var inUse = await CorujaCleanup.ReadDynamicProtectionsAsync((command, ms, token) => execute(command, ms, null, token), ct);
+        inUse.UnionWith([launcher, input, .. holders]);
+        // Quem ouve a pessoa: sem ele a Coruja fala mas não percebe.
+        if ((listener.Output ?? "").Contains('/') && AndroidAppParsing.ParseHomePackage(listener.Output) is { } ears) inUse.Add(ears);
+        bool IsNeeded(string p) => AndroidProtectedPackages.IsNeeded(p) || CorujaCleanup.IsProtected(p, inUse)
+            || p.Contains("camera", StringComparison.OrdinalIgnoreCase);
+
+        var on = CorujaCleanup.ParsePackageNames(all.Output ?? "");
+        on.ExceptWith(CorujaCleanup.ParsePackageNames(off.Output ?? ""));
+        var byPerson = CorujaCleanup.ParsePackageNames(user.Output ?? "");
+        var seen = CorujaCleanup.ParsePackageNames(icons.Output ?? "", componentLines: true);
+        if (seen.Count == 0) return null;
+        seen.UnionWith(CorujaCleanup.RemovalList);
+        seen.IntersectWith(on);
+        return new(
+            seen.Where(p => !IsNeeded(p)).Order(StringComparer.Ordinal).ToDictionary(p => p, byPerson.Contains, StringComparer.Ordinal),
+            seen.Where(IsNeeded).ToHashSet(StringComparer.Ordinal), on);
+    }
+
+    private async Task<AgentToolResult> RemoveAppsAsync(JsonObject args, CancellationToken ct)
+    {
+        const string unread = "falhou: não consegui ler as aplicações do telemóvel; nada foi mexido";
+        if (await ReadAppsAsync(ct) is not { } phone) return new(false, unread);
+        List<AgentApp> apps = [];
+        foreach (var item in args["aplicacoes"] as JsonArray ?? [])
+        {
+            if (item is not JsonObject app) return Refuse("cada aplicação precisa de nome e pacote");
+            var (name, package) = (OptionalText(app, "nome"), Text(app, "pacote"));
+            if (name.Length is 0 or > 60 || name.Any(char.IsControl)) return Refuse("nome em falta, demasiado comprido ou com mudanças de linha");
+            if (phone.Needed.Contains(package)) return Refuse(package + " faz falta ao telemóvel; tira-a da lista e pede outra vez");
+            if (!phone.Removable.TryGetValue(package, out var byPerson)) return Refuse(package + " não está nas aplicações que se podem tirar");
+            if (apps.All(a => a.Package != package)) apps.Add(new(name, package, byPerson));
+        }
+        if (apps.Count is 0 or > 40) return Refuse("são precisas entre 1 e 40 aplicações");
+        if (!await ConfirmApps!(apps, ct)) return Refuse("a pessoa não quis tirar estas aplicações; pergunta quais ficam ou segue em frente");
+
+        Dictionary<string, string> reasons = [];
+        foreach (var app in apps)
+        {
+            AgentToolResult done;
+            if (app.Erases)
+            {
+                var gone = await execute(AdbCommands.Uninstall(app.Package, keepData: false), 60000, null, ct);
+                done = gone.ExitOk ? Success(gone) : Failure(gone);
+            }
+            else done = await ChangeAsync("app/" + app.Package, AdbCommands.DisableUser(app.Package), AdbCommands.Enable(app.Package), ct);
+            reasons[app.Package] = done.Text;
+        }
+        // Conta o que se lê no fim, e não o que cada comando respondeu.
+        if (await ReadAppsAsync(ct) is not { } after)
+            return new(false, "falhou: pedi para as tirar mas não consegui confirmar; lê as aplicações outra vez");
+        var left = apps.Where(a => after.On.Contains(a.Package)).Select(a => $"{a.Name} ({reasons[a.Package]})").ToList();
+        return left.Count == 0 ? new(true, $"feito e confirmado: {apps.Count} aplicações")
+            : new(false, $"falhou: saíram {apps.Count - left.Count}, ficaram " + string.Join(", ", left));
+    }
+
     /// <summary>O código em qualquer sítio da frase, também entre parênteses ou aspas.</summary>
     public static readonly Regex FamilyCode = new(
         CorujaFamilySetupCode.Scheme + @":[^\s""'<>()\[\]{}«»“”]*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -316,9 +428,22 @@ public sealed class AgentToolbox(AgentExecutor execute)
                         .AppendLine((await execute(AdbCommands.GetProp(prop), 10000, null, ct)).Output?.Trim() ?? "sem leitura");
                 return new(true, text.ToString().TrimEnd());
             case "bateria": return await RunAsync(AdbCommands.DumpsysBattery(), ct);
-            case "armazenamento": return await RunAsync(AdbCommands.DfData(), ct);
+            case "armazenamento":
+                // Interpretado: os números do df em bruto parecem telefones e seguiam tapados.
+                var df = await execute(AdbCommands.DfData(), 15000, null, ct);
+                if (!df.ExitOk) return Failure(df);
+                return CorujaCleanup.ParseDfAvailableKb(df.Output) is { } free
+                    ? new(true, $"espaço livre: {free / 1024} MB") : new(false, "falhou: não consegui ler o espaço livre");
             case "memoria": return await RunAsync(AdbCommands.ReadMemInfo(), ct);
             case "aplicacoes": return await RunAsync(AdbCommands.ListPackages(userOnly: true), ct);
+            case "aplicacoes_visiveis":
+                if (await ReadAppsAsync(ct) is not { } apps) return new(false, "falhou: não consegui ler as aplicações");
+                return new(true, string.Join('\n', apps.Removable.Select(a => a.Key
+                    + (a.Value ? " (instalada depois, tirar apaga os dados)" : " (de fábrica, só se desliga)"))
+                    .Append("Fazem falta e não se tiram: " + string.Join(", ", apps.Needed))));
+            case "diagnostico":
+                return Diagnosis?.Invoke() is { Length: > 0 } read ? new(true, Clip(read)) : Refuse("não há diagnóstico guardado deste telemóvel");
+            case "voz": return await ReadVoiceAsync(ct);
             case "falhas": return await RunAsync(AdbCommands.ReadDropboxCrashCounts(), ct, 30000);
             case "componentes_que_falham": return await RunAsync(AdbCommands.ReadTombstoneProcesses(), ct, 30000);
             case "ultima_falha":
@@ -346,6 +471,24 @@ public sealed class AgentToolbox(AgentExecutor execute)
                     : Failure(roles);
             default: return Refuse("parte desconhecida");
         }
+    }
+
+    /// <summary>Com que voz o telemóvel fala, e se a Coruja se queixou de não ter nenhuma instalada.</summary>
+    private async Task<AgentToolResult> ReadVoiceAsync(CancellationToken ct)
+    {
+        var text = new StringBuilder();
+        foreach (var key in new[] { "tts_default_synth", "tts_default_locale", "voice_recognition_service" })
+        {
+            var value = await execute(AdbCommands.SettingsGet("secure", key), 8000, null, ct);
+            text.Append(key).Append('=').AppendLine(value.ExitOk ? (value.Output ?? "").Trim() : "sem leitura");
+        }
+        var log = await execute(AdbCommands.LogcatTag("AbueloVoice"), 15000, null, ct);
+        // O registo começa pelo dia e pela hora: «12-26 03:38:54.038 …».
+        var complaint = (log.Output ?? "").Split('\n').LastOrDefault(l => l.Contains("Offline voice unavailable", StringComparison.Ordinal));
+        text.Append(!log.ExitOk ? "queixas da Coruja: sem leitura"
+            : complaint is null ? "queixas da Coruja: nenhuma no registo, o que não prova que fale"
+            : "a Coruja não encontrou voz instalada em " + complaint[..Math.Min(14, complaint.Length)]);
+        return new(true, text.ToString());
     }
 
     // O dumpsys de uma aplicação tem centenas de linhas; à IA interessam estas.
