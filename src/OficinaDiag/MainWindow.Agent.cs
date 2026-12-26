@@ -354,7 +354,7 @@ public partial class MainWindow
     }
 
     /// <summary>Uma lista só: o que se desliga e pode voltar, e o que se apaga com os dados.</summary>
-    private static string AppsQuestion(IReadOnlyList<AgentApp> apps)
+    private string AppsQuestion(IReadOnlyList<AgentApp> apps)
     {
         // Fora da lista do programa, o nome é escrito pela IA: o pacote ao lado diz a verdade se ela se enganar.
         string List(bool erases) => string.Join('\n', apps.Where(a => a.Erases == erases).Select(a =>
