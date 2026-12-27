@@ -254,6 +254,13 @@ public partial class MainWindow : Window
         if (_current is not null) MaybeQueueAutoScan(_current);
     }
 
+    private InstallPlan CurrentInstallPlan()
+    {
+        var plan = InstallPlanner.Build(_report);
+        return _reportDeviceId is { } id && _corujaActiveOn.Contains(DeviceIds.Canonical(id) ?? id)
+            ? plan with { Installed = true } : plan;
+    }
+
     /// <summary>Separador Instalar (ecrã 4) — Coruja e TV Bela.</summary>
     private void ShowInstall()
     {
@@ -266,7 +273,7 @@ public partial class MainWindow : Window
         DeliveryScreen.Visibility = Visibility.Collapsed;
         WorkbenchScreen.Visibility = Visibility.Collapsed;
         InstallScreen.Visibility = Visibility.Visible;
-        var installPlan = InstallPlanner.Build(_report);
+        var installPlan = CurrentInstallPlan();
         InstallScreen.SetPlan(installPlan);
         InstallScreen.SetAccess(_config.GetShopToken() is not null);
         _ = UpdateCorujaCompatAsync(installPlan);

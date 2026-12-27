@@ -89,6 +89,7 @@ public sealed class CorujaCloudInstallTests
     [InlineData("voucher_invalid")]
     [InlineData("voucher_expired")]
     [InlineData("voucher_used")]
+    [InlineData("voucher_limit")]
     [InlineData("voucher_conflict")]
     public async Task ValeRejeitadoPelaCloud_ExpoeOCodigoDeValidacao(string code)
     {

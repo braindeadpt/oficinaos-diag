@@ -4878,13 +4878,21 @@ internal static partial class Program
             Verificar("assistente: responder não muda de ecrã nem começa nada",
                 estado.Visibility == Visibility.Visible && ((FrameworkElement)larga.FindName("BusyBar")).Visibility != Visibility.Visible);
 
-            ((TextBox)assistente.FindName("QuestionBox")).Text = "zzz qqq";
+            var caixa = (TextBox)assistente.FindName("QuestionBox");
+            bool Le(string texto) => Descendentes<TextBox>(conversa).Any(t => t.Text == texto);
+            OficinaDiag.Cloud.ChristmasOffer.Override = true;
+            caixa.Text = "zzz qqq";
             Clicar((Button)assistente.FindName("SendButton"));
             Respirar();
-            Verificar("assistente: uma queixa desconhecida mostra os temas em vez de inventar",
-                Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("assistant.nomatch")));
+            Verificar("assistente: qualquer queixa vai para a IA, e antes de enviar pede o sim",
+                Le(L10n.T("agent.talk.consent")) && !Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("assistant.nomatch")));
+            Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.confirm.no")));
+            Respirar();
+            Verificar("assistente: sem o sim nada sai do computador e respondem os temas prontos",
+                Le(L10n.T("agent.local.declined")) && Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("assistant.nomatch")));
+            Verificar("assistente: o que se lê na conversa seleciona-se e copia-se, e não se altera",
+                Descendentes<TextBox>(conversa).All(t => t is { IsReadOnly: true, IsEnabled: true, Focusable: true }) && Le("zzz qqq"));
 
-            var caixa = (TextBox)assistente.FindName("QuestionBox");
             var pedido = MostrarAgente(larga);
             Verificar("assistente: agente, à espera do sim, não se escreve nem se avança",
                 !caixa.IsEnabled && !pedido.IsCompleted);
@@ -4911,7 +4919,7 @@ internal static partial class Program
             Respirar();
             Verificar("assistente: agente, o código da família chega ao programa e não fica no ecrã",
                 resposta is { IsCompletedSuccessfully: true } && resposta.Result.Contains("segredo")
-                && !Descendentes<TextBlock>(conversa).Any(t => t.Text.Contains("segredo")));
+                && !Descendentes<TextBox>(conversa).Any(t => t.Text.Contains("segredo")));
             assistente.PersonSaid("a Ana é 900 000 001");
             Respirar();
             var texto = assistente.Transcript();
@@ -4935,17 +4943,16 @@ internal static partial class Program
             Respirar();
             Verificar("assistente: agente, o botão Instalar faz o pedido na conversa e não abre o fluxo antigo",
                 assistente.IsVisible && conversa.Children.Count == linhas + 2
-                && Descendentes<TextBlock>(conversa).Any(t => t.Text == L10n.T("agent.install.ask"))
+                && Le(L10n.T("agent.install.ask"))
                 && ((ContentControl)instalar.FindName("FlowHost")).Content is null);
 
-            var continuou = "";
-            assistente.Continued += (_, texto) => continuou = texto;
-            assistente.Listening = true;
-            caixa.Text = "zzz qqq";
+            // Sem telemóvel ligado: atualizar pede o cabo e nunca abre a instalação com código.
+            caixa.Text = "atualiza a Coruja";
             Clicar((Button)assistente.FindName("SendButton"));
             Respirar();
-            Verificar("assistente: agente, depois de instalar as dúvidas continuam a ir para a IA", continuou == "zzz qqq");
-            assistente.Listening = false;
+            Verificar("assistente: atualizar a Coruja não pede código nem licença",
+                Le("atualiza a Coruja") && !Le(L10n.T("agent.voucher")) && caixa.IsEnabled);
+            OficinaDiag.Cloud.ChristmasOffer.Override = false;
 
             larga.Width = 1000;
             larga.UpdateLayout();

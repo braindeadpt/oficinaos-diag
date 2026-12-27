@@ -9,13 +9,16 @@ namespace OficinaDiag.Components;
 
 /// <summary>
 /// Assistente IA. Recebe a queixa, mostra as medições que a explicam e propõe
-/// uma solução. As respostas rápidas são regras locais sobre o relatório
-/// aberto; só a análise completa sai do computador, e essa pede confirmação.
+/// uma solução. O que se escreve vai para a IA; os exemplos e a falta de
+/// Internet têm respostas prontas, feitas aqui com o relatório aberto.
 /// O painel nunca executa nada: pede à janela, que passa pelos ecrãs de sempre.
 /// </summary>
 public partial class AssistantPanel : UserControl
 {
-    /// <summary>Uma pergunta feita: guarda-se o tema e não a resposta, para ela seguir a língua e o relatório.</summary>
+    /// <summary>
+    /// Uma pergunta feita: guarda-se o tema e não a resposta, para ela seguir a língua e o relatório.
+    /// <c>Written</c> vazio quer dizer que o que a pessoa escreveu já está na linha de cima.
+    /// </summary>
     private sealed record Turn(string? Written, AssistantTopic? Topic, AgentLine? Line = null);
 
     private readonly List<Turn> _turns = [];
@@ -87,7 +90,7 @@ public partial class AssistantPanel : UserControl
         // escondia o princípio de uma resposta longa.
         Dispatcher.InvokeAsync(() =>
         {
-            var first = Conversation.Children.Count - 2 * turns.Length;
+            var first = Conversation.Children.Count - turns.Sum(t => t.Written == "" ? 1 : 2);
             if (first >= 0 && Conversation.Children[first] is FrameworkElement question)
             {
                 var top = question.TranslatePoint(new Point(0, 0), Conversation).Y;
@@ -130,7 +133,7 @@ public partial class AssistantPanel : UserControl
                 Conversation.Children.Add(AgentElement(line));
                 continue;
             }
-            Conversation.Children.Add(Question(turn.Topic is { } asked && turn.Written is null
+            if (turn.Written != "") Conversation.Children.Add(Question(turn.Topic is { } asked && turn.Written is null
                 ? AssistantGuide.TopicText(asked, _personal) : turn.Written ?? ""));
             Conversation.Children.Add(turn.Topic is { } topic ? Answer(topic) : NoMatch());
         }
@@ -186,7 +189,7 @@ public partial class AssistantPanel : UserControl
             Padding = new Thickness(12, 8, 12, 8),
             CornerRadius = new CornerRadius(8),
             HorizontalAlignment = HorizontalAlignment.Right,
-            Child = Text(text, 14, "FgBrush"),
+            Child = Readable(text, 14, "FgBrush"),
         };
         bubble.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
         return bubble;
@@ -205,7 +208,7 @@ public partial class AssistantPanel : UserControl
         var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         if (_report is null) return panel;
         var answer = AssistantGuide.Answer(topic, _report, _canApply, _canTest);
-        panel.Children.Add(Text(answer.Text, 14, "FgBrush"));
+        panel.Children.Add(Readable(answer.Text, 14, "FgBrush"));
 
         if (answer.Evidence.Count > 0)
         {
@@ -289,6 +292,21 @@ public partial class AssistantPanel : UserControl
         return block;
     }
 
+    /// <summary>Uma mensagem da conversa: seleciona-se com o rato e copia-se com Ctrl+C.</summary>
+    private static TextBox Readable(string text, double size, string brush, Thickness margin = default)
+    {
+        var box = new TextBox
+        {
+            Text = DeviceValueText.KeepUnits(text),
+            FontSize = size,
+            // O campo do Windows afasta o texto 2 px de cada lado.
+            Margin = new Thickness(margin.Left - 2, margin.Top, margin.Right - 2, margin.Bottom),
+        };
+        box.SetResourceReference(StyleProperty, "ReadableText");
+        box.SetResourceReference(ForegroundProperty, brush);
+        return box;
+    }
+
     private void Question_TextChanged(object sender, TextChangedEventArgs e) =>
         PlaceholderText.Visibility = QuestionBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -306,9 +324,7 @@ public partial class AssistantPanel : UserControl
         var text = QuestionBox.Text.Trim();
         if (text.Length == 0 || _report is null) { QuestionBox.Focus(); return; }
         QuestionBox.Clear();
-        if (TakeAgentMessage(text)) return;
-        var topics = AssistantGuide.MatchAll(text);
-        Add([new Turn(text, topics.Count > 0 ? topics[0] : null), .. topics.Skip(1).Select(t => new Turn(null, t))]);
+        TakeMessage(text);
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);

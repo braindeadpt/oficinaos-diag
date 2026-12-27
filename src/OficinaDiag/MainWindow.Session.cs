@@ -208,7 +208,11 @@ public partial class MainWindow
         _reference = null;
         _sessionAction = null;
         _report = null;
-        if (_reportDeviceId is { } ended) _readings.Remove(DeviceIds.Canonical(ended) ?? ended);
+        if (_reportDeviceId is { } ended)
+        {
+            _readings.Remove(DeviceIds.Canonical(ended) ?? ended);
+            _corujaActiveOn.Remove(DeviceIds.Canonical(ended) ?? ended);
+        }
         _reportDeviceId = null;
         _lastAiReport = null;
         _notice = null;

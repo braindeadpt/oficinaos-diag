@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using OficinaDiag;
 using OficinaDiag.Presentation;
 using OficinaDiag.Install;
 using OficinaDiag.Views;
@@ -39,5 +40,22 @@ internal static partial class Program
         Aplicar();
         view.ClearSession();
         Verificar("vale: terminar sessão limpa o código", Pendente() is null && caixa.Text.Length == 0);
+
+        // Já instalada: sem loja e sem código, o botão atualiza e nunca pede a instalação paga.
+        var instalar = (Button)view.FindName("InstallButton");
+        int atualizou = 0, instalou = 0;
+        view.UpdateRequested += (_, _) => atualizou++;
+        view.InstallRequested += (_, _) => instalou++;
+        view.SetAccess(false);
+        view.SetPlan(primeiro with { Installed = true });
+        instalar.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Verificar("instalar: com a Coruja ativa, o botão atualiza sem código nem loja",
+            instalar.IsEnabled && instalar.Content as string == L10n.T("install.update")
+            && atualizou == 1 && instalou == 0
+            && ((FrameworkElement)view.FindName("VoucherPanel")).Visibility == Visibility.Collapsed
+            && ((FrameworkElement)view.FindName("ShopButton")).Visibility == Visibility.Collapsed);
+        view.SetPlan(primeiro);
+        Verificar("instalar: sem a Coruja, volta a pedir código ou loja",
+            !instalar.IsEnabled && instalar.Content as string == L10n.T("ux6.check"));
     }
 }

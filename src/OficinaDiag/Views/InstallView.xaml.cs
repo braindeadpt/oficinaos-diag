@@ -18,6 +18,7 @@ public partial class InstallView : UserControl
     private InstallPlan _plan = new(CorujaCompatibility.NoDevice, "", null, TvBoxVerdict.Unknown);
 
     public event EventHandler<string?>? InstallRequested;
+    public event EventHandler? UpdateRequested;
     public event EventHandler? ShopRequested;
 
     public InstallView()
@@ -104,7 +105,7 @@ public partial class InstallView : UserControl
         ApplyVoucherButton.Content = L10n.T("ux6.apply");
         ShopButton.Content = L10n.T("install.shop");
         VoucherLabel.Text = L10n.T("install.voucher");
-        InstallButton.Content = L10n.T("ux6.check");
+        InstallButton.Content = L10n.T(CanUpdate ? "install.update" : "ux6.check");
         TvExpander.Visibility = _plan.TvBox == TvBoxVerdict.NotBox ? Visibility.Collapsed : Visibility.Visible;
         TvExpander.Header = L10n.T("install.tv.title");
         TvDesc.Text = L10n.T("install.tv.desc");
@@ -235,6 +236,9 @@ public partial class InstallView : UserControl
         (_familyPage ? FamilyFeatures : UserFeatures).Focus();
     }
 
+    /// <summary>A Coruja já está ativa: atualizar é grátis e não pede código nem loja.</summary>
+    private bool CanUpdate => _plan is { Installed: true, Compatibility: CorujaCompatibility.Compatible };
+
     private void UpdateAccess()
     {
         if (ApplyVoucherButton is null || InstallButton is null) return;
@@ -243,11 +247,11 @@ public partial class InstallView : UserControl
         PriceLabel.Text = L10n.T(canCheck ? "install.price.pending" : "ux6.noAccess");
         ApplyVoucherButton.IsEnabled = entered && _pendingVoucher is null;
         bool compatible = _plan.Compatibility is CorujaCompatibility.Compatible or CorujaCompatibility.UnknownVersion;
-        VoucherPanel.Visibility = compatible ? Visibility.Visible : Visibility.Collapsed;
-        ShopButton.Visibility = !compatible || _hasAccess ? Visibility.Collapsed : Visibility.Visible;
+        VoucherPanel.Visibility = compatible && !CanUpdate ? Visibility.Visible : Visibility.Collapsed;
+        ShopButton.Visibility = !compatible || CanUpdate || _hasAccess ? Visibility.Collapsed : Visibility.Visible;
         ShopButton.SetResourceReference(StyleProperty, canCheck ? "TermButton" : "TermStageButton");
         ShopButton.Tag = canCheck ? null : "ativo";
-        InstallButton.IsEnabled = compatible && canCheck && (!entered || _pendingVoucher is not null);
+        InstallButton.IsEnabled = CanUpdate || compatible && canCheck && (!entered || _pendingVoucher is not null);
         if (_pendingVoucher is not null) VoucherError.Text = L10n.T("ux6.voucherPending");
     }
 
@@ -273,7 +277,8 @@ public partial class InstallView : UserControl
     private void Shop_Click(object sender, RoutedEventArgs e) => ShopRequested?.Invoke(this, EventArgs.Empty);
     private void Install_Click(object sender, RoutedEventArgs e)
     {
-        if (InstallButton.IsEnabled) InstallRequested?.Invoke(this, _pendingVoucher);
+        if (CanUpdate) UpdateRequested?.Invoke(this, EventArgs.Empty);
+        else if (InstallButton.IsEnabled) InstallRequested?.Invoke(this, _pendingVoucher);
     }
 
     public void ShowCompatLine(string? text)

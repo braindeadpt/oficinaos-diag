@@ -22,7 +22,6 @@ public sealed class AgentSession(
     IReadOnlyCollection<string?> sensitiveValues)
 {
     internal const int MaxRounds = 60;
-    private const int MaxChars = 110_000;
     private const int KeepRecent = 12;
 
     // Falhas de passagem do servidor: repetir não mexe no telemóvel.
@@ -39,6 +38,9 @@ public sealed class AgentSession(
 
     /// <summary>Uma ferramenta acabou: qual foi, se resultou e quanto demorou.</summary>
     public event Action<string, bool, TimeSpan>? Worked;
+
+    /// <summary>A partir daqui encurtam-se as leituras antigas; a oferta aceita conversas mais curtas.</summary>
+    public int MaxChars { get; init; } = 110_000;
 
     /// <summary>Quantas vezes a IA já respondeu nesta conversa.</summary>
     public int Rounds { get; private set; }

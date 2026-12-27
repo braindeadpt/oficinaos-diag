@@ -60,6 +60,12 @@ public sealed class AgentToolbox(AgentExecutor execute)
     };
 
 
+    private static readonly HashSet<string> Changing = new(StringComparer.Ordinal)
+    {
+        "mudar_nfc", "mudar_definicao", "mudar_operacao", "parar_aplicacao", "libertar_temporarios",
+    };
+
+    private bool _mayChange;
     private readonly List<AgentChange> _changes = [];
 
     public IReadOnlyList<AgentChange> Changes => _changes;
@@ -79,6 +85,15 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// <summary>Mostra a lista de aplicações a tirar e pede o sim, uma só vez.</summary>
     public Func<IReadOnlyList<AgentApp>, CancellationToken, Task<bool>>? ConfirmApps { get; init; }
 
+    /// <summary>
+    /// Numa conversa ninguém pediu ainda para mexer no telemóvel: a primeira
+    /// mudança pede o sim, uma só vez. Null quando o próprio pedido já o deu.
+    /// </summary>
+    public Func<CancellationToken, Task<bool>>? ConfirmChanges { get; init; }
+
+    /// <summary>Falso num iPhone ou com o cabo fora: só há as medições guardadas.</summary>
+    public Func<bool> PhoneReady { get; init; } = () => true;
+
     /// <summary>O que o programa já mediu neste telemóvel.</summary>
     public Func<string>? Diagnosis { get; init; }
 
@@ -95,6 +110,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
     {
         get
         {
+            if (!PhoneReady()) return AskPerson is null ? ["ver_estado", "concluir"] : ["ver_estado", "concluir", "pedir_a_pessoa"];
             List<string> names =
             [
                 "ver_estado", "ver_aplicacao", "ver_definicao", "esperar", "concluir", "mudar_nfc",
@@ -114,6 +130,11 @@ public sealed class AgentToolbox(AgentExecutor execute)
     public async Task<AgentToolResult> RunAsync(string name, JsonObject args, CancellationToken ct)
     {
         if (!Names.Contains(name)) return Refuse("esta ferramenta não existe aqui");
+        if (ConfirmChanges is not null && !_mayChange && Changing.Contains(name))
+        {
+            _mayChange = await ConfirmChanges(ct);
+            if (!_mayChange) return Refuse("a pessoa não quis mudanças no telemóvel; explica o que farias e porquê");
+        }
         try
         {
             return await DispatchAsync(name, args, ct);
@@ -418,6 +439,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
 
     private async Task<AgentToolResult> ReadStateAsync(string part, CancellationToken ct)
     {
+        if (part != "diagnostico" && !PhoneReady())
+            return Refuse("o telemóvel não aceita leituras agora; só há a parte diagnostico");
         switch (part)
         {
             case "sistema":

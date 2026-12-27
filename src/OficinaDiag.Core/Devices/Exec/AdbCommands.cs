@@ -130,6 +130,14 @@ public static class AdbCommands
             ("includeApkPath", includeApkPath ? "true" : null)));
     }
 
+    /// <summary>SHA-256 do ficheiro principal de uma aplicação instalada.</summary>
+    public static DeviceCommand PackageFileHash(string package)
+    {
+        package = RequirePackage(package);
+        return Shell("android.package-hash", DeviceRisk.Leitura,
+            "sha256sum \"$(pm path " + package + " | head -n 1 | cut -d: -f2)\"", Audit(("package", package)));
+    }
+
     public static DeviceCommand DumpsysPackage(string? package = null)
     {
         if (package is null)
