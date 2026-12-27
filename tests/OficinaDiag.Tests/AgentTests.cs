@@ -120,6 +120,106 @@ public sealed class AgentTests
         Assert.DoesNotContain("descarregar_sistema", new AgentToolbox(phone.Execute).Names);
     }
 
+    [Theory]
+    [InlineData(SamsungSystemOutcome.Newer, SamsungInstallOutcome.Installed, true, "feito e confirmado")]
+    [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.Declined, false, "não quis")]
+    [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.NoFiles, false, "descarrega-o primeiro")]
+    [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.NoDownloadMode, false, "não foi alterado")]
+    [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.Interrupted, false, "pode não arrancar")]
+    [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.NotConfirmed, false, "ainda não respondeu")]
+    [InlineData(SamsungSystemOutcome.Unknown, null, false, "não sei se há mais nova")]
+    [InlineData(SamsungSystemOutcome.NotFound, null, false, "não há sistema oficial")]
+    public async Task InstalarSistema_SoAUltimaDaLista(
+        SamsungSystemOutcome found, SamsungInstallOutcome? outcome, bool ok, string expected)
+    {
+        const string latest = "A105FNXXS9CWC1/A105FNOXM9CWC1/A105FNXXS9CWC1/A105FNXXS9CWC1";
+        var phone = SamsungPhone("A105FNXXS9CWB1");
+        SamsungTarget? asked = null;
+        var box = new AgentToolbox(phone.Execute)
+        {
+            LookForSystem = (_, _, _, _) => Task.FromResult(new SamsungSystemResult(found, latest)),
+            InstallSystem = (target, _) =>
+            {
+                asked = target;
+                return Task.FromResult(outcome ?? throw new Xunit.Sdk.XunitException("sem versão certa não se instala"));
+            },
+        };
+        var result = await Run(box, "instalar_sistema", ("versao", "A105FNXXU1AAA1"));
+        Assert.Equal(ok, result.Ok);
+        Assert.Contains(expected, result.Text);
+        Assert.Equal(outcome is null ? null : new SamsungTarget("SM-A105FN", "TPH", latest), asked);
+        Assert.DoesNotContain("instalar_sistema", new AgentToolbox(phone.Execute).Names);
+        Assert.NotEqual("agent.tool.instalar_sistema", L10n.T("agent.tool.instalar_sistema"));
+    }
+
+    [Fact]
+    public async Task InstalacaoParadaAMeio_ContinuaSemLerOTelemovel_ENaoDizQueNadaMudou()
+    {
+        var phone = SamsungPhone("A105FNXXS9CWB1");
+        var asked = 0;
+        var box = new AgentToolbox(phone.Execute)
+        {
+            PhoneReady = () => false,
+            InstallPending = () => true,
+            LookForSystem = (_, _, _, _) => throw new Xunit.Sdk.XunitException("o telemóvel não responde"),
+            InstallSystem = (target, _) =>
+            {
+                Assert.Null(target);
+                asked++;
+                return Task.FromResult(SamsungInstallOutcome.NoDownloadMode);
+            },
+        };
+        Assert.Contains("instalar_sistema", box.Names);
+        var result = await Run(box, "instalar_sistema");
+        Assert.Equal(1, asked);
+        Assert.DoesNotContain("não foi alterado", result.Text);
+        Assert.Empty(phone.Commands);
+    }
+
+    [Fact]
+    public async Task AVersaoDoSistema_ChegaInteiraAIA_EONumeroDeSerieNao()
+    {
+        JsonArray? last = null;
+        var box = new AgentToolbox(SamsungPhone("A105FNXXS9CWB1").Execute)
+        {
+            LookForSystem = (_, _, _, _) => Task.FromResult(new SamsungSystemResult(SamsungSystemOutcome.Current,
+                "A105FNXXS9CWB1/A105FNOXM9CWB1/A105FNXXS9CWB1/A105FNXXS9CWB1")),
+        };
+        var turns = 0;
+        var session = new AgentSession(box, (messages, _, _) =>
+        {
+            last = messages;
+            return Task.FromResult(turns++ == 0 ? Use("procurar_sistema", []) : new AgentTurn(true, "ok", [], null));
+        }, []);
+        await session.RunAsync("o meu é R58M00TESTE1", default);
+        Assert.Contains("A105FNXXS9CWB1", last!.ToJsonString());
+        Assert.DoesNotContain("R58M00TESTE1", last.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData("JOB_INVALID", true, AgentEnd.WaitingForPerson)]
+    [InlineData("JOB_TOO_LONG", true, AgentEnd.WaitingForPerson)]
+    [InlineData("CONVERSATION_TOO_LONG", true, AgentEnd.ServerFailed)]
+    [InlineData("JOB_INVALID", false, AgentEnd.ServerFailed)]
+    public async Task PrazoAcabado_ContinuaAMesmaConversaSemRepetirAPergunta(string error, bool renews, AgentEnd expected)
+    {
+        List<string?> jobs = [];
+        JsonArray? last = null;
+        var session = new AgentSession(new AgentToolbox(new Phone().Execute), (messages, job, _) =>
+        {
+            jobs.Add(job);
+            last = messages;
+            return Task.FromResult(job == "velha" ? new AgentTurn(false, "", [], null, error)
+                : new AgentTurn(true, "olá", [], jobs.Count == 1 ? "velha" : "nova"));
+        }, []) { RenewsJob = renews };
+        await session.RunAsync("primeira", default);
+        Assert.Equal(expected, await session.RunAsync("ainda não faz? porquê?", default));
+        List<string?> used = expected == AgentEnd.ServerFailed ? [null, "velha"] : [null, "velha", null];
+        Assert.Equal(used, jobs);
+        Assert.Equal(1, last!.Count(m => (string?)m!["text"] == "ainda não faz? porquê?"));
+        Assert.Contains(last!, m => (string?)m!["text"] == "primeira");
+    }
+
     private static Phone SamsungPhone(string build) => new()
     {
         Reply = c => Out(c.Contains("ro.product.model") ? "SM-A105FN\n" : c.Contains("sales_code") ? "TPH\n" : build),

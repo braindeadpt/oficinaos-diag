@@ -1,0 +1,180 @@
+using OficinaDiag.Devices;
+using OficinaDiag.Devices.Exec;
+using OficinaDiag.Firmware;
+using Xunit;
+
+namespace OficinaDiag.Tests;
+
+/// <summary>Instalar o sistema: só com o sim, só o que mantém os dados, e só vale com a versão lida no telemóvel.</summary>
+public sealed class SamsungInstallTests : IDisposable
+{
+    private static readonly SamsungTarget Target =
+        new("SM-A105FN", "TPH", "A105FNXXS9CWB1/A105FNOXM9CWB1/A105FNXXS9CWB1/A105FNXXS9CWB1");
+
+    private readonly string _dir = Directory.CreateTempSubdirectory("diag-instalar-").FullName;
+    private readonly List<string[]> _runs = [];
+    private readonly List<string> _commands = [];
+    private readonly List<SamsungInstallStep> _steps = [];
+    private int _waiting;
+    private string _battery = "80";
+    private string _build = "A105FNXXS9CWB1";
+    private bool _entersMode = true;
+
+    public SamsungInstallTests()
+    {
+        var exe = Path.Combine(_dir, PackagePaths.SamsungToolRelativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.WriteAllText(exe, "");
+        var folder = Path.Combine(_dir, "systems", Target.Version.Replace('/', '_') + "_TPH");
+        Directory.CreateDirectory(folder);
+        foreach (var part in SamsungDownload.Parts) File.WriteAllText(Path.Combine(folder, part + "_X.tar.md5"), "x");
+    }
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private static ToolProcessResult Exit(int code, string output = "", string error = "") => new(output, error, code, false, false, true);
+
+    private Task<DeviceExecResult> Phone(DeviceCommand command, int ms, CancellationToken ct)
+    {
+        var line = string.Join(' ', command.Arguments);
+        _commands.Add(line);
+        if (line == "reboot download" && _entersMode) _waiting++;
+        var text = line.Contains("battery") ? $"  level: {_battery}\n" : line.Contains("boot_completed") ? "1\n" : _build + "\n";
+        return Task.FromResult(new DeviceExecResult { Started = true, Completed = true, ExitCode = 0, StandardOutput = text });
+    }
+
+    private SamsungInstall Install(Func<ToolProcessResult>? flash = null, string model = "SM-A105FN") =>
+        new(_dir, Phone, Path.Combine(_dir, "systems"))
+        {
+            InDownloadMode = () => _waiting,
+            Wait = async (_, ct) => { ct.ThrowIfCancellationRequested(); await Task.Yield(); },
+            Run = (arguments, _) =>
+            {
+                lock (_runs) _runs.Add([.. arguments]);
+                return arguments[0] == "detect" ? Exit(0, $$"""{"modelName":"{{model}}","serialNumber":"R58M00TESTE"}""")
+                    : flash?.Invoke() ?? Exit(0, "Beginning session...");
+            },
+        };
+
+    private Task<SamsungInstallOutcome> Go(SamsungInstall install, SamsungTarget? target, bool yes = true, CancellationToken ct = default) =>
+        install.RunAsync(target, (_, _) => Task.FromResult(yes), (step, _) => { if (!_steps.Contains(step)) _steps.Add(step); }, ct);
+
+    private bool Flashed => _runs.Any(r => r[0] == "flash");
+
+    [Fact]
+    public async Task ComOSim_InstalaAsQuatroPartes_ELeAVersaoNoFim()
+    {
+        var install = Install();
+        Assert.Equal(SamsungInstallOutcome.Installed, await Go(install, Target));
+        Assert.False(install.Pending);
+        var flash = _runs.Single(r => r[0] == "flash");
+        Assert.Equal(["flash", "-b", "-a", "-c", "-s"], flash.Where(a => a == "flash" || a.StartsWith('-')));
+        Assert.StartsWith("BL_", Path.GetFileName(flash[2]));
+        Assert.StartsWith("AP_", Path.GetFileName(flash[4]));
+        Assert.StartsWith("CP_", Path.GetFileName(flash[6]));
+        // A outra parte com este nome apaga os dados.
+        Assert.StartsWith("HOME_CSC_", Path.GetFileName(flash[8]));
+        Assert.Equal([SamsungInstallStep.EnteringDownloadMode, SamsungInstallStep.Installing, SamsungInstallStep.Starting], _steps);
+    }
+
+    [Fact]
+    public async Task SemOSim_OuComPoucaBateria_NemReinicia()
+    {
+        Assert.Equal(SamsungInstallOutcome.Declined, await Go(Install(), Target, yes: false));
+        _battery = "49";
+        Assert.Equal(SamsungInstallOutcome.LowBattery, await Go(Install(), Target));
+        _battery = "";
+        Assert.Equal(SamsungInstallOutcome.LowBattery, await Go(Install(), Target));
+        Assert.DoesNotContain("reboot download", _commands);
+        Assert.Empty(_runs);
+    }
+
+    [Fact]
+    public async Task SemFicheiros_NaoPergunta()
+    {
+        Directory.Delete(Path.Combine(_dir, "systems"), recursive: true);
+        Assert.Equal(SamsungInstallOutcome.NoFiles, await Go(Install(), Target));
+        Assert.Empty(_commands);
+    }
+
+    [Fact]
+    public async Task OutroTelemovelAEspera_OuDeOutroModelo_NaoLevaOSistemaDeste()
+    {
+        _waiting = 1;
+        Assert.Equal(SamsungInstallOutcome.OtherPhone, await Go(Install(), Target));
+        _waiting = 0;
+        Assert.Equal(SamsungInstallOutcome.WrongPhone, await Go(Install(model: "SM-A515F"), Target));
+        Assert.False(Flashed);
+    }
+
+    [Fact]
+    public async Task SemEntrarNoModo_NaoInstala_EContinuaSemOutroSim()
+    {
+        _entersMode = false;
+        var install = Install();
+        Assert.Equal(SamsungInstallOutcome.NoDownloadMode, await Go(install, Target));
+        Assert.False(Flashed);
+        Assert.True(install.Pending);
+        // A pessoa entrou à mão, com os botões.
+        _waiting = 1;
+        Assert.Equal(SamsungInstallOutcome.Installed, await Go(install, null, yes: false));
+    }
+
+    [Fact]
+    public async Task SemNadaAMeio_ContinuarNaoFazNada()
+    {
+        _waiting = 1;
+        Assert.Equal(SamsungInstallOutcome.NoFiles, await Go(Install(), null));
+        Assert.Empty(_runs);
+    }
+
+    [Theory]
+    [InlineData("Beginning session...", "ERROR: Transfer timed out", SamsungInstallOutcome.Interrupted)]
+    [InlineData("Beginning session...", "ERROR: failure (FAIL! Auth) [code: -5]", SamsungInstallOutcome.Refused)]
+    [InlineData("", "ERROR: MD5 verification failed", SamsungInstallOutcome.NotStarted)]
+    public async Task Falhar_DizAteOndeChegou_EDeixaRepetir(string output, string error, SamsungInstallOutcome expected)
+    {
+        var install = Install(() => Exit(1, output, error));
+        Assert.Equal(expected, await Go(install, Target));
+        Assert.True(install.Pending);
+        Assert.DoesNotContain(_commands, c => c.Contains("boot_completed"));
+    }
+
+    [Fact]
+    public async Task SemRespostaDaFerramenta_ContaComoInterrompida() =>
+        Assert.Equal(SamsungInstallOutcome.Interrupted,
+            await Go(Install(() => new(null, "", null, true, false, true)), Target));
+
+    [Fact]
+    public async Task PararAMeioDaEscrita_NaoAInterrompe()
+    {
+        using var stop = new CancellationTokenSource();
+        var finished = false;
+        var install = Install(() =>
+        {
+            stop.Cancel();
+            Thread.Sleep(50);
+            finished = true;
+            return Exit(0, "Beginning session...");
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Go(install, Target, ct: stop.Token));
+        Assert.True(finished);
+        Assert.False(install.Pending);
+    }
+
+    [Fact]
+    public async Task ArrancarComOutraVersao_NaoContaComoInstalado()
+    {
+        _build = "A105FNXXS8CVK1";
+        Assert.Equal(SamsungInstallOutcome.OtherVersion, await Go(Install(), Target));
+    }
+
+    [Fact]
+    public void OMesmoTelemovelVistoDuasVezesPeloWindows_EUmSo()
+    {
+        Assert.Equal(1, SamsungInstall.Phones([@"USB\VID_04E8&PID_685D\1", @"USB\VID_04E8&PID_685D&MI_00\2"]));
+        Assert.Equal(1, SamsungInstall.Phones([@"USB\VID_04E8&PID_685D&MI_00\2", @"USB\VID_04E8&PID_685D&MI_01\2"]));
+        Assert.Equal(2, SamsungInstall.Phones([@"USB\VID_04E8&PID_685D\1", @"USB\VID_04E8&PID_685D\3"]));
+        Assert.Equal(0, SamsungInstall.Phones([]));
+    }
+}

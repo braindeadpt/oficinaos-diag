@@ -245,6 +245,9 @@ public partial class MainWindow
         var exec = new DeviceExec(_adbPath);
         var iphone = _report?.Platform == "ios";
         var samsung = string.Equals(_report?.Device.Brand, "samsung", StringComparison.OrdinalIgnoreCase);
+        var technical = samsung && _profile == UserProfile.Tecnico;
+        var install = new Firmware.SamsungInstall(AppContext.BaseDirectory,
+            (command, ms, token) => exec.ExecuteAsync(serial, command, ms, token));
         var tools = new AgentToolbox((command, ms, undo, token) => exec.ExecuteAsync(serial, command, ms, token, undo))
         {
             PhoneReady = () => AndroidReady,
@@ -254,7 +257,9 @@ public partial class MainWindow
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
             AskPerson = AskPersonAsync,
-            DownloadSystem = samsung && _profile == UserProfile.Tecnico ? DownloadSystemAsync : null,
+            DownloadSystem = technical ? DownloadSystemAsync : null,
+            InstallSystem = technical ? (target, token) => InstallSystemAsync(install, target, token) : null,
+            InstallPending = () => install.Pending,
             LookForSystem = samsung
                 ? (model, region, installed, token) =>
                     Firmware.SamsungSystem.LookAsync(AppContext.BaseDirectory, model, region, installed, token)
@@ -272,7 +277,7 @@ public partial class MainWindow
             return await _cloud.AgentTurnAsync(Request(), messages, job, token);
         }
         // A conversa da oferta tem metade do espaço das instalações.
-        var session = new AgentSession(tools, Think, AgentSecrets(serial)) { MaxChars = 40_000 };
+        var session = new AgentSession(tools, Think, AgentSecrets(serial)) { MaxChars = 40_000, RenewsJob = true };
         ShowOnScreen(session);
         _talk = (_reportDeviceId, session, false, paidBy);
         AssistantScreen.Listening = true;
@@ -300,6 +305,42 @@ public partial class MainWindow
                 percent => Show(percent is { } done ? L10n.F("agent.system.progress", done) : L10n.T("agent.system.checking")), ct);
         }
         finally { Show(null); }
+    }
+
+    /// <summary>O aviso, o sim e os passos são do programa. Enquanto se escreve no telemóvel não há botão Parar.</summary>
+    private async Task<Firmware.SamsungInstallOutcome> InstallSystemAsync(
+        Firmware.SamsungInstall install, Firmware.SamsungTarget? target, CancellationToken ct)
+    {
+        try
+        {
+            var outcome = await install.RunAsync(target,
+                (wanted, token) => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.F("agent.system.install.ask", wanted.Build), token)),
+                (step, minutes) => Dispatcher.Invoke(() =>
+                {
+                    AssistantScreen.CanStop = step != Firmware.SamsungInstallStep.Installing;
+                    AssistantScreen.ShowProgress(step switch
+                    {
+                        Firmware.SamsungInstallStep.EnteringDownloadMode => L10n.T("agent.system.install.mode"),
+                        Firmware.SamsungInstallStep.Installing => L10n.F("agent.system.install.progress", minutes),
+                        _ => L10n.F("agent.system.install.starting", minutes),
+                    });
+                }), ct);
+            OficinaDiag.Log.AppLog.Write($"sistema: instalação {outcome}");
+            return outcome;
+        }
+        catch (OperationCanceledException) when (install.Pending)
+        {
+            Dispatcher.Invoke(() => AssistantScreen.AgentSaid(L10n.T("agent.system.install.stopped")));
+            throw;
+        }
+        finally
+        {
+            Dispatcher.Invoke(() =>
+            {
+                AssistantScreen.CanStop = true;
+                AssistantScreen.ShowProgress(null);
+            });
+        }
     }
 
     /// <summary>Uma pergunta à IA. Se ela não chegou a responder, responde o programa com o que sabe.</summary>
@@ -696,7 +737,7 @@ public partial class MainWindow
 
     /// <summary>As mudanças de que se dá conta no fim. A lista é do programa, e não do que a IA diz ter feito.</summary>
     private static readonly string[] Did = ["mudar_nfc", "mudar_definicao", "mudar_operacao", "parar_aplicacao",
-        "libertar_temporarios", "tirar_aplicacoes", "repor_aplicacao"];
+        "libertar_temporarios", "tirar_aplicacoes", "repor_aplicacao", "instalar_sistema"];
 
     private readonly List<string> _did = [];
 
