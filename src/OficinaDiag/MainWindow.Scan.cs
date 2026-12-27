@@ -59,13 +59,19 @@ public partial class MainWindow : Window
         // caixa. Não passa para a seguinte, que pode ser de outro telemóvel.
         var question = _askAfterReading;
         _askAfterReading = null;
-        await ReadPhoneAsync(() =>
+        try
         {
-            if (question is null) return;
-            AskAssistant(question);
-            question = null;
-        });
-        if (question is not null && WorkbenchQuestion.Text.Length == 0) WorkbenchQuestion.Text = question;
+            await ReadPhoneAsync(() =>
+            {
+                if (question is null) return;
+                AskAssistant(question);
+                question = null;
+            });
+        }
+        finally
+        {
+            if (question is not null && WorkbenchQuestion.Text.Length == 0) WorkbenchQuestion.Text = question;
+        }
     }
 
     private async Task ReadPhoneAsync(Action onCompleted)

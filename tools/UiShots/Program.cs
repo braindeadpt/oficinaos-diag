@@ -2300,20 +2300,18 @@ internal static partial class Program
                     ConsentimentosDeScan().Count == 0);
 
                 // Uma pergunta feita na Bancada começa uma leitura. Se ela não acabar, o texto não se perde.
-                bool ALer() => (bool)typeof(MainWindow).GetField("_busy", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(janela)!;
-                void EsperarFim() { for (var i = 0; i < 250 && ALer(); i++) Pausa(20); }
-                EsperarFim();
-                var pergunta = (TextBox)janela.FindName("WorkbenchQuestion");
+                // O telemóvel sai com o consentimento aberto: a leitura desiste sempre no mesmo ponto.
+                Definir(janela, "_report", null);
+                Definir(janela, "_reportDeviceId", null);
+                Definir(janela, "_current", android);
+                ((Button)janela.FindName("ScanButton")).IsEnabled = true;
                 respostas = ResponderConsentimentosDeScanNaoContando();
+                janela.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => Definir(janela, "_current", null)));
                 ChamarMainWindow(janela, "AskFromWorkbench", "reinicia sozinho");
                 while (!respostas.IsCompleted) Pausa(20);
-                for (var i = 0; i < 250 && !ALer(); i++) Pausa(20);
-                Verificar("bancada: a pergunta começa uma leitura", ALer() && pergunta.Text.Length == 0);
-                CancelarOperacao(janela);
-                EsperarFim();
-                Pausa(100);
-                Verificar("bancada: com a leitura cancelada, a pergunta volta para a caixa",
-                    !ALer() && pergunta.Text == "reinicia sozinho");
+                Verificar("bancada: a pergunta começa uma leitura", respostas.GetAwaiter().GetResult().Respondidos == 1);
+                Verificar("bancada: se a leitura não acaba, a pergunta volta para a caixa",
+                    Esperar(() => ((TextBox)janela.FindName("WorkbenchQuestion")).Text == "reinicia sozinho", 5_000));
             }
             finally { Fechar(janela); }
         }
