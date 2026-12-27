@@ -77,6 +77,10 @@ public sealed class DeviceReport
     [JsonIgnore]
     public IReadOnlyList<WatchApp>? WatchApps { get; set; }
 
+    /// <summary>Apps que podem ler o ecrã (acessibilidade), sem as de sistema nem as de <see cref="WatchApps"/>. <c>null</c> = não lido. Fora do JSON pelo mesmo motivo.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string>? ScreenReaders { get; set; }
+
     public string? Notes { get; set; }
 
     /// <summary>Nota curta por zona do checklist físico (ex.: sítio do defeito). Local/histórico; não é enviada como campo próprio.</summary>

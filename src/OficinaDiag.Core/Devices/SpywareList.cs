@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace OficinaDiag.Devices;
 
 /// <summary>Spyware: feita para vigiar às escondidas. Control: localização, controlo parental, antirroubo ou acesso remoto, que pode ser legítima.</summary>
@@ -46,5 +48,19 @@ internal static class SpywareList
             .OfType<WatchApp>().Distinct()
             .OrderBy(a => a.Kind).ThenBy(a => a.Package, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// Os avisos da auditoria seguem para relatórios e para a Cloud. O número de apps
+    /// fica certo, mas o nome de uma app de vigilância não pode ir com eles.
+    /// </summary>
+    internal static void HideNames(DeviceReport r)
+    {
+        if (r.WatchApps is not { Count: > 0 } apps) return;
+        // O serviço de acessibilidade traz o pacote repetido: sai a palavra toda.
+        var names = new Regex(@"(?<![\w.])(" + string.Join('|', apps.Select(a => Regex.Escape(a.Package))) + @")(?![\w.])(/[^\s,]+)?");
+        foreach (var (key, check) in r.SnapshotResults())
+            if (key.StartsWith("security.audit.", StringComparison.Ordinal) && check.Detail is { } detail && names.IsMatch(detail))
+                r.Set(key, check.Status, check.Value, names.Replace(detail, "app por identificar"));
     }
 }

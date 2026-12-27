@@ -118,16 +118,39 @@ public class SpywareListTests
         });
     }
 
-    private static async Task<DeviceReport> ScanAsync(bool securityAudit, string packages)
+    [Fact]
+    public async Task AAuditoriaContaAAppMasNaoDizONome()
+    {
+        var report = await ScanAsync(true, Pm(SpyPackage, "com.outra.app"),
+            userPackages: $"package:{SpyPackage}  installer=null\npackage:com.outra.app  installer=null\n",
+            accessibility: $"{SpyPackage}/{SpyPackage}.Servico:com.outra.app/.Leitor");
+
+        var sideload = report.Results["security.audit.sideload"];
+        Assert.StartsWith("2 app(s)", sideload.Value);
+        Assert.Contains("com.outra.app", sideload.Detail);
+        Assert.Contains("app por identificar", report.Results["security.audit.accessibility"].Detail);
+        Assert.DoesNotContain(SpyPackage, ReportBuilder.ToJson(report), StringComparison.OrdinalIgnoreCase);
+        // A app espiã já está no alerta: aqui só interessa a outra.
+        Assert.Equal(["com.outra.app"], report.ScreenReaders!);
+        Assert.DoesNotContain(nameof(DeviceReport.ScreenReaders), ReportBuilder.ToJson(report));
+    }
+
+    private static async Task<DeviceReport> ScanAsync(bool securityAudit, string packages,
+        string userPackages = "", string accessibility = "")
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-espia-");
         try
         {
             var adb = Path.Combine(dir.FullName, "adb.exe");
             File.WriteAllText(adb, "fake");
-            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) => new ToolProcessResult(
-                string.Join(' ', arguments).EndsWith("pm list packages", StringComparison.Ordinal) ? packages : "",
-                "", 0, false, false, true));
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                var output = line.EndsWith("pm list packages", StringComparison.Ordinal) ? packages
+                    : line.Contains("pm list packages -3", StringComparison.Ordinal) && !line.Contains(" -d") ? userPackages
+                    : line.Contains("enabled_accessibility_services", StringComparison.Ordinal) ? accessibility : "";
+                return new ToolProcessResult(output, "", 0, false, false, true);
+            });
             return await new AndroidCollector(exec, securityAudit, bugreportConsent: false)
                 .CollectAsync("SERIALTESTE1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
         }

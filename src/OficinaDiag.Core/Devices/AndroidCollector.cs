@@ -566,12 +566,25 @@ public sealed class AndroidCollector
         return props;
     }
 
+    private async Task<IReadOnlyList<string>?> ScreenReadersAsync(DeviceReport r, string serial)
+    {
+        var services = AndroidSecurityAudit.ParseAccessibilityServices(
+            await AdbAsync(serial, AdbCommands.SettingsGet("secure", "enabled_accessibility_services")));
+        var installed = AndroidSecurityAudit.ParseUserPackages(
+            await AdbAsync(serial, AdbCommands.ListPackages(userOnly: true, userZero: false), 15000));
+        if (services is null || installed is null) return null;
+        return services.Select(s => s.Package).Distinct()
+            .Where(p => installed.Any(a => a.Package == p) && r.WatchApps?.Any(w => w.Package == p) != true)
+            .ToList();
+    }
+
     private async Task CollectSecurityAsync(DeviceReport r, string serial, Dictionary<string, string> props)
     {
         string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
 
         // Aqui e não na auditoria de apps, que só corre com a loja ligada à conta.
         r.WatchApps = SpywareList.Find(await AdbAsync(serial, AdbCommands.ListPackages(userZero: false), 15000));
+        r.ScreenReaders = await ScreenReadersAsync(r, serial);
 
         // IMEI — service call funciona no shell de muitos dispositivos;
         // quando o fabricante bloqueia, sai como "info" sem quebrar o scan.
@@ -988,6 +1001,7 @@ public sealed class AndroidCollector
         var (enabled, verifyAdb) = AndroidSecurityAudit.ParseVerifierSettings(verifierOut);
         var ver = AndroidSecurityAudit.Verifier(enabled, verifyAdb);
         r.Set("security.audit.verifier", ver.Status, ver.Value, ver.Note);
+        SpywareList.HideNames(r);
     }
 
     /// <summary>Checks da auditoria de apps que dependem da lista `pm list packages -3`.</summary>
