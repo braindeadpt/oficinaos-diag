@@ -33,7 +33,7 @@ public sealed class DeviceAreasTests
         "battery.mfg", "battery.swap",
         "power.charge", "power.resistance", "power.temp", "power.thermal", "usb.stability",
         "perf.usb", "perf.thermal", "perf.current", "perf.throttle", "perf.battery",
-        "logs.crashes", "logs.panics", "logs.thermal", "logs.bugreport",
+        "logs.crashes", "logs.panics", "logs.thermal", "logs.bugreport", "thermal.status",
         "test.screen", "test.touch", "test.edges", "test.touchrate", "test.brightness", "test.gpu", "test.gps",
         "test.camera_front", "test.camera_back",
         "sensor.multitouch", "sensor.speaker", "sensor.earpiece", "sensor.mic", "sensor.accel", "sensor.gyro",

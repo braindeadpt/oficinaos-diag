@@ -69,9 +69,20 @@ public static class AdbCommands
     public static DeviceCommand DumpsysRole() =>
         Shell("android.dumpsys.role", DeviceRisk.Leitura, "dumpsys role");
 
-    public static DeviceCommand ProbeEmmcLife() =>
-        Shell("android.probe.emmc-life", DeviceRisk.Leitura,
-            "for n in /sys/block/mmcblk0/device/life_time /sys/class/mmc_host/mmc0/mmc0:0001/life_time; do if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo denied; else echo \"value:$v\"; fi; else echo missing; fi; done");
+    /// <summary>
+    /// Desgaste («life») e reserva («eol») da memória interna, eMMC ou UFS. Os
+    /// caminhos do UFS mudam com o processador, daí os asteriscos.
+    /// </summary>
+    public static DeviceCommand ProbeStorageWear() =>
+        Shell("android.probe.storage-wear", DeviceRisk.Leitura,
+            "for d in /sys/block/mmcblk0/device /sys/class/mmc_host/mmc0/mmc0:* /sys/devices/platform/*/health_descriptor /sys/devices/platform/*/*/health_descriptor; do "
+            + "for n in life_time life_time_estimation_a life_time_estimation_b pre_eol_info eol_info; do "
+            + "if [ -e \"$d/$n\" ]; then v=$(cat \"$d/$n\" 2>&1); case $n in *eol*) k=eol;; *) k=life;; esac; "
+            + "case $v in 0x*) echo \"$k:$v\";; *denied*) echo denied;; esac; fi; done; done; true");
+
+    /// <summary>Android 10 e seguintes.</summary>
+    public static DeviceCommand DumpsysThermalService() =>
+        Shell("android.dumpsys.thermalservice", DeviceRisk.Leitura, "dumpsys thermalservice");
 
     public static DeviceCommand DfData() =>
         Shell("android.df-data", DeviceRisk.Leitura, "df /data");

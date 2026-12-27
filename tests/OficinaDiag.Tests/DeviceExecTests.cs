@@ -45,7 +45,8 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.DumpsysAccount(), Targeted("shell", "dumpsys account"));
         yield return Case(AdbCommands.DumpsysDevicePolicy(), Targeted("shell", "dumpsys device_policy"));
         yield return Case(AdbCommands.DumpsysRole(), Targeted("shell", "dumpsys role"));
-        yield return Case(AdbCommands.ProbeEmmcLife(), Targeted("shell", "for n in /sys/block/mmcblk0/device/life_time /sys/class/mmc_host/mmc0/mmc0:0001/life_time; do if [ -e $n ]; then v=$(cat $n 2>/dev/null); if [ -z \"$v\" ]; then echo denied; else echo \"value:$v\"; fi; else echo missing; fi; done"));
+        yield return Case(AdbCommands.ProbeStorageWear(), Targeted("shell", "for d in /sys/block/mmcblk0/device /sys/class/mmc_host/mmc0/mmc0:* /sys/devices/platform/*/health_descriptor /sys/devices/platform/*/*/health_descriptor; do for n in life_time life_time_estimation_a life_time_estimation_b pre_eol_info eol_info; do if [ -e \"$d/$n\" ]; then v=$(cat \"$d/$n\" 2>&1); case $n in *eol*) k=eol;; *) k=life;; esac; case $v in 0x*) echo \"$k:$v\";; *denied*) echo denied;; esac; fi; done; done; true"));
+        yield return Case(AdbCommands.DumpsysThermalService(), Targeted("shell", "dumpsys thermalservice"));
         yield return Case(AdbCommands.DfData(), Targeted("shell", "df /data"));
         yield return Case(AdbCommands.ReadMemInfo(), Targeted("shell", "cat /proc/meminfo"));
         yield return Case(AdbCommands.WmSize(), Targeted("shell", "wm size"));

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace OficinaDiag.Devices;
 
 /// <summary>
@@ -116,4 +118,50 @@ internal static class AndroidDecisions
         ? new Reading(a >= 80 ? "pass" : a >= 60 ? "warn" : "fail", $"{a}%",
             "saúde calculada pelo fuel gauge OneUI (mSavedBatteryAsoc) — kernel sem charge_full")
         : null;
+
+    /// <summary>
+    /// Saída de <c>ProbeStorageWear</c>. O desgaste vem em classes de 10 %, de 1 a 11, e a
+    /// reserva em 1 (normal), 2 (80 % gasta) ou 3 (no fim). O zero é «não definido».
+    /// </summary>
+    internal static Reading StorageWear(string? probe)
+    {
+        var lines = (probe ?? "").Split('\n').Select(l => l.Trim()).ToList();
+        int? Worst(string kind, int max) => lines.Where(l => l.StartsWith(kind, StringComparison.Ordinal))
+            .SelectMany(l => Regex.Matches(l, @"0x([0-9A-Fa-f]{1,2})\b"))
+            .Select(m => Convert.ToInt32(m.Groups[1].Value, 16))
+            .Where(v => v >= 1 && v <= max).Select(v => (int?)v).Max();
+
+        var life = Worst("life:", 11);
+        var reserve = Worst("eol:", 3);
+        var spent = life is { } c ? $"classe {c}/11 (~{Math.Min(100, c * 10)}% de vida gasta)" : null;
+        if (reserve >= 2)
+            return new Reading("warn", "perto do fim" + (spent is null ? "" : ", " + spent), reserve == 3
+                ? "a reserva da memória está no fim: copiar os dados já"
+                : "a memória já gastou cerca de 80% da reserva: copiar os dados e prever a troca");
+        if (spent is not null)
+            return new Reading(life >= 9 ? "warn" : "info", spent, "desgaste estimado reportado pela própria memória");
+        if (reserve == 1)
+            return new Reading("info", "reserva normal", "a memória não mostra a percentagem, só diz que a reserva está normal");
+        return lines.Contains("denied")
+            ? new Reading("unavailable", "requer root", "a memória expõe o desgaste mas o shell não o lê")
+            : new Reading("unavailable", "não disponível neste aparelho", "a maioria dos telemóveis não mostra o desgaste ao computador");
+    }
+
+    /// <summary>
+    /// <c>dumpsys thermalservice</c>: 0 é sem travagem, 1 e 2 calor ligeiro e moderado, 3 ou mais
+    /// é travagem forte. Sem o sensor pronto o nível não vem de uma leitura e não quer dizer nada.
+    /// </summary>
+    internal static Reading HeatAlert(string? dump)
+    {
+        var level = Regex.Match(dump ?? "", @"^\s*Thermal Status:\s*(\d+)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        var ready = Regex.IsMatch(dump ?? "", @"HAL Ready:\s*true", RegexOptions.IgnoreCase);
+        if (!level.Success || !int.TryParse(level.Groups[1].Value, out var n) || n > 6 || !ready)
+            return new Reading("unavailable", "não disponível neste aparelho", "o Android não diz se está a travar por causa do calor");
+        return n switch
+        {
+            0 => new Reading("info", "sem aviso", null),
+            1 or 2 => new Reading("info", "calor moderado", "normal a carregar ou depois de uso intenso"),
+            _ => new Reading("warn", "calor excessivo", "o Android está a travar o telemóvel para o arrefecer: deixar arrefecer e repetir"),
+        };
+    }
 }

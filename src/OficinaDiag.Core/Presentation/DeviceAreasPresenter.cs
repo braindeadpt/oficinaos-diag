@@ -75,7 +75,7 @@ public static class DeviceAreasPresenter
         switch (resultKey)
         {
             case "battery.temperature" or "battery.temp" or "power.temp" or "power.thermal"
-                or "perf.thermal" or "logs.thermal":
+                or "perf.thermal" or "logs.thermal" or "thermal.status":
                 return DeviceArea.Thermal;
             case "test.screen" or "test.touch" or "test.edges" or "test.touchrate" or "test.brightness"
                 or "sensor.multitouch" or "display" or "screen.specs" or "checklist.screen_visual":
@@ -366,6 +366,18 @@ public static class DeviceAreasPresenter
                     return L10n.F("area.value.freeof", Gigabytes(sizes.Free), Gigabytes(sizes.Total));
                 if (UsedPercent(raw) is { } used) return L10n.F("area.value.used", Number(used));
                 return null;
+            case "storage.wear" when raw.StartsWith("perto do fim", StringComparison.Ordinal):
+                return L10n.T("area.value.wear.near");
+            case "storage.wear" when raw == "reserva normal":
+                return L10n.T("area.value.wear.normal");
+            case "thermal.status":
+                return raw switch
+                {
+                    "sem aviso" => L10n.T("area.value.heat.none"),
+                    "calor moderado" => L10n.T("area.value.heat.some"),
+                    "calor excessivo" => L10n.T("area.value.heat.high"),
+                    _ => null,
+                };
             case "storage.wear" when (m = Regex.Match(raw, @"(\d+)% de vida")).Success:
                 return L10n.F("area.value.wear", m.Groups[1].Value);
             case "memory" when FirstNumber(raw) is { } gb:

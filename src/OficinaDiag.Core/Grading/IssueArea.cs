@@ -28,7 +28,7 @@ public static class IssueAreas
         "power.charge" or "usb.stability"
             or "perf.usb" or "checklist.charge_port" => IssueArea.Charging,
         "perf.thermal" or "perf.throttle" or "logs.thermal" or "battery.temp"
-            or "battery.temperature" or "power.temp" or "power.thermal" => IssueArea.Thermal,
+            or "battery.temperature" or "power.temp" or "power.thermal" or "thermal.status" => IssueArea.Thermal,
         "test.gpu" => IssueArea.Graphics,
         "logs.panics" or "logs.crashes" => IssueArea.System,
         "device.wifi" or "device.bluetooth" => IssueArea.Connectivity,

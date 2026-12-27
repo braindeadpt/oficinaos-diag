@@ -118,7 +118,7 @@ public static class ResolutionPlanner
         var supportsSoftwareMaintenance = !report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase);
         if (supportsSoftwareMaintenance)
         {
-            if (Bad("perf.thermal", "power.thermal", "logs.thermal", "logs.panics", "perf.throttle"))
+            if (Bad("perf.thermal", "power.thermal", "logs.thermal", "logs.panics", "perf.throttle", "thermal.status"))
             {
                 software.Add(new ResolverFinding(
                     "thermal",
@@ -199,7 +199,7 @@ public static class ResolutionPlanner
         }
         return
         [
-            Check("thermal", "battery.temperature", "perf.thermal", "power.thermal", "logs.thermal", "perf.throttle"),
+            Check("thermal", "battery.temperature", "perf.thermal", "power.thermal", "logs.thermal", "perf.throttle", "thermal.status"),
             Check("storage", "storage"),
             Check("drain", "perf.battery", "power.resistance"),
             Check("crashes", "logs.crashes", "logs.bugreport", "logs.panics"),

@@ -217,7 +217,7 @@ public static class AssistantGuide
         {
             foreach (var key in new[] { "battery.temperature", "battery.temp" })
                 if (Number(key) > 40) Cite(key);
-            Bad("power.temp", "power.thermal", "perf.thermal", "perf.throttle", "logs.thermal");
+            Bad("power.temp", "power.thermal", "perf.thermal", "perf.throttle", "logs.thermal", "thermal.status");
         }
 
         switch (topic)
