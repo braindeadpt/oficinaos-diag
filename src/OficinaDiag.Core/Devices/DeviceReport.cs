@@ -69,6 +69,14 @@ public sealed class DeviceReport
     /// </summary>
     public string? LogsText { get; set; }
 
+    /// <summary>
+    /// Apps de vigilância conhecidas. <c>null</c> = não verificado; vazia = nenhuma da lista.
+    /// Fica FORA de Results e do JSON de propósito: quem traz o telemóvel pode ser quem
+    /// o vigia. Não pode chegar ao talão, ao cliente, à Cloud, à IA nem ao histórico.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<WatchApp>? WatchApps { get; set; }
+
     public string? Notes { get; set; }
 
     /// <summary>Nota curta por zona do checklist físico (ex.: sítio do defeito). Local/histórico; não é enviada como campo próprio.</summary>

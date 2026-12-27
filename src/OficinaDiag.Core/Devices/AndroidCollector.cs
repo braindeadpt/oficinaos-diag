@@ -570,6 +570,9 @@ public sealed class AndroidCollector
     {
         string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
 
+        // Aqui e não na auditoria de apps, que só corre com a loja ligada à conta.
+        r.WatchApps = SpywareList.Find(await AdbAsync(serial, AdbCommands.ListPackages(userZero: false), 15000));
+
         // IMEI — service call funciona no shell de muitos dispositivos;
         // quando o fabricante bloqueia, sai como "info" sem quebrar o scan.
         var imei = ParseImei(await AdbAsync(serial, AdbCommands.ReadImei()));
