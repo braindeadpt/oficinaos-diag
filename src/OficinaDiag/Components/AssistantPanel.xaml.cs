@@ -40,6 +40,7 @@ public partial class AssistantPanel : UserControl
             Render();
         };
         Unloaded += (_, _) => L10n.Changed -= Render;
+        SizeChanged += (_, e) => { if (_wide && e.WidthChanged) ShowPhoneSummary(); };
     }
 
     public event EventHandler? CloseRequested;
@@ -53,6 +54,47 @@ public partial class AssistantPanel : UserControl
     {
         get => CloseButton.Visibility == Visibility.Visible;
         set => CloseButton.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private bool _wide;
+
+    private double TalkSize => _wide ? 16 : 14;
+
+    /// <summary>A conversa ocupa a página toda, numa coluna de leitura ao centro, com o telemóvel ao lado.</summary>
+    public bool Wide
+    {
+        get => _wide;
+        set
+        {
+            if (_wide == value) return;
+            _wide = value;
+            Frame.BorderThickness = new Thickness(value ? 0 : 1, 0, 0, 0);
+            TitleBar.Padding = new Thickness(18, 12, value ? 18 : 12, 12);
+            TitleBar.BorderThickness = new Thickness(0, 0, 0, value ? 0 : 1);
+            TitleText.Visibility = SubtitleText.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var column in new FrameworkElement[] { TitleRow, ConversationColumn, QuestionRow })
+                column.MaxWidth = value ? 760 : double.PositiveInfinity;
+            QuestionBox.FontSize = PlaceholderText.FontSize = value ? 16 : 14;
+            QuestionBox.MinHeight = value ? 52 : 40;
+            QuestionBox.Padding = value ? new Thickness(13, 13, 13, 13) : new Thickness(9, 8, 9, 8);
+            PlaceholderText.Margin = value ? new Thickness(17, 15, 8, 0) : new Thickness(13, 10, 8, 0);
+            Render();
+        }
+    }
+
+    private void ShowPhoneSummary()
+    {
+        PhoneSummary.Visibility = _wide && _report is not null && ActualWidth >= 1040 ? Visibility.Visible : Visibility.Collapsed;
+        PhoneSummaryRows.Children.Clear();
+        if (PhoneSummary.Visibility != Visibility.Visible || _state is null) return;
+        PhoneSummaryRows.Children.Add(Text(_state.DeviceName, 17, "FgBrush", FontWeights.SemiBold));
+        PhoneSummaryRows.Children.Add(Text(L10n.T("assistant.phone.reading"), 13, "BodyDimBrush", margin: new Thickness(0, 2, 0, 8)));
+        foreach (var area in DeviceAreasPresenter.Build(_report!, _state).Where(a => a.Area
+            is DeviceArea.Battery or DeviceArea.Thermal or DeviceArea.Storage or DeviceArea.Crashes))
+        {
+            PhoneSummaryRows.Children.Add(Text(area.Title, 14, "FgBrush", FontWeights.SemiBold, new Thickness(0, 12, 0, 0)));
+            PhoneSummaryRows.Children.Add(Text(DeviceValueText.Sentence(area.Summary), 14, "BodyDimBrush", margin: new Thickness(0, 2, 0, 0)));
+        }
     }
 
     public void SetContext(DeviceReport? report, DeviceStatePresentation? state, bool canApply, bool canTest, bool personal)
@@ -135,7 +177,8 @@ public partial class AssistantPanel : UserControl
         TranscriptActions.Visibility = _turns.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         Conversation.Children.Clear();
-        AddIntro();
+        if (!_wide) AddIntro();
+        ShowPhoneSummary();
         foreach (var turn in _turns)
         {
             if (turn.Line is { } line)
@@ -216,7 +259,7 @@ public partial class AssistantPanel : UserControl
         return panel;
     }
 
-    private static Border Question(string text)
+    private static Border Question(string text, double size = 14)
     {
         var bubble = new Border
         {
@@ -224,7 +267,7 @@ public partial class AssistantPanel : UserControl
             Padding = new Thickness(12, 8, 12, 8),
             CornerRadius = new CornerRadius(8),
             HorizontalAlignment = HorizontalAlignment.Right,
-            Child = Readable(text, 14, "FgBrush"),
+            Child = Readable(text, size, "FgBrush"),
         };
         bubble.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
         return bubble;

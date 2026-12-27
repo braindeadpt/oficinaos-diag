@@ -54,11 +54,10 @@ public partial class MainWindow : Window
     private async void LogSend_Click(object sender, RoutedEventArgs e)
     {
         LogButton.IsEnabled = false;
-        Log(L10n.T("log.log.sending"));
+        NotifyUser(L10n.T("log.log.sending"));
         try
         {
-            var sent = await SendSupportLogAsync(null);
-            if (!sent) Log(L10n.F("log.log.fail", "—"));
+            await SendSupportLogAsync(null);
         }
         finally { LogButton.IsEnabled = true; }
     }
@@ -74,7 +73,7 @@ public partial class MainWindow : Window
         try
         {
             var path = OficinaDiag.Log.AppLog.FilePath;
-            if (!File.Exists(path) && extraContext is null) { Log(L10n.T("log.log.none")); return false; }
+            if (!File.Exists(path) && extraContext is null) { NotifyUser(L10n.T("log.log.none")); return false; }
             var tail = "";
             if (File.Exists(path))
             {
@@ -132,7 +131,7 @@ public partial class MainWindow : Window
                 preparado = safeContext!.Length > Cloud.IntakeRules.LogMaxChars
                     ? safeContext[..Cloud.IntakeRules.LogMaxChars]
                     : safeContext;
-            if (preparado is null) { Log(L10n.T("log.log.none")); return false; }
+            if (preparado is null) { NotifyUser(L10n.T("log.log.none")); return false; }
             var hint = _report is not null
                 ? $"{_report.Platform} {_report.Device.Brand} {_report.Device.Model} {_report.Device.Os} {_report.Device.OsVersion}".Trim()
                 : _current?.Label;
@@ -141,17 +140,15 @@ public partial class MainWindow : Window
                     ?? System.Reflection.Assembly.GetExecutingAssembly()).GetName().Version?.ToString(3)
                 ?? "0.0.0";
             var (ok, msg) = await _cloud.SendLogAsync(preparado, appVersion, hint);
-            Log(ok ? $"{msg}" : L10n.F("log.log.fail", msg));
+            NotifyUser(ok ? $"{msg}" : L10n.F("log.log.fail", msg));
             return ok;
         }
         catch (Exception ex)
         {
-            Log(L10n.F("log.log.fail", ex.Message));
+            NotifyUser(L10n.F("log.log.fail", ex.Message));
             return false;
         }
     }
-
-    private void Config_Click(object sender, RoutedEventArgs e) => OpenSettings();
 
     private SettingsDialog? _settingsPanel;
     private System.Windows.IInputElement? _settingsPreviousFocus;
