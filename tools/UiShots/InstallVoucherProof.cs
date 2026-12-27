@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using OficinaDiag;
 using OficinaDiag.Presentation;
 using OficinaDiag.Install;
 using OficinaDiag.Views;
