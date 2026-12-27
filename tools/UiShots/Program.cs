@@ -702,12 +702,14 @@ internal static partial class Program
             CapturasCorujaInstall(destino, tema);
             CapturasUx6(destino, tema, relatorio, historicoDgux3, entregaAtual);
             CapturasNaoLiga(destino, tema);
+            CapturasEspionagem(destino, tema);
             // ecrã curto: força o scroll das Opções (o que o SizeToContent escondia)
             Capturar(() => new SettingsDialog(DiagConfig.Load()),
                 Path.Combine(destino, $"opcoes-{tema}-curta.png"), 420, 560, LimitarScroll);
             Capturar(() => PainelEmJanela(new BenchPanel("Pixel 8 (Android)",
                     () => Task.FromResult<LiveTelemetry?>(null))),
                 Path.Combine(destino, $"bench-{tema}.png"), 920, 620);
+            CapturasBancada(destino, tema, relatorio);
             CapturasComponentes(destino, tema);
             CapturasEcrasXx(destino, tema, relatorio, entregaAtual, areaPrincipal, historicoDgux3);
         }
@@ -1529,6 +1531,53 @@ internal static partial class Program
     }
 
     /// <summary>
+    /// A Bancada com um telemóvel pronto (larga) e sem telemóvel (estreita).
+    /// </summary>
+    private static void CapturasBancada(string destino, string tema, DeviceReport relatorio)
+    {
+        MainWindow Tecnico(bool ligado, DeviceReport? outro = null)
+        {
+            var w = ComRelatorio(new MainWindow(), outro ?? relatorio);
+            Definir(w, "_profile", UserProfile.Tecnico);
+            ((AppHeader)w.FindName("RedesignHeader")).CurrentProfile = UserProfile.Tecnico;
+            if (ligado)
+            {
+                Definir(w, "_reportDeviceId", "SERIAL-BANCADA");
+                Definir(w, "_current", new DetectedDevice(DeviceKind.Android, "SERIAL-BANCADA", "Samsung Galaxy S21 (Android)", "ready"));
+            }
+            return w;
+        }
+
+        void Abrir(Window w, bool ligado)
+        {
+            if (ligado)
+                foreach (var nome in new[] { "MaintenanceButton", "BenchButton", "PerfButton", "CompareButton", "TestButton", "MirrorButton", "AppsButton" })
+                    ((Button)w.FindName(nome)).IsEnabled = true;
+            typeof(MainWindow).GetMethod("ShowWorkbench", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, [false]);
+            typeof(MainWindow).GetMethod("StopTelemetry", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, null);
+        }
+
+        Capturar(() => Tecnico(true), Path.Combine(destino, $"bancada-{tema}.png"), 1280, 1100, ajustar: w => Abrir(w, true));
+        Capturar(() => Tecnico(true), Path.Combine(destino, $"bancada-a-mao-{tema}.png"), 1280, 1100, ajustar: w =>
+        {
+            Abrir(w, true);
+            Clicar((Button)w.FindName("ManualToolsButton"));
+        });
+        Capturar(() => Tecnico(true, RelatorioCompleto()), Path.Combine(destino, $"bancada-conversa-{tema}.png"), 1280, 800, fundoDoTema: false, ajustar: w =>
+        {
+            Abrir(w, true);
+            var painel = (AssistantPanel)w.FindName("AssistantScreen");
+            painel.BeginAgent();
+            painel.PersonSaid(L10n.T("workbench.ask.restarts"));
+            painel.AgentStep("agent.tool.ver_estado");
+            painel.AgentSaid("Encontrei duas falhas de aplicações e o processador chegou aos 62 °C. Suspeito que o calor o faça reiniciar. Posso fechar aplicações, limpar ficheiros temporários e voltar a medir.");
+            _ = painel.ConfirmAsync(L10n.T("agent.confirm.changes"), default);
+            Respirar();
+        });
+        Capturar(() => Tecnico(false), Path.Combine(destino, $"bancada-sem-telemovel-{tema}.png"), 960, 640, ajustar: w => Abrir(w, false));
+    }
+
+    /// <summary>
     /// Pseudo-locale dos três ecrãs completos DG-UX2 — a prova de clipping
     /// com strings ~35% maiores nos ecrãs a sério, não só nos componentes.
     /// </summary>
@@ -2017,14 +2066,13 @@ internal static partial class Program
             var botao = estado?.FindName("WorkbenchButton") as Button;
             var bancada = janela.FindName("WorkbenchScreen") as FrameworkElement;
             var redesign = janela.FindName("RedesignShell") as FrameworkElement;
-            var manutencao = janela.FindName("RepararActionsCard") as FrameworkElement;
             var comparar = janela.FindName("CompareCard") as FrameworkElement;
             var voltar = janela.FindName("WorkbenchBackButton") as Button;
             Verificar("bancada: controlos de entrada e navegação existem",
                 botao is not null && bancada is not null && redesign is not null
-                && manutencao is not null && comparar is not null && voltar is not null
+                && comparar is not null && voltar is not null
                 && janela.FindName("LegacyShell") is null);
-            if (botao is null || bancada is null || redesign is null || manutencao is null
+            if (botao is null || bancada is null || redesign is null
                 || comparar is null || voltar is null) return;
 
             Verificar("bancada: modo técnico mostra a entrada explícita",
@@ -2043,16 +2091,77 @@ internal static partial class Program
                 && janela.FindName("ServiceButton") is Button
                 && janela.FindName("MaintenanceButton") is Button
                 && janela.FindName("CompareButton") is Button);
+            var manuais = (FrameworkElement)janela.FindName("ManualTools");
+            var trocar = (Button)janela.FindName("ManualToolsButton");
+            Verificar("bancada: abre com a IA à frente e as ferramentas à mão fechadas",
+                janela.FindName("WorkbenchAsk") is Border { IsVisible: true } && !manuais.IsVisible
+                && janela.FindName("WorkbenchQuestion") is TextBox { IsEnabled: true }
+                && janela.FindName("WorkbenchExamples") is WrapPanel { Children.Count: 3 });
+            Clicar(trocar);
+            Respirar();
+            Verificar("bancada: as ferramentas à mão tomam o lugar da IA, e o botão diz como voltar",
+                manuais.IsVisible && janela.FindName("WorkbenchAsk") is Border { IsVisible: false }
+                && trocar.Content as string == L10n.T("workbench.ask.back"));
+            var linhas = Descendentes<ToolRow>(bancada).ToList();
+            Verificar($"bancada: cada ferramenta diz o nome e para que serve ({linhas.Count})",
+                linhas.Count == 10 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
+                    && l.Content is Button { Content: string { Length: > 0 } }));
+            Verificar("bancada: sem telemóvel, o motivo aparece no lugar do botão",
+                janela.FindName("BenchRow") is ToolRow potencia
+                && Descendentes<TextBlock>(potencia).Any(x => x.IsVisible && x.Text == L10n.T("tools.why.phone"))
+                && !Descendentes<Button>(potencia).Any(b => b.IsVisible));
+            Verificar("bancada: a consola abre fechada", janela.FindName("TechnicalData") is Expander { IsExpanded: false });
+            Clicar((Button)janela.FindName("PerfButton"));
+            Respirar();
+            Verificar("bancada: com a consola fechada, a resposta da ferramenta vê-se na barra de avisos",
+                janela.FindName("SessionText") is TextBlock { IsVisible: true } resposta && resposta.Text == L10n.T("log.nodev.usb"));
+            const BindingFlags interno = BindingFlags.Instance | BindingFlags.NonPublic;
+            var aparelhoAntes = typeof(MainWindow).GetField("_current", interno)!.GetValue(janela);
+            Definir(janela, "_current", new DetectedDevice(DeviceKind.Ios, "RECOVERY-BANCADA", "iPhone", "iosrecovery"));
+            typeof(MainWindow).GetMethod("NotifyUser", interno)!.Invoke(janela, ["resposta de teste"]);
+            Verificar("bancada: em modo de serviço, a resposta da ferramenta junta-se ao estado",
+                janela.FindName("SessionText") is TextBlock { IsVisible: true } junta
+                && junta.Text.EndsWith("\nresposta de teste", StringComparison.Ordinal) && junta.Text.Length > 20);
+            Definir(janela, "_current", aparelhoAntes);
+            typeof(MainWindow).GetMethod("UpdateSessionBar", interno)!.Invoke(janela, null);
             Verificar("bancada: secção de comparação fica visível na bancada",
                 comparar.Visibility == Visibility.Visible);
             Verificar("bancada: botão de relatório IA geral existe e fica ativo com relatório",
                 janela.FindName("AiButton") is Button aiBtn && aiBtn.Visibility == Visibility.Visible && aiBtn.IsEnabled);
+
+            var assistente = (AssistantPanel)janela.FindName("AssistantScreen");
+            OficinaDiag.Cloud.ChristmasOffer.Override = true;
+            Clicar(trocar);
+            Respirar();
+            ((TextBox)janela.FindName("WorkbenchQuestion")).Text = "reinicia sozinho";
+            Clicar((Button)janela.FindName("WorkbenchAskButton"));
+            Respirar();
+            Verificar("bancada: o pedido segue para a IA, que pede o sim antes de enviar",
+                assistente.IsVisible && bancada.IsVisible
+                && Descendentes<TextBox>(assistente).Any(t => t.Text == "reinicia sozinho")
+                && Descendentes<TextBox>(assistente).Any(t => t.Text == L10n.T("agent.talk.consent")));
+            Verificar("bancada: a conversa ocupa a página toda",
+                assistente.Wide && Math.Abs(assistente.ActualWidth - ((FrameworkElement)janela.FindName("WorkArea")).ActualWidth) < 1);
+            Verificar("bancada: com a IA a trabalhar, as ferramentas à mão esperam", !trocar.IsEnabled && !voltar.IsEnabled);
+            if (Descendentes<Button>(assistente).FirstOrDefault(b => b.Content as string == L10n.T("agent.confirm.no")) is { } recusar)
+                Clicar(recusar);
+            Respirar();
+            OficinaDiag.Cloud.ChristmasOffer.Override = false;
+            Verificar("bancada: acabada a conversa, as ferramentas à mão voltam", trocar.IsEnabled && voltar.IsEnabled);
+            Clicar(trocar);
+            Respirar();
+            var aMao = manuais.IsVisible && !assistente.IsVisible;
+            Clicar(trocar);
+            Respirar();
+            Verificar("bancada: ir às ferramentas e voltar não perde a conversa",
+                aMao && assistente.IsVisible && Descendentes<TextBox>(assistente).Any(t => t.Text == "reinicia sozinho"));
 
             Verificar("bancada: o botão voltar devolve o ecrã Estado", Clicar(voltar));
             Respirar();
             Verificar("bancada: o regresso mantém o redesenho e fecha a bancada",
                 redesign.Visibility == Visibility.Visible && bancada.Visibility == Visibility.Collapsed
                 && estado?.Visibility == Visibility.Visible);
+            Verificar("bancada: fora dela, a conversa volta à coluna", !assistente.Wide);
 
             // Durante uma leitura, voltar, mudar de perfil ou abrir a bancada
             // não pode trocar o ecrã da leitura pelo resultado antigo.

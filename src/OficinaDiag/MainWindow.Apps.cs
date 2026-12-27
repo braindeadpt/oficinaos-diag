@@ -10,7 +10,7 @@ public partial class MainWindow
         if (_current is not { State: "ready" }
             || _current.Kind is not (DeviceKind.Android or DeviceKind.Ios))
         {
-            Log(L10n.T("log.nodev.usb"));
+            NotifyUser(L10n.T("log.nodev.usb"));
             return;
         }
         var d = _current;
@@ -25,7 +25,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            Log(L10n.F("log.err", ex.Message));
+            NotifyUser(L10n.F("log.err", ex.Message));
         }
         finally
         {

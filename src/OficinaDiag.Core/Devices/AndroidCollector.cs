@@ -252,7 +252,12 @@ public sealed class AndroidCollector
             // Auditoria de segurança das apps (pacote Pro): origem dos installs,
             // permissões sensíveis, acessibilidade, verificação de pacotes.
             if (_securityAudit)
-                await RunStepAsync("apps", () => CollectAppAuditAsync(r, serial));
+                await RunStepAsync("apps", async () =>
+                {
+                    // Também quando o passo é saltado ou falha a meio: o que já foi lido fica no relatório.
+                    try { await CollectAppAuditAsync(r, serial); }
+                    finally { SpywareList.HideNames(r); }
+                });
 
             await RunStepAsync("battery", () => CollectBatteryAsync(r, serial));
             await RunStepAsync("hardware", () => CollectHardwareAsync(r, serial));
@@ -566,9 +571,25 @@ public sealed class AndroidCollector
         return props;
     }
 
+    private async Task<IReadOnlyList<string>?> ScreenReadersAsync(DeviceReport r, string serial)
+    {
+        var services = AndroidSecurityAudit.ParseAccessibilityServices(
+            await AdbAsync(serial, AdbCommands.SettingsGet("secure", "enabled_accessibility_services")));
+        var installed = AndroidSecurityAudit.ParseUserPackages(
+            await AdbAsync(serial, AdbCommands.ListPackages(userOnly: true, userZero: false), 15000));
+        if (services is null || installed is null) return null;
+        return services.Select(s => s.Package).Distinct()
+            .Where(p => installed.Any(a => a.Package == p) && r.WatchApps?.Any(w => w.Package == p) != true)
+            .ToList();
+    }
+
     private async Task CollectSecurityAsync(DeviceReport r, string serial, Dictionary<string, string> props)
     {
         string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
+
+        // Aqui e não na auditoria de apps, que só corre com a loja ligada à conta.
+        r.WatchApps = SpywareList.Find(await AdbAsync(serial, AdbCommands.ListPackages(userZero: false), 15000));
+        r.ScreenReaders = await ScreenReadersAsync(r, serial);
 
         // IMEI — service call funciona no shell de muitos dispositivos;
         // quando o fabricante bloqueia, sai como "info" sem quebrar o scan.
@@ -1091,7 +1112,7 @@ public sealed class AndroidCollector
         var appCrashes = crashBuf?.Split('\n')
             .Count(l => l.Contains("FATAL EXCEPTION")) ?? 0;
 
-        if (crashBuf is not null && crashBuf.Length > 0)
+        if (crashBuf is not null && crashBuf.Length > 0 && !SpywareList.Mentions(crashBuf))
             r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
 
         // Gravação incremental: o logcat já foi lido — se o orçamento expirar

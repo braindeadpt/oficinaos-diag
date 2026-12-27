@@ -20,12 +20,12 @@ public partial class MainWindow : Window
         if (_busy) return;
         if (_current is null || _current.State != "ready")
         {
-            Log(L10n.T("log.nodev.usb"));
+            NotifyUser(L10n.T("log.nodev.usb"));
             return;
         }
         if (HasInteractive)
         {
-            Log(L10n.T("log.interactive.busy"));
+            NotifyUser(L10n.T("log.interactive.busy"));
             return;
         }
         var d = _current;
@@ -33,7 +33,7 @@ public partial class MainWindow : Window
         // aparelho, parar ANTES da sessão (mesma regra da bancada).
         if (_report is not null && !DeviceIds.Same(_reportDeviceId, d.Id))
         {
-            Log(L10n.T("log.test.mismatch"));
+            NotifyUser(L10n.T("log.test.mismatch"));
             return;
         }
 
@@ -48,7 +48,7 @@ public partial class MainWindow : Window
         {
             _testServer = null;
             server.Dispose();
-            Log(L10n.F("log.test.fail", L10n.T("err.perf.htmlmissing")));
+            NotifyUser(L10n.F("log.test.fail", L10n.T("err.perf.htmlmissing")));
             return;
         }
         if (server.IsLoopbackOnly && d.Kind == DeviceKind.Ios)
@@ -88,7 +88,10 @@ public partial class MainWindow : Window
         });
 
         if (server.IsLoopbackOnly)
+        {
             Log(L10n.T("log.test.nolan"));
+            if (d.Kind == DeviceKind.Ios) NotifyUser(L10n.T("ux.lan"));
+        }
         // SafeUrl: o log pode ir para a cloud — o token da sessão é a
         // autorização ativa da página e não pode ficar gravado em claro.
         Log(L10n.F("log.perf.url", server.SafeUrl));
@@ -150,6 +153,7 @@ public partial class MainWindow : Window
                 }
                 else
                 {
+                    if (server.IsLoopbackOnly) NotifyUser(L10n.T("ux.lan"));
                     await RunDeviceAsync(serial, AdbCommands.OpenUrl(server.LanUrl + suffix));
                 }
                 Log(L10n.T("log.perf.page"));
@@ -186,7 +190,7 @@ public partial class MainWindow : Window
             if (!win.SavedAndDone || res is null) return;
             if (_report is not null && !DeviceIds.Same(_reportDeviceId, d.Id))
             {
-                Log(L10n.T("log.test.wrongdev"));
+                NotifyUser(L10n.T("log.test.wrongdev"));
                 return;
             }
             if (_report is null)
@@ -201,7 +205,7 @@ public partial class MainWindow : Window
             res.ApplyTo(_report);
             ApplyGrade();
             SyncReportButtons();
-            Log(L10n.F("log.perf.saved", res.SampleCount, res.DurationSec));
+            NotifyUser(L10n.F("log.perf.saved", res.SampleCount, res.DurationSec));
         };
         OpenInteractive(win);
     }

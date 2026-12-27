@@ -144,6 +144,10 @@ computer or the phone.
 
 MIT — see [LICENSE](LICENSE).
 
+Known surveillance apps come from [stalkerware-indicators](https://github.com/AssoEchap/stalkerware-indicators)
+by Echap, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The bundled list keeps only
+package names and families, and marks openly sold parental control and tracking apps separately.
+
 Android model names come from
 [certified-android-devices](https://github.com/androidtrackers/certified-android-devices)
 (MIT); the data and its notice are embedded in the app.

@@ -149,7 +149,7 @@ public sealed partial class ServiceDialog : Window
         // dispositivo), não do scan; grade.* deriva-se do scan+checklist.
         var msg = ServiceTemplates.RequiredSource(key) switch
         {
-            "test" => L10n.F("svc.missing.test", L10n.Btn("btn.test")),
+            "test" => L10n.F("svc.missing.test", L10n.T("tools.test")),
             "auto" => L10n.T("svc.missing.auto"),
             _ => L10n.T("svc.missing"),
         };
