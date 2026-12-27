@@ -48,19 +48,21 @@ public partial class MainWindow
             _sessionAction = null;
             return;
         }
-        // A identidade tem precedência sobre as notificações.
+        // A identidade tem precedência sobre as notificações. Na Bancada, a
+        // resposta de uma ferramenta junta-se a ela em vez de se perder.
+        var reply = _notice is not null && WorkbenchScreen.IsVisible ? "\n" + _notice : "";
         if (_current is { State: not "ready" } waiting)
         {
-            Show((_report is null ? "" : L10n.T("ux.saved") + ". ") + StatusFor(waiting));
+            Show((_report is null ? "" : L10n.T("ux.saved") + ". ") + StatusFor(waiting) + reply);
             return;
         }
         if (_current is not null && _report is not null && !MatchesReport)
         {
             if (_reportDeviceId is not null && _current is { } plugged && CurrentReading(plugged.Id) is not null)
-                Show(L10n.F("ux.other", plugged.Label), L10n.T("ux.reading.open"),
+                Show(L10n.F("ux.other", plugged.Label) + reply, L10n.T("ux.reading.open"),
                     () => { if (LeaveInspection()) SwitchToDevice(plugged); });
             else
-                Show(L10n.F("ux.other", _current.Label), L10n.T("btn.scan"), StartReading);
+                Show(L10n.F("ux.other", _current.Label) + reply, L10n.T("btn.scan"), StartReading);
             return;
         }
         // Uma novidade vê-se primeiro; fechada, volta a espera pelos testes.

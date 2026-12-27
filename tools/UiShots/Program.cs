@@ -1538,6 +1538,7 @@ internal static partial class Program
         {
             var w = ComRelatorio(new MainWindow(), relatorio);
             Definir(w, "_profile", UserProfile.Tecnico);
+            ((AppHeader)w.FindName("RedesignHeader")).CurrentProfile = UserProfile.Tecnico;
             if (ligado)
             {
                 Definir(w, "_reportDeviceId", "SERIAL-BANCADA");
@@ -2076,7 +2077,7 @@ internal static partial class Program
             var linhas = Descendentes<ToolRow>(bancada).ToList();
             Verificar($"bancada: cada ferramenta diz o nome e para que serve ({linhas.Count})",
                 linhas.Count == 10 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
-                    && Descendentes<Button>(l).Count() == 1));
+                    && l.Content is Button { Content: string { Length: > 0 } }));
             Verificar("bancada: sem telemóvel, o motivo aparece no lugar do botão",
                 janela.FindName("BenchRow") is ToolRow potencia
                 && Descendentes<TextBlock>(potencia).Any(x => x.IsVisible && x.Text == L10n.T("tools.why.phone"))
@@ -2086,6 +2087,15 @@ internal static partial class Program
             Respirar();
             Verificar("bancada: com a consola fechada, a resposta da ferramenta vê-se na barra de avisos",
                 janela.FindName("SessionText") is TextBlock { IsVisible: true } resposta && resposta.Text == L10n.T("log.nodev.usb"));
+            const BindingFlags interno = BindingFlags.Instance | BindingFlags.NonPublic;
+            var aparelhoAntes = typeof(MainWindow).GetField("_current", interno)!.GetValue(janela);
+            Definir(janela, "_current", new DetectedDevice(DeviceKind.Ios, "RECOVERY-BANCADA", "iPhone", "iosrecovery"));
+            typeof(MainWindow).GetMethod("NotifyUser", interno)!.Invoke(janela, ["resposta de teste"]);
+            Verificar("bancada: em modo de serviço, a resposta da ferramenta junta-se ao estado",
+                janela.FindName("SessionText") is TextBlock { IsVisible: true } junta
+                && junta.Text.EndsWith("\nresposta de teste", StringComparison.Ordinal) && junta.Text.Length > 20);
+            Definir(janela, "_current", aparelhoAntes);
+            typeof(MainWindow).GetMethod("UpdateSessionBar", interno)!.Invoke(janela, null);
             Verificar("bancada: secção de comparação fica visível na bancada",
                 comparar.Visibility == Visibility.Visible);
             Verificar("bancada: botão de relatório IA geral existe e fica ativo com relatório",

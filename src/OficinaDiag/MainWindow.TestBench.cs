@@ -110,10 +110,13 @@ public partial class MainWindow : Window
 
             var url = server.LanUrl;
             // Sem IP de LAN o servidor ficou em loopback — o QR/URL não abre
-            // no telemóvel. Avisa em vez de deixar o utilizador a ler um
-            // código condenado a falhar.
+            // no telemóvel. O Android ainda pode abrir os testes pelo cabo, por
+            // isso só o iPhone recebe já o aviso.
             if (server.IsLoopbackOnly)
-                NotifyUser(L10n.T("log.test.nolan"));
+            {
+                Log(L10n.T("log.test.nolan"));
+                if (target.Kind == DeviceKind.Ios) NotifyUser(L10n.T("ux.lan"));
+            }
             // SafeUrl: o log pode ir para a cloud — o token da sessão é a
             // autorização ativa da página e não pode ficar gravado em claro.
             Log(L10n.F("log.test.url", server.SafeUrl));

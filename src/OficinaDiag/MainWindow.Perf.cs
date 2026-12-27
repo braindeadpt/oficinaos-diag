@@ -88,7 +88,10 @@ public partial class MainWindow : Window
         });
 
         if (server.IsLoopbackOnly)
-            NotifyUser(L10n.T("log.test.nolan"));
+        {
+            Log(L10n.T("log.test.nolan"));
+            if (d.Kind == DeviceKind.Ios) NotifyUser(L10n.T("ux.lan"));
+        }
         // SafeUrl: o log pode ir para a cloud — o token da sessão é a
         // autorização ativa da página e não pode ficar gravado em claro.
         Log(L10n.F("log.perf.url", server.SafeUrl));
@@ -150,6 +153,7 @@ public partial class MainWindow : Window
                 }
                 else
                 {
+                    if (server.IsLoopbackOnly) NotifyUser(L10n.T("ux.lan"));
                     await RunDeviceAsync(serial, AdbCommands.OpenUrl(server.LanUrl + suffix));
                 }
                 Log(L10n.T("log.perf.page"));

@@ -57,8 +57,7 @@ public partial class MainWindow : Window
         NotifyUser(L10n.T("log.log.sending"));
         try
         {
-            var sent = await SendSupportLogAsync(null);
-            if (!sent) Log(L10n.F("log.log.fail", "—"));
+            await SendSupportLogAsync(null);
         }
         finally { LogButton.IsEnabled = true; }
     }

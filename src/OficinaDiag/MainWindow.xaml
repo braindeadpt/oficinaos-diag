@@ -137,8 +137,19 @@
                                         <components:ToolRow x:Name="CompareRow">
                                             <Button x:Name="CompareButton" Style="{DynamicResource TermButton}" Click="Compare_Click" Margin="0" IsEnabled="False"/>
                                         </components:ToolRow>
-                                        <TextBlock x:Name="VerificarStatus" FontSize="13" TextWrapping="Wrap"
-                                                   Foreground="{DynamicResource WarningTextBrush}" Text=""/>
+                                        <TextBlock x:Name="VerificarStatus" FontSize="13" TextWrapping="Wrap" Text="">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource WarningTextBrush}"/>
+                                                    <Setter Property="Margin" Value="0,0,0,10"/>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <ContentPresenter x:Name="CompareHost"/>
                                     </StackPanel>
                                 </StackPanel>
