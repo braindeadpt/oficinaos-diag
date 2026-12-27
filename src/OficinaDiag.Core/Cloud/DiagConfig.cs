@@ -121,6 +121,9 @@ public sealed class DiagConfig
     /// </summary>
     public string? AiOfferInstallId { get; set; }
 
+    /// <summary>A pessoa já aceitou que as medições sigam para a IA quando conversa com ela.</summary>
+    public bool AiTalkAccepted { get; set; }
+
     /// <summary>Devolve o número da oferta; cria e guarda um se faltar ou estiver estragado.</summary>
     public string GetOrCreateAiOfferInstallId()
     {

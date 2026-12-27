@@ -602,6 +602,57 @@ public sealed class AgentTests
     public void ReconheceOPedidoDeInstalar(string text, bool expected) =>
         Assert.Equal(expected, AgentIntent.IsCorujaInstall(text));
 
+    [Theory]
+    [InlineData("atualiza a coruja", true)]
+    [InlineData("Actualiza la Coruja", true)]
+    [InlineData("update Coruja please", true)]
+    [InlineData("mets à jour Coruja", true)]
+    [InlineData("instala a atualização da Coruja", true)]
+    [InlineData("não atualizes a coruja", false)]
+    [InlineData("no actualices la Coruja", false)]
+    [InlineData("instala a Coruja", false)]
+    [InlineData("atualiza o telemóvel", false)]
+    public void ReconheceOPedidoDeAtualizar(string text, bool expected) =>
+        Assert.Equal(expected, AgentIntent.IsCorujaUpdate(text));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NumaConversa_APrimeiraMudancaPedeOSim_UmaSoVez(bool yes)
+    {
+        var phone = new Phone();
+        var asked = 0;
+        var box = new AgentToolbox(phone.Execute) { ConfirmChanges = _ => { asked++; return Task.FromResult(yes); } };
+        await Run(box, "ver_estado", ("parte", "bateria"));
+        Assert.Equal(0, asked);
+        phone.Commands.Clear();
+
+        Assert.Equal(yes, (await Run(box, "parar_aplicacao", ("pacote", "com.exemplo.jogo"))).Ok);
+        Assert.Equal(yes ? 1 : 0, phone.Commands.Count);
+        await Run(box, "parar_aplicacao", ("pacote", "com.exemplo.jogo"));
+        // Depois do sim não volta a perguntar; depois do não, cada tentativa pede outra vez.
+        Assert.Equal(yes ? 1 : 2, asked);
+    }
+
+    [Fact]
+    public async Task SemTelemovelPronto_SoHaAsMedicoesGuardadas()
+    {
+        var phone = new Phone();
+        var ready = false;
+        var box = new AgentToolbox(phone.Execute)
+        {
+            PhoneReady = () => ready, Diagnosis = () => "battery.level: info; 82%",
+            AskPerson = (_, _, _) => Task.FromResult("sim"),
+        };
+        Assert.Equal(["ver_estado", "concluir", "pedir_a_pessoa"], box.Names);
+        Assert.False((await Run(box, "parar_aplicacao", ("pacote", "com.exemplo.jogo"))).Ok);
+        Assert.False((await Run(box, "ver_estado", ("parte", "bateria"))).Ok);
+        Assert.Contains("82%", (await Run(box, "ver_estado", ("parte", "diagnostico"))).Text);
+        Assert.Empty(phone.Commands);
+        ready = true;
+        Assert.Contains("parar_aplicacao", box.Names);
+    }
+
     [Fact]
     public void CadaFerramenta_TemNomeParaAPessoa()
     {

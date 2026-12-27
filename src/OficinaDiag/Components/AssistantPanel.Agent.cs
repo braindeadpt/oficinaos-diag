@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using OficinaDiag.Presentation;
 
 namespace OficinaDiag.Components;
 
@@ -23,14 +24,13 @@ public partial class AssistantPanel
     private bool _agentWorking;
     private IReadOnlyList<string> _answers = [];
 
-    /// <summary>A pessoa pediu por escrito a instalação da Coruja.</summary>
-    public event EventHandler<string>? InstallAsked;
+    private bool _onPhone;
+
+    /// <summary>A pessoa escreveu. A janela decide se instala, atualiza ou conversa.</summary>
+    public event EventHandler<string>? Asked;
     public event EventHandler? StopRequested;
 
-    /// <summary>A pessoa continuou a conversa que ficou aberta com o agente.</summary>
-    public event EventHandler<string>? Continued;
-
-    /// <summary>O que se escreve segue para o agente, e não para as respostas locais.</summary>
+    /// <summary>Há uma conversa aberta: uma leitura nova do mesmo telemóvel não a apaga.</summary>
     public bool Listening
     {
         get => _listening;
@@ -42,8 +42,10 @@ public partial class AssistantPanel
     /// <summary>Há um agente a trabalhar: o painel tem de ficar sempre à mão.</summary>
     public bool AgentActive => _agentActive;
 
-    public void BeginAgent()
+    /// <param name="onPhone">Falso numa conversa sem telemóvel ligado: aí não se pede para manter o cabo.</param>
+    public void BeginAgent(bool onPhone = true)
     {
+        _onPhone = onPhone;
         _agentActive = true;
         SetAgentWorking(true);
     }
@@ -114,27 +116,25 @@ public partial class AssistantPanel
         }
     }
 
-    /// <summary>Verdade quando a mensagem é do agente e não das respostas locais.</summary>
-    private bool TakeAgentMessage(string text)
+    /// <summary>Sem a IA: a resposta pronta do programa, por baixo do que a pessoa já escreveu.</summary>
+    public void AnswerLocally(string text)
+    {
+        var topics = AssistantGuide.MatchAll(text);
+        Add([new Turn("", topics.Count > 0 ? topics[0] : null), .. topics.Skip(1).Select(t => new Turn(null, t))]);
+    }
+
+    private void TakeMessage(string text)
     {
         if (_nextMessage is { } waiting)
         {
             AddLine(new(AgentLineKind.Person, HideCode(text)));
             waiting.TrySetResult(text);
-            return true;
+            return;
         }
         // Com o agente a trabalhar, a caixa está fechada; nada se perde aqui.
-        if (_agentActive) return true;
-        if (_listening)
-        {
-            AddLine(new(AgentLineKind.Person, HideCode(text)));
-            Continued?.Invoke(this, text);
-            return true;
-        }
-        if (!Agent.AgentIntent.IsCorujaInstall(text)) return false;
-        AddLine(new(AgentLineKind.Person, text));
-        InstallAsked?.Invoke(this, text);
-        return true;
+        if (_agentActive) return;
+        AddLine(new(AgentLineKind.Person, HideCode(text)));
+        Asked?.Invoke(this, text);
     }
 
     /// <summary>O código da família traz uma chave: não fica escrito no ecrã.</summary>
@@ -154,7 +154,7 @@ public partial class AssistantPanel
     private FrameworkElement AgentElement(AgentLine line) => line.Kind switch
     {
         AgentLineKind.Person => Question(line.Text),
-        AgentLineKind.Assistant => Text(line.Text, 14, "FgBrush", margin: new Thickness(0, 14, 0, 0)),
+        AgentLineKind.Assistant => Readable(line.Text, 14, "FgBrush", new Thickness(0, 14, 0, 0)),
         _ => Text(L10n.T(line.Text), 13, "BodyDimBrush", margin: new Thickness(0, 6, 0, 0)),
     };
 
@@ -172,13 +172,13 @@ public partial class AssistantPanel
         var row = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
         if (_agentWorking)
         {
-            var working = Text(L10n.T("agent.working"), 14, "BodyDimBrush", margin: new Thickness(0, 0, 14, 0));
+            var working = Text(L10n.T(_onPhone ? "agent.working" : "agent.thinking"), 14, "BodyDimBrush", margin: new Thickness(0, 0, 14, 0));
             working.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(working);
         }
         else foreach (var answer in _answers)
             // Entre várias respostas nenhuma se destaca: o programa não sugere a escolha.
-            row.Children.Add(TextButton(answer, primary: _answers.Count == 1, () => TakeAgentMessage(answer)));
+            row.Children.Add(TextButton(answer, primary: _answers.Count == 1, () => TakeMessage(answer)));
         row.Children.Add(StopButton());
         Conversation.Children.Add(row);
     }
@@ -190,7 +190,7 @@ public partial class AssistantPanel
     {
         var body = new StackPanel();
         body.Children.Add(Text(L10n.T("agent.confirm.title"), 15, "FgBrush", FontWeights.SemiBold));
-        body.Children.Add(Text(_confirmText ?? "", 14, "BodyDimBrush", margin: new Thickness(0, 4, 0, 12)));
+        body.Children.Add(Readable(_confirmText ?? "", 14, "BodyDimBrush", new Thickness(0, 4, 0, 12)));
         var buttons = new WrapPanel();
         buttons.Children.Add(AgentButton("agent.confirm.yes", primary: true, () => _confirmation?.TrySetResult(true)));
         buttons.Children.Add(AgentButton("agent.confirm.no", primary: false, () => _confirmation?.TrySetResult(false)));
