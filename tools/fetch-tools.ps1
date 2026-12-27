@@ -1,6 +1,11 @@
 ﻿# fetch-tools.ps1 — downloads the device tools the exe bundles.
 # Run once before build/publish. Binaries are git-ignored.
 $ErrorActionPreference = "Stop"
+# Os servidores de origem respondem 503 de vez em quando. O Windows PowerShell 5.1 não sabe repetir.
+if ($PSVersionTable.PSVersion.Major -ge 7) {
+    $PSDefaultParameterValues["Invoke-WebRequest:MaximumRetryCount"] = 5
+    $PSDefaultParameterValues["Invoke-WebRequest:RetryIntervalSec"] = 10
+}
 $root = Split-Path $PSScriptRoot -Parent
 $tools = Join-Path $root "tools"
 $pt = Join-Path $tools "platform-tools"
