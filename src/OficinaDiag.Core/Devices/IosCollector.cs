@@ -429,9 +429,11 @@ public sealed class IosCollector
     {
         List<string> lines = [];
         if (Field(io, "BatteryCurrentCapacity", "CurrentCapacity") is { } level) lines.Add($"nível: {level}%");
+        // Um campo em falta não é um «não»: a IA concluía que o cabo estava fora.
+        string YesNo(string key) => Field(io, key) is { } v ? Truthy(v) ? "sim" : "não" : "sem leitura";
         var plugged = Truthy(Field(io, "ExternalConnected"));
-        lines.Add("a receber energia: " + (plugged ? "sim" : "não"));
-        lines.Add("diz que está a carregar: " + (Truthy(Field(io, "IsCharging")) ? "sim" : "não"));
+        lines.Add("a receber energia: " + YesNo("ExternalConnected"));
+        lines.Add("diz que está a carregar: " + YesNo("IsCharging"));
         if (plugged && Field(io, "PowerTelemetryData.SystemCurrentIn") is { } input)
             lines.Add($"entrada medida: {input} mA");
         if (plugged && Field(io, "AdapterDetails.Current") is { } offered)
@@ -447,10 +449,10 @@ public sealed class IosCollector
 
     /// <summary>
     /// No iOS 27 o InstantAmperage ficou parado em 2800 mA com a bateria a descer; a média
-    /// (Amperage) a zero denuncia-o. Sem um valor de confiança não se mostra corrente.
+    /// (Amperage) a zero denuncia-o. Sem a média não há como confirmar, e não se mostra corrente.
     /// </summary>
     internal static long? BatteryCurrent(IReadOnlyDictionary<string, string> io) =>
-        Field(io, "Amperage") != "0" && Field(io, "InstantAmperage") is { } a
+        Field(io, "Amperage") is { Length: > 0 } and not "0" && Field(io, "InstantAmperage") is { } a
         && long.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mA) ? Math.Abs(mA) : null;
 
     /// <summary>Sub-dicts cujos escalares também queremos, com prefixo.</summary>
@@ -586,10 +588,10 @@ public sealed class IosCollector
         if (BatteryCurrent(io) is { } mA)
         {
             // IsCharging do topo já não é pisado pelo ChargerData.
-            var charging = Truthy(Field(io, "IsCharging"));
+            bool? charging = Field(io, "IsCharging") is { } ch ? Truthy(ch) : null;
             r.Set("battery.current", "info",
-                $"{mA} mA — {(charging ? "a carregar" : "a descarregar")}",
-                charging ? null : "valor alto a descarregar parado sugere consumo anómalo");
+                $"{mA} mA" + (charging is { } on ? on ? " — a carregar" : " — a descarregar" : ""),
+                charging is false ? "valor alto a descarregar parado sugere consumo anómalo" : null);
         }
 
         // Carregador ligado: potência negociada — só existe em AdapterDetails.
@@ -714,7 +716,8 @@ public sealed class IosCollector
             .ThenByDescending(f => LogDate.Match(Path.GetFileName(f.Path)).Value, StringComparer.Ordinal)
             .Take(60).ToList();
         // Uma cópia interrompida só prova o que trouxe, nunca que não há falhas.
-        if (!complete && files.All(f => f.Kind != CrashLog.Panic)) return;
+        if (!complete && files.Count == 0) return;
+        var partial = complete ? "" : "; a cópia parou a meio, a lista pode estar incompleta";
         if (files.Count == 0)
         {
             r.Set("logs.panics", "pass", "0", "sem panic/crash logs no dispositivo");
@@ -757,18 +760,19 @@ public sealed class IosCollector
         }
         r.LogsText = sb.Length > 0 ? sb.ToString() : null;
 
-        r.Set("logs.panics", panics.Count == 0 ? "pass" : "warn",
-            panics.Count.ToString(),
-            panics.Count == 0
-                ? "sem kernel panics"
-                : $"kernel panic recente — possível falha de hardware: {panics[0]}"
-                    + (panics.Count > 1 ? $" (+{panics.Count - 1})" : ""));
+        if (complete || panics.Count > 0)
+            r.Set("logs.panics", panics.Count == 0 ? "pass" : "warn",
+                panics.Count.ToString(),
+                panics.Count == 0
+                    ? "sem kernel panics"
+                    : $"kernel panic recente — possível falha de hardware: {panics[0]}"
+                        + (panics.Count > 1 ? $" (+{panics.Count - 1})" : "") + partial);
         // Padrão de bancada Apple: sai salientado à parte, porque aponta
         // para peça (flex/sensor) e não para software.
         if (thermalPanic)
             r.Set("logs.thermal", "warn", "thermalmonitord", ThermalPanicHint);
         if (crashes + jetsam > 0)
             r.Set("logs.crashes", "info", DeviceValueText.IosCrashCountsText(crashes, jetsam),
-                "crashes de apps = software; encerramentos por memória não são defeito");
+                "crashes de apps = software; encerramentos por memória não são defeito" + partial);
     }
 }

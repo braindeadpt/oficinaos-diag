@@ -17,7 +17,8 @@ Versões seguem o tag `v*` do release.
 - Assistente IA num iPhone: lê a bateria e as falhas durante a conversa, sem precisar de outro
   diagnóstico, e deixa de mandar mexer no cabo quando a leitura não existe nesse telemóvel.
 - iPhone: as estatísticas da Apple já não contam como falhas de aplicações, e uma corrente que o iOS 27
-  dá sempre igual deixa de aparecer.
+  dá sempre igual deixa de aparecer. Quando o iPhone não diz se está a carregar, o programa também não
+  o afirma, e uma cópia de falhas que pare a meio avisa que a lista pode estar incompleta.
 - Android: o desgaste da memória lê-se também nos modelos com UFS, e o programa avisa quando a memória
   está perto do fim. Mostra ainda se o próprio Android está a travar por causa do calor. Muitos
   telemóveis não deixam ler o desgaste, e nesses o programa diz que não está disponível.
