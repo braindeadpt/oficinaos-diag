@@ -130,6 +130,10 @@ public sealed class AgentToolbox(AgentExecutor execute)
     public async Task<AgentToolResult> RunAsync(string name, JsonObject args, CancellationToken ct)
     {
         if (!Names.Contains(name)) return Refuse("esta ferramenta não existe aqui");
+        // Tirar uma app de vigilância pode avisar quem vigia: os avisos estão naquele ecrã e não aqui.
+        // A resposta é a mesma quer ela esteja instalada quer não.
+        if (SpywareList.Mentions(args.ToJsonString()))
+            return Refuse("esta aplicação só se trata no ecrã «Verificar espionagem», no Diagnóstico; diz isso à pessoa e não a tires");
         if (ConfirmChanges is not null && !_mayChange && Changing.Contains(name))
         {
             _mayChange = await ConfirmChanges(ct);
@@ -137,12 +141,23 @@ public sealed class AgentToolbox(AgentExecutor execute)
         }
         try
         {
-            return await DispatchAsync(name, args, ct);
+            return WithoutWatchApps(await DispatchAsync(name, args, ct));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
         {
             return Refuse(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// O ecrã «Verificar espionagem» promete que o resultado não segue para a IA. Qualquer leitura
+    /// pode trazer o nome de uma dessas apps, por isso o travão está à saída de todas.
+    /// </summary>
+    private static AgentToolResult WithoutWatchApps(AgentToolResult result)
+    {
+        if (!SpywareList.Mentions(result.Text)) return result;
+        var rest = SpywareList.WithoutMentions(result.Text);
+        return string.IsNullOrWhiteSpace(rest) ? Refuse("esta leitura não se pode mostrar") : result with { Text = rest };
     }
 
     /// <summary>Repõe o que mudou, da última mudança para a primeira. Devolve quantas falharam.</summary>
@@ -372,6 +387,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         if (seen.Count == 0) return null;
         seen.UnionWith(CorujaCleanup.RemovalList);
         seen.IntersectWith(on);
+        seen.RemoveWhere(SpywareList.Mentions);
         return new(
             seen.Where(p => !IsNeeded(p)).Order(StringComparer.Ordinal).ToDictionary(p => p, byPerson.Contains, StringComparer.Ordinal),
             seen.Where(IsNeeded).ToHashSet(StringComparer.Ordinal), on);
@@ -617,8 +633,13 @@ public sealed class AgentToolbox(AgentExecutor execute)
 
     private static AgentToolResult Refuse(string reason) => new(false, "recusado pelo programa: " + reason);
 
-    private static string Clip(string text) =>
-        text.Length <= MaxOutput ? text : text[..MaxOutput] + "\n(cortado)";
+    // As apps de vigilância saem antes do corte: um nome cortado a meio já não se reconhecia.
+    private static string Clip(string text)
+    {
+        if (text.Length <= MaxOutput) return text;
+        text = SpywareList.WithoutMentions(text);
+        return text.Length <= MaxOutput ? text : text[..MaxOutput] + "\n(cortado)";
+    }
 
     private static string OwnPackage(JsonObject args)
     {

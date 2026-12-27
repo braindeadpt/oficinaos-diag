@@ -85,4 +85,8 @@ internal static class SpywareList
                 if (Known.Value.ContainsKey(name)) return true;
             return false;
         });
+
+    /// <summary>O texto sem as linhas que falam de uma app da lista.</summary>
+    internal static string WithoutMentions(string text) =>
+        string.Join('\n', text.Split('\n').Where(line => !Mentions(line)));
 }

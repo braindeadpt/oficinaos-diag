@@ -267,6 +267,69 @@ public sealed class AgentTests
         Assert.Empty(phone.Off);
     }
 
+    // Reais e públicos, da lista embutida: uma espiã e uma de localização.
+    private const string Spy = "com.ispyoo";
+    private const string Tracker = "app.cybrook.trackview";
+
+    [Theory]
+    [InlineData("ver_estado", "parte", "aplicacoes", "package:com.exemplo.jogo\npackage:" + Spy + "\npackage:" + Tracker, "com.exemplo.jogo")]
+    [InlineData("ver_estado", "parte", "componentes_que_falham", "  2 >>> com.android.nfc <<<\n  9 >>> " + Spy + ":remote <<<", "com.android.nfc")]
+    [InlineData("ver_estado", "parte", "papeis",
+        "name=android.app.role.HOME\nholders=com.exemplo.nova\nname=android.app.role.CALL_SCREENING\nholders=" + Spy, "com.exemplo.nova")]
+    public async Task AsAppsDeVigilancia_NaoChegamAIa(string tool, string key, string value, string output, string stays)
+    {
+        var phone = new Phone { Reply = _ => Out(output) };
+        var result = await Run(new AgentToolbox(phone.Execute), tool, (key, value));
+        Assert.True(result.Ok, result.Text);
+        Assert.Contains(stays, result.Text);
+        Assert.DoesNotContain(Spy, result.Text);
+        Assert.DoesNotContain(Tracker, result.Text);
+    }
+
+    [Fact]
+    public async Task UmaLeituraSoComAppsDeVigilancia_NaoDizQueEstaVazia()
+    {
+        var phone = new Phone { Reply = _ => Out(Spy + "/.Servico") };
+        var result = await Run(new AgentToolbox(phone.Execute), "ver_definicao",
+            ("grupo", "secure"), ("chave", "enabled_accessibility_services"));
+        Assert.False(result.Ok);
+        Assert.DoesNotContain(Spy, result.Text);
+    }
+
+    [Fact]
+    public async Task UmNomeCortadoAMeio_NaoEscapa()
+    {
+        // O corte cai dentro do nome da app espiã.
+        var filler = string.Join('\n', Enumerable.Repeat("package:com.exemplo.aaaaaaaaaaa", 150));
+        var output = filler + "\n" + new string('x', 6000 - filler.Length - 10) + "\n" + Spy;
+        Assert.InRange(6000 - output.IndexOf(Spy, StringComparison.Ordinal), 1, Spy.Length - 1);
+        var result = await Run(new AgentToolbox(new Phone { Reply = _ => Out(output) }.Execute), "ver_estado", ("parte", "aplicacoes"));
+        Assert.DoesNotContain(Spy[..8], result.Text);
+    }
+
+    [Theory]
+    [InlineData(Spy)]
+    [InlineData(Tracker)]
+    public async Task AIa_NaoMexeNumaAppDeVigilancia(string package)
+    {
+        var phone = new AppsPhone();
+        List<AgentApp> seen = [];
+        var box = Cleaner(phone, confirm: true, seen);
+        foreach (var result in new[]
+        {
+            await Run(box, "tirar_aplicacoes", ("aplicacoes", Apps("com.exemplo.jogo", package))),
+            await Run(box, "ver_aplicacao", ("pacote", package)),
+            await Run(box, "parar_aplicacao", ("pacote", package)),
+        })
+        {
+            Assert.False(result.Ok);
+            Assert.Contains("Verificar espionagem", result.Text);
+        }
+        Assert.Empty(seen);
+        // Nem se pergunta ao telemóvel: a resposta é igual quer ela lá esteja quer não.
+        Assert.Empty(phone.Phone.Commands);
+    }
+
     [Fact]
     public async Task TirarAplicacoes_SemSimOuSemLeitura_NadaMuda()
     {
