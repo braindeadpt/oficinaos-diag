@@ -14,13 +14,17 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task<bool> CorujaBlocksPagesAsync(DetectedDevice device)
     {
-        if (device.Kind != DeviceKind.Android) return false;
-        var policy = await _deviceExec.ExecuteAsync(device.Id.TrimEnd('!'), AdbCommands.DumpsysDevicePolicy(), 10_000);
-        if (Install.CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "")
-            != Install.CorujaInstallPrechecks.CorujaPackage) return false;
+        if (device.Kind != DeviceKind.Android || !await CorujaActiveAsync(device.Id)) return false;
         NotifyUser(L10n.T("log.test.coruja"));
         AssistantScreen.AgentSaid(L10n.T("log.test.coruja"));
         return true;
+    }
+
+    private async Task<bool> CorujaActiveAsync(string id)
+    {
+        var policy = await _deviceExec.ExecuteAsync(id.TrimEnd('!'), AdbCommands.DumpsysDevicePolicy(), 10_000);
+        return Install.CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "")
+            == Install.CorujaInstallPrechecks.CorujaPackage;
     }
 
     private async void Test_Click(object sender, RoutedEventArgs e)

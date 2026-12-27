@@ -261,6 +261,19 @@ public partial class MainWindow : Window
             ? plan with { Installed = true } : plan;
     }
 
+    /// <summary>
+    /// Se o passo da segurança foi saltado, pergunta-se agora ao telemóvel:
+    /// sem isto, o ecrã pedia um código para uma Coruja que já lá está.
+    /// </summary>
+    private async Task FindUnreadCorujaAsync()
+    {
+        if (!AndroidReady || _report is not { } report || !InstallPlanner.OwnerUnread(report)) return;
+        var id = _reportDeviceId!;
+        if (!await CorujaActiveAsync(id) || !ReferenceEquals(report, _report)) return;
+        _corujaActiveOn.Add(DeviceIds.Canonical(id) ?? id);
+        if (InstallScreen.Visibility == Visibility.Visible) InstallScreen.SetPlan(CurrentInstallPlan());
+    }
+
     /// <summary>Separador Instalar (ecrã 4) — Coruja e TV Bela.</summary>
     private void ShowInstall()
     {
@@ -277,6 +290,7 @@ public partial class MainWindow : Window
         InstallScreen.SetPlan(installPlan);
         InstallScreen.SetAccess(_config.GetShopToken() is not null);
         _ = UpdateCorujaCompatAsync(installPlan);
+        _ = FindUnreadCorujaAsync();
         RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
         RedesignNav.DeviceName = _report is not null ? DeviceStatePresenter.Build(_report).DeviceName : "";
         RedesignNav.DeviceStatus = ConnectedText();

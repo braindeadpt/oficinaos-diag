@@ -221,6 +221,17 @@ public sealed class DGUX4Tests
         Assert.Equal(CorujaCompatibility.TvBox, plan.Compatibility);
     }
 
+    [Fact]
+    public void PassoDaSegurancaSaltado_NaoContaComoSemCoruja()
+    {
+        var report = Android();
+        Assert.True(InstallPlanner.OwnerUnread(report));
+        report.Set("security.mdm", "skipped", "não lido");
+        Assert.True(InstallPlanner.OwnerUnread(report));
+        report.Set("security.mdm", "pass", "sem gestão remota");
+        Assert.False(InstallPlanner.OwnerUnread(report));
+    }
+
     // ---------- instalador pendente (DG-6) ----------
 
     [Fact]
