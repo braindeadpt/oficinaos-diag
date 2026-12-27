@@ -16,6 +16,16 @@ public class SpywareListTests
         string.Concat(packages.Prepend("android").Select(p => $"package:{p}\n"));
 
     [Fact]
+    public void TodasAsLinhasDaListaTemPacoteTipoEFamilia()
+    {
+        using var stream = typeof(SpywareList).Assembly.GetManifestResourceStream("spyware-android.tsv")!;
+        using var reader = new StreamReader(stream);
+        var lines = reader.ReadToEnd().Split('\n').Where(l => l.Length > 0 && l[0] != '#').ToList();
+        Assert.NotEmpty(lines);
+        Assert.All(lines, l => Assert.Matches(@"^[A-Za-z]\w*(\.\w+)+\t(spyware|control)\t\S[^\t\r]*$", l));
+    }
+
+    [Fact]
     public void AppDaListaDaOAlertaComAFamilia()
     {
         var app = Assert.Single(SpywareList.Find(Pm("com.whatsapp", SpyPackage))!);
