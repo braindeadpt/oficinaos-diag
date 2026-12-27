@@ -351,7 +351,7 @@ public sealed class IosCollectorParsingTests
     [Theory]
     [InlineData("2800", "0", null)]
     [InlineData("-412", "-390", 412L)]
-    [InlineData("950", null, 950L)] // iOS antigo, sem média
+    [InlineData("950", null, null)] // sem a média não há como confirmar o valor
     [InlineData(null, "0", null)]
     public void Corrente_SoComValorDeConfianca(string? instant, string? average, long? esperado)
     {
@@ -382,6 +382,51 @@ public sealed class IosCollectorParsingTests
         Assert.DoesNotContain("500 mA", off);
     }
 
+    [Theory]
+    [InlineData(null, "sem leitura")]
+    [InlineData("true", "sim")]
+    [InlineData("false", "não")]
+    public void BateriaEmDireto_CampoEmFaltaNaoEUmNao(string? value, string esperado)
+    {
+        var io = new Dictionary<string, string> { ["CurrentCapacity"] = "24" };
+        if (value is not null) io["ExternalConnected"] = io["IsCharging"] = value;
+        var lines = IosCollector.LiveBatteryText(new DeviceReport(), io).Split('\n');
+        Assert.Contains("a receber energia: " + esperado, lines);
+        Assert.Contains("diz que está a carregar: " + esperado, lines);
+    }
+
+    [Fact]
+    public void Falhas_CopiaAMeioMostraOQueTrouxeEAvisa()
+    {
+        var dir = Directory.CreateTempSubdirectory("diag-ips").FullName;
+        try
+        {
+            void Log(string name, string type, string body = "") =>
+                File.WriteAllText(Path.Combine(dir, name), "{\"bug_type\":\"" + type + "\"}\n" + body);
+            DeviceReport Read()
+            {
+                var r = new DeviceReport { Platform = "ios" };
+                IosCollector.ApplyCrashLogs(r, dir, complete: false);
+                return r;
+            }
+            Log("Analytics-2026-12-27-010101.ips", "313");
+            Assert.Empty(Read().Results); // nenhuma falha conhecida: não se diz «0»
+
+            Log("Jogo-2026-12-20-101010.ips", "309");
+            var apps = Read();
+            Assert.False(apps.Results.ContainsKey("logs.panics"));
+            Assert.Equal(DeviceValueText.IosCrashCountsText(1, 0), apps.Results["logs.crashes"].Value);
+            Assert.Contains("pode estar incompleta", apps.Results["logs.crashes"].Detail);
+
+            Log("panic-full-2026-12-01-101010.000.ips", "210", "\"panicString\" : \"recente\"");
+            var panic = Read().Results["logs.panics"];
+            Assert.Equal("1", panic.Value);
+            Assert.Contains("recente", panic.Detail);
+            Assert.Contains("pode estar incompleta", panic.Detail);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public void Falhas_NaoContamAsEstatisticasDaApple()
     {
@@ -391,10 +436,7 @@ public sealed class IosCollectorParsingTests
             void Log(string name, string type, string body = "") =>
                 File.WriteAllText(Path.Combine(dir, name), "{\"bug_type\":\"" + type + "\",\"x\":1}\n" + body);
             for (var i = 0; i < 100; i++) Log($"Analytics-2026-12-27-0101{i:00}.ips", "313");
-            var cut = new DeviceReport { Platform = "ios" };
             Log("Jogo-2026-12-20-101010.ips", "309");
-            IosCollector.ApplyCrashLogs(cut, dir, complete: false);
-            Assert.Empty(cut.Results); // cópia a meio, sem panics: não se diz «0»
             Log("JetsamEvent-2026-12-21-101010.ips", "298");
             Log("panic-full-2026-11-01-101010.000.ips", "210", "\"panicString\" : \"antigo\"");
             Log("panic-full-2026-12-01-101010.000.ips", "210", "\"panicString\" : \"recente\"");
