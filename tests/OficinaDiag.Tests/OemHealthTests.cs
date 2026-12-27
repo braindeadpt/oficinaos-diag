@@ -34,6 +34,18 @@ public sealed class OemHealthTests
         Assert.StartsWith("Galaxy S22", ModelNameTable.Lookup("SM-S901U"));
     }
 
+    [Theory]
+    [InlineData("SM-G973F", "Galaxy S10")]
+    [InlineData("SM-G973F/DS", "Galaxy S10")]
+    [InlineData("2201117ty", "Redmi Note 11")]
+    public void ListaDaGoogleCobreModelosForaDaTabela(string code, string expected) =>
+        Assert.Equal(expected, ModelNameTable.Lookup(code));
+
+    [Fact]
+    public void CodigoComVariosNomesNaoEAdivinhado() =>
+        // «Gravity» é usado por várias marcas, incluindo um Samsung.
+        Assert.Null(ModelNameTable.Lookup("Gravity"));
+
     [Fact]
     public void CodigoDesconhecidoContinuaNulo()
     {

@@ -5,6 +5,8 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Mais de 21 mil modelos Android aparecem com o nome comercial em vez do código, mesmo quando o
+  telemóvel não o diz. Se o mesmo código tiver vários nomes, o programa mostra o código.
 - Assistente IA: cada pergunta mostra as suas respostas em botões, por exemplo «Sim» e «Não».
   «Já está» fica só para o que se faz à mão no telemóvel, e o botão da conversa diz «Enviar».
 - Assistente IA: a lista de aplicações a tirar usa os nomes verdadeiros das mais comuns. O nome
