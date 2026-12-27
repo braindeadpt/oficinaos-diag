@@ -787,10 +787,12 @@ public sealed class AgentTests
         LiveTelemetry? now = new(1450, 4.21, 33.5, 64, true, 20);
         var box = new AgentToolbox(phone.Execute)
         {
-            PhoneReady = () => false, IphoneReady = () => true, ProbeIphone = () => Task.FromResult(now),
+            PhoneReady = () => false, IphoneReady = () => true, ProbeIphone = () => Task.FromResult<LiveTelemetry?>(now),
             Diagnosis = () => "battery.level: info; 82%", AskPerson = (_, _, _) => Task.FromResult("sim"),
+            Wait = (_, _) => Task.CompletedTask,
         };
         Assert.Equal(["ver_estado", "concluir", "esperar", "pedir_a_pessoa"], box.Names);
+        Assert.True((await Run(box, "esperar", ("segundos", 30))).Ok);
         var battery = await Run(box, "ver_estado", ("parte", "bateria"));
         Assert.True(battery.Ok);
         Assert.Equal("carga=64%\na_carregar=sim\ncorrente=1450 mA\ntensao=4.21 V\ntemperatura=33.5 °C\ncarregador=20 W", battery.Text);
@@ -806,6 +808,19 @@ public sealed class AgentTests
         Assert.Contains(L10n.T("ux.rescan"), crashes.Text);
         Assert.False((await Run(box, "mudar_nfc", ("ligado", false))).Ok);
         Assert.Empty(phone.Commands);
+    }
+
+    [Fact]
+    public async Task PararDuranteUmaLeituraDoIPhone_NaoFicaPreso()
+    {
+        var box = new AgentToolbox(new Phone().Execute)
+        {
+            PhoneReady = () => false, IphoneReady = () => true,
+            ProbeIphone = () => new TaskCompletionSource<LiveTelemetry?>().Task,
+        };
+        using var stop = new CancellationTokenSource(50);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            box.RunAsync("ver_estado", new JsonObject { ["parte"] = "bateria" }, stop.Token));
     }
 
     [Fact]

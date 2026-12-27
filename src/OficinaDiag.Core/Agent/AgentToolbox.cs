@@ -514,7 +514,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
         {
             if (!IphoneReady())
                 return Refuse("este telemóvel não está ligado e pronto; só há a parte diagnostico. Se a pessoa o ligar, tenta outra vez");
-            if (part == "bateria" && ProbeIphone is not null) return IphoneBattery(await ProbeIphone());
+            // Parar não espera por um iPhone bloqueado: a leitura não muda nada e acaba sozinha.
+            if (part == "bateria" && ProbeIphone is not null) return IphoneBattery(await ProbeIphone().WaitAsync(ct));
             return Refuse("num iPhone só a parte bateria se lê agora; o resto está na parte diagnostico. Desligar o cabo ou desbloquear não muda isto. "
                 + $"Para medir tudo de novo, a pessoa carrega em «{L10n.T("ux.rescan")}»");
         }
