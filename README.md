@@ -143,3 +143,7 @@ computer or the phone.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+Android model names come from
+[certified-android-devices](https://github.com/androidtrackers/certified-android-devices)
+(MIT); the data and its notice are embedded in the app.
