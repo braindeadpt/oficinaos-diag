@@ -48,6 +48,7 @@
   <!-- receitas grátis embutidas: a confiança é a do próprio binário, sem assinatura -->
   <ItemGroup>
     <EmbeddedResource Include="Recipes\Embedded\*.json" />
+    <EmbeddedResource Include="Data\android-models.tsv" LogicalName="android-models.tsv" />
   </ItemGroup>
 
   <!-- apps espiãs conhecidas: embutida para funcionar sem internet -->
