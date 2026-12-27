@@ -55,6 +55,21 @@ public partial class MainWindow : Window
     }
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
+        // O pedido da Bancada é desta leitura: se ela não acabar, volta para a
+        // caixa. Não passa para a seguinte, que pode ser de outro telemóvel.
+        var question = _askAfterReading;
+        _askAfterReading = null;
+        await ReadPhoneAsync(() =>
+        {
+            if (question is null) return;
+            AskAssistant(question);
+            question = null;
+        });
+        if (question is not null && WorkbenchQuestion.Text.Length == 0) WorkbenchQuestion.Text = question;
+    }
+
+    private async Task ReadPhoneAsync(Action onCompleted)
+    {
         // No harness o dispatcher é partilhado por várias janelas e um scan
         // adiado pode aterrar depois do Close; em produção basta uma janela
         // secundária viva para o mesmo acontecer. Um consentimento sem dono
@@ -83,10 +98,6 @@ public partial class MainWindow : Window
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
         var scannedLabel = _current.Label;
-        // O pedido da Bancada é desta leitura: se ela não acabar, não passa
-        // para a seguinte, que pode ser de outro telemóvel.
-        var question = _askAfterReading;
-        _askAfterReading = null;
         // Tanto o clique manual como o arranque automático consomem a tentativa
         // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
         // voltar a abrir o consentimento. O botão manual continua disponível.
@@ -310,7 +321,7 @@ public partial class MainWindow : Window
         if (completed)
         {
             StateScreen.PlayReveal(phoneAt, this);
-            if (question is not null) AskAssistant(question);
+            onCompleted();
             _ = LookForCorujaAsync();
         }
     }

@@ -2298,6 +2298,22 @@ internal static partial class Program
                 Pausa(400);
                 Verificar("consentimento: não fica segundo prompt à espreita",
                     ConsentimentosDeScan().Count == 0);
+
+                // Uma pergunta feita na Bancada começa uma leitura. Se ela não acabar, o texto não se perde.
+                bool ALer() => (bool)typeof(MainWindow).GetField("_busy", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(janela)!;
+                void EsperarFim() { for (var i = 0; i < 250 && ALer(); i++) Pausa(20); }
+                EsperarFim();
+                var pergunta = (TextBox)janela.FindName("WorkbenchQuestion");
+                respostas = ResponderConsentimentosDeScanNaoContando();
+                ChamarMainWindow(janela, "AskFromWorkbench", "reinicia sozinho");
+                while (!respostas.IsCompleted) Pausa(20);
+                for (var i = 0; i < 250 && !ALer(); i++) Pausa(20);
+                Verificar("bancada: a pergunta começa uma leitura", ALer() && pergunta.Text.Length == 0);
+                CancelarOperacao(janela);
+                EsperarFim();
+                Pausa(100);
+                Verificar("bancada: com a leitura cancelada, a pergunta volta para a caixa",
+                    !ALer() && pergunta.Text == "reinicia sozinho");
             }
             finally { Fechar(janela); }
         }
