@@ -54,7 +54,10 @@ jobs:
           if (-not (Test-Path "tools/scrcpy/LICENSE.txt")) {
             throw "LICENSE.txt do scrcpy (Apache-2.0) não ficou em tools/scrcpy"
           }
-          Write-Host "OK: 50 binários verificados, adb.exe e scrcpy.exe no sítio"
+          foreach ($f in "samloader.exe", "LICENSE", "LICENSE-MIT") {
+            if (-not (Test-Path "tools/samloader/$f")) { throw "$f não ficou em tools/samloader" }
+          }
+          Write-Host "OK: 50 binários verificados, adb.exe, scrcpy.exe e samloader.exe no sítio"
 
       # Recuperação do scrcpy: o skip exige o runtime inteiro — apagar uma
       # DLL (com VERSION e exe intactos) tem de disparar re-download, não

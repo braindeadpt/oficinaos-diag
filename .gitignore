@@ -3,6 +3,7 @@ obj/
 node_modules/
 tools/platform-tools/
 tools/scrcpy/
+tools/samloader/
 *.user
 .vs/
 publish/

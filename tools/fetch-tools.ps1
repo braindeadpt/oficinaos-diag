@@ -211,3 +211,49 @@ if ($scPresente) {
     Set-Content -Path $scMarker -Value $scVer -Encoding ascii -NoNewline
     Write-Output "OK: scrcpy v$scVer — zip win64 verificado por SHA-256 (SHA256SUMS oficial)"
 }
+
+# ── samloader (sistema oficial Samsung): exe e licenças pinados por SHA-256 ─
+# O zip da release só traz o exe; as licenças (Apache-2.0 e MIT) vêm da mesma
+# tag. Os hashes conferem-se em cada corrida: sem marker, uma pasta alterada
+# ou incompleta volta a ser descarregada.
+$sl = Join-Path $tools "samloader"
+$slVer = "3.0.0"
+$slZipSha = "37e3b6a62add0626b25a3f8a777b27cf2df5cb2253919f93de07de5c79752932"
+$slPins = [ordered]@{
+    "samloader.exe" = "c5a4bfafa808d34c638a2b45414ca19d90a139f3e419273e241e38c69a9a6e93"
+    "LICENSE" = "2ea3de1fafacdfc925bc8bd63ae70cf6df2a622a8aef0d1c4b6b3e23256c4a9d"
+    "LICENSE-MIT" = "cdaaa7351de81cf8810b94342d9aac8eec690d51ac7378c3dbe42ed5fee558d9"
+}
+function Test-Samloader([string]$dir) {
+    foreach ($f in $slPins.Keys) {
+        $file = Join-Path $dir $f
+        if (-not (Test-Path $file)) { return $false }
+        if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $slPins[$f]) { return $false }
+    }
+    return $true
+}
+if (Test-Samloader $sl) {
+    Write-Output "samloader v$slVer already present - skipping download"
+} else {
+    Write-Output "Downloading samloader v$slVer (win64)..."
+    $slTmp = Join-Path $env:TEMP "samloader-fetch-$slVer"
+    if (Test-Path $slTmp) { Remove-Item $slTmp -Recurse -Force }
+    $slZip = "$slTmp.zip"
+    Invoke-WebRequest "https://github.com/topjohnwu/samloader-rs/releases/download/$slVer/samloader-v$slVer-windows-x86_64.zip" -OutFile $slZip
+    if ((Get-FileHash $slZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $slZipSha) {
+        Remove-Item $slZip -Force
+        throw "samloader v$slVer com SHA-256 diferente do pin — refusing to bundle unverified binaries"
+    }
+    Expand-Archive $slZip -DestinationPath $slTmp -Force
+    Remove-Item $slZip -Force
+    foreach ($f in "LICENSE", "LICENSE-MIT") {
+        Invoke-WebRequest "https://raw.githubusercontent.com/topjohnwu/samloader-rs/$slVer/$f" -OutFile (Join-Path $slTmp $f)
+    }
+    if (-not (Test-Samloader $slTmp)) {
+        Remove-Item $slTmp -Recurse -Force
+        throw "samloader ou licenças com SHA-256 diferente do pin — refusing to bundle unverified binaries"
+    }
+    if (Test-Path $sl) { Remove-Item $sl -Recurse -Force }
+    Move-Item $slTmp $sl
+    Write-Output "OK: samloader v$slVer — exe e licenças verificados por SHA-256"
+}
