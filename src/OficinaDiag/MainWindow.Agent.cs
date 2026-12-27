@@ -127,6 +127,12 @@ public partial class MainWindow
         if (result.Outcome is CorujaUpdateOutcome.Updated or CorujaUpdateOutcome.UpToDate
             && _corujaFound.TryGetValue(serial, out var known))
             ShowCoruja(serial, known with { Version = result.Version, HasUpdate = false });
+        if (result.Outcome is CorujaUpdateOutcome.NotInstalled)
+        {
+            // Alguém a tirou depois da leitura: deixa de se oferecer a atualização.
+            ForgetCoruja(serial);
+            AssistantScreen.SetCoruja(null);
+        }
         AssistantScreen.AgentSaid(result.Outcome switch
         {
             CorujaUpdateOutcome.Updated => L10n.F("agent.update.done", result.Version),
