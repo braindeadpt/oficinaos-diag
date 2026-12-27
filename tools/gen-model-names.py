@@ -49,8 +49,8 @@ if hashlib.sha256(raw).hexdigest() != SHA256:
 # A procura no Diag ignora maiúsculas, por isso os nomes juntam-se da mesma forma.
 codes: dict[str, str] = {}
 names: dict[str, dict[str, str]] = {}
-named: dict[str, set[str]] = {}  # aparelhos com nome comercial útil
-unnamed: dict[str, set[str]] = {}  # aparelhos cujo nome é o código ou um id interno
+named: dict[str, set[str]] = {}  # aparelhos com um nome diferente do código
+unnamed: dict[str, set[str]] = {}  # aparelhos cujo nome é o próprio código
 for model, entries in json.loads(raw).items():
     code = " ".join(model.split())
     # Com espaço já é um nome («Mi 9T»); a lista trocava-o pelo de outro mercado («Redmi K20»).
@@ -60,20 +60,25 @@ for model, entries in json.loads(raw).items():
     codes.setdefault(key, code)
     for entry in entries:
         name = " ".join(entry["name"].split())
-        # Nome igual ao código ou identificador interno (A11_V_EEA) não ajuda a loja.
-        readable = "_" not in name and all(ord(c) < 0x2E80 for c in name)  # sem ids internos nem CJK
-        if name and name.lower() != key and readable:
+        if name and name.lower() != key:
             names.setdefault(key, {}).setdefault(name.lower(), name)
             named.setdefault(key, set()).add(entry["device"].lower())
         elif name:
             unnamed.setdefault(key, set()).add(entry["device"].lower())
 
-# Código partilhado: fica o código à vista, nunca um palpite. Conta também outro
-# aparelho cujo nome é o próprio código («moto g(7)» não é o «moto g(8) plus»).
+
+def readable(name: str) -> bool:
+    """Sem identificadores internos (A11_V_EEA) nem nomes em chinês ou japonês."""
+    return "_" not in name and all(ord(c) < 0x2E80 for c in name)
+
+
+# Código partilhado: fica o código à vista, nunca um palpite. Contam todos os nomes,
+# mesmo os que não se mostram («V2312BA» é o Y78t e o Y100i长续航版), e também outro
+# aparelho cujo nome é o próprio código. Só depois se vê se o nome serve à loja.
 rows = sorted(
-    (codes[k], next(iter(n.values())))
+    (codes[k], name)
     for k, n in names.items()
-    if len(n) == 1 and unnamed.get(k, set()) <= named[k]
+    if len(n) == 1 and unnamed.get(k, set()) <= named[k] and readable(name := next(iter(n.values())))
 )
 OUT.write_text(
     "# Gerado por tools/gen-model-names.py; não editar à mão.\n"
