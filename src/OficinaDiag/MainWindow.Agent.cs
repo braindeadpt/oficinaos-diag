@@ -21,6 +21,7 @@ public partial class MainWindow
     private CancellationTokenSource? _agentStop;
     // Os telemóveis onde se leu a Coruja ativa depois do diagnóstico de cada um.
     private readonly HashSet<string> _corujaActiveOn = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CorujaFound> _corujaFound = new(StringComparer.OrdinalIgnoreCase);
     private bool _closeAfterAgent;
     // A conversa que ficou aberta, o telemóvel dela, se nasceu de uma instalação e a loja que a paga.
     private (string? DeviceId, AgentSession Session, bool Install, string? Shop)? _talk;
@@ -32,8 +33,9 @@ public partial class MainWindow
     {
         AssistantScreen.Asked += async (_, text) => await AnswerAsync(text);
         AssistantScreen.StopRequested += (_, _) => _agentStop?.Cancel();
-        InstallScreen.InstallRequested += async (_, voucher) => await FromInstallScreenAsync("agent.install.ask", request => RunCorujaAgentAsync(request, voucher));
-        InstallScreen.UpdateRequested += async (_, _) => await FromInstallScreenAsync("install.update", _ => UpdateCorujaAsync(ask: false));
+        InstallScreen.InstallRequested += async (_, voucher) => await FromButtonAsync("agent.install.ask", request => RunCorujaAgentAsync(request, voucher));
+        InstallScreen.UpdateRequested += async (_, _) => await FromButtonAsync("install.update", _ => UpdateCorujaAsync(ask: false));
+        AssistantScreen.CorujaUpdateRequested += async (_, _) => await FromButtonAsync("install.update", _ => UpdateCorujaAsync(ask: false));
     }
 
     private Task AnswerAsync(string text)
@@ -47,8 +49,8 @@ public partial class MainWindow
         return _talk is null ? AskAiAsync(text) : ContinueAgentAsync(text);
     }
 
-    /// <summary>O botão do ecrã Instalar é o mesmo pedido, feito sem escrever.</summary>
-    private async Task FromInstallScreenAsync(string requestKey, Func<string, Task> run)
+    /// <summary>Um botão é o mesmo pedido, feito sem escrever.</summary>
+    private async Task FromButtonAsync(string requestKey, Func<string, Task> run)
     {
         if (_busy || _agentStop is not null) return;
         var request = L10n.T(requestKey);
@@ -80,6 +82,37 @@ public partial class MainWindow
                 AssistantScreen.AgentSaid(L10n.T("agent.reinstall.how"));
         });
 
+    /// <summary>
+    /// Acabada a leitura, diz-se se o telemóvel tem a Coruja e se há uma mais
+    /// nova. Não depende dos passos, que se podem saltar. O servidor só recebe
+    /// a impressão digital do ficheiro da Coruja.
+    /// </summary>
+    private async Task LookForCorujaAsync()
+    {
+        if (!AndroidReady || _report is not { } report) return;
+        var serial = _reportDeviceId!.TrimEnd('!');
+        var found = await CorujaUpdate.FindAsync(
+            (command, ms, ct) => _deviceExec.ExecuteAsync(serial, command, ms, ct),
+            (sha, ct) => _cloud.CheckAppUpdateAsync("coruja", sha, ct), CancellationToken.None);
+        // Entretanto abriu-se outra leitura, ou a pessoa já mandou atualizar.
+        if (found is null || !ReferenceEquals(report, _report) || _agentStop is not null) return;
+        if (found.Active) _corujaActiveOn.Add(serial);
+        ShowCoruja(serial, found);
+        if (InstallScreen.IsVisible) InstallScreen.SetPlan(CurrentInstallPlan());
+    }
+
+    private void ShowCoruja(string serial, CorujaFound found)
+    {
+        _corujaFound[serial] = found;
+        if (DeviceIds.Same(serial, _reportDeviceId)) AssistantScreen.SetCoruja(found);
+    }
+
+    private void ForgetCoruja(string id)
+    {
+        _corujaActiveOn.Remove(DeviceIds.Canonical(id) ?? id);
+        _corujaFound.Remove(DeviceIds.Canonical(id) ?? id);
+    }
+
     private async Task<CorujaUpdateOutcome> UpdateCorujaOnPhoneAsync(string serial, bool ask, CancellationToken ct)
     {
         var exec = new DeviceExec(_adbPath);
@@ -91,6 +124,15 @@ public partial class MainWindow
             AssistantScreen.AgentStep,
             ask ? token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.update.ask"), token)) : null, ct);
         OficinaDiag.Log.AppLog.Write($"coruja: atualização {result.Outcome}");
+        if (result.Outcome is CorujaUpdateOutcome.Updated or CorujaUpdateOutcome.UpToDate
+            && _corujaFound.TryGetValue(serial, out var known))
+            ShowCoruja(serial, known with { Version = result.Version, HasUpdate = false });
+        if (result.Outcome is CorujaUpdateOutcome.NotInstalled)
+        {
+            // Alguém a tirou depois da leitura: deixa de se oferecer a atualização.
+            ForgetCoruja(serial);
+            AssistantScreen.SetCoruja(null);
+        }
         AssistantScreen.AgentSaid(result.Outcome switch
         {
             CorujaUpdateOutcome.Updated => L10n.F("agent.update.done", result.Version),

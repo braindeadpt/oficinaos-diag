@@ -72,6 +72,22 @@ public sealed class CorujaUpdateTests
     }
 
     [Fact]
+    public async Task AoLerOTelemovel_DizQueCorujaLaEsta_SemMexer()
+    {
+        static Task<CorujaFound?> Find(Phone phone, AppUpdateCheck check) =>
+            CorujaUpdate.FindAsync(phone.Execute, (_, _) => Task.FromResult(check), default);
+
+        var phone = new Phone();
+        Assert.Equal(new CorujaFound("3.11.0", true, true), await Find(phone, new(true, Next)));
+        Assert.Equal(new CorujaFound("3.11.0", true, false), await Find(phone, new(true, null)));
+        Assert.Equal(new CorujaFound("3.11.0", true, null), await Find(phone, new(false, null, "network")));
+        Assert.Null(await Find(new Phone { HasCoruja = false }, new(true, Next)));
+        // Sem conseguir ler o ficheiro, a versão instalada continua a ser verdade.
+        Assert.Equal(new CorujaFound("3.11.0", true, null), await Find(new Phone { Hash = "" }, new(true, Next)));
+        Assert.DoesNotContain(phone.Commands, c => c.StartsWith("install", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task SemNadaMaisNovo_NaoMexe()
     {
         var phone = new Phone();

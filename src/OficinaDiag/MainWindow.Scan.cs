@@ -250,7 +250,7 @@ public partial class MainWindow : Window
             _readings.Remove(DeviceIds.Canonical(scannedId) ?? scannedId); // a que fica aberta é a nova
             _report = fresh;
             _reportDeviceId = scannedId;
-            _corujaActiveOn.Remove(DeviceIds.Canonical(scannedId) ?? scannedId); // manda a leitura nova
+            ForgetCoruja(scannedId); // manda a leitura nova
             // O parecer de IA era do relatório anterior — só se invalida
             // quando a substituição acontece mesmo: um Cancel no aviso de
             // dados manuais (ou um erro na recolha) não o pode apagar, senão
@@ -303,7 +303,11 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
         catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
         finally { EndBusy(); }
-        if (completed) StateScreen.PlayReveal(phoneAt, this);
+        if (completed)
+        {
+            StateScreen.PlayReveal(phoneAt, this);
+            _ = LookForCorujaAsync();
+        }
     }
 
     private bool ResolveScanFailure(AndroidScanFailureDecision decision)
