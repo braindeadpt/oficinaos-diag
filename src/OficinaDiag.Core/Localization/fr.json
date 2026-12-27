@@ -1889,6 +1889,7 @@
   "agent.system.install.progress": "Installation du système depuis {0} min. Ne touchez ni au câble ni au téléphone.",
   "agent.system.install.starting": "Le système a été envoyé. En attente du démarrage du téléphone, depuis {0} min.",
   "agent.system.install.stopped": "Le téléphone est peut-être resté en mode installation. Pour en sortir, maintenez le bouton volume bas et le bouton marche pendant environ dix secondes. Si vous voulez quand même installer, écrivez continue.",
+  "agent.system.install.same": "Le modèle du téléphone en mode installation n’a pas pu être lu. Vérifiez qu’il s’agit du même {0} qu’au début et qu’aucun autre Samsung n’est branché. Est-ce bien lui ?",
   "agent.tool.ver_aplicacao": "Vérification d'une application",
   "agent.tool.ver_definicao": "Vérification d'un réglage",
   "agent.tool.esperar": "Attente avant une nouvelle mesure",

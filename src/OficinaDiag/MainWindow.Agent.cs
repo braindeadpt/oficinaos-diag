@@ -315,6 +315,7 @@ public partial class MainWindow
         {
             var outcome = await install.RunAsync(target,
                 (wanted, token) => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.F("agent.system.install.ask", wanted.Build), token)),
+                (wanted, token) => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.F("agent.system.install.same", wanted.Model), token)),
                 (step, minutes) => Dispatcher.Invoke(() =>
                 {
                     AssistantScreen.CanStop = step != Firmware.SamsungInstallStep.Installing;

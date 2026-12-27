@@ -357,7 +357,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         return await InstallSystem!(target, ct) switch
         {
             SamsungInstallOutcome.Installed => new(true, "feito e confirmado: o telemóvel arrancou e a versão lida nele é a que se instalou"),
-            SamsungInstallOutcome.Declined => Refuse("a pessoa não quis instalar o sistema; o telemóvel não foi alterado"),
+            SamsungInstallOutcome.Declined => Refuse("a pessoa não quis instalar o sistema" + untouched),
             SamsungInstallOutcome.NoFiles => new(false, "falhou: o sistema ainda não está neste computador; descarrega-o primeiro"),
             SamsungInstallOutcome.LowBattery => new(false, $"falhou: a bateria precisa de ter pelo menos {SamsungInstall.MinBattery} %; o telemóvel não foi alterado"),
             SamsungInstallOutcome.OtherPhone => new(false, "falhou: há outro Samsung no modo de instalação ligado a este computador; a pessoa tem de o desligar do cabo" + untouched),

@@ -90,9 +90,13 @@ public sealed class SamsungInstall
     public bool Pending => _pending is not null;
 
     /// <param name="target">O que instalar, ou null para continuar o que ficou a meio, sem outro sim.</param>
+    /// <param name="confirmSame">
+    /// Numa continuação em que o telemóvel não diz o modelo, pergunta se é mesmo este: entretanto pode ter-se ligado outro.
+    /// </param>
     /// <param name="progress">O passo e há quantos minutos dura.</param>
     public async Task<SamsungInstallOutcome> RunAsync(SamsungTarget? target,
-        Func<SamsungTarget, CancellationToken, Task<bool>> confirm, Action<SamsungInstallStep, int> progress, CancellationToken ct)
+        Func<SamsungTarget, CancellationToken, Task<bool>> confirm,
+        Func<SamsungTarget, CancellationToken, Task<bool>> confirmSame, Action<SamsungInstallStep, int> progress, CancellationToken ct)
     {
         var resuming = target is null;
         if ((target ?? _pending) is not { } wanted
@@ -121,8 +125,10 @@ public sealed class SamsungInstall
         }
         var waiting = await CountAsync();
         if (waiting != 1) return waiting == 0 ? SamsungInstallOutcome.NoDownloadMode : SamsungInstallOutcome.OtherPhone;
-        if (await Task.Run(DownloadModeModel, ct) is { Length: > 0 } model && !SameModel(model, wanted.Model))
-            return SamsungInstallOutcome.WrongPhone;
+        var model = await Task.Run(DownloadModeModel, ct);
+        if (model.Length > 0 && !SameModel(model, wanted.Model)) return SamsungInstallOutcome.WrongPhone;
+        // Há modelos que não o dizem. Logo a seguir a reiniciar este, só pode ser ele; numa continuação já não se sabe.
+        if (model.Length == 0 && resuming && !await confirmSame(wanted, ct)) return SamsungInstallOutcome.Declined;
 
         ct.ThrowIfCancellationRequested();
         progress(SamsungInstallStep.Installing, 0);

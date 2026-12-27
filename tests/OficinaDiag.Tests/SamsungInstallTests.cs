@@ -37,6 +37,8 @@ public sealed class SamsungInstallTests : IDisposable
     private Task<DeviceExecResult> Phone(DeviceCommand command, int ms, CancellationToken ct)
     {
         var line = string.Join(' ', command.Arguments);
+        // Como no programa: um comando pedido depois de parar não chega a correr.
+        if (ct.IsCancellationRequested) return Task.FromResult(new DeviceExecResult { Started = true, Cancelled = true });
         _commands.Add(line);
         if (line == "reboot download" && _entersMode) _waiting++;
         var text = line.Contains("battery") ? $"  level: {_battery}\n" : line.Contains("boot_completed") ? "1\n" : _build + "\n";
@@ -56,8 +58,9 @@ public sealed class SamsungInstallTests : IDisposable
             },
         };
 
-    private Task<SamsungInstallOutcome> Go(SamsungInstall install, SamsungTarget? target, bool yes = true, CancellationToken ct = default) =>
-        install.RunAsync(target, (_, _) => Task.FromResult(yes), (step, _) => { if (!_steps.Contains(step)) _steps.Add(step); }, ct);
+    private Task<SamsungInstallOutcome> Go(SamsungInstall install, SamsungTarget? target, bool yes = true, bool? same = null, CancellationToken ct = default) =>
+        install.RunAsync(target, (_, _) => Task.FromResult(yes),
+            (_, _) => Task.FromResult(same ?? throw new Xunit.Sdk.XunitException("o modelo leu-se ou acabou de se reiniciar")), (step, _) => { if (!_steps.Contains(step)) _steps.Add(step); }, ct);
 
     private bool Flashed => _runs.Any(r => r[0] == "flash");
 
@@ -118,6 +121,23 @@ public sealed class SamsungInstallTests : IDisposable
         // A pessoa entrou à mão, com os botões.
         _waiting = 1;
         Assert.Equal(SamsungInstallOutcome.Installed, await Go(install, null, yes: false));
+    }
+
+    [Fact]
+    public async Task ModeloPorLer_SoNumaContinuacaoPerguntaSeEOMesmo()
+    {
+        // Acabado de reiniciar por nós, era o único: não há dúvida de qual é.
+        Assert.Equal(SamsungInstallOutcome.Installed, await Go(Install(model: ""), Target));
+
+        _runs.Clear();
+        _waiting = 0;
+        _entersMode = false;
+        var install = Install(model: "");
+        Assert.Equal(SamsungInstallOutcome.NoDownloadMode, await Go(install, Target));
+        _waiting = 1;
+        Assert.Equal(SamsungInstallOutcome.Declined, await Go(install, null, same: false));
+        Assert.False(Flashed);
+        Assert.Equal(SamsungInstallOutcome.Installed, await Go(install, null, same: true));
     }
 
     [Fact]
