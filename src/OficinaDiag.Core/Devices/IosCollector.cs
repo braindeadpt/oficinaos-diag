@@ -671,10 +671,7 @@ public sealed class IosCollector
                 .GetAwaiter().GetResult();
             if (copied.StandardOutput is null)
                 return;
-            // Uma cópia que falhou sem trazer nada não prova que não haja falhas.
-            if (!copied.ExitOk && !Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any())
-                return;
-            ApplyCrashLogs(r, dir);
+            ApplyCrashLogs(r, dir, copied.ExitOk);
         }
         catch { }
         finally { try { Directory.Delete(dir, true); } catch { } }
@@ -708,7 +705,7 @@ public sealed class IosCollector
         catch (IOException) { return CrashLog.Other; }
     }
 
-    internal static void ApplyCrashLogs(DeviceReport r, string dir)
+    internal static void ApplyCrashLogs(DeviceReport r, string dir, bool complete)
     {
         // A data do ficheiro é a da cópia: a da falha está no nome.
         var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
@@ -716,6 +713,8 @@ public sealed class IosCollector
             .OrderByDescending(f => f.Kind == CrashLog.Panic)
             .ThenByDescending(f => LogDate.Match(Path.GetFileName(f.Path)).Value, StringComparer.Ordinal)
             .Take(60).ToList();
+        // Uma cópia interrompida só prova o que trouxe, nunca que não há falhas.
+        if (!complete && files.All(f => f.Kind != CrashLog.Panic)) return;
         if (files.Count == 0)
         {
             r.Set("logs.panics", "pass", "0", "sem panic/crash logs no dispositivo");

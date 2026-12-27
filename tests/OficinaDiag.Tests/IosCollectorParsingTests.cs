@@ -391,12 +391,15 @@ public sealed class IosCollectorParsingTests
             void Log(string name, string type, string body = "") =>
                 File.WriteAllText(Path.Combine(dir, name), "{\"bug_type\":\"" + type + "\",\"x\":1}\n" + body);
             for (var i = 0; i < 100; i++) Log($"Analytics-2026-12-27-0101{i:00}.ips", "313");
+            var cut = new DeviceReport { Platform = "ios" };
             Log("Jogo-2026-12-20-101010.ips", "309");
+            IosCollector.ApplyCrashLogs(cut, dir, complete: false);
+            Assert.Empty(cut.Results); // cópia a meio, sem panics: não se diz «0»
             Log("JetsamEvent-2026-12-21-101010.ips", "298");
             Log("panic-full-2026-11-01-101010.000.ips", "210", "\"panicString\" : \"antigo\"");
             Log("panic-full-2026-12-01-101010.000.ips", "210", "\"panicString\" : \"recente\"");
             var r = new DeviceReport { Platform = "ios" };
-            IosCollector.ApplyCrashLogs(r, dir);
+            IosCollector.ApplyCrashLogs(r, dir, complete: true);
             Assert.Equal("2", r.Results["logs.panics"].Value);
             Assert.Contains("recente", r.Results["logs.panics"].Detail);
             Assert.Equal(DeviceValueText.IosCrashCountsText(1, 1), r.Results["logs.crashes"].Value);
