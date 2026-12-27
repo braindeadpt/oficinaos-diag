@@ -167,7 +167,6 @@ public partial class MainWindow : Window
             BenchButton.IsEnabled = false;
             PerfButton.IsEnabled = false;
             AppsButton.IsEnabled = false;
-            AppsButton.Visibility = Visibility.Collapsed;
             MaintenanceButton.IsEnabled = false;
             ScanButton.IsEnabled = !busy; // permite tentar mesmo sem evento
             SyncStageVisibility();
@@ -189,7 +188,6 @@ public partial class MainWindow : Window
         // os dois precisam do sistema completo, não de recovery/sideload.
         var appsCapable = ready && d.Kind is DeviceKind.Android or DeviceKind.Ios;
         AppsButton.IsEnabled = appsCapable && !busy;
-        AppsButton.Visibility = appsCapable ? Visibility.Visible : Visibility.Collapsed;
         // Limpeza/otimização é Android-only (comandos pm/am/settings) e precisa
         // do sistema completo — recovery/sideload não a têm.
         MaintenanceButton.IsEnabled = ready && !busy && d.Kind == DeviceKind.Android;

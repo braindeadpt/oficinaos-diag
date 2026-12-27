@@ -41,7 +41,7 @@ public partial class MainWindow
         };
         // O assistente acompanha os ecrãs do aparelho. Seguir a visibilidade
         // deles evita repetir a regra em cada sítio que troca de ecrã.
-        foreach (var screen in new FrameworkElement[] { StateScreen, ResolverScreen, DeliveryScreen, InstallScreen, InteractiveHost })
+        foreach (var screen in new FrameworkElement[] { StateScreen, ResolverScreen, DeliveryScreen, InstallScreen, WorkbenchScreen, InteractiveHost })
             screen.IsVisibleChanged += (_, _) => LayoutAssistant();
         PreviewKeyDown += (_, e) =>
         {
@@ -125,15 +125,51 @@ public partial class MainWindow
 
     private void AssistantScrim_Click(object sender, MouseButtonEventArgs e) => CloseAssistant();
 
+    /// <summary>Na Bancada: as ferramentas à mão no lugar da conversa.</summary>
+    private bool _manualTools;
+
+    private void ShowManualTools(bool show)
+    {
+        _manualTools = show;
+        LayoutAssistant();
+        WorkbenchScreen.ScrollToTop();
+    }
+
+    private void ManualTools_Click(object sender, RoutedEventArgs e) => ShowManualTools(!_manualTools);
+
     private void LayoutAssistant()
     {
         var width = WorkArea.ActualWidth;
         // Com o agente a trabalhar fica sempre visível: é aqui que se responde e se para.
         var available = AssistantScreen.AgentActive || _report is not null && InteractiveHost.Visibility != Visibility.Visible
             && (StateScreen.Visibility == Visibility.Visible || ResolverScreen.Visibility == Visibility.Visible
-                || DeliveryScreen.Visibility == Visibility.Visible || InstallScreen.Visibility == Visibility.Visible);
+                || DeliveryScreen.Visibility == Visibility.Visible || InstallScreen.Visibility == Visibility.Visible
+                // Na Bancada pergunta-se na própria página; o painel entra com a conversa.
+                || WorkbenchScreen.Visibility == Visibility.Visible && AssistantScreen.HasTalk);
         var docked = ShellLayout.AssistantDocked(width);
-        if (docked || !available) _assistantOpen = false;
+        var bench = WorkbenchScreen.Visibility == Visibility.Visible && InteractiveHost.Visibility != Visibility.Visible;
+        var page = bench && available && (!_manualTools || AssistantScreen.AgentActive);
+        if (docked || !available || bench) _assistantOpen = false;
+        WorkbenchHeader.Visibility = bench ? Visibility.Visible : Visibility.Collapsed;
+        ManualTools.Visibility = bench && !page && _manualTools ? Visibility.Visible : Visibility.Collapsed;
+        WorkbenchAsk.Visibility = bench && !page && !_manualTools ? Visibility.Visible : Visibility.Collapsed;
+        WorkbenchPage.VerticalAlignment = _manualTools ? VerticalAlignment.Top : VerticalAlignment.Center;
+        ManualToolsButton.Content = L10n.T(_manualTools ? "workbench.ask.back" : "tools.manual");
+        AssistantScreen.HorizontalAlignment = page ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        AssistantScreen.Wide = page;
+        if (bench)
+        {
+            // Na Bancada a conversa é a página, e não uma coluna ao lado dela.
+            AssistantScreen.Width = double.NaN;
+            AssistantScreen.ShowClose = false;
+            Grid.SetColumn(AssistantScreen, 0);
+            Grid.SetColumnSpan(AssistantScreen, 2);
+            KeyboardNavigation.SetTabNavigation(AssistantScreen, KeyboardNavigationMode.Continue);
+            AssistantScreen.Visibility = page ? Visibility.Visible : Visibility.Collapsed;
+            AssistantScrim.Visibility = Visibility.Collapsed;
+            RedesignHeader.AssistantAvailable = false;
+            return;
+        }
 
         AssistantScreen.Width = ShellLayout.AssistantWidth(width);
         AssistantScreen.ShowClose = !docked;

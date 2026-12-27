@@ -254,36 +254,46 @@ public partial class MainWindow : Window
     private void ApplyStrings()
     {
         WorkbenchTitle.Text = L10n.T("workbench.title");
-        WorkbenchConsoleTitle.Text = L10n.T("workbench.section.console");
         WorkbenchBackButton.Content = L10n.Btn("btn.back");
         StatusText.Text = _current is { } d ? StatusFor(d) : L10n.T("status.watching");
         ResultsHeader.Text = L10n.Section("results.header");
         ScanButton.Content = L10n.Btn("btn.scan");
-        BenchButton.Content = L10n.Btn("btn.bench");
-        PerfButton.Content = L10n.Btn("btn.perf");
-        TestButton.Content = L10n.Btn("btn.test");
-        AppsButton.Content = L10n.Btn("btn.apps");
-        ChecklistButton.Content = L10n.Btn("btn.checklist");
-        ServiceButton.Content = L10n.Btn("btn.service");
-        MaintenanceButton.Content = L10n.Btn("btn.maint");
-        MirrorButton.Content = L10n.Btn("btn.mirror");
-        CompareButton.Content = L10n.Btn("btn.compare");
         AiButton.Content = L10n.Btn(Cloud.ChristmasOffer.Announced ? "btn.ai.offer" : "btn.ai");
         MaintenanceAiButton.Content = L10n.Btn(Cloud.ChristmasOffer.Announced ? "btn.ai.maint.offer" : "btn.ai.maint");
-        LogButton.Content = L10n.Btn("btn.log");
-        ConfigButton.Content = L10n.Btn("btn.settings");
-        GroupDeviceText.Text = L10n.T("group.device");
         RepararFirmwareText.Text = L10n.T("reparar.firmware");
-        RepararActionsText.Text = L10n.T("reparar.actions");
-        VerificarTitle.Text = L10n.T("verificar.title");
-        VerificarDesc.Text = L10n.T("verificar.desc");
+        WorkbenchAskTitle.Text = L10n.T("workbench.ask.title");
+        WorkbenchAskButton.Content = L10n.T("assistant.send");
+        WorkbenchQuestionHint.Text = L10n.T("assistant.placeholder.shop");
+        AutomationProperties.SetName(WorkbenchQuestion, WorkbenchAskTitle.Text);
+        ShowWorkbenchExamples();
+        LayoutAssistant();
+        ToolsSystemTitle.Text = L10n.T("tools.group.system");
+        ToolsMeasureTitle.Text = L10n.T("tools.group.measure");
+        ToolsTestTitle.Text = L10n.T("tools.group.test");
+        ToolsRecordTitle.Text = L10n.T("tools.group.record");
+        ToolsDataTitle.Text = L10n.T("tools.group.data");
+        TechnicalData.Header = L10n.T("tools.data");
+        foreach (var (row, button, key) in new[]
+        {
+            (MaintenanceRow, MaintenanceButton, "maintenance"), (BenchRow, BenchButton, "power"),
+            (PerfRow, PerfButton, "perf"), (CompareRow, CompareButton, "compare"),
+            (TestRow, TestButton, "test"), (MirrorRow, MirrorButton, "mirror"), (AppsRow, AppsButton, "apps"),
+            (ChecklistRow, ChecklistButton, "inspection"), (ServiceRow, ServiceButton, "service"),
+            (LogRow, LogButton, "log"),
+        })
+        {
+            row.Header = L10n.T("tools." + key);
+            row.Description = L10n.T($"tools.{key}.desc");
+            button.Content = L10n.T(button == LogButton ? "tools.send" : "tools.open");
+            // «Abrir» sozinho não diz nada a quem ouve o ecrã.
+            AutomationProperties.SetName(button, row.Header.ToString()!);
+        }
+        SyncToolReasons();
         InteractiveBackButton.Content = L10n.Btn("btn.back");
         BusyCancelButton.Content = L10n.Btn("busy.cancel");
         foreach (var botao in new Button[]
         {
-            ScanButton, BenchButton, PerfButton, TestButton, AppsButton, ChecklistButton,
-            ServiceButton, MaintenanceButton, MirrorButton, CompareButton,
-            AiButton, MaintenanceAiButton, LogButton, ConfigButton, BusyCancelButton,
+            ScanButton, AiButton, MaintenanceAiButton, BusyCancelButton,
             WorkbenchBackButton, InteractiveBackButton,
         })
             AutomationProperties.SetName(botao, botao.Content?.ToString() ?? "");
