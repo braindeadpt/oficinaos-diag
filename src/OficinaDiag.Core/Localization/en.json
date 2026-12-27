@@ -1809,6 +1809,8 @@
   "agent.step.update.check": "Checking for a newer version of Coruja",
   "agent.step.update.download": "Downloading the new version",
   "agent.step.update.install": "Installing over the current one, without erasing anything",
+  "agent.update.ask": "There is a new version of Coruja. Do you want me to install it now? The contacts and settings stay as they are.",
+  "agent.update.declined": "All right, I changed nothing. Whenever you want, type update Coruja.",
   "agent.update.done": "Coruja is now on version {0}. The contacts and settings stay the same.",
   "agent.update.none": "There is no newer version for this Coruja. It stays on {0}.",
   "agent.update.missing": "Coruja is not on this phone yet. Type install Coruja and I will take care of it.",

@@ -616,6 +616,18 @@ public sealed class AgentTests
         Assert.Equal(expected, AgentIntent.IsCorujaUpdate(text));
 
     [Theory]
+    [InlineData("atualiza a coruja", true)]
+    [InlineData("Olá, podes atualizar a Coruja?", true)]
+    [InlineData("por favor instala a atualização da Coruja", true)]
+    [InlineData("mets à jour Coruja", true)]
+    [InlineData("Há uma nova versão da Coruja?", false)]
+    [InlineData("como se atualiza a Coruja?", false)]
+    [InlineData("quero saber se devo atualizar a Coruja", false)]
+    [InlineData("a atualização da Coruja estragou o som", false)]
+    public void SoUmaOrdemInstalaSemPerguntar(string text, bool expected) =>
+        Assert.Equal(expected, AgentIntent.IsOrder(text));
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task NumaConversa_APrimeiraMudancaPedeOSim_UmaSoVez(bool yes)

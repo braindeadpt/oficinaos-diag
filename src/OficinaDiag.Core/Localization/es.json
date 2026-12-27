@@ -1809,6 +1809,8 @@
   "agent.step.update.check": "Mirando si hay una versión más nueva de Coruja",
   "agent.step.update.download": "Descargando la versión nueva",
   "agent.step.update.install": "Instalando encima, sin borrar nada",
+  "agent.update.ask": "Hay una versión nueva de Coruja. ¿Quieres que la instale ahora? Los contactos y los ajustes se quedan como están.",
+  "agent.update.declined": "De acuerdo, no he tocado nada. Cuando quieras, escribe actualiza Coruja.",
   "agent.update.done": "Coruja ha quedado en la versión {0}. Los contactos y los ajustes siguen igual.",
   "agent.update.none": "No hay una versión más nueva para esta Coruja. Sigue en la {0}.",
   "agent.update.missing": "Coruja todavía no está en este móvil. Escribe instala Coruja y yo me encargo.",

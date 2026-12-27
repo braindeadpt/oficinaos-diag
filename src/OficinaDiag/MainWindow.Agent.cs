@@ -20,8 +20,8 @@ public partial class MainWindow
 {
     private CancellationTokenSource? _agentStop;
     private bool _closeAfterAgent;
-    // A conversa que ficou aberta, o telemóvel dela e se nasceu de uma instalação.
-    private (string? DeviceId, AgentSession Session, bool Install)? _talk;
+    // A conversa que ficou aberta, o telemóvel dela, se nasceu de uma instalação e a loja que a paga.
+    private (string? DeviceId, AgentSession Session, bool Install, string? Shop)? _talk;
 
     /// <summary>O telemóvel aceita leituras e mudanças. Não olha para <c>_busy</c>: durante a conversa é o agente que o tem.</summary>
     private bool AndroidReady => MatchesReport && _current is { State: "ready", Kind: DeviceKind.Android };
@@ -35,10 +35,12 @@ public partial class MainWindow
 
     private Task AnswerAsync(string text)
     {
-        if (AgentIntent.IsCorujaUpdate(text)) return UpdateCorujaAsync();
+        if (AgentIntent.IsCorujaUpdate(text)) return UpdateCorujaAsync(ask: !AgentIntent.IsOrder(text));
         // Acabada a instalação, «instala outra vez» trata-se na mesma conversa, sem outro código.
         if (_talk is { Install: true }) return ContinueAgentAsync(text);
         if (AgentIntent.IsCorujaInstall(text)) return RunCorujaAgentAsync(text);
+        // Ligar ou desligar uma loja muda quem paga: começa outra conversa.
+        if (_talk is { } talk && talk.Shop != _config.GetShopToken()) CloseTalk();
         return _talk is null ? AskAiAsync(text) : ContinueAgentAsync(text);
     }
 
@@ -63,13 +65,10 @@ public partial class MainWindow
 
     private Task RunCorujaAgentAsync(string request, string? voucher = null) =>
         RunAgentAsync(needsPhone: true, (report, ct) =>
-        {
-            CloseTalk();
-            return InstallCorujaWithAgentAsync(_current!, report, request, voucher, ct);
-        });
+            InstallCorujaWithAgentAsync(_current!, report, request, voucher, ct));
 
     /// <summary>Uma versão nova por cima da que lá está: sem código, sem IA e sem perder nada.</summary>
-    private Task UpdateCorujaAsync() => RunAgentAsync(needsPhone: true, async (_, ct) =>
+    private Task UpdateCorujaAsync(bool ask) => RunAgentAsync(needsPhone: true, async (_, ct) =>
     {
         var serial = _current!.Id.TrimEnd('!');
         var exec = new DeviceExec(_adbPath);
@@ -78,7 +77,8 @@ public partial class MainWindow
             (command, ms, token) => exec.ExecuteAsync(serial, command, ms, token),
             (sha, token) => _cloud.CheckAppUpdateAsync("coruja", sha, token),
             (update, token) => artifacts.ResolveAsync(CorujaUpdate.Artifact(update), token),
-            AssistantScreen.AgentStep, ct);
+            AssistantScreen.AgentStep,
+            ask ? token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.update.ask"), token)) : null, ct);
         OficinaDiag.Log.AppLog.Write($"coruja: atualização {result.Outcome}");
         AssistantScreen.AgentSaid(result.Outcome switch
         {
@@ -90,6 +90,7 @@ public partial class MainWindow
             CorujaUpdateOutcome.ServerFailed => L10n.T("agent.update.server"),
             CorujaUpdateOutcome.DownloadFailed => L10n.T("agent.update.download"),
             CorujaUpdateOutcome.InstallFailed => L10n.T("agent.update.install"),
+            CorujaUpdateOutcome.Declined => L10n.T("agent.update.declined"),
             _ => L10n.T("agent.update.unconfirmed"),
         });
     });
@@ -100,7 +101,8 @@ public partial class MainWindow
     /// </summary>
     private Task AskAiAsync(string text) => RunAgentAsync(needsPhone: false, async (_, ct) =>
     {
-        var shop = _config.GetShopToken();
+        var paidBy = _config.GetShopToken();
+        var shop = paidBy;
         if (shop is null && !ChristmasOffer.Announced)
         {
             AnswerWithoutAi("agent.local.closed", text);
@@ -141,7 +143,7 @@ public partial class MainWindow
         // A conversa da oferta tem metade do espaço das instalações.
         var session = new AgentSession(tools, Think, AgentSecrets(serial)) { MaxChars = 40_000 };
         ShowOnScreen(session);
-        _talk = (_reportDeviceId, session, false);
+        _talk = (_reportDeviceId, session, false, paidBy);
         AssistantScreen.Listening = true;
 
         var measured = DiagnosisForAgent();
@@ -150,13 +152,21 @@ public partial class MainWindow
         var first = "Medições do programa:\n" + measured
             + (ready.Length > 0 ? "\n\nRespostas prontas que o programa já deu:\n" + ready : "")
             + "\n\nA pessoa diz: " + HidePhones(text);
-        var end = await session.RunAsync(first, ct);
-        if (end != AgentEnd.ServerFailed || session.Rounds > 0)
+        await TalkAsync(session, first, text, ct);
+    });
+
+    /// <summary>Uma pergunta à IA. Se ela não chegou a responder, responde o programa com o que sabe.</summary>
+    private async Task TalkAsync(AgentSession session, string message, string text, CancellationToken ct)
+    {
+        var before = session.Rounds;
+        var end = await session.RunAsync(message, ct);
+        if (end != AgentEnd.ServerFailed || session.Rounds > before
+            || AgentErrorKey(session.LastError) == "agent.err.expired")
         {
             AfterTurn(end);
             return;
         }
-        CloseTalk();
+        if (session.Rounds == 0) CloseTalk();
         if (session.LastError == "OFFER_ENDED") EndChristmasOffer();
         AnswerWithoutAi(session.LastError switch
         {
@@ -166,7 +176,7 @@ public partial class MainWindow
             "OFFER_ENDED" or "MODULE_NOT_ENTITLED" or "UNAUTHORIZED" => "agent.local.closed",
             _ => "agent.local.busy",
         }, text);
-    });
+    }
 
     private void AnswerWithoutAi(string reasonKey, string text)
     {
@@ -185,7 +195,8 @@ public partial class MainWindow
             return;
         }
         // Na instalação é o programa que troca os números por marcas, para os poder usar.
-        AfterTurn(await talk.Session.RunAsync(talk.Install ? text : HidePhones(text), ct));
+        if (talk.Install) AfterTurn(await talk.Session.RunAsync(text, ct));
+        else await TalkAsync(talk.Session, HidePhones(text), text, ct);
     });
 
     private void AfterTurn(AgentEnd end)
@@ -300,11 +311,15 @@ public partial class MainWindow
         }
         finally
         {
-            // Só volta quando se leu que a Coruja não ficou administradora.
-            if (!completed) await AbortInstallQuietlyAsync(claim);
+            if (!completed)
+            {
+                // Outra tentativa precisa de licença nova: não pode continuar nesta conversa.
+                if (_talk is { Install: true }) CloseTalk();
+                // Só volta quando se leu que a Coruja não ficou administradora.
+                await AbortInstallQuietlyAsync(claim);
+            }
         }
-        if (_talk is null) return;
-        if (!completed) { _talk = null; return; }
+        if (!completed || _talk is null) return;
         AssistantScreen.Listening = true;
         AssistantScreen.AgentSaid(L10n.T("agent.talk.open"));
     }
@@ -380,7 +395,7 @@ public partial class MainWindow
             claim.ShopToken, claim.Voucher, claim.License.InstallId);
         var session = new AgentSession(tools, (messages, senha, token) => _cloud.AgentTurnAsync(job, messages, senha, token),
             AgentSecrets(serial));
-        _talk = (serial, session, true);
+        _talk = (serial, session, true, claim.ShopToken);
         ShowOnScreen(session);
         var started = System.Diagnostics.Stopwatch.StartNew();
         OficinaDiag.Log.AppLog.Write("agente: instalação começou");
@@ -493,7 +508,7 @@ public partial class MainWindow
     /// <summary>As medições do último diagnóstico, sem a identidade do aparelho nem de quem o usa.</summary>
     private string DiagnosisForAgent() => _report is null ? "" : string.Join('\n', _report.Results
         .Where(r => !r.Key.StartsWith("identity.", StringComparison.OrdinalIgnoreCase)
-            && r.Key is not ("security.accounts" or "device.wifi" or "device.bluetooth" or "device.sim")
+            && r.Key is not ("security.accounts" or "battery.serial" or "device.name" or "device.wifi" or "device.bluetooth" or "device.sim")
             && r.Value.Status != "unavailable")
         .Select(r => $"{r.Key}: {r.Value.Status}; {r.Value.Value}"));
 
@@ -537,7 +552,7 @@ public partial class MainWindow
     {
         string? Read(string key) => _report?.Results.TryGetValue(key, out var item) == true ? item.Value : null;
         return [serial, _report?.Device.Serial, Read("identity.imei"), Read("identity.iccid"),
-            Read("device.wifi"), Read("device.bluetooth")];
+            Read("battery.serial"), Read("device.name"), Read("device.wifi"), Read("device.bluetooth")];
     }
 
     private static string AgentErrorKey(string? code) => code switch

@@ -8,7 +8,7 @@ namespace OficinaDiag.Install;
 
 public enum CorujaUpdateOutcome
 {
-    Updated, UpToDate, NotInstalled, Unreadable, NoNetwork, ServerFailed, DownloadFailed, InstallFailed, NotConfirmed,
+    Updated, UpToDate, NotInstalled, Unreadable, NoNetwork, ServerFailed, DownloadFailed, InstallFailed, NotConfirmed, Declined,
 }
 
 /// <summary>A versão é a que se leu no telemóvel no fim.</summary>
@@ -28,11 +28,13 @@ public static class CorujaUpdate
     public static RecipeArtifactEntry Artifact(AppUpdate update) => new("coruja-apk", update.Url,
         update.VersionCode.ToString(System.Globalization.CultureInfo.InvariantCulture), update.Sha256, SignerSha256);
 
+    /// <param name="confirm">Pergunta antes de instalar. Null quando a pessoa já mandou atualizar.</param>
     public static async Task<CorujaUpdateResult> RunAsync(
         Func<DeviceCommand, int, CancellationToken, Task<DeviceExecResult>> execute,
         Func<string, CancellationToken, Task<AppUpdateCheck>> check,
         Func<AppUpdate, CancellationToken, Task<string>> download,
         Action<string> step,
+        Func<CancellationToken, Task<bool>>? confirm,
         CancellationToken ct)
     {
         step("agent.step.update.check");
@@ -50,6 +52,8 @@ public static class CorujaUpdate
             return new(found.ErrorCode == "network" ? CorujaUpdateOutcome.NoNetwork : CorujaUpdateOutcome.ServerFailed);
         if (found.Update is not { } update)
             return new(CorujaUpdateOutcome.UpToDate, CorujaCompletionBuilder.ParseVersionName(before.Output) ?? "");
+
+        if (confirm is not null && !await confirm(ct)) return new(CorujaUpdateOutcome.Declined);
 
         step("agent.step.update.download");
         string path;

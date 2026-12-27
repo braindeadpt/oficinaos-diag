@@ -1809,6 +1809,8 @@
   "agent.step.update.check": "A ver se há uma versão mais nova da Coruja",
   "agent.step.update.download": "A descarregar a versão nova",
   "agent.step.update.install": "A instalar por cima, sem apagar nada",
+  "agent.update.ask": "Há uma versão nova da Coruja. Queres que a instale agora? Os contactos e as definições ficam como estão.",
+  "agent.update.declined": "Está bem, não mexi em nada. Quando quiseres, escreve atualiza a Coruja.",
   "agent.update.done": "A Coruja ficou na versão {0}. Os contactos e as definições continuam iguais.",
   "agent.update.none": "Não há uma versão mais nova para esta Coruja. Continua na {0}.",
   "agent.update.missing": "A Coruja ainda não está neste telemóvel. Escreve instala a Coruja e eu trato disso.",

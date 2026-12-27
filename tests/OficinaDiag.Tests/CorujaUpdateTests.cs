@@ -45,10 +45,10 @@ public sealed class CorujaUpdateTests
     }
 
     private static Task<CorujaUpdateResult> Run(Phone phone, AppUpdateCheck? check = null,
-        Func<AppUpdate, CancellationToken, Task<string>>? download = null) =>
+        Func<AppUpdate, CancellationToken, Task<string>>? download = null, Func<CancellationToken, Task<bool>>? confirm = null) =>
         CorujaUpdate.RunAsync(phone.Execute,
             (sha, _) => Task.FromResult(sha == Installed ? check ?? new(true, Next) : new(true, null)),
-            download ?? ((_, _) => Task.FromResult(Path.Combine(Path.GetTempPath(), "coruja.apk"))), _ => { }, default);
+            download ?? ((_, _) => Task.FromResult(Path.Combine(Path.GetTempPath(), "coruja.apk"))), _ => { }, confirm, default);
 
     [Fact]
     public async Task VersaoNova_InstalaPorCima_ESoContaDepoisDeLida()
@@ -58,6 +58,17 @@ public sealed class CorujaUpdateTests
         Assert.Equal(new CorujaUpdateResult(CorujaUpdateOutcome.Updated, "3.12.0"), result);
         Assert.Contains(phone.Commands, c => c.StartsWith("install -r ", StringComparison.Ordinal));
         Assert.DoesNotContain(phone.Commands, c => c.Contains("uninstall"));
+    }
+
+    [Fact]
+    public async Task NumaPergunta_SoInstalaComOSim_ESoPerguntaSeHouverVersaoNova()
+    {
+        var phone = new Phone();
+        Assert.Equal(CorujaUpdateOutcome.Declined, (await Run(phone, confirm: _ => Task.FromResult(false))).Outcome);
+        Assert.DoesNotContain(phone.Commands, c => c.StartsWith("install", StringComparison.Ordinal));
+        Assert.Equal(CorujaUpdateOutcome.Updated, (await Run(phone, confirm: _ => Task.FromResult(true))).Outcome);
+        Assert.Equal(CorujaUpdateOutcome.UpToDate, (await Run(new(), new(true, null),
+            confirm: _ => throw new InvalidOperationException("não há nada para perguntar"))).Outcome);
     }
 
     [Fact]
