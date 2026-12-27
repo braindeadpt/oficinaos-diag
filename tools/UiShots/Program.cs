@@ -4872,6 +4872,21 @@ internal static partial class Program
                     estado.FindName(nome) is Button { Visibility: Visibility.Visible });
 
             var conversa = (Panel)assistente.FindName("Conversation");
+            bool AvisoDaCoruja(string chave, bool botao) =>
+                Descendentes<TextBlock>(conversa).Any(x => x.Text == L10n.F(chave, "3.4.4"))
+                && Descendentes<Button>(conversa).Any(b => b.Content as string == L10n.T("install.update")) == botao;
+            assistente.SetCoruja(new("3.4.4", true, true));
+            Respirar();
+            Verificar("assistente: com uma Coruja antiga diz a versão e oferece atualizar", AvisoDaCoruja("assistant.coruja.update", true));
+            assistente.SetCoruja(new("3.4.4", true, false));
+            Respirar();
+            Verificar("assistente: com a Coruja em dia não oferece nada", AvisoDaCoruja("assistant.coruja.current", false));
+            assistente.SetCoruja(new("3.4.4", true, null));
+            Respirar();
+            Verificar("assistente: sem resposta do servidor não diz que está em dia", AvisoDaCoruja("assistant.coruja.unknown", false));
+            assistente.SetCoruja(null);
+            Respirar();
+
             var antes = conversa.Children.Count;
             Perguntar(larga, AssistantTopic.Hot);
             Verificar("assistente: uma queixa junta pergunta e resposta", conversa.Children.Count == antes + 2);

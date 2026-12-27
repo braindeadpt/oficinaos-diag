@@ -25,6 +25,7 @@ public partial class AssistantPanel : UserControl
     private DeviceReport? _report;
     private DeviceStatePresentation? _state;
     private string? _reportId;
+    private Install.CorujaFound? _coruja;
     private bool _canApply;
     private bool _canTest;
     private bool _personal;
@@ -43,6 +44,7 @@ public partial class AssistantPanel : UserControl
 
     public event EventHandler? CloseRequested;
     public event EventHandler? AiRequested;
+    public event EventHandler? CorujaUpdateRequested;
     public event EventHandler<DeviceArea>? AreaRequested;
     public event EventHandler<AssistantAction>? ActionRequested;
 
@@ -69,6 +71,14 @@ public partial class AssistantPanel : UserControl
         _canApply = canApply;
         _canTest = canTest;
         _personal = personal;
+        Render();
+    }
+
+    /// <summary>A Coruja que está neste telemóvel, ou null se não houver nada a dizer.</summary>
+    public void SetCoruja(Install.CorujaFound? found)
+    {
+        if (_coruja == found) return;
+        _coruja = found;
         Render();
     }
 
@@ -157,8 +167,33 @@ public partial class AssistantPanel : UserControl
         }
         Conversation.Children.Add(Text(L10n.T("assistant.safe"), 13, "BodyDimBrush", margin: new Thickness(0, 10, 0, 0)));
         if (_report is null) return;
+        if (_coruja is { } coruja) Conversation.Children.Add(CorujaNotice(coruja));
         Conversation.Children.Add(Text(L10n.T("assistant.try"), 13, "FgBrush", FontWeights.SemiBold, new Thickness(0, 16, 0, 6)));
         Conversation.Children.Add(Topics(AssistantGuide.SuggestedTopics(_report)));
+    }
+
+    private StackPanel CorujaNotice(Install.CorujaFound coruja)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+        panel.Children.Add(Text(L10n.F(coruja.HasUpdate switch
+        {
+            true => "assistant.coruja.update",
+            false => "assistant.coruja.current",
+            null => "assistant.coruja.unknown",
+        }, coruja.Version), 14, "FgBrush", FontWeights.SemiBold));
+        if (coruja.HasUpdate != true) return panel;
+        var button = new Button
+        {
+            Content = L10n.T("install.update"),
+            Tag = "ativo",
+            Margin = new Thickness(0, 8, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            IsEnabled = !_agentActive,
+        };
+        button.SetResourceReference(StyleProperty, "TermStageButton");
+        button.Click += (_, _) => CorujaUpdateRequested?.Invoke(this, EventArgs.Empty);
+        panel.Children.Add(button);
+        return panel;
     }
 
     private WrapPanel Topics(IEnumerable<AssistantTopic> topics)

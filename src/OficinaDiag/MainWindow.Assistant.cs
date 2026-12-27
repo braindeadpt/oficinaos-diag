@@ -101,6 +101,7 @@ public partial class MainWindow
         AssistantScreen.SetContext(_report, _report is null ? null : _statePresentation, canApply,
             MatchesReport && _current?.State == "ready",
             _profile == UserProfile.Particular);
+        AssistantScreen.SetCoruja(_reportDeviceId is { } id ? _corujaFound.GetValueOrDefault(DeviceIds.Canonical(id) ?? id) : null);
         LayoutAssistant();
     }
 
