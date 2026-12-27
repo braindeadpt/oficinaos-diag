@@ -1565,7 +1565,13 @@ internal static partial class Program
         Capturar(() => Tecnico(true, RelatorioCompleto()), Path.Combine(destino, $"bancada-conversa-{tema}.png"), 1280, 800, fundoDoTema: false, ajustar: w =>
         {
             Abrir(w, true);
-            _ = MostrarAgente((MainWindow)w);
+            var painel = (AssistantPanel)w.FindName("AssistantScreen");
+            painel.BeginAgent();
+            painel.PersonSaid(L10n.T("workbench.ask.restarts"));
+            painel.AgentStep("agent.tool.ver_estado");
+            painel.AgentSaid("Encontrei duas falhas de aplicações e o processador chegou aos 62 °C. Suspeito que o calor o faça reiniciar. Posso fechar aplicações, limpar ficheiros temporários e voltar a medir.");
+            _ = painel.ConfirmAsync(L10n.T("agent.confirm.changes"), default);
+            Respirar();
         });
         Capturar(() => Tecnico(false), Path.Combine(destino, $"bancada-sem-telemovel-{tema}.png"), 960, 640, ajustar: w => Abrir(w, false));
     }
