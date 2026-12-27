@@ -33,7 +33,7 @@ public partial class MainWindow : Window
         // em vez de deixar o botão morto — mesmo padrão do log.adbmissing.
         if (ScrcpyMirror.FindExe(baseDir) is null)
         {
-            Log(L10n.T("log.mirror.missing"));
+            NotifyUser(L10n.T("log.mirror.missing"));
             return;
         }
 
@@ -43,10 +43,10 @@ public partial class MainWindow : Window
 
         Process? scrcpy;
         try { scrcpy = Process.Start(psi); }
-        catch (Exception ex) { Log(L10n.F("log.mirror.fail", ex.Message)); return; }
+        catch (Exception ex) { NotifyUser(L10n.F("log.mirror.fail", ex.Message)); return; }
         if (scrcpy is null)
         {
-            Log(L10n.F("log.mirror.fail", "Process.Start devolveu null"));
+            NotifyUser(L10n.F("log.mirror.fail", "Process.Start devolveu null"));
             return;
         }
 
@@ -79,10 +79,9 @@ public partial class MainWindow : Window
             {
                 _mirrorRunning = false;
                 SyncMirrorButton();
-                Log(codigo == 0
-                    ? L10n.T("log.mirror.closed")
-                    : L10n.F("log.mirror.exiterr", codigo,
-                        ultima.Length > 0 ? $": {ultima}" : ""));
+                if (codigo == 0) Log(L10n.T("log.mirror.closed"));
+                else NotifyUser(L10n.F("log.mirror.exiterr", codigo,
+                    ultima.Length > 0 ? $": {ultima}" : ""));
             }).Task.ConfigureAwait(false);
         }
         catch

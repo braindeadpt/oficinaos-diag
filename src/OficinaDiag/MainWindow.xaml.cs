@@ -391,12 +391,6 @@ public partial class MainWindow : Window
         Console.ScrollToEnd();
         if (StateScreen.LogIsOpen) StateScreen.SetLogText(Console.Text);
         OficinaDiag.Log.AppLog.Write(line);
-        // Com a consola fechada, a resposta da ferramenta vê-se na barra de avisos.
-        if (WorkbenchScreen.IsVisible && !TechnicalData.IsExpanded)
-        {
-            _notice = line;
-            UpdateSessionBar();
-        }
     }
 
     /// <summary>

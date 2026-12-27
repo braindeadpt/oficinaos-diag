@@ -784,6 +784,7 @@
   "tools.log.desc": "Nous aide à comprendre une erreur. Le numéro de série et l'IMEI sont masqués.",
   "tools.why.phone": "Branchez un téléphone en USB",
   "tools.why.ready": "Déverrouillez le téléphone et acceptez la connexion",
+  "tools.why.system": "Le système du téléphone n'a pas démarré",
   "tools.why.android": "Android uniquement",
   "tools.why.report": "Lisez d'abord un téléphone",
   "tools.why.busy": "Attendez la fin de l'opération en cours",

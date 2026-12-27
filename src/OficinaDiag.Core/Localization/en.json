@@ -784,6 +784,7 @@
   "tools.log.desc": "Helps us understand an error. The serial number and IMEI are hidden.",
   "tools.why.phone": "Connect a phone by USB",
   "tools.why.ready": "Unlock the phone and accept the connection",
+  "tools.why.system": "The phone system has not started",
   "tools.why.android": "Android only",
   "tools.why.report": "Read a phone first",
   "tools.why.busy": "Wait for the current task to finish",

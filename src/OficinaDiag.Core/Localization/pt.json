@@ -784,6 +784,7 @@
   "tools.log.desc": "Ajuda-nos a perceber um erro. O número de série e o IMEI vão escondidos.",
   "tools.why.phone": "Liga um telemóvel por USB",
   "tools.why.ready": "Desbloqueia o telemóvel e aceita a ligação",
+  "tools.why.system": "O sistema do telemóvel não arrancou",
   "tools.why.android": "Só para Android",
   "tools.why.report": "Lê primeiro um telemóvel",
   "tools.why.busy": "Espera que acabe o que está em curso",

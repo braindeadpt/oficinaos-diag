@@ -36,7 +36,7 @@ public partial class MainWindow : Window
             // Relatório sem aparelho associado (_reportDeviceId null) passa:
             // quem decide se os dados manuais são deste scan é a confirmação
             // do Scan_Click — não se bloqueia trabalho já começado.
-            Log(L10n.T("log.device.mismatch"));
+            NotifyUser(L10n.T("log.device.mismatch"));
             return;
         }
         var dlg = new ServiceDialog(_report) { Owner = this };
@@ -55,7 +55,7 @@ public partial class MainWindow : Window
             if (OpenMaintenance() && _report is not null)
             {
                 if (ServiceTemplates.ApplyMaintenance(_report))
-                    Log(L10n.T("log.svc.superseded"));
+                    NotifyUser(L10n.T("log.svc.superseded"));
                 // ApplyGrade sincroniza o histórico e a lista de resultados —
                 // os tpl.* removidos e o Maintenance novo têm de lá chegar.
                 ApplyGrade();
@@ -64,6 +64,6 @@ public partial class MainWindow : Window
         }
         ApplyGrade();
         SyncReportButtons();
-        Log(L10n.T("log.svc.saved"));
+        NotifyUser(L10n.T("log.svc.saved"));
     }
 }

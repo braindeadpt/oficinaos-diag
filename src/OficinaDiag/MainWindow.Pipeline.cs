@@ -27,7 +27,8 @@ public partial class MainWindow : Window
     private void SyncToolReasons()
     {
         var phone = _busy ? "tools.why.busy" : _current is null ? "tools.why.phone"
-            : _current.State != "ready" ? "tools.why.ready" : null;
+            : _current.State == "unauthorized" ? "tools.why.ready"
+            : _current.State != "ready" ? "tools.why.system" : null;
         foreach (var row in new[] { BenchRow, PerfRow, TestRow, AppsRow })
             row.Reason = L10n.T(phone ?? "tools.why.busy");
         MaintenanceRow.Reason = L10n.T(phone ?? "tools.why.android");

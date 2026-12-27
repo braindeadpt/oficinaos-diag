@@ -784,6 +784,7 @@
   "tools.log.desc": "Nos ayuda a entender un error. El número de serie y el IMEI van ocultos.",
   "tools.why.phone": "Conecta un móvil por USB",
   "tools.why.ready": "Desbloquea el móvil y acepta la conexión",
+  "tools.why.system": "El sistema del móvil no ha arrancado",
   "tools.why.android": "Solo para Android",
   "tools.why.report": "Lee primero un móvil",
   "tools.why.busy": "Espera a que acabe lo que está en curso",

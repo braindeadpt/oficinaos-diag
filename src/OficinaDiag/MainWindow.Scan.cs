@@ -379,7 +379,7 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
         ApplyGrade();
         SyncReportButtons();
-        Log(L10n.T("log.checklist.saved"));
+        NotifyUser(L10n.T("log.checklist.saved"));
     }
 
     /// <summary>
@@ -402,7 +402,7 @@ public partial class MainWindow : Window
         if (_current is not null && _reportDeviceId is not null
             && !DeviceIds.Same(_reportDeviceId, _current.Id))
         {
-            Log(L10n.T("log.device.mismatch"));
+            NotifyUser(L10n.T("log.device.mismatch"));
             return false;
         }
         return true;
@@ -415,7 +415,7 @@ public partial class MainWindow : Window
         var serial = _report.Device.Serial;
         if (string.IsNullOrWhiteSpace(serial))
         {
-            Log(L10n.T("log.cmp.noserial"));
+            NotifyUser(L10n.T("log.cmp.noserial"));
             return;
         }
         // O scan atual também está no histórico — exclui-o por timestamp.

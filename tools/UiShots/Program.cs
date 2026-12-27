@@ -2082,10 +2082,10 @@ internal static partial class Program
                 && Descendentes<TextBlock>(potencia).Any(x => x.IsVisible && x.Text == L10n.T("tools.why.phone"))
                 && !Descendentes<Button>(potencia).Any(b => b.IsVisible));
             Verificar("bancada: a consola abre fechada", janela.FindName("TechnicalData") is Expander { IsExpanded: false });
-            typeof(MainWindow).GetMethod("Log", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(janela, ["resposta da ferramenta"]);
+            Clicar((Button)janela.FindName("PerfButton"));
             Respirar();
             Verificar("bancada: com a consola fechada, a resposta da ferramenta vê-se na barra de avisos",
-                janela.FindName("SessionText") is TextBlock { IsVisible: true, Text: "resposta da ferramenta" });
+                janela.FindName("SessionText") is TextBlock { IsVisible: true } resposta && resposta.Text == L10n.T("log.nodev.usb"));
             Verificar("bancada: secção de comparação fica visível na bancada",
                 comparar.Visibility == Visibility.Visible);
             Verificar("bancada: botão de relatório IA geral existe e fica ativo com relatório",

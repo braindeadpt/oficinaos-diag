@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     {
         if (_current is null || _current.Kind != DeviceKind.Android || _current.State != "ready")
         {
-            Log(L10n.T("log.maint.nodev"));
+            NotifyUser(L10n.T("log.maint.nodev"));
             return false;
         }
         // Limpeza sem scan é válida — o relatório mínimo é o mesmo do checklist.
@@ -46,7 +46,7 @@ public partial class MainWindow : Window
         {
             // O relatório aberto é de OUTRO aparelho — gravar a limpeza dele
             // aqui misturava medições de dois telemóveis no mesmo documento.
-            Log(L10n.T("log.test.mismatch"));
+            NotifyUser(L10n.T("log.test.mismatch"));
             return false;
         }
 
@@ -94,7 +94,7 @@ public partial class MainWindow : Window
             // as mesmas medições que o caminho antigo gravava.
             _report.Maintenance = MaintenanceRecipeReport.Build(
                 recipe, journal, result.RunId, result.Steps, _report.Maintenance);
-            Log(L10n.T("maint.saved"));
+            NotifyUser(L10n.T("maint.saved"));
             return true;
         }
         finally

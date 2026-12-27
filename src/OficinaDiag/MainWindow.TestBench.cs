@@ -89,7 +89,7 @@ public partial class MainWindow : Window
                     // contaminar o diagnóstico do cliente seguinte.
                     if (!ReferenceEquals(server, _testServer) || _report is null || !DeviceIds.Same(_reportDeviceId, testedId))
                     {
-                        Log(L10n.T("log.test.wrongdev"));
+                        NotifyUser(L10n.T("log.test.wrongdev"));
                         return;
                     }
                     TestResultMapper.Apply(_report, data);
@@ -113,7 +113,7 @@ public partial class MainWindow : Window
             // no telemóvel. Avisa em vez de deixar o utilizador a ler um
             // código condenado a falhar.
             if (server.IsLoopbackOnly)
-                Log(L10n.T("log.test.nolan"));
+                NotifyUser(L10n.T("log.test.nolan"));
             // SafeUrl: o log pode ir para a cloud — o token da sessão é a
             // autorização ativa da página e não pode ficar gravado em claro.
             Log(L10n.F("log.test.url", server.SafeUrl));
@@ -173,12 +173,12 @@ public partial class MainWindow : Window
         if (_busy) return;
         if (_current is null || _current.State != "ready")
         {
-            Log(L10n.T("log.nodev.usb"));
+            NotifyUser(L10n.T("log.nodev.usb"));
             return;
         }
         if (HasInteractive)
         {
-            Log(L10n.T("log.interactive.busy"));
+            NotifyUser(L10n.T("log.interactive.busy"));
             return;
         }
         var d = _current;
@@ -187,7 +187,7 @@ public partial class MainWindow : Window
         // percorrer as três fases para o resultado ser descartado ao gravar.
         if (_report is not null && !DeviceIds.Same(_reportDeviceId, d.Id))
         {
-            Log(L10n.T("log.test.mismatch"));
+            NotifyUser(L10n.T("log.test.mismatch"));
             return;
         }
         Func<Task<LiveTelemetry?>> probe;
@@ -241,7 +241,7 @@ public partial class MainWindow : Window
             {
                 // O bench correu no aparelho d mas o relatório aberto descreve
                 // outro — gravar aqui contaminava o diagnóstico desse cliente.
-                Log(L10n.T("log.test.wrongdev"));
+                NotifyUser(L10n.T("log.test.wrongdev"));
                 return;
             }
             if (_report is null)
@@ -257,7 +257,7 @@ public partial class MainWindow : Window
             res.ApplyTo(_report);
             ApplyGrade();
             SyncReportButtons();
-            Log(L10n.F("log.bench.saved", res.ChargeValue, res.SampleCount));
+            NotifyUser(L10n.F("log.bench.saved", res.ChargeValue, res.SampleCount));
         };
         OpenInteractive(bench);
     }
