@@ -18,10 +18,12 @@
         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
             <DockPanel>
                 <StackPanel x:Name="AreasFooter" DockPanel.Dock="Bottom" Margin="10,8,10,10">
-                    <Button x:Name="WatchButton" Style="{DynamicResource TermButton}" Padding="8,7"
-                            Margin="0,0,0,6" Click="Watch_Click"/>
-                    <Button x:Name="RescanButton" Style="{DynamicResource TermButton}" Padding="8,7"
-                            Margin="0" Click="Rescan_Click"/>
+                    <UniformGrid x:Name="FooterPair" Columns="1">
+                        <Button x:Name="WatchButton" Style="{DynamicResource TermButton}" Padding="8,7"
+                                Margin="0,0,0,3" Click="Watch_Click"/>
+                        <Button x:Name="RescanButton" Style="{DynamicResource TermButton}" Padding="8,7"
+                                Margin="0,3,0,0" Click="Rescan_Click"/>
+                    </UniformGrid>
                     <Button x:Name="WorkbenchButton" Style="{DynamicResource TermButton}" Padding="8,7"
                             Margin="0,6,0,0" Visibility="Collapsed" Click="Workbench_Click"/>
                 </StackPanel>

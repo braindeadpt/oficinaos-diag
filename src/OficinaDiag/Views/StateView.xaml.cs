@@ -162,6 +162,21 @@ public partial class StateView : UserControl
         WatchPanel.Visibility = _watchOpen ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>
+    /// Em ecrãs baixos a lista das áreas já enche a altura: os dois botões partilham a linha,
+    /// com nomes curtos. O nome inteiro fica na dica e para quem usa leitor de ecrã.
+    /// </summary>
+    private void LayoutFooter(bool paired)
+    {
+        FooterPair.Columns = paired ? 2 : 1;
+        WatchButton.Margin = paired ? new Thickness(0, 0, 3, 0) : new Thickness(0, 0, 0, 3);
+        RescanButton.Margin = paired ? new Thickness(3, 0, 0, 0) : new Thickness(0, 3, 0, 0);
+        WatchButton.Content = L10n.T(paired ? "watch.title.short" : "watch.title");
+        RescanButton.Content = L10n.T(paired ? "state.action.rescan.short" : "state.action.rescan");
+        WatchButton.ToolTip = paired ? L10n.T("watch.title") : null;
+        RescanButton.ToolTip = paired ? L10n.T("state.action.rescan") : null;
+    }
+
     private void ApplyResponsiveLayout()
     {
         if (ActualWidth <= 0) return;
@@ -197,6 +212,7 @@ public partial class StateView : UserControl
         // A Bancada já tem separador próprio; o atalho só fica quando não tira altura à lista.
         WorkbenchButton.Visibility = _technician && tall ? Visibility.Visible : Visibility.Collapsed;
         RescanButton.Padding = WatchButton.Padding = new Thickness(8, low ? 4 : 7, 8, low ? 4 : 7);
+        LayoutFooter(low && AreasColumn.Width.Value >= 236);
         Areas.Margin = low ? new Thickness(8, 5, 8, 2) : new Thickness(8, 10, 8, 4);
         AreasFooter.Margin = low ? new Thickness(10, 5, 10, 6) : new Thickness(10, 8, 10, 10);
         SummaryTop.ColumnDefinitions.Clear();
@@ -287,8 +303,7 @@ public partial class StateView : UserControl
         MeasuresTitle.Text = L10n.T("status.group.measurements");
         RepairButton.Content = L10n.T("state.action.repair");
         SaveButton.Content = L10n.T("state.action.save");
-        RescanButton.Content = L10n.T("state.action.rescan");
-        WatchButton.Content = L10n.T("watch.title");
+        LayoutFooter(FooterPair.Columns == 2);
         AutomationProperties.SetName(WatchButton, L10n.T("watch.title"));
         WorkbenchButton.Content = L10n.T("state.action.workbench");
         AutomationProperties.SetName(RepairButton, L10n.T("state.action.repair"));

@@ -37,7 +37,8 @@ internal static partial class Program
                     estado.IsHitTestVisible = false;
                     var botao = (Button)estado.FindName("WatchButton");
                     var pagina = (WatchView)estado.FindName("WatchPanel");
-                    Verificar($"{caso}: o botão não diz o que se encontrou", Equals(botao.Content, L10n.T("watch.title")));
+                    Verificar($"{caso}: o botão não diz o que se encontrou", botao.Content is string texto
+                        && (texto == L10n.T("watch.title") || texto == L10n.T("watch.title.short")));
                     Verificar($"{caso}: o botão chama a atenção só quando há algo", Equals(botao.Tag, "ativo") == (apps?.Count > 0));
                     if (abrir)
                     {
