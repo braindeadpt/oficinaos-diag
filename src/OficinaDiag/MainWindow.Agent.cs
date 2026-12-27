@@ -19,8 +19,8 @@ namespace OficinaDiag;
 public partial class MainWindow
 {
     private CancellationTokenSource? _agentStop;
-    // O telemóvel onde se leu a Coruja ativa depois do último diagnóstico.
-    private string? _corujaActiveOn;
+    // Os telemóveis onde se leu a Coruja ativa depois do diagnóstico de cada um.
+    private readonly HashSet<string> _corujaActiveOn = new(StringComparer.OrdinalIgnoreCase);
     private bool _closeAfterAgent;
     // A conversa que ficou aberta, o telemóvel dela, se nasceu de uma instalação e a loja que a paga.
     private (string? DeviceId, AgentSession Session, bool Install, string? Shop)? _talk;
@@ -476,7 +476,7 @@ public partial class MainWindow
             return false;
         }
         // O diagnóstico é de antes da instalação: o ecrã Instalar passa já a oferecer a atualização.
-        _corujaActiveOn = serial;
+        _corujaActiveOn.Add(DeviceIds.Canonical(serial) ?? serial);
         InstallScreen.SetPlan(CurrentInstallPlan());
 
         var home = true;

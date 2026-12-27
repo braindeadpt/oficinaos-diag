@@ -257,7 +257,7 @@ public partial class MainWindow : Window
     private InstallPlan CurrentInstallPlan()
     {
         var plan = InstallPlanner.Build(_report);
-        return _corujaActiveOn is not null && DeviceIds.Same(_corujaActiveOn, _reportDeviceId)
+        return _reportDeviceId is { } id && _corujaActiveOn.Contains(DeviceIds.Canonical(id) ?? id)
             ? plan with { Installed = true } : plan;
     }
 
