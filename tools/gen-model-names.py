@@ -49,20 +49,32 @@ if hashlib.sha256(raw).hexdigest() != SHA256:
 # A procura no Diag ignora maiúsculas, por isso os nomes juntam-se da mesma forma.
 codes: dict[str, str] = {}
 names: dict[str, dict[str, str]] = {}
+named: dict[str, set[str]] = {}  # aparelhos com nome comercial útil
+unnamed: dict[str, set[str]] = {}  # aparelhos cujo nome é o código ou um id interno
 for model, entries in json.loads(raw).items():
     code = " ".join(model.split())
-    if not code:
+    # Com espaço já é um nome («Mi 9T»); a lista trocava-o pelo de outro mercado («Redmi K20»).
+    if not code or " " in code:
         continue
     key = code.lower()
     codes.setdefault(key, code)
     for entry in entries:
         name = " ".join(entry["name"].split())
         # Nome igual ao código ou identificador interno (A11_V_EEA) não ajuda a loja.
-        if name and name.lower() != key and "_" not in name:
+        readable = "_" not in name and all(ord(c) < 0x2E80 for c in name)  # sem ids internos nem CJK
+        if name and name.lower() != key and readable:
             names.setdefault(key, {}).setdefault(name.lower(), name)
+            named.setdefault(key, set()).add(entry["device"].lower())
+        elif name:
+            unnamed.setdefault(key, set()).add(entry["device"].lower())
 
-# Dois nomes para o mesmo código: fica o código à vista, nunca um palpite.
-rows = sorted((codes[k], next(iter(n.values()))) for k, n in names.items() if len(n) == 1)
+# Código partilhado: fica o código à vista, nunca um palpite. Conta também outro
+# aparelho cujo nome é o próprio código («moto g(7)» não é o «moto g(8) plus»).
+rows = sorted(
+    (codes[k], next(iter(n.values())))
+    for k, n in names.items()
+    if len(n) == 1 and unnamed.get(k, set()) <= named[k]
+)
 OUT.write_text(
     "# Gerado por tools/gen-model-names.py; não editar à mão.\n"
     f"# Fonte: androidtrackers/certified-android-devices@{COMMIT}\n#\n"

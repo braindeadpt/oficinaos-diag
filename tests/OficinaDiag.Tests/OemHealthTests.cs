@@ -41,10 +41,13 @@ public sealed class OemHealthTests
     public void ListaDaGoogleCobreModelosForaDaTabela(string code, string expected) =>
         Assert.Equal(expected, ModelNameTable.Lookup(code));
 
-    [Fact]
-    public void CodigoComVariosNomesNaoEAdivinhado() =>
-        // «Gravity» é usado por várias marcas, incluindo um Samsung.
-        Assert.Null(ModelNameTable.Lookup("Gravity"));
+    [Theory]
+    [InlineData("Gravity")]             // várias marcas, incluindo um Samsung
+    [InlineData("moto g power - 2025")] // também usado pelo modelo de 2026
+    [InlineData("moto g(7)")]           // também usado pelo moto g(8) plus
+    [InlineData("Mi 9T")]               // já é um nome: na China chama-se Redmi K20
+    public void CodigoPartilhadoOuJaLegivelNaoETrocado(string code) =>
+        Assert.Null(ModelNameTable.Lookup(code));
 
     [Fact]
     public void CodigoDesconhecidoContinuaNulo()
