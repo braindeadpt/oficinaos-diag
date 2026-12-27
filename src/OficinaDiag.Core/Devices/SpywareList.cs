@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace OficinaDiag.Devices;
 
 /// <summary>Spyware: feita para vigiar às escondidas. Control: localização, controlo parental, antirroubo ou acesso remoto, que pode ser legítima.</summary>
@@ -47,4 +49,40 @@ internal static class SpywareList
             .OrderBy(a => a.Kind).ThenBy(a => a.Package, StringComparer.Ordinal)
             .ToList();
     }
+
+    // Um pacote e, na acessibilidade, o serviço a seguir à barra, que o repete.
+    private static readonly Regex PackageText = new(@"(?<![\w.])([A-Za-z]\w*(?:\.\w+)+)(/[^\s,]+)?", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Os avisos da auditoria seguem para relatórios e para a Cloud. O número de apps
+    /// fica certo, mas o nome de uma app de vigilância não pode ir com eles. Compara com a
+    /// lista toda: a auditoria pode ler apps que a verificação não conseguiu ler.
+    /// </summary>
+    internal static void HideNames(DeviceReport r)
+    {
+        foreach (var (key, check) in r.SnapshotResults())
+        {
+            if (!key.StartsWith("security.audit.", StringComparison.Ordinal) || check.Detail is not { } detail) continue;
+            var hidden = HideNames(detail);
+            if (hidden != detail) r.Set(key, check.Status, check.Value, hidden);
+        }
+    }
+
+    internal static string HideNames(string text) => PackageText.Replace(text,
+        m => Known.Value.ContainsKey(m.Groups[1].Value) ? "app por identificar" : m.Value);
+
+    /// <summary>
+    /// O registo de falhas em bruto também sai do computador. Uma app da lista aparece nele em
+    /// muitas formas (processo, classes, ficheiros), por isso não se tenta apagar só o nome.
+    /// </summary>
+    internal static bool Mentions(string text) =>
+        PackageText.Matches(text).Any(m =>
+        {
+            // A telefonia do Android começa como «com.android.services», que está na lista.
+            if (m.Value.StartsWith("com.android.services.telephony", StringComparison.Ordinal)) return false;
+            // «com.app.Servico.onCreate»: o pacote é o princípio do nome da classe.
+            for (var name = m.Groups[1].Value; name.Contains('.'); name = name[..name.LastIndexOf('.')])
+                if (Known.Value.ContainsKey(name)) return true;
+            return false;
+        });
 }

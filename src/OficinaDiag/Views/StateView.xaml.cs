@@ -29,6 +29,11 @@ public partial class StateView : UserControl
         Statuses.TestRequested += (_, item) => TestRequested?.Invoke(this, item);
         Verdict.AspectActionRequested += (_, _) => ChecklistRequested?.Invoke(this, EventArgs.Empty);
         Areas.Selected += (_, area) => ShowArea(area);
+        WatchPanel.CloseRequested += (_, _) =>
+        {
+            ShowArea(null);
+            WatchButton.Focus();
+        };
         AreaDetail.AssistantRequested += (_, topic) => AssistantRequested?.Invoke(this, topic);
         AreaDetail.TestRequested += (_, area) =>
         {
@@ -42,6 +47,7 @@ public partial class StateView : UserControl
     private string _next = "export";
     private IReadOnlyList<DeviceAreaView> _areas = [];
     private DeviceArea? _selected;
+    private bool _watchOpen;
     private bool _technician;
     private bool _connected;
     private bool _editable;
@@ -69,6 +75,7 @@ public partial class StateView : UserControl
         {
             Statuses.CollapseDetails();
             _selected = null;
+            _watchOpen = false;
             PageScroll.ScrollToTop();
         }
         _reportId = state.ReportId;
@@ -93,6 +100,7 @@ public partial class StateView : UserControl
     public void ShowArea(DeviceArea? area)
     {
         _selected = area is { } wanted && _areas.Any(a => a.Area == wanted) ? area : null;
+        _watchOpen = false;
         RenderSelection();
         PageScroll.ScrollToTop();
         if (_selected is not null) AreaDetail.PlayInside();
@@ -119,6 +127,29 @@ public partial class StateView : UserControl
 
     public DeviceArea? SelectedArea => _selected;
 
+    /// <summary>
+    /// O botão chama a atenção sem dizer o que se encontrou: quem trouxe o telemóvel
+    /// pode estar a olhar para o ecrã.
+    /// </summary>
+    internal void SetWatch(WatchPage page)
+    {
+        WatchPanel.SetPage(page);
+        var review = page.Glyph == "warn";
+        WatchButton.SetResourceReference(StyleProperty, review ? "TermStageButton" : "TermButton");
+        WatchButton.Tag = review ? "ativo" : null;
+        AutomationProperties.SetItemStatus(WatchButton, review ? L10n.T("watch.review") : "");
+    }
+
+    internal void ShowWatch()
+    {
+        ShowArea(null);
+        _watchOpen = true;
+        RenderSelection();
+        WatchPanel.FocusBack();
+    }
+
+    private void Watch_Click(object sender, RoutedEventArgs e) => ShowWatch();
+
     private void RenderSelection()
     {
         Areas.Mark(_selected);
@@ -127,7 +158,23 @@ public partial class StateView : UserControl
         if (area is not null)
             AreaDetail.SetArea(area, _technician, area.NeedsInspection ? _editable : _connected);
         AreaDetail.Visibility = area is null ? Visibility.Collapsed : Visibility.Visible;
-        SummaryPanel.Visibility = area is null ? Visibility.Visible : Visibility.Collapsed;
+        SummaryPanel.Visibility = area is null && !_watchOpen ? Visibility.Visible : Visibility.Collapsed;
+        WatchPanel.Visibility = _watchOpen ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Em ecrãs baixos a lista das áreas já enche a altura: os dois botões partilham a linha,
+    /// com nomes curtos. O nome inteiro fica na dica e para quem usa leitor de ecrã.
+    /// </summary>
+    private void LayoutFooter(bool paired)
+    {
+        FooterPair.Columns = paired ? 2 : 1;
+        WatchButton.Margin = paired ? new Thickness(0, 0, 3, 0) : new Thickness(0, 0, 0, 3);
+        RescanButton.Margin = paired ? new Thickness(3, 0, 0, 0) : new Thickness(0, 3, 0, 0);
+        WatchButton.Content = L10n.T(paired ? "watch.title.short" : "watch.title");
+        RescanButton.Content = L10n.T(paired ? "state.action.rescan.short" : "state.action.rescan");
+        WatchButton.ToolTip = paired ? L10n.T("watch.title") : null;
+        RescanButton.ToolTip = paired ? L10n.T("state.action.rescan") : null;
     }
 
     private void ApplyResponsiveLayout()
@@ -164,7 +211,8 @@ public partial class StateView : UserControl
         MapPanel.Width = below ? Math.Max(PhoneViewport.Width, 164) : double.NaN;
         // A Bancada já tem separador próprio; o atalho só fica quando não tira altura à lista.
         WorkbenchButton.Visibility = _technician && tall ? Visibility.Visible : Visibility.Collapsed;
-        RescanButton.Padding = new Thickness(8, low ? 4 : 7, 8, low ? 4 : 7);
+        RescanButton.Padding = WatchButton.Padding = new Thickness(8, low ? 4 : 7, 8, low ? 4 : 7);
+        LayoutFooter(low && AreasColumn.Width.Value >= 236);
         Areas.Margin = low ? new Thickness(8, 5, 8, 2) : new Thickness(8, 10, 8, 4);
         AreasFooter.Margin = low ? new Thickness(10, 5, 10, 6) : new Thickness(10, 8, 10, 10);
         SummaryTop.ColumnDefinitions.Clear();
@@ -255,7 +303,8 @@ public partial class StateView : UserControl
         MeasuresTitle.Text = L10n.T("status.group.measurements");
         RepairButton.Content = L10n.T("state.action.repair");
         SaveButton.Content = L10n.T("state.action.save");
-        RescanButton.Content = L10n.T("state.action.rescan");
+        LayoutFooter(FooterPair.Columns == 2);
+        AutomationProperties.SetName(WatchButton, L10n.T("watch.title"));
         WorkbenchButton.Content = L10n.T("state.action.workbench");
         AutomationProperties.SetName(RepairButton, L10n.T("state.action.repair"));
         AutomationProperties.SetName(SaveButton, L10n.T("state.action.save"));

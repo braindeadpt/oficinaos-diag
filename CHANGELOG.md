@@ -5,6 +5,9 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- «Verificar espionagem», no diagnóstico de um Android: o programa procura apps espiãs conhecidas, sem
+  internet, e diz o que fazer a seguir e quem pode ajudar. O resultado fica só neste ecrã, nunca vai em
+  relatórios nem para a Cloud. As apps de localização e controlo parental aparecem à parte.
 - Mais de 14 mil modelos Android aparecem com o nome comercial em vez do código, mesmo quando o
   telemóvel não o diz. Se o mesmo código tiver vários nomes, o programa mostra o código.
 - iPhone com iOS 27: a temperatura da bateria, a referência, a região e a cor do aparelho voltam a

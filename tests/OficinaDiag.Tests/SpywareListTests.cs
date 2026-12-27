@@ -118,16 +118,81 @@ public class SpywareListTests
         });
     }
 
-    private static async Task<DeviceReport> ScanAsync(bool securityAudit, string packages)
+    [Fact]
+    public async Task AAuditoriaContaAAppMasNaoDizONome()
+    {
+        var report = await ScanAsync(true, Pm(SpyPackage, "com.outra.app"),
+            userPackages: $"package:{SpyPackage}  installer=null\npackage:com.outra.app  installer=null\n",
+            accessibility: $"{SpyPackage}/{SpyPackage}.Servico:com.outra.app/.Leitor");
+
+        var sideload = report.Results["security.audit.sideload"];
+        Assert.StartsWith("2 app(s)", sideload.Value);
+        Assert.Contains("com.outra.app", sideload.Detail);
+        Assert.Contains("app por identificar", report.Results["security.audit.accessibility"].Detail);
+        Assert.DoesNotContain(SpyPackage, ReportBuilder.ToJson(report), StringComparison.OrdinalIgnoreCase);
+        // A app espiã já está no alerta: aqui só interessa a outra.
+        Assert.Equal(["com.outra.app"], report.ScreenReaders!);
+        Assert.DoesNotContain(nameof(DeviceReport.ScreenReaders), ReportBuilder.ToJson(report));
+    }
+
+    [Fact]
+    public async Task ONomeNaoFicaQuandoAAuditoriaFalhaAMeioNemQuandoAVerificacaoNaoLeu()
+    {
+        var report = await ScanAsync(true, "", userPackages: $"package:{SpyPackage}  installer=null\n",
+            failAt: "dumpsys package");
+
+        Assert.Null(report.WatchApps);
+        Assert.StartsWith("1 app(s)", report.Results["security.audit.sideload"].Value);
+        Assert.False(report.Results.ContainsKey("security.audit.verifier"));
+        Assert.DoesNotContain(SpyPackage, ReportBuilder.ToJson(report), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData($"FATAL EXCEPTION: main\nProcess: {SpyPackage}, PID: 1234", true, false)]
+    [InlineData($"FATAL EXCEPTION: main\nProcess: {SpyPackage}:remoto, PID: 1234", false, false)]
+    [InlineData($"at {SpyPackage}.Servico.onCreate(Servico.java:10)", true, false)]
+    [InlineData($"at {SpyPackage}.Servico.onCreate(Servico.java:10)", false, false)]
+    [InlineData("FATAL EXCEPTION: main\nProcess: com.outra.app, PID: 1234", true, true)]
+    [InlineData("Process: com.android.phone\nat com.android.services.telephony.TelephonyConnectionService.onCreate(T.java:1)", true, true)]
+    public async Task ORegistoDeFalhasNaoLevaAAppParaForaDoComputador(string crashes, bool listRead, bool kept)
+    {
+        var report = await ScanAsync(false, listRead ? Pm(SpyPackage) : "", crashes: crashes);
+
+        Assert.Equal(kept, report.LogsText is not null);
+        Assert.True(report.Results.ContainsKey("logs.crashes"));
+        Assert.DoesNotContain(SpyPackage, ReportBuilder.ToCloudJson(report), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task OsSinaisDaAuditoriaChegamAoEcra()
+    {
+        var report = await ScanAsync(true, Pm("com.outra.app"),
+            userPackages: "package:com.outra.app  installer=null\n",
+            grants: "Packages:\n  Package [com.outra.app] (abc):\n    runtime permissions:\n      android.permission.READ_SMS: granted=true\n");
+
+        Assert.Equal("warn", report.Results["security.audit.permissions"].Status);
+        Assert.Contains(L10n.T("watch.signal.permissions"), Presentation.WatchPresenter.Build(report).Signals);
+    }
+
+    private static async Task<DeviceReport> ScanAsync(bool securityAudit, string packages,
+        string userPackages = "", string accessibility = "", string crashes = "", string grants = "", string? failAt = null)
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-espia-");
         try
         {
             var adb = Path.Combine(dir.FullName, "adb.exe");
             File.WriteAllText(adb, "fake");
-            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) => new ToolProcessResult(
-                string.Join(' ', arguments).EndsWith("pm list packages", StringComparison.Ordinal) ? packages : "",
-                "", 0, false, false, true));
+            var exec = new DeviceExec(adb, null, (_, arguments, _, _, _) =>
+            {
+                var line = string.Join(' ', arguments);
+                if (failAt is not null && line.Contains(failAt, StringComparison.Ordinal)) throw new InvalidOperationException();
+                var output = line.EndsWith("pm list packages", StringComparison.Ordinal) ? packages
+                    : line.Contains("pm list packages -3", StringComparison.Ordinal) && !line.Contains(" -d") ? userPackages
+                    : line.Contains("enabled_accessibility_services", StringComparison.Ordinal) ? accessibility
+                    : line.Contains("logcat", StringComparison.Ordinal) ? crashes
+                    : line.Contains("dumpsys package", StringComparison.Ordinal) ? grants : "";
+                return new ToolProcessResult(output, "", 0, false, false, true);
+            });
             return await new AndroidCollector(exec, securityAudit, bugreportConsent: false)
                 .CollectAsync("SERIALTESTE1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
         }
