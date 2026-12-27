@@ -1870,6 +1870,7 @@
   "agent.license.retry": "Coruja está activa, pero falta registrar la instalación en nuestro servidor. Revisa la conexión a Internet y avísame cuando esté lista.",
   "agent.step.license": "Reservando la instalación",
   "agent.tool.ver_estado": "Leyendo el móvil",
+  "agent.tool.procurar_sistema": "Buscando la última versión del sistema",
   "agent.tool.ver_aplicacao": "Revisando una aplicación",
   "agent.tool.ver_definicao": "Revisando un ajuste",
   "agent.tool.esperar": "Esperando para volver a medir",

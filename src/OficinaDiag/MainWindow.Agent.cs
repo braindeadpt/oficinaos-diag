@@ -249,6 +249,10 @@ public partial class MainWindow
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
             AskPerson = AskPersonAsync,
+            LookForSystem = string.Equals(_report?.Device.Brand, "samsung", StringComparison.OrdinalIgnoreCase)
+                ? (model, region, installed, token) =>
+                    Firmware.SamsungSystem.LookAsync(AppContext.BaseDirectory, model, region, installed, token)
+                : null,
         };
         async Task<AgentTurn> Think(System.Text.Json.Nodes.JsonArray messages, string? job, CancellationToken token)
         {
