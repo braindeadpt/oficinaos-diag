@@ -113,6 +113,12 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// <summary>Procura a última versão oficial do sistema (modelo, país, versão instalada). Null fora de um Samsung.</summary>
     public Func<string, string, string, CancellationToken, Task<SamsungSystemResult>>? LookForSystem { get; init; }
 
+    /// <summary>
+    /// Descarrega o sistema oficial (modelo, país, versão) para o computador e verifica-o.
+    /// Mostra o tamanho e pede o sim. Só no perfil Técnico, e nunca mexe no telemóvel.
+    /// </summary>
+    public Func<string, string, string, CancellationToken, Task<SamsungDownloadOutcome>>? DownloadSystem { get; init; }
+
     public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
 
     /// <summary>Só se anuncia o que esta sessão sabe mesmo fazer.</summary>
@@ -130,6 +136,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
             ];
             if (AskPerson is not null) names.Add("pedir_a_pessoa");
             if (LookForSystem is not null) names.Add("procurar_sistema");
+            if (LookForSystem is not null && DownloadSystem is not null) names.Add("descarregar_sistema");
             if (ConfirmContacts is not null) names.Add("por_contactos");
             if (ConfirmApps is not null) names.AddRange(["tirar_aplicacoes", "repor_aplicacao"]);
             if (ResolveArtifact is not null)
@@ -191,6 +198,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
             case "ver_definicao":
                 return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
             case "procurar_sistema": return await LookForSystemAsync(ct);
+            case "descarregar_sistema": return await DownloadSystemAsync(ct);
             case "esperar":
                 var seconds = Math.Clamp(Number(args, "segundos"), 1, 300);
                 await Wait(TimeSpan.FromSeconds(seconds), ct);
@@ -265,27 +273,55 @@ public sealed class AgentToolbox(AgentExecutor execute)
         }
     }
 
-    private async Task<AgentToolResult> LookForSystemAsync(CancellationToken ct)
+    private async Task<(string Model, string Region, string Installed)?> ReadSystemAsync(CancellationToken ct)
     {
         async Task<string> Prop(string name) =>
             await execute(AdbCommands.GetProp(name), 10000, null, ct) is { ExitOk: true } read ? read.Output?.Trim() ?? "" : "";
         var model = await Prop("ro.product.model");
         var region = await Prop("ro.csc.sales_code");
         var installed = await Prop("ro.build.PDA");
-        if (model.Length == 0 || region.Length == 0 || installed.Length == 0)
-            return new(false, "falhou: não consegui ler o modelo, o país ou a versão do sistema");
+        return model.Length == 0 || region.Length == 0 || installed.Length == 0 ? null : (model, region, installed);
+    }
+
+    private const string SystemUnread = "falhou: não consegui ler o modelo, o país ou a versão do sistema";
+
+    private async Task<AgentToolResult> LookForSystemAsync(CancellationToken ct)
+    {
+        if (await ReadSystemAsync(ct) is not var (model, region, installed)) return new(false, SystemUnread);
+        return Describe(await LookForSystem!(model, region, installed, ct), installed);
+    }
+
+    /// <summary>A versão é sempre a última oficial para este modelo e país, lida agora. A IA não a escolhe.</summary>
+    private async Task<AgentToolResult> DownloadSystemAsync(CancellationToken ct)
+    {
+        if (await ReadSystemAsync(ct) is not var (model, region, installed)) return new(false, SystemUnread);
         var found = await LookForSystem!(model, region, installed, ct);
-        return found.Outcome switch
+        if (found.Outcome is not (SamsungSystemOutcome.Newer or SamsungSystemOutcome.Current))
+            return Describe(found, installed) with { Ok = false };
+        return await DownloadSystem!(model, region, found.Latest, ct) switch
         {
-            SamsungSystemOutcome.Newer => new(true, $"há uma versão oficial mais nova; instalada={installed}; última={found.LatestBuild}"),
-            SamsungSystemOutcome.Current => new(true, $"o telemóvel já tem a última versão oficial; instalada={installed}"),
-            SamsungSystemOutcome.Unknown => new(true, $"a versão instalada não consta da lista oficial deste modelo e país, por isso não sei se há mais nova; instalada={installed}"),
-            SamsungSystemOutcome.NotFound => new(true, "não há sistema oficial listado para este modelo e país"),
-            SamsungSystemOutcome.Unsupported => new(false, "falhou: não sei procurar para este modelo ou país"),
-            SamsungSystemOutcome.Missing => new(false, "falhou: falta uma parte deste programa; a pessoa deve descarregar outra vez o OficinaOS Diag"),
-            _ => new(false, "falhou: a lista oficial não respondeu; pode ser da internet deste computador"),
+            SamsungDownloadOutcome.Ready => new(true, $"o sistema {found.LatestBuild} está neste computador e passou a verificação; o telemóvel não foi alterado"),
+            SamsungDownloadOutcome.Declined => Refuse("a pessoa não quis descarregar o sistema"),
+            SamsungDownloadOutcome.NoSpace => new(false, "falhou: este computador não tem espaço livre que chegue"),
+            SamsungDownloadOutcome.Damaged => new(false, "falhou: um ficheiro chegou estragado e foi apagado; repetir só traz esse"),
+            SamsungDownloadOutcome.Unsupported => new(false, "falhou: não sei descarregar o sistema deste modelo"),
+            SamsungDownloadOutcome.Missing => new(false, ProgramIncomplete),
+            _ => new(false, "falhou: a descarga não chegou ao fim; pode ser da internet deste computador. Repetir continua de onde ficou"),
         };
     }
+
+    private const string ProgramIncomplete = "falhou: falta uma parte deste programa; a pessoa deve descarregar outra vez o OficinaOS Diag";
+
+    private static AgentToolResult Describe(SamsungSystemResult found, string installed) => found.Outcome switch
+    {
+        SamsungSystemOutcome.Newer => new(true, $"há uma versão oficial mais nova; instalada={installed}; última={found.LatestBuild}"),
+        SamsungSystemOutcome.Current => new(true, $"o telemóvel já tem a última versão oficial; instalada={installed}"),
+        SamsungSystemOutcome.Unknown => new(true, $"a versão instalada não consta da lista oficial deste modelo e país, por isso não sei se há mais nova; instalada={installed}"),
+        SamsungSystemOutcome.NotFound => new(true, "não há sistema oficial listado para este modelo e país"),
+        SamsungSystemOutcome.Unsupported => new(false, "falhou: não sei procurar para este modelo ou país"),
+        SamsungSystemOutcome.Missing => new(false, ProgramIncomplete),
+        _ => new(false, "falhou: a lista oficial não respondeu; pode ser da internet deste computador"),
+    };
 
     private CorujaFamilySetup? _family;
     private bool _familyLinked;

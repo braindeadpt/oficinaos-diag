@@ -24,6 +24,9 @@ public partial class AssistantPanel
     private bool _agentWorking;
     private IReadOnlyList<string> _answers = [];
 
+    private string? _progress;
+    private TextBlock? _progressText;
+
     private bool _onPhone;
 
     /// <summary>A pessoa escreveu. A janela decide se instala, atualiza ou conversa.</summary>
@@ -54,6 +57,7 @@ public partial class AssistantPanel
     {
         _agentActive = _agentWorking = false;
         _answers = [];
+        _progress = null;
         _nextMessage?.TrySetCanceled();
         _confirmation?.TrySetCanceled();
         _nextMessage = null;
@@ -79,6 +83,14 @@ public partial class AssistantPanel
         _agentWorking = working;
         Render();
         ScrollToEnd();
+    }
+
+    /// <summary>Quanto falta num passo demorado, ou null no fim. Só muda esta linha: refazer a conversa apagava o texto selecionado.</summary>
+    public void ShowProgress(string? text)
+    {
+        _progress = text;
+        if (text is not null && _progressText is { } line) line.Text = text;
+        else Render();
     }
 
     /// <summary>Espera pelo que a pessoa escrever, ou por um dos botões de <paramref name="answers"/>.</summary>
@@ -168,6 +180,7 @@ public partial class AssistantPanel
     {
         AiOffer.Visibility = _agentActive || _wide ? Visibility.Collapsed : Visibility.Visible;
         QuestionBox.IsEnabled = SendButton.IsEnabled = !_agentActive || _nextMessage is not null;
+        _progressText = null;
         if (!_agentActive) return;
 
         if (_confirmation is not null)
@@ -178,9 +191,10 @@ public partial class AssistantPanel
         var row = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
         if (_agentWorking)
         {
-            var working = Text(L10n.T(_onPhone ? "agent.working" : "agent.thinking"), 14, "BodyDimBrush", margin: new Thickness(0, 0, 14, 0));
+            var working = Text(_progress ?? L10n.T(_onPhone ? "agent.working" : "agent.thinking"), 14, "BodyDimBrush", margin: new Thickness(0, 0, 14, 0));
             working.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(working);
+            if (_progress is not null) _progressText = working;
         }
         else foreach (var answer in _answers)
             // Entre várias respostas nenhuma se destaca: o programa não sugere a escolha.
