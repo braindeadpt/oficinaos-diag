@@ -691,7 +691,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
     private async Task<AgentToolResult> ChangeSettingAsync(JsonObject args, CancellationToken ct)
     {
         var (group, key, value) = (Text(args, "grupo"), Text(args, "chave"), Text(args, "valor"));
-        if (!WritableSettings.Contains(group + "/" + key)) return Refuse("definição fora da lista permitida");
+        // A localização só se liga, e só ao instalar: é por ela que a família sabe onde a pessoa está.
+        var location = group == "secure" && key == "location_mode" && value == "3" && ResolveArtifact is not null;
+        if (!location && !WritableSettings.Contains(group + "/" + key)) return Refuse("definição fora da lista permitida");
         var before = await execute(AdbCommands.SettingsGet(group, key), 8000, null, ct);
         // Sem saber o valor anterior não havia como desfazer: não se muda.
         if (!before.ExitOk) return Failure(before);

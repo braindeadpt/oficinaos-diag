@@ -589,6 +589,18 @@ public sealed class AgentTests
     }
 
     [Fact]
+    public async Task Localizacao_SoSeLigaESoAoInstalar()
+    {
+        (string, JsonNode)[] Mode(string value) => [("grupo", "secure"), ("chave", "location_mode"), ("valor", value)];
+        var phone = new Phone { Reply = _ => Out("0\n") };
+        var install = Install(phone);
+        Assert.True((await Run(install, "mudar_definicao", Mode("3"))).Ok);
+        Assert.Single(install.Changes);
+        Assert.False((await Run(install, "mudar_definicao", Mode("0"))).Ok);
+        Assert.False((await Run(new AgentToolbox(phone.Execute), "mudar_definicao", Mode("3"))).Ok);
+    }
+
+    [Fact]
     public async Task EspacoLivre_ChegaLegivelENaoTapadoComoTelefone()
     {
         var phone = new Phone { Reply = _ => Out("Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-4 25605120 9218720 16386400 39% /data") };
