@@ -226,6 +226,9 @@ public sealed class IosCollector
                     if (int.TryParse(cycles, out var c))
                         r.Set("battery.cycles", c > 800 ? "warn" : "info", c.ToString());
 
+                    // O iOS recente recusa o MobileGestalt; o lockdownd dá os mesmos dados.
+                    ApplySpecs(r, key => GetValue(client, null, key));
+
                     r.Set("scan", "pass", "completo", "Recolha via libimobiledevice");
                 }
 
@@ -383,8 +386,8 @@ public sealed class IosCollector
             double? volts = Field(io, "Voltage") is { } v
                 && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mv)
                 ? mv / 1000.0 : null;
-            double? tempC = IosDecisions.CelsiusFrom(
-                Field(io, "Temperature", "AverageBattSkinTemp"));
+            double? tempC = IosDecisions.CelsiusFrom(await Task.Run(() => TemperatureRaw(io,
+                () => RunTool(udid, IosCommands.DiagnosticsIoregEntry("AppleSmartBatteryPack"), 8000))));
             int? pct = Field(io, "BatteryCurrentCapacity", "CurrentCapacity") is { } p
                 && int.TryParse(p, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lv)
                 ? lv : null;
@@ -485,6 +488,20 @@ public sealed class IosCollector
 
     private static bool Truthy(string? v) => v is "true" or "1";
 
+    /// <summary>
+    /// Temperatura crua: "Temperature" (centésimos de °C) ou "AverageBattSkinTemp"
+    /// (já em °C) no AppleSmartBattery. No iOS 27 saiu daí e só existe em
+    /// AppleSmartBatteryPack → BatteryData; essa entrada só se lê quando falta.
+    /// </summary>
+    internal static string? TemperatureRaw(IReadOnlyDictionary<string, string> io, Func<string?> readPack)
+    {
+        var raw = Field(io, "Temperature", "AverageBattSkinTemp");
+        if (IosDecisions.CelsiusFrom(raw) is not null) return raw;
+        return readPack() is { } xml
+            ? Field(ParsePlistDict(xml), "Temperature", "BatteryData.Temperature")
+            : null;
+    }
+
     private void CollectBatteryHealth(DeviceReport r, string udid, CancellationToken ct)
     {
         var xml = RunTool(udid, IosCommands.DiagnosticsIoregEntry("AppleSmartBattery"), 15000, ct);
@@ -507,11 +524,9 @@ public sealed class IosCollector
             && IosDecisions.Capacity(max, des) is { } cap)
             r.Set("battery.capacity", cap.Status, cap.Value, cap.Note);
 
-        // Temperatura: "Temperature" (gerações antigas, centésimos de °C) ou
-        // "AverageBattSkinTemp" (iOS recente, já em °C). O 0 de
-        // DeadBatteryBootData já não entra — 0 significa ausência de leitura.
-        if (IosDecisions.TemperatureFrom(
-                Field(io, "Temperature", "AverageBattSkinTemp")) is { } temp)
+        // O 0 de DeadBatteryBootData não entra — 0 significa ausência de leitura.
+        if (IosDecisions.TemperatureFrom(TemperatureRaw(io,
+                () => RunTool(udid, IosCommands.DiagnosticsIoregEntry("AppleSmartBatteryPack"), 15000, ct))) is { } temp)
             r.Set("battery.temp", temp.Status, temp.Value, temp.Note);
 
         if (Field(io, "Voltage") is { } volt
@@ -556,30 +571,35 @@ public sealed class IosCollector
         var mg = ParsePlistDict(xml);
         if (mg.Count == 0) return;
 
-        if (mg.TryGetValue("RegulatoryModelNumber", out var regModel) && regModel.Length > 0)
-            r.Set("identity.regmodel", "info", regModel, "modelo regulatório (A-num) — garante a peça certa");
-
-        if (mg.TryGetValue("ModelNumber", out var partNo) && partNo.Length > 0)
-            r.Set("identity.partno", "info", partNo,
-                "part number Apple — codifica capacidade, cor e região do aparelho");
-
-        if (mg.TryGetValue("RegionInfo", out var region) && region.Length > 0)
-            r.Set("identity.region", "info", region, "região de venda — afeta garantia e bandas");
-
-        var color = (mg.TryGetValue("DeviceColor", out var dc2) ? dc2 : null)
-                    ?? (mg.TryGetValue("DeviceEnclosureColor", out var ec) ? ec : null);
-        if (!string.IsNullOrWhiteSpace(color))
-            r.Set("identity.color", "info", color);
-
-        if (mg.TryGetValue("BluetoothAddress", out var bt) && bt.Length > 0)
-            r.Set("device.bluetooth", "info", bt);
+        ApplySpecs(r, key => mg.GetValueOrDefault(key));
 
         if (mg.TryGetValue("MainScreenHeight", out var sh) && mg.TryGetValue("MainScreenWidth", out var sw)
             && mg.TryGetValue("MainScreenScale", out var scale))
             r.Set("screen.specs", "info", $"{sw}×{sh} pt @{scale}x",
                 "resolução lógica do ecrã — refere o modelo no iFixit");
+    }
 
-        if (mg.TryGetValue("TelephonyCapability", out var telephony))
+    /// <summary>Specs que tanto o lockdownd como o MobileGestalt dão, com as mesmas chaves.</summary>
+    internal static void ApplySpecs(DeviceReport r, Func<string, string?> read)
+    {
+        if (read("RegulatoryModelNumber") is { Length: > 0 } regModel)
+            r.Set("identity.regmodel", "info", regModel, "modelo regulatório (A-num) — garante a peça certa");
+
+        if (read("ModelNumber") is { Length: > 0 } partNo)
+            r.Set("identity.partno", "info", partNo,
+                "part number Apple — codifica capacidade, cor e região do aparelho");
+
+        if (read("RegionInfo") is { Length: > 0 } region)
+            r.Set("identity.region", "info", region, "região de venda — afeta garantia e bandas");
+
+        var color = read("DeviceColor") ?? read("DeviceEnclosureColor");
+        if (!string.IsNullOrWhiteSpace(color))
+            r.Set("identity.color", "info", color);
+
+        if (read("BluetoothAddress") is { Length: > 0 } bt)
+            r.Set("device.bluetooth", "info", bt);
+
+        if (read("TelephonyCapability") is { } telephony)
             r.Set("device.telephony", "info",
                 telephony == "true" ? "SIM/móvel" : "Wi-Fi only (iPad)");
     }
