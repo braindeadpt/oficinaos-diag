@@ -159,14 +159,14 @@ public partial class AssistantPanel
 
     private FrameworkElement AgentElement(AgentLine line) => line.Kind switch
     {
-        AgentLineKind.Person => Question(line.Text),
-        AgentLineKind.Assistant => Readable(line.Text, 14, "FgBrush", new Thickness(0, 14, 0, 0)),
-        _ => Text(L10n.T(line.Text), 13, "BodyDimBrush", margin: new Thickness(0, 6, 0, 0)),
+        AgentLineKind.Person => Question(line.Text, TalkSize),
+        AgentLineKind.Assistant => Readable(line.Text, TalkSize, "FgBrush", new Thickness(0, 14, 0, 0)),
+        _ => Text(L10n.T(line.Text), _wide ? 15 : 13, "BodyDimBrush", margin: new Thickness(0, 6, 0, 0)),
     };
 
     private void RenderAgentState()
     {
-        AiOffer.Visibility = _agentActive ? Visibility.Collapsed : Visibility.Visible;
+        AiOffer.Visibility = _agentActive || _wide ? Visibility.Collapsed : Visibility.Visible;
         QuestionBox.IsEnabled = SendButton.IsEnabled = !_agentActive || _nextMessage is not null;
         if (!_agentActive) return;
 
@@ -195,8 +195,8 @@ public partial class AssistantPanel
     private Border ConfirmCard()
     {
         var body = new StackPanel();
-        body.Children.Add(Text(L10n.T("agent.confirm.title"), 15, "FgBrush", FontWeights.SemiBold));
-        body.Children.Add(Readable(_confirmText ?? "", 14, "BodyDimBrush", new Thickness(0, 4, 0, 12)));
+        body.Children.Add(Text(L10n.T("agent.confirm.title"), TalkSize + 1, "FgBrush", FontWeights.SemiBold));
+        body.Children.Add(Readable(_confirmText ?? "", TalkSize, "BodyDimBrush", new Thickness(0, 4, 0, 12)));
         var buttons = new WrapPanel();
         buttons.Children.Add(AgentButton("agent.confirm.yes", primary: true, () => _confirmation?.TrySetResult(true)));
         buttons.Children.Add(AgentButton("agent.confirm.no", primary: false, () => _confirmation?.TrySetResult(false)));

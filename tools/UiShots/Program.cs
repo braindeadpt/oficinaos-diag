@@ -1534,15 +1534,15 @@ internal static partial class Program
     /// </summary>
     private static void CapturasBancada(string destino, string tema, DeviceReport relatorio)
     {
-        MainWindow Tecnico(bool ligado)
+        MainWindow Tecnico(bool ligado, DeviceReport? outro = null)
         {
-            var w = ComRelatorio(new MainWindow(), relatorio);
+            var w = ComRelatorio(new MainWindow(), outro ?? relatorio);
             Definir(w, "_profile", UserProfile.Tecnico);
             ((AppHeader)w.FindName("RedesignHeader")).CurrentProfile = UserProfile.Tecnico;
             if (ligado)
             {
                 Definir(w, "_reportDeviceId", "SERIAL-BANCADA");
-                Definir(w, "_current", new DetectedDevice(DeviceKind.Android, "SERIAL-BANCADA", "Pixel 8 (Android)", "ready"));
+                Definir(w, "_current", new DetectedDevice(DeviceKind.Android, "SERIAL-BANCADA", "Samsung Galaxy S21 (Android)", "ready"));
             }
             return w;
         }
@@ -1560,7 +1560,12 @@ internal static partial class Program
         Capturar(() => Tecnico(true), Path.Combine(destino, $"bancada-a-mao-{tema}.png"), 1280, 1100, ajustar: w =>
         {
             Abrir(w, true);
-            ((Expander)w.FindName("ManualTools")).IsExpanded = true;
+            Clicar((Button)w.FindName("ManualToolsButton"));
+        });
+        Capturar(() => Tecnico(true, RelatorioCompleto()), Path.Combine(destino, $"bancada-conversa-{tema}.png"), 1280, 800, fundoDoTema: false, ajustar: w =>
+        {
+            Abrir(w, true);
+            _ = MostrarAgente((MainWindow)w);
         });
         Capturar(() => Tecnico(false), Path.Combine(destino, $"bancada-sem-telemovel-{tema}.png"), 960, 640, ajustar: w => Abrir(w, false));
     }
@@ -2079,13 +2084,17 @@ internal static partial class Program
                 && janela.FindName("ServiceButton") is Button
                 && janela.FindName("MaintenanceButton") is Button
                 && janela.FindName("CompareButton") is Button);
-            var manuais = (Expander)janela.FindName("ManualTools");
+            var manuais = (FrameworkElement)janela.FindName("ManualTools");
+            var trocar = (Button)janela.FindName("ManualToolsButton");
             Verificar("bancada: abre com a IA à frente e as ferramentas à mão fechadas",
-                janela.FindName("WorkbenchAsk") is Border { IsVisible: true } && !manuais.IsExpanded
+                janela.FindName("WorkbenchAsk") is Border { IsVisible: true } && !manuais.IsVisible
                 && janela.FindName("WorkbenchQuestion") is TextBox { IsEnabled: true }
                 && janela.FindName("WorkbenchExamples") is WrapPanel { Children.Count: 3 });
-            manuais.IsExpanded = true;
+            Clicar(trocar);
             Respirar();
+            Verificar("bancada: as ferramentas à mão tomam o lugar da IA, e o botão diz como voltar",
+                manuais.IsVisible && janela.FindName("WorkbenchAsk") is Border { IsVisible: false }
+                && trocar.Content as string == L10n.T("workbench.ask.back"));
             var linhas = Descendentes<ToolRow>(bancada).ToList();
             Verificar($"bancada: cada ferramenta diz o nome e para que serve ({linhas.Count})",
                 linhas.Count == 10 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
@@ -2115,6 +2124,8 @@ internal static partial class Program
 
             var assistente = (AssistantPanel)janela.FindName("AssistantScreen");
             OficinaDiag.Cloud.ChristmasOffer.Override = true;
+            Clicar(trocar);
+            Respirar();
             ((TextBox)janela.FindName("WorkbenchQuestion")).Text = "reinicia sozinho";
             Clicar((Button)janela.FindName("WorkbenchAskButton"));
             Respirar();
@@ -2122,18 +2133,28 @@ internal static partial class Program
                 assistente.IsVisible && bancada.IsVisible
                 && Descendentes<TextBox>(assistente).Any(t => t.Text == "reinicia sozinho")
                 && Descendentes<TextBox>(assistente).Any(t => t.Text == L10n.T("agent.talk.consent")));
-            Verificar("bancada: com a IA a trabalhar, as ferramentas à mão esperam", !manuais.IsEnabled && !voltar.IsEnabled);
+            Verificar("bancada: a conversa ocupa a página toda",
+                assistente.Wide && Math.Abs(assistente.ActualWidth - ((FrameworkElement)janela.FindName("WorkArea")).ActualWidth) < 1);
+            Verificar("bancada: com a IA a trabalhar, as ferramentas à mão esperam", !trocar.IsEnabled && !voltar.IsEnabled);
             if (Descendentes<Button>(assistente).FirstOrDefault(b => b.Content as string == L10n.T("agent.confirm.no")) is { } recusar)
                 Clicar(recusar);
             Respirar();
             OficinaDiag.Cloud.ChristmasOffer.Override = false;
-            Verificar("bancada: acabada a conversa, as ferramentas à mão voltam", manuais.IsEnabled && voltar.IsEnabled);
+            Verificar("bancada: acabada a conversa, as ferramentas à mão voltam", trocar.IsEnabled && voltar.IsEnabled);
+            Clicar(trocar);
+            Respirar();
+            var aMao = manuais.IsVisible && !assistente.IsVisible;
+            Clicar(trocar);
+            Respirar();
+            Verificar("bancada: ir às ferramentas e voltar não perde a conversa",
+                aMao && assistente.IsVisible && Descendentes<TextBox>(assistente).Any(t => t.Text == "reinicia sozinho"));
 
             Verificar("bancada: o botão voltar devolve o ecrã Estado", Clicar(voltar));
             Respirar();
             Verificar("bancada: o regresso mantém o redesenho e fecha a bancada",
                 redesign.Visibility == Visibility.Visible && bancada.Visibility == Visibility.Collapsed
                 && estado?.Visibility == Visibility.Visible);
+            Verificar("bancada: fora dela, a conversa volta à coluna", !assistente.Wide);
 
             // Durante uma leitura, voltar, mudar de perfil ou abrir a bancada
             // não pode trocar o ecrã da leitura pelo resultado antigo.

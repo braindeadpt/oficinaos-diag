@@ -80,6 +80,7 @@ public partial class MainWindow
 
     private void AskAssistant(string text)
     {
+        _manualTools = false;
         AssistantScreen.Say(text);
         OpenAssistant();
         LayoutAssistant();
@@ -279,7 +280,11 @@ public partial class MainWindow
     private async Task TalkAsync(AgentSession session, string message, string text, CancellationToken ct)
     {
         var before = session.Rounds;
-        var end = await session.RunAsync(message, ct);
+        _did.Clear();
+        AgentEnd end;
+        // Mesmo parada a meio ou sem rede, a pessoa fica a saber o que mudou.
+        try { end = await session.RunAsync(message, ct); }
+        finally { ShowWhatWasDone(); }
         if (end != AgentEnd.ServerFailed || session.Rounds > before
             || AgentErrorKey(session.LastError) == "agent.err.expired")
         {
@@ -355,7 +360,7 @@ public partial class MainWindow
         UpdateAiButtons();
         RedesignNav.IsEnabled = SessionBar.IsEnabled = DeviceSelector.IsEnabled = InstallScreen.IsEnabled = false;
         // A mesma regra na Bancada: o telemóvel é do agente até ele acabar.
-        WorkbenchAsk.IsEnabled = ManualTools.IsEnabled = WorkbenchBackButton.IsEnabled = false;
+        WorkbenchAsk.IsEnabled = ManualToolsButton.IsEnabled = WorkbenchBackButton.IsEnabled = false;
         SyncToolReasons();
         AssistantScreen.BeginAgent(AndroidReady);
         try
@@ -375,7 +380,7 @@ public partial class MainWindow
         {
             AssistantScreen.EndAgent();
             RedesignNav.IsEnabled = SessionBar.IsEnabled = DeviceSelector.IsEnabled = InstallScreen.IsEnabled = true;
-            WorkbenchAsk.IsEnabled = ManualTools.IsEnabled = WorkbenchBackButton.IsEnabled = true;
+            WorkbenchAsk.IsEnabled = ManualToolsButton.IsEnabled = WorkbenchBackButton.IsEnabled = true;
             _agentStop = null;
             _busy = false;
             UpdateAiButtons();
@@ -660,6 +665,20 @@ public partial class MainWindow
         session.Working += call => AssistantScreen.AgentStep("agent.tool." + call.Name);
         // Só o nome do passo e o resultado: o que se disse na conversa não vai para o registo.
         session.Worked += LogStep;
+        session.Worked += (name, ok, _) => { if (ok && Did.Contains(name) && !_did.Contains(name)) _did.Add(name); };
+    }
+
+    /// <summary>As mudanças de que se dá conta no fim. A lista é do programa, e não do que a IA diz ter feito.</summary>
+    private static readonly string[] Did = ["mudar_nfc", "mudar_definicao", "mudar_operacao", "parar_aplicacao",
+        "libertar_temporarios", "tirar_aplicacoes", "repor_aplicacao"];
+
+    private readonly List<string> _did = [];
+
+    private void ShowWhatWasDone()
+    {
+        if (_did.Count == 0) return;
+        AssistantScreen.AgentSaid(L10n.T("agent.did.title") + "\n" + string.Join("\n", _did.Select(name => L10n.T("agent.did." + name))));
+        _did.Clear();
     }
 
     private Task<bool> ConfirmAppsAsync(IReadOnlyList<AgentApp> apps, CancellationToken ct) => OnScreen(async () =>

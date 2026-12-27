@@ -34,6 +34,49 @@
                                    Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
                     </DockPanel>
                 </Border>
+                <!-- Barra superior da bancada: contexto USB, seletor, telemetria viva e regresso -->
+                <Border x:Name="WorkbenchHeader" DockPanel.Dock="Top" Visibility="Collapsed"
+                        Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="0,0,0,1" Padding="20,8">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="UpdateButton" Style="{DynamicResource TermButton}"
+                                    Click="Update_Click" Visibility="Collapsed" Margin="0,0,8,0"
+                                    Foreground="{DynamicResource WarnBrush}"
+                                    BorderBrush="{DynamicResource WarnBrush}"/>
+                            <Button x:Name="ManualToolsButton" Style="{DynamicResource TermButton}"
+                                    Click="ManualTools_Click"/>
+                            <Button x:Name="WorkbenchBackButton" Style="{DynamicResource TermButton}"
+                                    Click="WorkbenchBack_Click"/>
+                        </StackPanel>
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="WorkbenchTitle" FontFamily="{DynamicResource TitleFont}"
+                                       FontSize="18" FontWeight="Bold" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource FgBrush}" Margin="0,0,16,0"/>
+                            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,14,0"
+                                       FontFamily="{DynamicResource UiFont}" FontSize="13"
+                                       Foreground="{DynamicResource DimBrush}"/>
+                            <!-- dois telemóveis na bancada: escolhe qual está ativo -->
+                            <ComboBox x:Name="DeviceSelector" VerticalAlignment="Center"
+                                      Margin="0,0,14,0" Visibility="Collapsed"
+                                      Style="{DynamicResource TermCombo}"
+                                      ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
+                                      SelectionChanged="DeviceSelector_Changed">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Label}" MaxWidth="210"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   FontFamily="{DynamicResource UiFont}" FontSize="13"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <!-- instrumento vivo: corrente/tensão/temp/carga enquanto a bancada está aberta -->
+                            <TextBlock x:Name="TelemetryText" VerticalAlignment="Center"
+                                       FontFamily="{DynamicResource MonoFont}" FontSize="13"
+                                       Foreground="{DynamicResource AccentTextBrush}" Text=""/>
+                        </WrapPanel>
+                    </DockPanel>
+                </Border>
                 <Grid x:Name="WorkArea" SizeChanged="WorkArea_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -51,48 +94,7 @@
                          cinco grupos de ferramentas, telemetria viva e dados técnicos. -->
                     <ScrollViewer x:Name="WorkbenchScreen" Visibility="Collapsed"
                                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Margin="20,16" MaxWidth="1160">
-                            <!-- Barra superior da bancada: contexto USB, seletor, telemetria viva e regresso -->
-                            <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
-                                    BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
-                                <DockPanel>
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button x:Name="UpdateButton" Style="{DynamicResource TermButton}"
-                                                Click="Update_Click" Visibility="Collapsed" Margin="0,0,8,0"
-                                                Foreground="{DynamicResource WarnBrush}"
-                                                BorderBrush="{DynamicResource WarnBrush}"/>
-                                        <Button x:Name="WorkbenchBackButton" Style="{DynamicResource TermButton}"
-                                                Click="WorkbenchBack_Click"/>
-                                    </StackPanel>
-                                    <WrapPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="WorkbenchTitle" FontFamily="{DynamicResource TitleFont}"
-                                                   FontSize="18" FontWeight="Bold" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource FgBrush}" Margin="0,0,16,0"/>
-                                        <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="0,0,14,0"
-                                                   FontFamily="{DynamicResource UiFont}" FontSize="13"
-                                                   Foreground="{DynamicResource DimBrush}"/>
-                                        <!-- dois telemóveis na bancada: escolhe qual está ativo -->
-                                        <ComboBox x:Name="DeviceSelector" VerticalAlignment="Center"
-                                                  Margin="0,0,14,0" Visibility="Collapsed"
-                                                  Style="{DynamicResource TermCombo}"
-                                                  ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
-                                                  SelectionChanged="DeviceSelector_Changed">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding Label}" MaxWidth="210"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               FontFamily="{DynamicResource UiFont}" FontSize="13"/>
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                        <!-- instrumento vivo: corrente/tensão/temp/carga enquanto a bancada está aberta -->
-                                        <TextBlock x:Name="TelemetryText" VerticalAlignment="Center"
-                                                   FontFamily="{DynamicResource MonoFont}" FontSize="13"
-                                                   Foreground="{DynamicResource AccentTextBrush}" Text=""/>
-                                    </WrapPanel>
-                                </DockPanel>
-                            </Border>
-
+                        <StackPanel x:Name="WorkbenchPage" Margin="20,16" MaxWidth="1160">
                             <!-- Aviso de modo firmware (BROM/EDL/Odin/DFU/Fastboot/Recovery) -->
                             <Border x:Name="RepararFirmwareHint" Padding="12" Margin="0,0,0,12" CornerRadius="8"
                                     Background="{DynamicResource WarnSoftBrush}"
@@ -114,33 +116,31 @@
                             </StackPanel>
 
                             <!-- A IA primeiro: o pedido segue para a conversa do assistente. -->
-                            <Border x:Name="WorkbenchAsk" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource AccentBrush}"
-                                    BorderThickness="1" CornerRadius="8" Padding="20,18" Margin="0,0,0,12">
+                            <Border x:Name="WorkbenchAsk" MaxWidth="820" Margin="0,24,0,72">
                                 <StackPanel>
-                                    <TextBlock x:Name="WorkbenchAskTitle" FontFamily="{DynamicResource TitleFont}" FontSize="24"
+                                    <TextBlock x:Name="WorkbenchAskTitle" FontFamily="{DynamicResource TitleFont}" FontSize="34"
                                                FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
-                                    <TextBlock x:Name="WorkbenchAskText" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,14"
-                                               MaxWidth="640" HorizontalAlignment="Left" Foreground="{DynamicResource BodyDimBrush}"/>
+                                    <TextBlock x:Name="WorkbenchAskText" FontSize="16" TextWrapping="Wrap" Margin="0,8,0,24"
+                                               MaxWidth="720" HorizontalAlignment="Left" Foreground="{DynamicResource BodyDimBrush}"/>
                                     <DockPanel>
                                         <Button x:Name="WorkbenchAskButton" DockPanel.Dock="Right" Style="{DynamicResource TermStageButton}"
-                                                Tag="ativo" Margin="8,0,0,0" Click="WorkbenchAsk_Click"/>
+                                                Tag="ativo" Margin="10,0,0,0" MinWidth="96" MinHeight="48" VerticalAlignment="Bottom" Click="WorkbenchAsk_Click"/>
                                         <Grid>
-                                            <TextBox x:Name="WorkbenchQuestion" MinHeight="44" Padding="11,10" FontSize="15" MaxLength="300"
-                                                     TextWrapping="Wrap" MaxHeight="96" VerticalScrollBarVisibility="Auto"
+                                            <TextBox x:Name="WorkbenchQuestion" MinHeight="96" Padding="15,14" FontSize="17" MaxLength="300"
+                                                     TextWrapping="Wrap" MaxHeight="180" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                                                      FontFamily="{DynamicResource UiFont}" Background="{DynamicResource PanelBrush}"
                                                      Foreground="{DynamicResource FgBrush}" CaretBrush="{DynamicResource FgBrush}"
                                                      BorderBrush="{DynamicResource FaintBrush}" FocusVisualStyle="{DynamicResource FocusRing}"
                                                      TextChanged="WorkbenchQuestion_TextChanged" PreviewKeyDown="WorkbenchQuestion_KeyDown"/>
-                                            <TextBlock x:Name="WorkbenchQuestionHint" Margin="15,12,8,0" FontSize="15" IsHitTestVisible="False"
+                                            <TextBlock x:Name="WorkbenchQuestionHint" Margin="19,16,8,0" FontSize="17" IsHitTestVisible="False"
                                                        Foreground="{DynamicResource DimBrush}" TextTrimming="CharacterEllipsis"/>
                                         </Grid>
                                     </DockPanel>
-                                    <WrapPanel x:Name="WorkbenchExamples" Margin="0,12,0,-8"/>
+                                    <WrapPanel x:Name="WorkbenchExamples" Margin="0,16,0,0"/>
                                 </StackPanel>
                             </Border>
 
-                            <Expander x:Name="ManualTools" Style="{DynamicResource PlainExpander}">
-                            <StackPanel Margin="0,4,0,0">
+                            <StackPanel x:Name="ManualTools" Visibility="Collapsed">
                             <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                                     BorderThickness="1" CornerRadius="8" Padding="16,0,16,2" Margin="0,0,0,12">
                                 <StackPanel>
@@ -293,7 +293,6 @@
                                 </StackPanel>
                             </Border>
                             </StackPanel>
-                            </Expander>
                         </StackPanel>
                     </ScrollViewer>
 

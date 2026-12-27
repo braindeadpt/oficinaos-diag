@@ -63,7 +63,7 @@ public partial class MainWindow : Window
             if (tab == "estado") { ShowRedesign(); return; }
             if (tab == "resolver") { ShowResolver(); return; }
             if (tab == "instalar") { ShowInstall(); return; }
-            if (tab == "bancada") { ShowWorkbench(); return; }
+            if (tab == "bancada") { _manualTools = false; ShowWorkbench(); return; }
             else if (tab == "entregar") ShowDelivery();
         };
         HomeScreen.TodayRequested += (_, _) => ShowTodayDialog();
@@ -96,7 +96,7 @@ public partial class MainWindow : Window
         StateScreen.RepairRequested += (_, _) => Send_Click(this, new RoutedEventArgs());
         StateScreen.SaveRequested += (_, _) => Export_Click(this, new RoutedEventArgs());
         StateScreen.RescanRequested += (_, _) => RescanFromState();
-        StateScreen.WorkbenchRequested += (_, _) => ShowWorkbench();
+        StateScreen.WorkbenchRequested += (_, _) => { _manualTools = false; ShowWorkbench(); };
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
         {
@@ -515,10 +515,10 @@ public partial class MainWindow : Window
         RedesignNav.Visibility = Visibility.Visible;
         SyncStageVisibility();
         SyncTelemetry();
+        if (focusCompare) _manualTools = true;
         LayoutAssistant();
         if (focusCompare)
         {
-            ManualTools.IsExpanded = true;
             UpdateLayout();
             CompareCard.BringIntoView();
         }

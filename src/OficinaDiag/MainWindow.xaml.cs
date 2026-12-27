@@ -266,7 +266,7 @@ public partial class MainWindow : Window
         WorkbenchQuestionHint.Text = L10n.T("assistant.placeholder.shop");
         AutomationProperties.SetName(WorkbenchQuestion, WorkbenchAskTitle.Text);
         ShowWorkbenchExamples();
-        ManualTools.Header = L10n.T("tools.manual");
+        LayoutAssistant();
         ToolsSystemTitle.Text = L10n.T("tools.group.system");
         ToolsMeasureTitle.Text = L10n.T("tools.group.measure");
         ToolsTestTitle.Text = L10n.T("tools.group.test");
