@@ -52,7 +52,7 @@ public partial class MainWindow
         return _talk is null ? AskAiAsync(text) : ContinueAgentAsync(text);
     }
 
-    /// <summary>O pedido feito na Bancada espera aqui enquanto se lê o telemóvel.</summary>
+    /// <summary>O pedido feito na Bancada, até a leitura que começa a seguir ficar com ele.</summary>
     private string? _askAfterReading;
 
     private void AskFromWorkbench(string text)
@@ -70,7 +70,7 @@ public partial class MainWindow
         {
             _askAfterReading = text;
             StartReading();
-            if (_busy || _scanConsentOpen) return;
+            if (_askAfterReading is null) return;
             // A leitura não chegou a começar: o pedido volta para a caixa.
             _askAfterReading = null;
             WorkbenchQuestion.Text = text;

@@ -83,6 +83,10 @@ public partial class MainWindow : Window
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
         var scannedLabel = _current.Label;
+        // O pedido da Bancada é desta leitura: se ela não acabar, não passa
+        // para a seguinte, que pode ser de outro telemóvel.
+        var question = _askAfterReading;
+        _askAfterReading = null;
         // Tanto o clique manual como o arranque automático consomem a tentativa
         // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
         // voltar a abrir o consentimento. O botão manual continua disponível.
@@ -302,19 +306,11 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
         catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
-        finally
-        {
-            if (!completed) _askAfterReading = null;
-            EndBusy();
-        }
+        finally { EndBusy(); }
         if (completed)
         {
             StateScreen.PlayReveal(phoneAt, this);
-            if (_askAfterReading is { } question)
-            {
-                _askAfterReading = null;
-                AskAssistant(question);
-            }
+            if (question is not null) AskAssistant(question);
             _ = LookForCorujaAsync();
         }
     }
