@@ -151,7 +151,9 @@ public class SpywareListTests
     [InlineData($"FATAL EXCEPTION: main\nProcess: {SpyPackage}, PID: 1234", true, false)]
     [InlineData($"FATAL EXCEPTION: main\nProcess: {SpyPackage}:remoto, PID: 1234", false, false)]
     [InlineData($"at {SpyPackage}.Servico.onCreate(Servico.java:10)", true, false)]
+    [InlineData($"at {SpyPackage}.Servico.onCreate(Servico.java:10)", false, false)]
     [InlineData("FATAL EXCEPTION: main\nProcess: com.outra.app, PID: 1234", true, true)]
+    [InlineData("Process: com.android.phone\nat com.android.services.telephony.TelephonyConnectionService.onCreate(T.java:1)", true, true)]
     public async Task ORegistoDeFalhasNaoLevaAAppParaForaDoComputador(string crashes, bool listRead, bool kept)
     {
         var report = await ScanAsync(false, listRead ? Pm(SpyPackage) : "", crashes: crashes);

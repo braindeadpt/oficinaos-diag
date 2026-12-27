@@ -1124,7 +1124,7 @@ public sealed class AndroidCollector
         var appCrashes = crashBuf?.Split('\n')
             .Count(l => l.Contains("FATAL EXCEPTION")) ?? 0;
 
-        if (crashBuf is not null && crashBuf.Length > 0 && !SpywareList.Mentions(crashBuf, r.WatchApps))
+        if (crashBuf is not null && crashBuf.Length > 0 && !SpywareList.Mentions(crashBuf))
             r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
 
         // Gravação incremental: o logcat já foi lido — se o orçamento expirar

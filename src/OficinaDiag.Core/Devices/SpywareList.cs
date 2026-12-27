@@ -75,7 +75,14 @@ internal static class SpywareList
     /// O registo de falhas em bruto também sai do computador. Uma app da lista aparece nele em
     /// muitas formas (processo, classes, ficheiros), por isso não se tenta apagar só o nome.
     /// </summary>
-    internal static bool Mentions(string text, IReadOnlyList<WatchApp>? found) =>
-        found?.Any(a => text.Contains(a.Package, StringComparison.Ordinal)) == true
-        || PackageText.Matches(text).Any(m => Known.Value.ContainsKey(m.Groups[1].Value));
+    internal static bool Mentions(string text) =>
+        PackageText.Matches(text).Any(m =>
+        {
+            // A telefonia do Android começa como «com.android.services», que está na lista.
+            if (m.Value.StartsWith("com.android.services.telephony", StringComparison.Ordinal)) return false;
+            // «com.app.Servico.onCreate»: o pacote é o princípio do nome da classe.
+            for (var name = m.Groups[1].Value; name.Contains('.'); name = name[..name.LastIndexOf('.')])
+                if (Known.Value.ContainsKey(name)) return true;
+            return false;
+        });
 }
