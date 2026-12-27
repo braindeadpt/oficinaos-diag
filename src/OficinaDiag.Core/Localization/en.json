@@ -767,7 +767,7 @@
   "agent.did.libertar_temporarios": "I cleaned temporary files",
   "agent.did.tirar_aplicacoes": "I removed the apps you agreed to",
   "agent.did.repor_aplicacao": "I turned apps back on",
-  "tools.manual": "Do it by hand",
+  "tools.manual": "Tools",
   "tools.group.system": "Phone system",
   "tools.group.measure": "Measure",
   "tools.group.test": "Test and control",
