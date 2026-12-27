@@ -623,6 +623,8 @@ public sealed class AgentTests
     [InlineData("Atualizar a Coruja", true)]
     [InlineData("Actualizar Coruja", true)]
     [InlineData("Mettre à jour Coruja", true)]
+    [InlineData("Peux-tu mettre à jour Coruja ?", true)]
+    [InlineData("S'il vous plaît, pouvez-vous mettre à jour Coruja ?", true)]
     [InlineData("Há uma nova versão da Coruja?", false)]
     [InlineData("como se atualiza a Coruja?", false)]
     [InlineData("quero saber se devo atualizar a Coruja", false)]

@@ -290,6 +290,8 @@ public partial class MainWindow
             }
         }
 
+        // Começa outra instalação: a conversa da anterior tem a licença já gasta.
+        if (_talk is { Install: true }) CloseTalk();
         var token = _config.GetShopToken();
         if (token is null && voucher is null) voucher = await AskVoucherAsync("agent.voucher", ct);
 

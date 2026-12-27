@@ -15,7 +15,7 @@ public static class AgentIntent
         RegexOptions.Compiled);
     // Só o que começa por mandar é uma ordem; «há versão nova da Coruja?» é uma pergunta.
     private static readonly Regex Order = new(
-        @"\A\W*((por favor|please|sil vous plait|agora|podes|puedes|can you|could you|pouvez vous|peux tu|ola|hola|hello|hi|bonjour)\W+)*"
+        @"\A\W*((por favor|please|sil vous plait|agora|podes|puedes|can you|could you|pouvez[- ]vous|peux[- ]tu|ola|hola|hello|hi|bonjour)\W+)*"
         + @"(atualiza|atualize|atualizar|actualiza|actualice|actualizar|update|upgrade|mets|mettez|mettre|instala|instale|instalar|install|installe|installez|poe|mete|pon)\b",
         RegexOptions.Compiled);
     private static readonly Regex Coruja = new(@"\bcoruja\b", RegexOptions.Compiled);
