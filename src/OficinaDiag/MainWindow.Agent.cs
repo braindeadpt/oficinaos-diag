@@ -19,6 +19,8 @@ namespace OficinaDiag;
 public partial class MainWindow
 {
     private CancellationTokenSource? _agentStop;
+    // O telemóvel onde se leu a Coruja ativa depois do último diagnóstico.
+    private string? _corujaActiveOn;
     private bool _closeAfterAgent;
     // A conversa que ficou aberta, o telemóvel dela, se nasceu de uma instalação e a loja que a paga.
     private (string? DeviceId, AgentSession Session, bool Install, string? Shop)? _talk;
@@ -30,8 +32,8 @@ public partial class MainWindow
     {
         AssistantScreen.Asked += async (_, text) => await AnswerAsync(text);
         AssistantScreen.StopRequested += (_, _) => _agentStop?.Cancel();
-        InstallScreen.InstallRequested += async (_, voucher) => await InstallFromButtonAsync("agent.install.ask", voucher);
-        InstallScreen.UpdateRequested += async (_, _) => await InstallFromButtonAsync("install.update", null);
+        InstallScreen.InstallRequested += async (_, voucher) => await FromInstallScreenAsync("agent.install.ask", request => RunCorujaAgentAsync(request, voucher));
+        InstallScreen.UpdateRequested += async (_, _) => await FromInstallScreenAsync("install.update", _ => UpdateCorujaAsync(ask: false));
     }
 
     private Task AnswerAsync(string text)
@@ -46,13 +48,13 @@ public partial class MainWindow
     }
 
     /// <summary>O botão do ecrã Instalar é o mesmo pedido, feito sem escrever.</summary>
-    private async Task InstallFromButtonAsync(string requestKey, string? voucher)
+    private async Task FromInstallScreenAsync(string requestKey, Func<string, Task> run)
     {
         if (_busy || _agentStop is not null) return;
         var request = L10n.T(requestKey);
         OpenAssistant();
         AssistantScreen.PersonSaid(request);
-        await RunCorujaAgentAsync(request, voucher);
+        await run(request);
     }
 
     /// <summary>Fechar a janela a meio para o agente primeiro, para a licença ficar tratada.</summary>
@@ -70,7 +72,13 @@ public partial class MainWindow
 
     /// <summary>Uma versão nova por cima da que lá está: sem código, sem IA e sem perder nada.</summary>
     private Task UpdateCorujaAsync(bool ask) => RunAgentAsync(needsPhone: true,
-        (_, ct) => UpdateCorujaOnPhoneAsync(_current!.Id.TrimEnd('!'), ask, ct));
+        async (_, ct) =>
+        {
+            // Atualizar nunca leva a gastar um código: só se diz como instalar de novo.
+            if (await UpdateCorujaOnPhoneAsync(_current!.Id.TrimEnd('!'), ask, ct)
+                is CorujaUpdateOutcome.UpToDate or CorujaUpdateOutcome.InstallFailed or CorujaUpdateOutcome.NotConfirmed)
+                AssistantScreen.AgentSaid(L10n.T("agent.reinstall.how"));
+        });
 
     private async Task<CorujaUpdateOutcome> UpdateCorujaOnPhoneAsync(string serial, bool ask, CancellationToken ct)
     {
@@ -279,9 +287,7 @@ public partial class MainWindow
         // Já lá está e ativa: quem pede para instalar quer a versão nova. O código só se gasta a instalar outra vez.
         if (precheck.OwnerAlreadyActive)
         {
-            // O botão «Atualizar a Coruja» já é a ordem: não se pergunta duas vezes.
-            var ordered = AgentIntent.IsCorujaUpdate(request) && AgentIntent.IsOrder(request);
-            var outcome = await UpdateCorujaOnPhoneAsync(serial, ask: !ordered, ct);
+            var outcome = await UpdateCorujaOnPhoneAsync(serial, ask: true, ct);
             if (outcome is CorujaUpdateOutcome.Updated or CorujaUpdateOutcome.Declined or CorujaUpdateOutcome.NoNetwork) return;
             if (!await AssistantScreen.ConfirmAsync(L10n.T("agent.reinstall.ask"), ct))
             {
@@ -469,6 +475,9 @@ public partial class MainWindow
             AssistantScreen.AgentSaid(L10n.T("agent.verify.notinstalled"));
             return false;
         }
+        // O diagnóstico é de antes da instalação: o ecrã Instalar passa já a oferecer a atualização.
+        _corujaActiveOn = serial;
+        InstallScreen.SetPlan(CurrentInstallPlan());
 
         var home = true;
         if (sdk >= 29)

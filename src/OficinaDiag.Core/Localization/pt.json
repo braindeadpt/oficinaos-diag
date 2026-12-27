@@ -1808,6 +1808,7 @@
   "agent.voucher.another": "Se tens outro código, escreve-o aqui. Se não tens, carrega em Parar.",
   "agent.reinstall.ask": "Queres instalar a Coruja outra vez, do princípio, com a ajuda da IA? Pode ser preciso um código.",
   "agent.reinstall.no": "Está bem, a Coruja fica como está.",
+  "agent.reinstall.how": "Se a quiseres instalar outra vez do princípio, escreve instala a Coruja.",
   "agent.step.update.check": "A ver se há uma versão mais nova da Coruja",
   "agent.step.update.download": "A descarregar a versão nova",
   "agent.step.update.install": "A instalar por cima, sem apagar nada",

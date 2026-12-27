@@ -1808,6 +1808,7 @@
   "agent.voucher.another": "Si vous avez un autre code, écrivez-le ici. Sinon, appuyez sur Arrêter.",
   "agent.reinstall.ask": "Voulez-vous réinstaller Coruja depuis le début, avec l'aide de l'IA ? Un code peut être nécessaire.",
   "agent.reinstall.no": "D'accord, Coruja reste telle quelle.",
+  "agent.reinstall.how": "Pour la réinstaller depuis le début, écrivez installe Coruja.",
   "agent.step.update.check": "Recherche d'une version plus récente de Coruja",
   "agent.step.update.download": "Téléchargement de la nouvelle version",
   "agent.step.update.install": "Installation par-dessus, sans rien effacer",

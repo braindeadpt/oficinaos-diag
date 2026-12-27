@@ -250,6 +250,7 @@ public partial class MainWindow : Window
             _readings.Remove(DeviceIds.Canonical(scannedId) ?? scannedId); // a que fica aberta é a nova
             _report = fresh;
             _reportDeviceId = scannedId;
+            _corujaActiveOn = null; // manda a leitura nova
             // O parecer de IA era do relatório anterior — só se invalida
             // quando a substituição acontece mesmo: um Cancel no aviso de
             // dados manuais (ou um erro na recolha) não o pode apagar, senão
