@@ -52,4 +52,13 @@ public sealed class SamsungSystemTests
     [InlineData("SM-A105FN", "", false)]
     public void SoPedeComModeloEPaisValidos(string modelo, string pais, bool aceite) =>
         Assert.Equal(aceite, SamsungSystem.Arguments(modelo, pais) is not null);
+
+    [Theory]
+    [InlineData("SM-A105FN", SamsungSystemOutcome.Missing)]
+    [InlineData("--erase", SamsungSystemOutcome.Unsupported)]
+    public async Task SemAFerramentaOuComModeloEstranho_NaoCulpaAInternet(string model, SamsungSystemOutcome expected)
+    {
+        var empty = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Assert.Equal(expected, (await SamsungSystem.LookAsync(empty, model, "TPH", "A105FNXXS9CWB1", default)).Outcome);
+    }
 }

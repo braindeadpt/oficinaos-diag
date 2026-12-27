@@ -16,6 +16,10 @@ public enum SamsungSystemOutcome
     NotFound,
     /// <summary>A lista não chegou ou não se percebeu.</summary>
     Failed,
+    /// <summary>O modelo ou o país não têm uma forma conhecida: não se chegou a perguntar.</summary>
+    Unsupported,
+    /// <summary>Falta uma parte do programa neste computador.</summary>
+    Missing,
 }
 
 /// <param name="Latest">A versão completa a pedir na descarga, ou vazio.</param>
@@ -40,8 +44,8 @@ public static class SamsungSystem
         Task.Run(() =>
         {
             var exe = Path.Combine(baseDir, PackagePaths.SamsungToolRelativePath);
-            if (!File.Exists(exe) || Arguments(model, region) is not { } arguments)
-                return new SamsungSystemResult(SamsungSystemOutcome.Failed);
+            if (Arguments(model, region) is not { } arguments) return new SamsungSystemResult(SamsungSystemOutcome.Unsupported);
+            if (!File.Exists(exe)) return new(SamsungSystemOutcome.Missing);
             var run = ToolProcess.RunDetailed(exe, arguments, 45_000, ct, Encoding.UTF8);
             ct.ThrowIfCancellationRequested();
             return run.Completed ? Read(run.ExitCode!.Value, run.Stdout ?? "", run.Stderr, installed)

@@ -258,6 +258,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
             SamsungSystemOutcome.Current => new(true, $"o telemóvel já tem a última versão oficial; instalada={installed}"),
             SamsungSystemOutcome.Unknown => new(true, $"a versão instalada não consta da lista oficial deste modelo e país, por isso não sei se há mais nova; instalada={installed}"),
             SamsungSystemOutcome.NotFound => new(true, "não há sistema oficial listado para este modelo e país"),
+            SamsungSystemOutcome.Unsupported => new(false, "falhou: não sei procurar para este modelo ou país"),
+            SamsungSystemOutcome.Missing => new(false, "falhou: falta uma parte deste programa; a pessoa deve descarregar outra vez o OficinaOS Diag"),
             _ => new(false, "falhou: a lista oficial não respondeu; pode ser da internet deste computador"),
         };
     }

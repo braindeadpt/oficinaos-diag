@@ -54,7 +54,9 @@ public sealed class AgentTests
     [InlineData(SamsungSystemOutcome.Current, true, "já tem a última")]
     [InlineData(SamsungSystemOutcome.Unknown, true, "não sei se há mais nova")]
     [InlineData(SamsungSystemOutcome.NotFound, true, "não há sistema oficial")]
-    [InlineData(SamsungSystemOutcome.Failed, false, "falhou")]
+    [InlineData(SamsungSystemOutcome.Failed, false, "internet")]
+    [InlineData(SamsungSystemOutcome.Unsupported, false, "modelo ou país")]
+    [InlineData(SamsungSystemOutcome.Missing, false, "falta uma parte")]
     public async Task ProcurarSistema_SoLe_EDizOQueEncontrou(SamsungSystemOutcome outcome, bool ok, string expected)
     {
         var phone = SamsungPhone("A105FNXXS9CWB1");
