@@ -591,7 +591,7 @@ public sealed class AgentTests
     [Fact]
     public async Task Localizacao_SoSeLigaESoAoInstalar()
     {
-        (string, string)[] Mode(string value) => [("grupo", "secure"), ("chave", "location_mode"), ("valor", value)];
+        (string, JsonNode)[] Mode(string value) => [("grupo", "secure"), ("chave", "location_mode"), ("valor", value)];
         var phone = new Phone { Reply = _ => Out("0\n") };
         var install = Install(phone);
         Assert.True((await Run(install, "mudar_definicao", Mode("3"))).Ok);
