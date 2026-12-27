@@ -207,6 +207,7 @@ public sealed class DeepReadingsTests
     [InlineData("Thermal Status: 2\r\nHAL Ready: true\r\n", "info", "calor moderado")]
     [InlineData("Thermal Status: 3\nHAL Ready: true\n", "warn", "calor excessivo")]
     [InlineData("Thermal Status: 0\nHAL Ready: false\n", "unavailable", "não disponível neste aparelho")] // sem sensor, zero não é «frio»
+    [InlineData("IsStatusOverride: true\nThermal Status: 3\nHAL Ready: false\n", "unavailable", "não disponível neste aparelho")] // nível imposto, não lido
     [InlineData("Thermal Status: 99\nHAL Ready: true\n", "unavailable", "não disponível neste aparelho")]
     [InlineData("Can't find service: thermalservice\n", "unavailable", "não disponível neste aparelho")]
     [InlineData(null, "unavailable", "não disponível neste aparelho")]

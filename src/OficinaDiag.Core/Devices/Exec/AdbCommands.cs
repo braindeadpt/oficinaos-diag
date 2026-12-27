@@ -77,8 +77,8 @@ public static class AdbCommands
         Shell("android.probe.storage-wear", DeviceRisk.Leitura,
             "for d in /sys/block/mmcblk0/device /sys/class/mmc_host/mmc0/mmc0:* /sys/devices/platform/*/health_descriptor /sys/devices/platform/*/*/health_descriptor; do "
             + "for n in life_time life_time_estimation_a life_time_estimation_b pre_eol_info eol_info; do "
-            + "if [ -e \"$d/$n\" ]; then v=$(cat \"$d/$n\" 2>/dev/null); case $n in *eol*) k=eol;; *) k=life;; esac; "
-            + "if [ -z \"$v\" ]; then echo denied; else echo \"$k:$v\"; fi; fi; done; done; true");
+            + "if [ -e \"$d/$n\" ]; then v=$(cat \"$d/$n\" 2>&1); case $n in *eol*) k=eol;; *) k=life;; esac; "
+            + "case $v in 0x*) echo \"$k:$v\";; *denied*) echo denied;; esac; fi; done; done; true");
 
     /// <summary>Android 10 e seguintes.</summary>
     public static DeviceCommand DumpsysThermalService() =>

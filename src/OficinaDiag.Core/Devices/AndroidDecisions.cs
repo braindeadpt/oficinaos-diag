@@ -149,14 +149,13 @@ internal static class AndroidDecisions
 
     /// <summary>
     /// <c>dumpsys thermalservice</c>: 0 é sem travagem, 1 e 2 calor ligeiro e moderado, 3 ou mais
-    /// é travagem forte. Sem o sensor pronto o Android também escreve 0, e isso não quer dizer nada.
+    /// é travagem forte. Sem o sensor pronto o nível não vem de uma leitura e não quer dizer nada.
     /// </summary>
     internal static Reading HeatAlert(string? dump)
     {
         var level = Regex.Match(dump ?? "", @"^\s*Thermal Status:\s*(\d+)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
         var ready = Regex.IsMatch(dump ?? "", @"HAL Ready:\s*true", RegexOptions.IgnoreCase);
-        // Um nível acima de zero só pode ter vindo de uma leitura.
-        if (!level.Success || !int.TryParse(level.Groups[1].Value, out var n) || n > 6 || n == 0 && !ready)
+        if (!level.Success || !int.TryParse(level.Groups[1].Value, out var n) || n > 6 || !ready)
             return new Reading("unavailable", "não disponível neste aparelho", "o Android não diz se está a travar por causa do calor");
         return n switch
         {
