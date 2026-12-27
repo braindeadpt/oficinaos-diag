@@ -5,6 +5,8 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Mais de 14 mil modelos Android aparecem com o nome comercial em vez do código, mesmo quando o
+  telemóvel não o diz. Se o mesmo código tiver vários nomes, o programa mostra o código.
 - iPhone com iOS 27: a temperatura da bateria, a referência, a região e a cor do aparelho voltam a
   aparecer. A Apple mudou o sítio de umas e fechou o caminho antigo das outras.
 - Assistente IA: cada pergunta mostra as suas respostas em botões, por exemplo «Sim» e «Não».
