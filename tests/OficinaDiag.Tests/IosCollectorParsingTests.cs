@@ -182,6 +182,43 @@ public sealed class IosCollectorParsingTests
     }
 
     [Fact]
+    public void TemperaturaDoIos27VemDoPack()
+    {
+        // iPhone 12 Pro com iOS 27.3.1: o AppleSmartBattery já não traz a temperatura.
+        const string pack = """
+            <plist version="1.0"><dict><key>IORegistry</key><dict>
+              <key>BatteryData</key><dict><key>Temperature</key><integer>2679</integer></dict>
+            </dict></dict></plist>
+            """;
+
+        Assert.Equal(26.79, IosDecisions.CelsiusFrom(IosCollector.TemperatureRaw(Fixture(), () => pack)));
+        Assert.Null(IosCollector.TemperatureRaw(Fixture(), () => null));
+        // Com leitura no sítio antigo não se faz a segunda pergunta ao iPhone.
+        Assert.Equal("3150", IosCollector.TemperatureRaw(
+            new Dictionary<string, string> { ["Temperature"] = "3150" },
+            () => throw new InvalidOperationException("leitura desnecessária")));
+    }
+
+    [Fact]
+    public void MobileGestaltRecusadoNaoApagaOsDadosDoLockdownd()
+    {
+        var r = new DeviceReport { Platform = "ios" };
+        var lockdownd = new Dictionary<string, string>
+        {
+            ["RegulatoryModelNumber"] = "A2341", ["ModelNumber"] = "MGJV3",
+            ["RegionInfo"] = "LL/A", ["TelephonyCapability"] = "true",
+        };
+
+        IosCollector.ApplySpecs(r, key => lockdownd.GetValueOrDefault(key));
+        IosCollector.ApplySpecs(r, _ => null); // MobileGestaltDeprecated
+
+        Assert.Equal("A2341", r.Results["identity.regmodel"].Value);
+        Assert.Equal("MGJV3", r.Results["identity.partno"].Value);
+        Assert.Equal("LL/A", r.Results["identity.region"].Value);
+        Assert.Equal("SIM/móvel", r.Results["device.telephony"].Value);
+    }
+
+    [Fact]
     public void TemperaturaDoPlistPassaPeloMesmoFiltro()
     {
         // O valor chega como texto do plist; a conversão vive num sítio só.
