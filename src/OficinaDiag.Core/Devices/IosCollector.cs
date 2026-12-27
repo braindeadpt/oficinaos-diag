@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using iMobileDevice;
 using iMobileDevice.iDevice;
@@ -391,9 +392,7 @@ public sealed class IosCollector
             int? pct = Field(io, "BatteryCurrentCapacity", "CurrentCapacity") is { } p
                 && int.TryParse(p, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lv)
                 ? lv : null;
-            int? mA = Field(io, "InstantAmperage") is { } a
-                && long.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out var m)
-                ? (int)Math.Abs(m) : null;
+            var mA = (int?)BatteryCurrent(io);
             bool? charging = Field(io, "IsCharging") is { } ch ? Truthy(ch) : null;
             double? negW = Field(io, "AdapterDetails.Watts") is { } w
                 && int.TryParse(w, NumberStyles.Integer, CultureInfo.InvariantCulture, out var wv) && wv > 0
@@ -403,8 +402,59 @@ public sealed class IosCollector
         finally { gate.Release(); }
     }
 
+    /// <summary>
+    /// Uma leitura nova para o assistente: «bateria» (menos de 1 s) ou «falhas» (uns 15 s).
+    /// Null quando o iPhone não respondeu.
+    /// </summary>
+    public async Task<string?> ReadLiveAsync(string udid, string part, CancellationToken ct)
+    {
+        var gate = LockFor(udid);
+        if (!await gate.WaitAsync(TimeSpan.FromSeconds(5), ct)) return null;
+        try
+        {
+            return await Task.Run(() =>
+            {
+                var r = new DeviceReport { Platform = "ios" };
+                if (part == "bateria")
+                    return CollectBatteryHealth(r, udid, ct) is { } io ? LiveBatteryText(r, io) : null;
+                CollectCrashLogs(r, udid, ct);
+                return r.Results.Count == 0 ? null
+                    : string.Join('\n', r.Results.Select(x => $"{x.Key}: {x.Value.Value}; {x.Value.Detail}"));
+            }, ct);
+        }
+        finally { gate.Release(); }
+    }
+
+    internal static string LiveBatteryText(DeviceReport r, IReadOnlyDictionary<string, string> io)
+    {
+        List<string> lines = [];
+        if (Field(io, "BatteryCurrentCapacity", "CurrentCapacity") is { } level) lines.Add($"nível: {level}%");
+        var plugged = Truthy(Field(io, "ExternalConnected"));
+        lines.Add("a receber energia: " + (plugged ? "sim" : "não"));
+        lines.Add("diz que está a carregar: " + (Truthy(Field(io, "IsCharging")) ? "sim" : "não"));
+        if (plugged && Field(io, "PowerTelemetryData.SystemCurrentIn") is { } input)
+            lines.Add($"entrada medida: {input} mA");
+        if (plugged && Field(io, "AdapterDetails.Current") is { } offered)
+            lines.Add($"máximo que a porta oferece: {offered} mA");
+        lines.AddRange(r.Results.Where(x => x.Key is not ("battery.serial" or "battery.mfg" or "battery.charger"))
+            .Select(x => $"{x.Key}: {x.Value.Value}"));
+        lines.Add("Os valores mudam a cada 20 segundos: para comparar, espera 30.");
+        if (plugged)
+            lines.Add("A energia vem deste computador: isto mede o cabo e a entrada do iPhone, e não o carregador da pessoa. "
+                + "Uma porta do computador dá pouco: o nível pode descer com o cabo ligado sem haver avaria.");
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// No iOS 27 o InstantAmperage ficou parado em 2800 mA com a bateria a descer; a média
+    /// (Amperage) a zero denuncia-o. Sem um valor de confiança não se mostra corrente.
+    /// </summary>
+    internal static long? BatteryCurrent(IReadOnlyDictionary<string, string> io) =>
+        Field(io, "Amperage") != "0" && Field(io, "InstantAmperage") is { } a
+        && long.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mA) ? Math.Abs(mA) : null;
+
     /// <summary>Sub-dicts cujos escalares também queremos, com prefixo.</summary>
-    private static readonly string[] NestedDicts = ["AdapterDetails", "BatteryData"];
+    private static readonly string[] NestedDicts = ["AdapterDetails", "BatteryData", "PowerTelemetryData"];
 
     /// <summary>
     /// Lê um plist de ioreg/MobileGestalt sem deixar a telemetria de carga
@@ -502,12 +552,12 @@ public sealed class IosCollector
             : null;
     }
 
-    private void CollectBatteryHealth(DeviceReport r, string udid, CancellationToken ct)
+    private static Dictionary<string, string>? CollectBatteryHealth(DeviceReport r, string udid, CancellationToken ct)
     {
         var xml = RunTool(udid, IosCommands.DiagnosticsIoregEntry("AppleSmartBattery"), 15000, ct);
-        if (xml is null) return;
+        if (xml is null) return null;
         var io = ParsePlistDict(xml);
-        if (io.Count == 0) return;
+        if (io.Count == 0) return null;
 
         if (Field(io, "CycleCount", "BatteryData.CycleCount") is { } cycles
             && int.TryParse(cycles, NumberStyles.Integer, CultureInfo.InvariantCulture, out var c))
@@ -533,13 +583,12 @@ public sealed class IosCollector
             && int.TryParse(volt, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mV))
             r.Set("battery.voltage", "info", $"{mV} mV");
 
-        if (Field(io, "InstantAmperage") is { } amp
-            && long.TryParse(amp, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mA))
+        if (BatteryCurrent(io) is { } mA)
         {
             // IsCharging do topo já não é pisado pelo ChargerData.
             var charging = Truthy(Field(io, "IsCharging"));
             r.Set("battery.current", "info",
-                $"{Math.Abs(mA)} mA — {(charging ? "a carregar" : "a descarregar")}",
+                $"{mA} mA — {(charging ? "a carregar" : "a descarregar")}",
                 charging ? null : "valor alto a descarregar parado sugere consumo anómalo");
         }
 
@@ -556,6 +605,7 @@ public sealed class IosCollector
 
         if (Field(io, "ManufactureDate") is { Length: > 0 } mfg)
             r.Set("battery.mfg", "info", mfg, "data de fabrico da bateria");
+        return io;
     }
 
     /// <summary>MobileGestalt via idevicediagnostics — specs que o lockdownd não expõe.</summary>
@@ -606,7 +656,7 @@ public sealed class IosCollector
 
     /// <summary>
     /// idevicecrashreport -e -k: copia os logs para uma pasta temp sem apagar
-    /// nada no telefone do cliente. panic-full (bug_type 309) = kernel panic —
+    /// nada no telefone do cliente. panic-full (bug_type 210) = kernel panic —
     /// o panicString costuma nomear o componente de hardware a falhar.
     /// </summary>
     private void CollectCrashLogs(DeviceReport r, string udid, CancellationToken ct)
@@ -621,71 +671,104 @@ public sealed class IosCollector
                 .GetAwaiter().GetResult();
             if (copied.StandardOutput is null)
                 return;
-
-            var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
-                .OrderByDescending(File.GetLastWriteTimeUtc).Take(60).ToList();
-            if (files.Count == 0)
-            {
-                r.Set("logs.panics", "pass", "0", "sem panic/crash logs no dispositivo");
-                return;
-            }
-
-            var panics = new List<string>();
-            // Marcador à parte: um thermalmonitord é o MESMO panic, não um segundo.
-            var thermalPanic = false;
-            var jetsam = 0;
-            var crashes = 0;
-            var sb = new System.Text.StringBuilder();
-            foreach (var f in files)
-            {
-                var name = Path.GetFileName(f);
-                string text;
-                try
-                {
-                    using var sr = new StreamReader(f);
-                    var buf = new char[50_000];
-                    text = new string(buf, 0, sr.Read(buf));
-                }
-                catch { continue; }
-
-                // Kernel panics são panic-full/panic-base-*.ips — bug_type 309
-                // aparece em TODOS os .ips de crash de app, não distingue nada.
-                var isPanic = name.StartsWith("panic", StringComparison.OrdinalIgnoreCase);
-                var isJetsam = name.Contains("jetsam", StringComparison.OrdinalIgnoreCase);
-
-                if (isPanic)
-                {
-                    var ps = System.Text.RegularExpressions.Regex
-                        .Match(text, "panicString\"?\\s*[:=]\\s*\"?([^\"\\n]+)")
-                        .Groups[1].Value.Trim();
-                    panics.Add($"{name}: {(ps.Length > 0 ? ps : "panicString não extraído")}");
-                    // thermalmonitord sem check-ins = flex de carga/sensor
-                    // térmico solto: sinaliza-se à parte, sem contar como panic extra.
-                    if (IsThermalPanic(text)) thermalPanic = true;
-                }
-                else if (isJetsam) jetsam++;
-                else crashes++;
-
-                if (sb.Length < 14_000)
-                    sb.AppendLine($"--- {name} ---\n{(text.Length > 600 ? text[..600] : text)}");
-            }
-            r.LogsText = sb.Length > 0 ? sb.ToString() : null;
-
-            r.Set("logs.panics", panics.Count == 0 ? "pass" : "warn",
-                panics.Count.ToString(),
-                panics.Count == 0
-                    ? "sem kernel panics"
-                    : $"kernel panic recente — possível falha de hardware: {panics[0]}"
-                        + (panics.Count > 1 ? $" (+{panics.Count - 1})" : ""));
-            // Padrão de bancada Apple: sai salientado à parte, porque aponta
-            // para peça (flex/sensor) e não para software.
-            if (thermalPanic)
-                r.Set("logs.thermal", "warn", "thermalmonitord", ThermalPanicHint);
-            if (crashes + jetsam > 0)
-                r.Set("logs.crashes", "info", DeviceValueText.IosCrashCountsText(crashes, jetsam),
-                    "crashes de apps = software; encerramentos por memória não são defeito");
+            ApplyCrashLogs(r, dir, copied.ExitOk);
         }
         catch { }
         finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    private static readonly Regex LogDate = new(@"20\d{2}-\d{2}-\d{2}[-_]\d{6}", RegexOptions.Compiled);
+
+    private enum CrashLog { Other, Panic, Memory, App }
+
+    /// <summary>
+    /// O iPhone guarda centenas de .ips de estatística ao lado das falhas: só o bug_type os
+    /// distingue (210 kernel, 298 memória, 309 e 109 aplicações).
+    /// </summary>
+    private static CrashLog KindOf(string file)
+    {
+        var name = Path.GetFileName(file);
+        if (name.StartsWith("panic", StringComparison.OrdinalIgnoreCase)) return CrashLog.Panic;
+        if (name.Contains("jetsam", StringComparison.OrdinalIgnoreCase)) return CrashLog.Memory;
+        try
+        {
+            using var sr = new StreamReader(file);
+            var head = new char[1000];
+            return Regex.Match(new string(head, 0, sr.Read(head)), "\"bug_type\"\\s*:\\s*\"?(\\d+)").Groups[1].Value switch
+            {
+                "210" => CrashLog.Panic,
+                "298" => CrashLog.Memory,
+                "309" or "109" => CrashLog.App,
+                _ => CrashLog.Other,
+            };
+        }
+        catch (IOException) { return CrashLog.Other; }
+    }
+
+    internal static void ApplyCrashLogs(DeviceReport r, string dir, bool complete)
+    {
+        // A data do ficheiro é a da cópia: a da falha está no nome.
+        var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+            .Select(f => (Path: f, Kind: KindOf(f))).Where(f => f.Kind != CrashLog.Other)
+            .OrderByDescending(f => f.Kind == CrashLog.Panic)
+            .ThenByDescending(f => LogDate.Match(Path.GetFileName(f.Path)).Value, StringComparer.Ordinal)
+            .Take(60).ToList();
+        // Uma cópia interrompida só prova o que trouxe, nunca que não há falhas.
+        if (!complete && files.All(f => f.Kind != CrashLog.Panic)) return;
+        if (files.Count == 0)
+        {
+            r.Set("logs.panics", "pass", "0", "sem panic/crash logs no dispositivo");
+            return;
+        }
+
+        var panics = new List<string>();
+        // Marcador à parte: um thermalmonitord é o MESMO panic, não um segundo.
+        var thermalPanic = false;
+        var jetsam = 0;
+        var crashes = 0;
+        var sb = new System.Text.StringBuilder();
+        foreach (var (f, kind) in files)
+        {
+            var name = Path.GetFileName(f);
+            string text;
+            try
+            {
+                using var sr = new StreamReader(f);
+                var buf = new char[50_000];
+                text = new string(buf, 0, sr.Read(buf));
+            }
+            catch { continue; }
+
+            if (kind == CrashLog.Panic)
+            {
+                var ps = Regex
+                    .Match(text, "panicString\"?\\s*[:=]\\s*\"?([^\"\\n]+)")
+                    .Groups[1].Value.Trim();
+                panics.Add($"{name}: {(ps.Length > 0 ? ps : "panicString não extraído")}");
+                // thermalmonitord sem check-ins = flex de carga/sensor
+                // térmico solto: sinaliza-se à parte, sem contar como panic extra.
+                if (IsThermalPanic(text)) thermalPanic = true;
+            }
+            else if (kind == CrashLog.Memory) jetsam++;
+            else crashes++;
+
+            if (sb.Length < 14_000)
+                sb.AppendLine($"--- {name} ---\n{(text.Length > 600 ? text[..600] : text)}");
+        }
+        r.LogsText = sb.Length > 0 ? sb.ToString() : null;
+
+        r.Set("logs.panics", panics.Count == 0 ? "pass" : "warn",
+            panics.Count.ToString(),
+            panics.Count == 0
+                ? "sem kernel panics"
+                : $"kernel panic recente — possível falha de hardware: {panics[0]}"
+                    + (panics.Count > 1 ? $" (+{panics.Count - 1})" : ""));
+        // Padrão de bancada Apple: sai salientado à parte, porque aponta
+        // para peça (flex/sensor) e não para software.
+        if (thermalPanic)
+            r.Set("logs.thermal", "warn", "thermalmonitord", ThermalPanicHint);
+        if (crashes + jetsam > 0)
+            r.Set("logs.crashes", "info", DeviceValueText.IosCrashCountsText(crashes, jetsam),
+                "crashes de apps = software; encerramentos por memória não são defeito");
     }
 }

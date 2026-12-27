@@ -780,6 +780,28 @@ public sealed class AgentTests
     }
 
     [Fact]
+    public async Task NumIphone_LeEmDiretoEnaoMandaMexerNoCaboSemRazao()
+    {
+        var phone = new Phone();
+        string? live = "nível: 24%";
+        var box = new AgentToolbox(phone.Execute)
+        {
+            PhoneReady = () => false, Diagnosis = () => "battery.level: info; 82%",
+            ReadIphone = (part, _) => Task.FromResult(live is null ? null : part + ": " + live),
+        };
+        Assert.Equal(["ver_estado", "esperar", "concluir"], box.Names);
+        Assert.Equal("bateria: nível: 24%", (await Run(box, "ver_estado", ("parte", "bateria"))).Text);
+        Assert.Contains("82%", (await Run(box, "ver_estado", ("parte", "diagnostico"))).Text);
+        Assert.Contains("mexer no cabo ou desbloquear não muda isto", (await Run(box, "ver_estado", ("parte", "memoria"))).Text);
+        Assert.False((await Run(box, "parar_aplicacao", ("pacote", "com.exemplo.jogo"))).Ok);
+        live = null;
+        var silent = await Run(box, "ver_estado", ("parte", "falhas"));
+        Assert.False(silent.Ok);
+        Assert.Contains("ligado por cabo e desbloqueado", silent.Text);
+        Assert.Empty(phone.Commands);
+    }
+
+    [Fact]
     public void CadaFerramenta_TemNomeParaAPessoa()
     {
         foreach (var name in Install(new Phone(), true).Names.Concat(Cleaner(new(), true).Names).Where(n => n != "concluir"))

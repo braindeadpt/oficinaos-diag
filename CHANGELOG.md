@@ -14,6 +14,10 @@ Versões seguem o tag `v*` do release.
   telemóvel não o diz. Se o mesmo código tiver vários nomes, o programa mostra o código.
 - iPhone com iOS 27: a temperatura da bateria, a referência, a região e a cor do aparelho voltam a
   aparecer. A Apple mudou o sítio de umas e fechou o caminho antigo das outras.
+- Assistente IA num iPhone: lê a bateria e as falhas durante a conversa, sem precisar de outro
+  diagnóstico, e deixa de mandar mexer no cabo quando a leitura não existe nesse telemóvel.
+- iPhone: as estatísticas da Apple já não contam como falhas de aplicações, e uma corrente que o iOS 27
+  dá sempre igual deixa de aparecer.
 - Android: o desgaste da memória lê-se também nos modelos com UFS, e o programa avisa quando a memória
   está perto do fim. Mostra ainda se o próprio Android está a travar por causa do calor. Muitos
   telemóveis não deixam ler o desgaste, e nesses o programa diz que não está disponível.
