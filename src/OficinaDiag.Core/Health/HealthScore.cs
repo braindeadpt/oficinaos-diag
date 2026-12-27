@@ -312,6 +312,8 @@ public static class HealthScore
             // severo é sinal térmico mas não veredicto — warn a 50, info fora.
             new("perf.thermal", 1, (k, c) => ByStatus(c, warn: 40, info: 95)),
             new("perf.throttle", 1, (k, c) => ByStatus(c, warn: 50)),
+            // Só conta quando o Android já trava; sem aviso é contexto.
+            new("thermal.status", 1, (k, c) => ByStatus(c, warn: 50)),
         ]),
         new("test", "teste no aparelho", WTest,
         [

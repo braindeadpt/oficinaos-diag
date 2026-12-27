@@ -132,18 +132,4 @@ public static class DeepReadingParsing
         if (anyDenied) return ("não disponível neste aparelho", true);
         return ("não disponível neste aparelho", false);
     }
-
-    /// <summary>Classe de desgaste eMMC (hex «0xNN» de life_time) — pior classe presente.</summary>
-    public static int? ParseEmmcLifeClass(string? output)
-    {
-        if (output is null) return null;
-        int worst = -1;
-        foreach (System.Text.RegularExpressions.Match m in
-                 System.Text.RegularExpressions.Regex.Matches(output, @"0x([0-9A-Fa-f]{2})"))
-        {
-            var v = Convert.ToInt32(m.Groups[1].Value, 16);
-            if (v is >= 1 and <= 11 && v > worst) worst = v;
-        }
-        return worst >= 1 ? worst : null;
-    }
 }

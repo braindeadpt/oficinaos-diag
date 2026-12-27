@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Text;
 using OficinaDiag.Devices;
+using OficinaDiag.Health;
+using OficinaDiag.Presentation;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -183,13 +185,51 @@ public sealed class DeepReadingsTests
     }
 
     [Theory]
-    [InlineData("0x01 0x01\n", 1)]
-    [InlineData("0x0a 0x0b\n", 11)]
-    [InlineData("sem nada\n", null)]
-    [InlineData(null, null)]
-    public void EmmcLife_PiorClasse(string? output, int? esperado)
+    [InlineData("life:0x01 0x01\neol:0x01\n", "info", "classe 1/11 (~10% de vida gasta)")]
+    [InlineData("life:0x0a 0x0b\n", "warn", "classe 11/11 (~100% de vida gasta)")]
+    [InlineData("life:0x02\nlife:0x9\neol:0x01\n", "warn", "classe 9/11 (~90% de vida gasta)")] // UFS, um ficheiro por tipo
+    [InlineData("life:0x03 0x02\neol:0x02\n", "warn", "perto do fim, classe 3/11 (~30% de vida gasta)")]
+    [InlineData("eol:0x03\n", "warn", "perto do fim")]
+    [InlineData("eol:0x01\ndenied\n", "info", "reserva normal")]
+    [InlineData("life:0x00 0x00\neol:0x00\n", "unavailable", "não disponível neste aparelho")] // zero é «não definido»
+    [InlineData("life:0xff\neol:0x7f\n", "unavailable", "não disponível neste aparelho")]
+    [InlineData("denied\n", "unavailable", "requer root")]
+    [InlineData("sem nada\n", "unavailable", "não disponível neste aparelho")]
+    [InlineData(null, "unavailable", "não disponível neste aparelho")]
+    public void DesgasteDaMemoria(string? probe, string status, string value)
     {
-        Assert.Equal(esperado, DeepReadingParsing.ParseEmmcLifeClass(output));
+        var wear = AndroidDecisions.StorageWear(probe);
+        Assert.Equal((status, value), (wear.Status, wear.Value));
+    }
+
+    [Theory]
+    [InlineData("IsStatusOverride: false\nThermalEventListeners:\nThermal Status: 0\nCached temperatures:\nHAL Ready: true\n", "info", "sem aviso")]
+    [InlineData("Thermal Status: 2\r\nHAL Ready: true\r\n", "info", "calor moderado")]
+    [InlineData("Thermal Status: 3\nHAL Ready: true\n", "warn", "calor excessivo")]
+    [InlineData("Thermal Status: 0\nHAL Ready: false\n", "unavailable", "não disponível neste aparelho")] // sem sensor, zero não é «frio»
+    [InlineData("Thermal Status: 99\nHAL Ready: true\n", "unavailable", "não disponível neste aparelho")]
+    [InlineData("Can't find service: thermalservice\n", "unavailable", "não disponível neste aparelho")]
+    [InlineData(null, "unavailable", "não disponível neste aparelho")]
+    public void AvisoDeCalor(string? dump, string status, string value)
+    {
+        var heat = AndroidDecisions.HeatAlert(dump);
+        Assert.Equal((status, value), (heat.Status, heat.Value));
+    }
+
+    [Theory]
+    [InlineData("thermal.status", "info", "sem aviso", "sem aviso")]
+    [InlineData("thermal.status", "warn", "calor excessivo", "calor excessivo, o telemóvel está a travar")]
+    [InlineData("storage.wear", "warn", "perto do fim, classe 3/11 (~30% de vida gasta)", "perto do fim")]
+    public void AsLeiturasNovas_SaemLegiveisESoOAvisoMexeNaNota(string key, string status, string value, string seen)
+    {
+        var r = new DeviceReport { Platform = "android" };
+        r.Set("storage", "info", "30% usado");
+        r.Set("battery.temperature", "info", "25°C");
+        int? Points() => HealthScore.Compute(r).Categories.Sum(c => c.Score);
+        var before = Points();
+        r.Set(key, status, value);
+        Assert.Equal(seen, DeviceAreasPresenter.Build(r, DeviceStatePresenter.Build(r)).SelectMany(a => a.Readings).Single(x => x.Key == key).Value);
+        Assert.Equal(status == "warn", Points() < before);
     }
 
     // ── regra da capacidade: root só quando chega ─────────────────────

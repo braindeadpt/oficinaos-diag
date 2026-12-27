@@ -648,26 +648,14 @@ public sealed class AndroidCollector
 
     private async Task CollectHardwareAsync(DeviceReport r, string serial)
     {
-        // Desgaste NAND (eMMC life_time / pre_eol) — raro sem root, mas quando
-        // exposto é um aviso "vai morrer" que nenhuma app de cliente mostra.
-        var nandProbe = (await AdbAsync(serial, AdbCommands.ProbeEmmcLife()))?.Trim();
-        var nandLines = (nandProbe ?? "").Split('\n').Select(l => l.Trim()).ToList();
-        var nandVals = string.Join("\n",
-            nandLines.Where(l => l.StartsWith("value:", StringComparison.Ordinal)).Select(l => l[6..]));
-        var worstLife = DeepReadingParsing.ParseEmmcLifeClass(nandVals);
-        if (worstLife is { } worst)
-        {
-            // classes 1–11, ~10% de vida gasta por classe
-            r.Set("storage.wear", worst >= 9 ? "warn" : "info",
-                $"classe {worst}/11 (~{Math.Min(100, worst * 10)}% de vida gasta)",
-                "desgaste estimado da NAND reportado pelo controlador eMMC");
-        }
-        else if (nandLines.Any(l => l == "denied"))
-            r.Set("storage.wear", "unavailable", "requer root",
-                "o controlador eMMC expõe o desgaste mas o shell não o lê");
-        else
-            r.Set("storage.wear", "unavailable", "não disponível neste aparelho",
-                "UFS e a maioria dos eMMC modernos não expõem life_time ao shell");
+        // Desgaste da memória interna: raro sem root, mas quando exposto é um
+        // aviso "vai morrer" que nenhuma app de cliente mostra.
+        var wear = AndroidDecisions.StorageWear(await AdbAsync(serial, AdbCommands.ProbeStorageWear()));
+        r.Set("storage.wear", wear.Status, wear.Value, wear.Note);
+
+        // O próprio Android diz se já está a travar o telemóvel por causa do calor.
+        var heat = AndroidDecisions.HeatAlert(await AdbAsync(serial, AdbCommands.DumpsysThermalService(), 5000));
+        r.Set("thermal.status", heat.Status, heat.Value, heat.Note);
 
         // Storage
         var df = await AdbAsync(serial, AdbCommands.DfData());
