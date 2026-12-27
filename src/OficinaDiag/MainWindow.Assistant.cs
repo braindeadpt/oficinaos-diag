@@ -131,7 +131,9 @@ public partial class MainWindow
         // Com o agente a trabalhar fica sempre visível: é aqui que se responde e se para.
         var available = AssistantScreen.AgentActive || _report is not null && InteractiveHost.Visibility != Visibility.Visible
             && (StateScreen.Visibility == Visibility.Visible || ResolverScreen.Visibility == Visibility.Visible
-                || DeliveryScreen.Visibility == Visibility.Visible || InstallScreen.Visibility == Visibility.Visible);
+                || DeliveryScreen.Visibility == Visibility.Visible || InstallScreen.Visibility == Visibility.Visible
+                // Na Bancada pergunta-se na própria página; o painel entra com a conversa.
+                || WorkbenchScreen.Visibility == Visibility.Visible && AssistantScreen.HasTalk);
         var docked = ShellLayout.AssistantDocked(width);
         if (docked || !available) _assistantOpen = false;
 
@@ -144,6 +146,7 @@ public partial class MainWindow
         AssistantScreen.Visibility = available && (docked || _assistantOpen) ? Visibility.Visible : Visibility.Collapsed;
         AssistantScrim.Visibility = _assistantOpen ? Visibility.Visible : Visibility.Collapsed;
         RedesignHeader.AssistantAvailable = available && !docked;
+        WorkbenchAsk.Visibility = available && docked ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Carga e temperatura do momento da leitura, só quando o relatório as tem.</summary>

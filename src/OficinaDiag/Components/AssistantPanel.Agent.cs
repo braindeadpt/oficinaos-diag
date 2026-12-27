@@ -62,6 +62,12 @@ public partial class AssistantPanel
         ScrollToEnd();
     }
 
+    /// <summary>Já se falou deste telemóvel aqui.</summary>
+    public bool HasTalk => _turns.Count > 0;
+
+    /// <summary>O mesmo que escrever na caixa deste painel e enviar.</summary>
+    public void Say(string text) => TakeMessage(text);
+
     public void PersonSaid(string text) => AddLine(new(AgentLineKind.Person, text));
 
     public void AgentSaid(string text) => AddLine(new(AgentLineKind.Assistant, text));

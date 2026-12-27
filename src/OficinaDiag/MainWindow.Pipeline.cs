@@ -34,6 +34,10 @@ public partial class MainWindow : Window
         MaintenanceRow.Reason = L10n.T(phone ?? "tools.why.android");
         MirrorRow.Reason = L10n.T(_mirrorRunning ? "tools.why.mirror" : phone ?? "tools.why.android");
         CompareRow.Reason = L10n.T(_busy ? "tools.why.busy" : "tools.why.report");
+        // Uma leitura guardada também serve para perguntar, mesmo sem o telemóvel ligado.
+        var canAsk = _report is not null || _current is { State: "ready" };
+        WorkbenchQuestion.IsEnabled = WorkbenchAskButton.IsEnabled = WorkbenchExamples.IsEnabled = canAsk;
+        WorkbenchAskText.Text = L10n.T(canAsk ? "workbench.ask.text" : phone ?? "tools.why.phone");
         ChecklistRow.Reason = ServiceRow.Reason = LogRow.Reason = L10n.T("tools.why.busy");
     }
 

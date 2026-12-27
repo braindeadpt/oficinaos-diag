@@ -1557,6 +1557,11 @@ internal static partial class Program
         }
 
         Capturar(() => Tecnico(true), Path.Combine(destino, $"bancada-{tema}.png"), 1280, 1100, ajustar: w => Abrir(w, true));
+        Capturar(() => Tecnico(true), Path.Combine(destino, $"bancada-a-mao-{tema}.png"), 1280, 1100, ajustar: w =>
+        {
+            Abrir(w, true);
+            ((Expander)w.FindName("ManualTools")).IsExpanded = true;
+        });
         Capturar(() => Tecnico(false), Path.Combine(destino, $"bancada-sem-telemovel-{tema}.png"), 960, 640, ajustar: w => Abrir(w, false));
     }
 
@@ -2078,6 +2083,13 @@ internal static partial class Program
             Verificar($"bancada: cada ferramenta diz o nome e para que serve ({linhas.Count})",
                 linhas.Count == 10 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
                     && l.Content is Button { Content: string { Length: > 0 } }));
+            var manuais = (Expander)janela.FindName("ManualTools");
+            Verificar("bancada: abre com a IA à frente e as ferramentas à mão fechadas",
+                janela.FindName("WorkbenchAsk") is Border { IsVisible: true } && !manuais.IsExpanded
+                && janela.FindName("WorkbenchQuestion") is TextBox { IsEnabled: true }
+                && janela.FindName("WorkbenchExamples") is WrapPanel { Children.Count: 3 });
+            manuais.IsExpanded = true;
+            Respirar();
             Verificar("bancada: sem telemóvel, o motivo aparece no lugar do botão",
                 janela.FindName("BenchRow") is ToolRow potencia
                 && Descendentes<TextBlock>(potencia).Any(x => x.IsVisible && x.Text == L10n.T("tools.why.phone"))
@@ -2100,6 +2112,22 @@ internal static partial class Program
                 comparar.Visibility == Visibility.Visible);
             Verificar("bancada: botão de relatório IA geral existe e fica ativo com relatório",
                 janela.FindName("AiButton") is Button aiBtn && aiBtn.Visibility == Visibility.Visible && aiBtn.IsEnabled);
+
+            var assistente = (AssistantPanel)janela.FindName("AssistantScreen");
+            OficinaDiag.Cloud.ChristmasOffer.Override = true;
+            ((TextBox)janela.FindName("WorkbenchQuestion")).Text = "reinicia sozinho";
+            Clicar((Button)janela.FindName("WorkbenchAskButton"));
+            Respirar();
+            Verificar("bancada: o pedido segue para a IA, que pede o sim antes de enviar",
+                assistente.IsVisible && bancada.IsVisible
+                && Descendentes<TextBox>(assistente).Any(t => t.Text == "reinicia sozinho")
+                && Descendentes<TextBox>(assistente).Any(t => t.Text == L10n.T("agent.talk.consent")));
+            Verificar("bancada: com a IA a trabalhar, as ferramentas à mão esperam", !manuais.IsEnabled && !voltar.IsEnabled);
+            if (Descendentes<Button>(assistente).FirstOrDefault(b => b.Content as string == L10n.T("agent.confirm.no")) is { } recusar)
+                Clicar(recusar);
+            Respirar();
+            OficinaDiag.Cloud.ChristmasOffer.Override = false;
+            Verificar("bancada: acabada a conversa, as ferramentas à mão voltam", manuais.IsEnabled && voltar.IsEnabled);
 
             Verificar("bancada: o botão voltar devolve o ecrã Estado", Clicar(voltar));
             Respirar();

@@ -261,6 +261,12 @@ public partial class MainWindow : Window
         AiButton.Content = L10n.Btn(Cloud.ChristmasOffer.Announced ? "btn.ai.offer" : "btn.ai");
         MaintenanceAiButton.Content = L10n.Btn(Cloud.ChristmasOffer.Announced ? "btn.ai.maint.offer" : "btn.ai.maint");
         RepararFirmwareText.Text = L10n.T("reparar.firmware");
+        WorkbenchAskTitle.Text = L10n.T("workbench.ask.title");
+        WorkbenchAskButton.Content = L10n.T("assistant.send");
+        WorkbenchQuestionHint.Text = L10n.T("assistant.placeholder.shop");
+        AutomationProperties.SetName(WorkbenchQuestion, WorkbenchAskTitle.Text);
+        ShowWorkbenchExamples();
+        ManualTools.Header = L10n.T("tools.manual");
         ToolsSystemTitle.Text = L10n.T("tools.group.system");
         ToolsMeasureTitle.Text = L10n.T("tools.group.measure");
         ToolsTestTitle.Text = L10n.T("tools.group.test");

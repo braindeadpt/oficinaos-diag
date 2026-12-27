@@ -515,7 +515,13 @@ public partial class MainWindow : Window
         RedesignNav.Visibility = Visibility.Visible;
         SyncStageVisibility();
         SyncTelemetry();
-        if (focusCompare) CompareCard.BringIntoView();
+        LayoutAssistant();
+        if (focusCompare)
+        {
+            ManualTools.IsExpanded = true;
+            UpdateLayout();
+            CompareCard.BringIntoView();
+        }
         else WorkbenchScreen.ScrollToTop();
     }
 

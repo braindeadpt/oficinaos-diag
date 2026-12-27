@@ -113,6 +113,34 @@
                                 <Button x:Name="MaintenanceAiButton" Click="MaintenanceAi_Click" IsEnabled="False"/>
                             </StackPanel>
 
+                            <!-- A IA primeiro: o pedido segue para a conversa do assistente. -->
+                            <Border x:Name="WorkbenchAsk" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="20,18" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock x:Name="WorkbenchAskTitle" FontFamily="{DynamicResource TitleFont}" FontSize="24"
+                                               FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
+                                    <TextBlock x:Name="WorkbenchAskText" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,14"
+                                               MaxWidth="640" HorizontalAlignment="Left" Foreground="{DynamicResource BodyDimBrush}"/>
+                                    <DockPanel>
+                                        <Button x:Name="WorkbenchAskButton" DockPanel.Dock="Right" Style="{DynamicResource TermStageButton}"
+                                                Tag="ativo" Margin="8,0,0,0" Click="WorkbenchAsk_Click"/>
+                                        <Grid>
+                                            <TextBox x:Name="WorkbenchQuestion" MinHeight="44" Padding="11,10" FontSize="15" MaxLength="300"
+                                                     TextWrapping="Wrap" MaxHeight="96" VerticalScrollBarVisibility="Auto"
+                                                     FontFamily="{DynamicResource UiFont}" Background="{DynamicResource PanelBrush}"
+                                                     Foreground="{DynamicResource FgBrush}" CaretBrush="{DynamicResource FgBrush}"
+                                                     BorderBrush="{DynamicResource FaintBrush}" FocusVisualStyle="{DynamicResource FocusRing}"
+                                                     TextChanged="WorkbenchQuestion_TextChanged" PreviewKeyDown="WorkbenchQuestion_KeyDown"/>
+                                            <TextBlock x:Name="WorkbenchQuestionHint" Margin="15,12,8,0" FontSize="15" IsHitTestVisible="False"
+                                                       Foreground="{DynamicResource DimBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </Grid>
+                                    </DockPanel>
+                                    <WrapPanel x:Name="WorkbenchExamples" Margin="0,12,0,-8"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Expander x:Name="ManualTools" Style="{DynamicResource PlainExpander}">
+                            <StackPanel Margin="0,4,0,0">
                             <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                                     BorderThickness="1" CornerRadius="8" Padding="16,0,16,2" Margin="0,0,0,12">
                                 <StackPanel>
@@ -264,6 +292,8 @@
                                     </Expander>
                                 </StackPanel>
                             </Border>
+                            </StackPanel>
+                            </Expander>
                         </StackPanel>
                     </ScrollViewer>
 

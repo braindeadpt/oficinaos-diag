@@ -302,10 +302,19 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
         catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
-        finally { EndBusy(); }
+        finally
+        {
+            if (!completed) _askAfterReading = null;
+            EndBusy();
+        }
         if (completed)
         {
             StateScreen.PlayReveal(phoneAt, this);
+            if (_askAfterReading is { } question)
+            {
+                _askAfterReading = null;
+                AskAssistant(question);
+            }
             _ = LookForCorujaAsync();
         }
     }

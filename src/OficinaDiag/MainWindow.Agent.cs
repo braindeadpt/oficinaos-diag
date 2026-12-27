@@ -1,5 +1,8 @@
 using System.Net.Http;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using OficinaDiag.Agent;
 using OficinaDiag.Cloud;
 using OficinaDiag.Devices;
@@ -47,6 +50,69 @@ public partial class MainWindow
         // Ligar ou desligar uma loja muda quem paga: começa outra conversa.
         if (_talk is { } talk && talk.Shop != _config.GetShopToken()) CloseTalk();
         return _talk is null ? AskAiAsync(text) : ContinueAgentAsync(text);
+    }
+
+    /// <summary>O pedido feito na Bancada espera aqui enquanto se lê o telemóvel.</summary>
+    private string? _askAfterReading;
+
+    private void AskFromWorkbench(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) { WorkbenchQuestion.Focus(); return; }
+        if (_busy || _agentStop is not null || _scanConsentOpen || EntradaEmCurso)
+        {
+            NotifyUser(L10n.T("agent.wait"));
+            return;
+        }
+        WorkbenchQuestion.Clear();
+        // Sem a leitura deste telemóvel a IA não tinha em que se basear.
+        if (!MatchesReport && _current is { State: "ready" })
+        {
+            _askAfterReading = text;
+            StartReading();
+            if (_busy || _scanConsentOpen) return;
+            // A leitura não chegou a começar: o pedido volta para a caixa.
+            _askAfterReading = null;
+            WorkbenchQuestion.Text = text;
+        }
+        else AskAssistant(text);
+    }
+
+    private void AskAssistant(string text)
+    {
+        AssistantScreen.Say(text);
+        OpenAssistant();
+        LayoutAssistant();
+    }
+
+    private void WorkbenchAsk_Click(object sender, RoutedEventArgs e) => AskFromWorkbench(WorkbenchQuestion.Text);
+
+    private void WorkbenchQuestion_TextChanged(object sender, TextChangedEventArgs e) =>
+        WorkbenchQuestionHint.Visibility = WorkbenchQuestion.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void WorkbenchQuestion_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        e.Handled = true;
+        AskFromWorkbench(WorkbenchQuestion.Text);
+    }
+
+    private void ShowWorkbenchExamples()
+    {
+        WorkbenchExamples.Children.Clear();
+        foreach (var key in new[] { "assistant.topic.batterydrain.shop", "assistant.topic.slow.shop", "workbench.ask.restarts" })
+        {
+            var example = new Button
+            {
+                Content = L10n.T(key),
+                Padding = new Thickness(12, 6, 12, 6),
+                Margin = new Thickness(0, 0, 8, 8),
+                FontWeight = FontWeights.Normal,
+            };
+            example.SetResourceReference(StyleProperty, "TermButton");
+            example.Click += (_, _) => AskFromWorkbench(L10n.T(key));
+            WorkbenchExamples.Children.Add(example);
+        }
     }
 
     /// <summary>Um botão é o mesmo pedido, feito sem escrever.</summary>
@@ -288,6 +354,9 @@ public partial class MainWindow
         _busy = true;
         UpdateAiButtons();
         RedesignNav.IsEnabled = SessionBar.IsEnabled = DeviceSelector.IsEnabled = InstallScreen.IsEnabled = false;
+        // A mesma regra na Bancada: o telemóvel é do agente até ele acabar.
+        WorkbenchAsk.IsEnabled = ManualTools.IsEnabled = WorkbenchBackButton.IsEnabled = false;
+        SyncToolReasons();
         AssistantScreen.BeginAgent(AndroidReady);
         try
         {
@@ -306,9 +375,12 @@ public partial class MainWindow
         {
             AssistantScreen.EndAgent();
             RedesignNav.IsEnabled = SessionBar.IsEnabled = DeviceSelector.IsEnabled = InstallScreen.IsEnabled = true;
+            WorkbenchAsk.IsEnabled = ManualTools.IsEnabled = WorkbenchBackButton.IsEnabled = true;
             _agentStop = null;
             _busy = false;
             UpdateAiButtons();
+            SyncToolReasons();
+            LayoutAssistant();
             if (_closeAfterAgent) _ = Dispatcher.BeginInvoke(new Action(Close));
         }
     }
