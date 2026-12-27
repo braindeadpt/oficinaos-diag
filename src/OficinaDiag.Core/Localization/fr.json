@@ -1871,6 +1871,7 @@
   "agent.license.retry": "Coruja est active, mais il reste à enregistrer l'installation sur notre serveur. Vérifiez la connexion Internet et dites-moi quand elle est prête.",
   "agent.step.license": "Réservation de l'installation",
   "agent.tool.ver_estado": "Lecture du téléphone",
+  "agent.tool.procurar_sistema": "Recherche de la dernière version du système",
   "agent.tool.ver_aplicacao": "Vérification d'une application",
   "agent.tool.ver_definicao": "Vérification d'un réglage",
   "agent.tool.esperar": "Attente avant une nouvelle mesure",

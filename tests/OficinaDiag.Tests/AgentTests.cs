@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using OficinaDiag.Agent;
 using OficinaDiag.Cloud;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Firmware;
 using OficinaDiag.Install;
 using Xunit;
 
@@ -47,6 +48,51 @@ public sealed class AgentTests
 
     private static Task<AgentToolResult> Run(AgentToolbox box, string name, params (string, JsonNode)[] args) =>
         box.RunAsync(name, new JsonObject(args.Select(a => KeyValuePair.Create(a.Item1, (JsonNode?)a.Item2))), default);
+
+    [Theory]
+    [InlineData(SamsungSystemOutcome.Newer, true, "última=A105FNXXS9CWC1")]
+    [InlineData(SamsungSystemOutcome.Current, true, "já tem a última")]
+    [InlineData(SamsungSystemOutcome.Unknown, true, "não sei se há mais nova")]
+    [InlineData(SamsungSystemOutcome.NotFound, true, "não há sistema oficial")]
+    [InlineData(SamsungSystemOutcome.Failed, false, "internet")]
+    [InlineData(SamsungSystemOutcome.Unsupported, false, "modelo ou país")]
+    [InlineData(SamsungSystemOutcome.Missing, false, "falta uma parte")]
+    public async Task ProcurarSistema_SoLe_EDizOQueEncontrou(SamsungSystemOutcome outcome, bool ok, string expected)
+    {
+        var phone = SamsungPhone("A105FNXXS9CWB1");
+        (string, string, string)? asked = null;
+        var box = new AgentToolbox(phone.Execute)
+        {
+            // Procurar não é uma mudança: não gasta a pergunta que protege o telemóvel.
+            ConfirmChanges = _ => throw new Xunit.Sdk.XunitException("procurar não pede licença para mexer"),
+            LookForSystem = (model, region, installed, _) =>
+            {
+                asked = (model, region, installed);
+                return Task.FromResult(new SamsungSystemResult(outcome, "A105FNXXS9CWC1/A105FNOXM9CWC1/A105FNXXS9CWC1/A105FNXXS9CWC1"));
+            },
+        };
+        var result = await Run(box, "procurar_sistema");
+        Assert.Equal(ok, result.Ok);
+        Assert.Contains(expected, result.Text);
+        Assert.Equal(("SM-A105FN", "TPH", "A105FNXXS9CWB1"), asked);
+        Assert.All(phone.Commands, c => Assert.Contains("getprop", c));
+    }
+
+    [Fact]
+    public async Task ProcurarSistema_SemLerAVersao_NaoPergunta_EForaDeUmSamsungNaoExiste()
+    {
+        var box = new AgentToolbox(SamsungPhone("").Execute)
+        {
+            LookForSystem = (_, _, _, _) => throw new Xunit.Sdk.XunitException("sem versão não há o que comparar"),
+        };
+        Assert.False((await Run(box, "procurar_sistema")).Ok);
+        Assert.DoesNotContain("procurar_sistema", new AgentToolbox(new Phone().Execute).Names);
+    }
+
+    private static Phone SamsungPhone(string build) => new()
+    {
+        Reply = c => Out(c.Contains("ro.product.model") ? "SM-A105FN\n" : c.Contains("sales_code") ? "TPH\n" : build),
+    };
 
     [Theory]
     [InlineData(null)]

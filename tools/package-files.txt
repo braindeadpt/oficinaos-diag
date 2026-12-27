@@ -23,6 +23,10 @@ tools/scrcpy/AdbWinUsbApi.dll
 tools/scrcpy/libusb-1.0.dll
 tools/scrcpy/LICENSE.txt
 tools/scrcpy/VERSION
+# samloader — procura do sistema oficial Samsung, com as duas licenças dele.
+tools/samloader/samloader.exe
+tools/samloader/LICENSE
+tools/samloader/LICENSE-MIT
 Data/models.json
 Tests/wwwroot/device-test.html
 Tests/wwwroot/device-test-decisions.js

@@ -18,6 +18,9 @@ internal static class PackagePaths
     /// <summary>scrcpy do espelho de ecrã — trazido por <c>tools/fetch-tools.ps1</c>.</summary>
     internal const string ScrcpyExeRelativePath = "tools/scrcpy/scrcpy.exe";
 
+    /// <summary>Procura do sistema oficial Samsung — trazido por <c>tools/fetch-tools.ps1</c>.</summary>
+    internal const string SamsungToolRelativePath = "tools/samloader/samloader.exe";
+
     /// <summary>Tabela de nomes de modelo — dados, alargáveis sem rebuild.</summary>
     internal const string ModelsJsonRelativePath = "Data/models.json";
 

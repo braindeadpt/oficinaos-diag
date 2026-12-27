@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.Firmware;
 using OficinaDiag.Install;
 using OficinaDiag.Recipes;
 
@@ -103,6 +104,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// <summary>Devolve o ficheiro já verificado de um artefacto desta instalação.</summary>
     public Func<string, CancellationToken, Task<string>>? ResolveArtifact { get; init; }
 
+    /// <summary>Procura a última versão oficial do sistema (modelo, país, versão instalada). Null fora de um Samsung.</summary>
+    public Func<string, string, string, CancellationToken, Task<SamsungSystemResult>>? LookForSystem { get; init; }
+
     public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
 
     /// <summary>Só se anuncia o que esta sessão sabe mesmo fazer.</summary>
@@ -117,6 +121,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 "mudar_definicao", "mudar_operacao", "parar_aplicacao", "libertar_temporarios", "tecla",
             ];
             if (AskPerson is not null) names.Add("pedir_a_pessoa");
+            if (LookForSystem is not null) names.Add("procurar_sistema");
             if (ConfirmContacts is not null) names.Add("por_contactos");
             if (ConfirmApps is not null) names.AddRange(["tirar_aplicacoes", "repor_aplicacao"]);
             if (ResolveArtifact is not null)
@@ -177,6 +182,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
             case "ver_aplicacao": return await ReadPackageAsync(Text(args, "pacote"), ct);
             case "ver_definicao":
                 return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
+            case "procurar_sistema": return await LookForSystemAsync(ct);
             case "esperar":
                 var seconds = Math.Clamp(Number(args, "segundos"), 1, 300);
                 await Wait(TimeSpan.FromSeconds(seconds), ct);
@@ -249,6 +255,28 @@ public sealed class AgentToolbox(AgentExecutor execute)
                     ? new(false, "falhou: este telemóvel não tem a página de voz da Google") : voice;
             default: return Refuse("esta ferramenta não existe aqui");
         }
+    }
+
+    private async Task<AgentToolResult> LookForSystemAsync(CancellationToken ct)
+    {
+        async Task<string> Prop(string name) =>
+            await execute(AdbCommands.GetProp(name), 10000, null, ct) is { ExitOk: true } read ? read.Output?.Trim() ?? "" : "";
+        var model = await Prop("ro.product.model");
+        var region = await Prop("ro.csc.sales_code");
+        var installed = await Prop("ro.build.PDA");
+        if (model.Length == 0 || region.Length == 0 || installed.Length == 0)
+            return new(false, "falhou: não consegui ler o modelo, o país ou a versão do sistema");
+        var found = await LookForSystem!(model, region, installed, ct);
+        return found.Outcome switch
+        {
+            SamsungSystemOutcome.Newer => new(true, $"há uma versão oficial mais nova; instalada={installed}; última={found.LatestBuild}"),
+            SamsungSystemOutcome.Current => new(true, $"o telemóvel já tem a última versão oficial; instalada={installed}"),
+            SamsungSystemOutcome.Unknown => new(true, $"a versão instalada não consta da lista oficial deste modelo e país, por isso não sei se há mais nova; instalada={installed}"),
+            SamsungSystemOutcome.NotFound => new(true, "não há sistema oficial listado para este modelo e país"),
+            SamsungSystemOutcome.Unsupported => new(false, "falhou: não sei procurar para este modelo ou país"),
+            SamsungSystemOutcome.Missing => new(false, "falhou: falta uma parte deste programa; a pessoa deve descarregar outra vez o OficinaOS Diag"),
+            _ => new(false, "falhou: a lista oficial não respondeu; pode ser da internet deste computador"),
+        };
     }
 
     private CorujaFamilySetup? _family;
