@@ -32,6 +32,8 @@ public partial class MainWindow
     /// <summary>O telemóvel aceita leituras e mudanças. Não olha para <c>_busy</c>: durante a conversa é o agente que o tem.</summary>
     private bool AndroidReady => MatchesReport && _current is { State: "ready", Kind: DeviceKind.Android };
 
+    private bool IphoneReady => MatchesReport && _current is { State: "ready", Kind: DeviceKind.Ios };
+
     private void InitializeAgent()
     {
         AssistantScreen.Asked += async (_, text) => await AnswerAsync(text);
@@ -245,6 +247,8 @@ public partial class MainWindow
         var tools = new AgentToolbox((command, ms, undo, token) => exec.ExecuteAsync(serial, command, ms, token, undo))
         {
             PhoneReady = () => AndroidReady,
+            IphoneReady = () => IphoneReady,
+            ProbeIphone = () => new IosCollector().ProbeAsync(serial),
             ConfirmChanges = token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.confirm.changes"), token)),
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
@@ -366,7 +370,7 @@ public partial class MainWindow
         // A mesma regra na Bancada: o telemóvel é do agente até ele acabar.
         WorkbenchAsk.IsEnabled = ManualToolsButton.IsEnabled = WorkbenchBackButton.IsEnabled = false;
         SyncToolReasons();
-        AssistantScreen.BeginAgent(AndroidReady);
+        AssistantScreen.BeginAgent(AndroidReady || IphoneReady);
         try
         {
             await work(_report, stop.Token);

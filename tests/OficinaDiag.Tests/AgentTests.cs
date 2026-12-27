@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text.Json.Nodes;
 using OficinaDiag.Agent;
 using OficinaDiag.Cloud;
+using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
 using OficinaDiag.Firmware;
 using OficinaDiag.Install;
@@ -777,6 +778,34 @@ public sealed class AgentTests
         Assert.Empty(phone.Commands);
         ready = true;
         Assert.Contains("parar_aplicacao", box.Names);
+    }
+
+    [Fact]
+    public async Task NumIPhone_LeSeABateriaAgora_ENaoSeMandaMexerNoCabo()
+    {
+        var phone = new Phone();
+        LiveTelemetry? now = new(1450, 4.21, 33.5, 64, true, 20);
+        var box = new AgentToolbox(phone.Execute)
+        {
+            PhoneReady = () => false, IphoneReady = () => true, ProbeIphone = () => Task.FromResult(now),
+            Diagnosis = () => "battery.level: info; 82%", AskPerson = (_, _, _) => Task.FromResult("sim"),
+        };
+        Assert.Equal(["ver_estado", "concluir", "esperar", "pedir_a_pessoa"], box.Names);
+        var battery = await Run(box, "ver_estado", ("parte", "bateria"));
+        Assert.True(battery.Ok);
+        Assert.Equal("carga=64%\na_carregar=sim\ncorrente=1450 mA\ntensao=4.21 V\ntemperatura=33.5 °C\ncarregador=20 W", battery.Text);
+
+        now = new(null, null, null, null, null);
+        Assert.DoesNotContain("=0", (await Run(box, "ver_estado", ("parte", "bateria"))).Text);
+        now = null;
+        Assert.False((await Run(box, "ver_estado", ("parte", "bateria"))).Ok);
+
+        var crashes = await Run(box, "ver_estado", ("parte", "falhas"));
+        Assert.False(crashes.Ok);
+        Assert.Contains("não muda isto", crashes.Text);
+        Assert.Contains(L10n.T("ux.rescan"), crashes.Text);
+        Assert.False((await Run(box, "mudar_nfc", ("ligado", false))).Ok);
+        Assert.Empty(phone.Commands);
     }
 
     [Fact]

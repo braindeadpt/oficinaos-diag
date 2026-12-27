@@ -95,6 +95,12 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// <summary>Falso num iPhone ou com o cabo fora: só há as medições guardadas.</summary>
     public Func<bool> PhoneReady { get; init; } = () => true;
 
+    /// <summary>Há um iPhone ligado e pronto: lê-se a bateria ao vivo, e o resto fica nas medições guardadas.</summary>
+    public Func<bool> IphoneReady { get; init; } = () => false;
+
+    /// <summary>Leitura da bateria do iPhone neste momento, ou null se ele não respondeu.</summary>
+    public Func<Task<LiveTelemetry?>>? ProbeIphone { get; init; }
+
     /// <summary>O que o programa já mediu neste telemóvel.</summary>
     public Func<string>? Diagnosis { get; init; }
 
@@ -114,7 +120,14 @@ public sealed class AgentToolbox(AgentExecutor execute)
     {
         get
         {
-            if (!PhoneReady()) return AskPerson is null ? ["ver_estado", "concluir"] : ["ver_estado", "concluir", "pedir_a_pessoa"];
+            if (!PhoneReady())
+            {
+                List<string> few = ["ver_estado", "concluir"];
+                // Medir, esperar e voltar a medir: é assim que se vê o carregamento.
+                if (IphoneReady()) few.Add("esperar");
+                if (AskPerson is not null) few.Add("pedir_a_pessoa");
+                return few;
+            }
             List<string> names =
             [
                 "ver_estado", "ver_aplicacao", "ver_definicao", "esperar", "concluir", "mudar_nfc",
@@ -481,10 +494,30 @@ public sealed class AgentToolbox(AgentExecutor execute)
         return LooseKey.Replace(kept, "[chave escondida]");
     }
 
+    private static AgentToolResult IphoneBattery(LiveTelemetry? now)
+    {
+        if (now is null) return new(false, "falhou: o iPhone não respondeu; pode estar bloqueado ou por autorizar neste computador");
+        static string Show(IFormattable? value, string format, string unit) =>
+            value is null ? "sem leitura" : value.ToString(format, System.Globalization.CultureInfo.InvariantCulture) + unit;
+        return new(true, string.Join('\n',
+            "carga=" + Show(now.Percent, "0", "%"),
+            "a_carregar=" + (now.Charging is { } charging ? charging ? "sim" : "não" : "sem leitura"),
+            "corrente=" + Show(now.Milliamps, "0", " mA"),
+            "tensao=" + Show(now.Volts, "0.00", " V"),
+            "temperatura=" + Show(now.TempC, "0.0", " °C"),
+            "carregador=" + Show(now.NegotiatedWatts, "0", " W")));
+    }
+
     private async Task<AgentToolResult> ReadStateAsync(string part, CancellationToken ct)
     {
         if (part != "diagnostico" && !PhoneReady())
-            return Refuse("o telemóvel não aceita leituras agora; só há a parte diagnostico");
+        {
+            if (!IphoneReady())
+                return Refuse("este telemóvel não está ligado e pronto; só há a parte diagnostico. Se a pessoa o ligar, tenta outra vez");
+            if (part == "bateria" && ProbeIphone is not null) return IphoneBattery(await ProbeIphone());
+            return Refuse("num iPhone só a parte bateria se lê agora; o resto está na parte diagnostico. Desligar o cabo ou desbloquear não muda isto. "
+                + $"Para medir tudo de novo, a pessoa carrega em «{L10n.T("ux.rescan")}»");
+        }
         switch (part)
         {
             case "sistema":
