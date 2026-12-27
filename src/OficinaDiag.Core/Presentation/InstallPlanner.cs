@@ -38,6 +38,10 @@ public static class InstallPlanner
             report.Results.TryGetValue("security.mdm", out var owner) && owner.Value == AndroidDecisions.CorujaOwner);
     }
 
+    /// <summary>Ninguém leu quem manda no telemóvel: o passo foi saltado ou não respondeu.</summary>
+    public static bool OwnerUnread(DeviceReport report) =>
+        !report.Results.TryGetValue("security.mdm", out var owner) || owner.Status == "skipped";
+
     /// <summary>Android 9 = API 28 — o mínimo da Coruja (minSdkVersion 28).</summary>
     public const int SdkMinimoCoruja = 28;
 
