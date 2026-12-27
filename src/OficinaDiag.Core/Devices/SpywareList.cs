@@ -50,17 +50,32 @@ internal static class SpywareList
             .ToList();
     }
 
+    // Um pacote e, na acessibilidade, o serviço a seguir à barra, que o repete.
+    private static readonly Regex PackageText = new(@"(?<![\w.])([A-Za-z]\w*(?:\.\w+)+)(/[^\s,]+)?", RegexOptions.CultureInvariant);
+
     /// <summary>
     /// Os avisos da auditoria seguem para relatórios e para a Cloud. O número de apps
-    /// fica certo, mas o nome de uma app de vigilância não pode ir com eles.
+    /// fica certo, mas o nome de uma app de vigilância não pode ir com eles. Compara com a
+    /// lista toda: a auditoria pode ler apps que a verificação não conseguiu ler.
     /// </summary>
     internal static void HideNames(DeviceReport r)
     {
-        if (r.WatchApps is not { Count: > 0 } apps) return;
-        // O serviço de acessibilidade traz o pacote repetido: sai a palavra toda.
-        var names = new Regex(@"(?<![\w.])(" + string.Join('|', apps.Select(a => Regex.Escape(a.Package))) + @")(?![\w.])(/[^\s,]+)?");
         foreach (var (key, check) in r.SnapshotResults())
-            if (key.StartsWith("security.audit.", StringComparison.Ordinal) && check.Detail is { } detail && names.IsMatch(detail))
-                r.Set(key, check.Status, check.Value, names.Replace(detail, "app por identificar"));
+        {
+            if (!key.StartsWith("security.audit.", StringComparison.Ordinal) || check.Detail is not { } detail) continue;
+            var hidden = HideNames(detail);
+            if (hidden != detail) r.Set(key, check.Status, check.Value, hidden);
+        }
     }
+
+    internal static string HideNames(string text) => PackageText.Replace(text,
+        m => Known.Value.ContainsKey(m.Groups[1].Value) ? "app por identificar" : m.Value);
+
+    /// <summary>
+    /// O registo de falhas em bruto também sai do computador. Uma app da lista aparece nele em
+    /// muitas formas (processo, classes, ficheiros), por isso não se tenta apagar só o nome.
+    /// </summary>
+    internal static bool Mentions(string text, IReadOnlyList<WatchApp>? found) =>
+        found?.Any(a => text.Contains(a.Package, StringComparison.Ordinal)) == true
+        || PackageText.Matches(text).Any(m => Known.Value.ContainsKey(m.Groups[1].Value));
 }

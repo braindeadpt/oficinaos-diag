@@ -252,7 +252,12 @@ public sealed class AndroidCollector
             // Auditoria de segurança das apps (pacote Pro): origem dos installs,
             // permissões sensíveis, acessibilidade, verificação de pacotes.
             if (_securityAudit)
-                await RunStepAsync("apps", () => CollectAppAuditAsync(r, serial));
+                await RunStepAsync("apps", async () =>
+                {
+                    // Também quando o passo é saltado ou falha a meio: o que já foi lido fica no relatório.
+                    try { await CollectAppAuditAsync(r, serial); }
+                    finally { SpywareList.HideNames(r); }
+                });
 
             await RunStepAsync("battery", () => CollectBatteryAsync(r, serial));
             await RunStepAsync("hardware", () => CollectHardwareAsync(r, serial));
@@ -1001,7 +1006,6 @@ public sealed class AndroidCollector
         var (enabled, verifyAdb) = AndroidSecurityAudit.ParseVerifierSettings(verifierOut);
         var ver = AndroidSecurityAudit.Verifier(enabled, verifyAdb);
         r.Set("security.audit.verifier", ver.Status, ver.Value, ver.Note);
-        SpywareList.HideNames(r);
     }
 
     /// <summary>Checks da auditoria de apps que dependem da lista `pm list packages -3`.</summary>
@@ -1120,7 +1124,7 @@ public sealed class AndroidCollector
         var appCrashes = crashBuf?.Split('\n')
             .Count(l => l.Contains("FATAL EXCEPTION")) ?? 0;
 
-        if (crashBuf is not null && crashBuf.Length > 0)
+        if (crashBuf is not null && crashBuf.Length > 0 && !SpywareList.Mentions(crashBuf, r.WatchApps))
             r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
 
         // Gravação incremental: o logcat já foi lido — se o orçamento expirar
