@@ -31,6 +31,7 @@ public partial class MainWindow
 
     /// <summary>O telemóvel aceita leituras e mudanças. Não olha para <c>_busy</c>: durante a conversa é o agente que o tem.</summary>
     private bool AndroidReady => MatchesReport && _current is { State: "ready", Kind: DeviceKind.Android };
+    private bool IphoneReady => MatchesReport && _current is { State: "ready", Kind: DeviceKind.Ios };
 
     private void InitializeAgent()
     {
@@ -242,9 +243,12 @@ public partial class MainWindow
 
         var serial = (_reportDeviceId ?? "").TrimEnd('!');
         var exec = new DeviceExec(_adbPath);
+        var iphone = _report?.Platform == "ios";
         var tools = new AgentToolbox((command, ms, undo, token) => exec.ExecuteAsync(serial, command, ms, token, undo))
         {
             PhoneReady = () => AndroidReady,
+            ReadIphone = !iphone ? null : async (part, token) =>
+                await OnScreen(() => Task.FromResult(IphoneReady)) ? await new IosCollector().ReadLiveAsync(serial, part, token) : null,
             ConfirmChanges = token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.confirm.changes"), token)),
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
@@ -274,7 +278,8 @@ public partial class MainWindow
         var measured = DiagnosisForAgent();
         if (measured.Length > 16_000) measured = measured[..16_000] + "\n(cortado)";
         var ready = AssistantScreen.ReadyAnswers();
-        var first = "Medições do programa:\n" + measured
+        var first = (iphone ? "É um iPhone: podes ler em direto a bateria e as falhas, e não podes mudar nada nele.\n\n" : "")
+            + "Medições do programa:\n" + measured
             + (ready.Length > 0 ? "\n\nRespostas prontas que o programa já deu:\n" + ready : "")
             + "\n\nA pessoa diz: " + HidePhones(text);
         await TalkAsync(session, first, text, ct);
@@ -366,7 +371,7 @@ public partial class MainWindow
         // A mesma regra na Bancada: o telemóvel é do agente até ele acabar.
         WorkbenchAsk.IsEnabled = ManualToolsButton.IsEnabled = WorkbenchBackButton.IsEnabled = false;
         SyncToolReasons();
-        AssistantScreen.BeginAgent(AndroidReady);
+        AssistantScreen.BeginAgent(AndroidReady || IphoneReady);
         try
         {
             await work(_report, stop.Token);

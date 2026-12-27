@@ -92,8 +92,14 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// </summary>
     public Func<CancellationToken, Task<bool>>? ConfirmChanges { get; init; }
 
-    /// <summary>Falso num iPhone ou com o cabo fora: só há as medições guardadas.</summary>
+    /// <summary>Falso com o cabo fora: só há as medições guardadas.</summary>
     public Func<bool> PhoneReady { get; init; } = () => true;
+
+    /// <summary>
+    /// Só num iPhone: lê «bateria» ou «falhas» agora, ou devolve null se ele não respondeu.
+    /// Não há mais nada para ler em direto nem para mudar.
+    /// </summary>
+    public Func<string, CancellationToken, Task<string?>>? ReadIphone { get; init; }
 
     /// <summary>O que o programa já mediu neste telemóvel.</summary>
     public Func<string>? Diagnosis { get; init; }
@@ -114,6 +120,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
     {
         get
         {
+            if (ReadIphone is not null)
+                return AskPerson is null ? ["ver_estado", "esperar", "concluir"] : ["ver_estado", "esperar", "concluir", "pedir_a_pessoa"];
             if (!PhoneReady()) return AskPerson is null ? ["ver_estado", "concluir"] : ["ver_estado", "concluir", "pedir_a_pessoa"];
             List<string> names =
             [
@@ -483,8 +491,17 @@ public sealed class AgentToolbox(AgentExecutor execute)
 
     private async Task<AgentToolResult> ReadStateAsync(string part, CancellationToken ct)
     {
+        if (part != "diagnostico" && ReadIphone is not null)
+        {
+            if (part is not ("bateria" or "falhas"))
+                return Refuse("num iPhone só se leem em direto as partes bateria e falhas; o resto está no diagnóstico já feito. "
+                    + "É assim em todos os iPhones: mexer no cabo ou desbloquear não muda isto");
+            return await ReadIphone(part, ct) is { Length: > 0 } live ? new(true, Clip(live))
+                : new(false, "falhou: o iPhone não respondeu; pede à pessoa para ver se está ligado por cabo e desbloqueado");
+        }
         if (part != "diagnostico" && !PhoneReady())
-            return Refuse("o telemóvel não aceita leituras agora; só há a parte diagnostico");
+            return Refuse("o telemóvel deste diagnóstico não está ligado e pronto; pede à pessoa para ligar o cabo e desbloqueá-lo. "
+                + "Até lá só há a parte diagnostico");
         switch (part)
         {
             case "sistema":

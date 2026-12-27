@@ -340,4 +340,68 @@ public sealed class IosCollectorParsingTests
         Assert.Equal("iPhone 6s Plus",
             DeviceNames.Full(new DeviceIdentity { Brand = "Apple", Model = "iPhone8,2" }));
     }
+
+    // Valores lidos num iPhone com iOS 27: o InstantAmperage não mexia com a bateria a descer.
+    private static readonly Dictionary<string, string> Ios27 = new()
+    {
+        ["InstantAmperage"] = "2800", ["Amperage"] = "0", ["CurrentCapacity"] = "24", ["IsCharging"] = "true",
+        ["ExternalConnected"] = "true", ["AdapterDetails.Current"] = "500", ["PowerTelemetryData.SystemCurrentIn"] = "470",
+    };
+
+    [Theory]
+    [InlineData("2800", "0", null)]
+    [InlineData("-412", "-390", 412L)]
+    [InlineData("950", null, 950L)] // iOS antigo, sem média
+    [InlineData(null, "0", null)]
+    public void Corrente_SoComValorDeConfianca(string? instant, string? average, long? esperado)
+    {
+        var io = new Dictionary<string, string>();
+        if (instant is not null) io["InstantAmperage"] = instant;
+        if (average is not null) io["Amperage"] = average;
+        Assert.Equal(esperado, IosCollector.BatteryCurrent(io));
+    }
+
+    [Fact]
+    public void BateriaEmDireto_MostraAEntradaEAvisaQueNaoMedeOCarregador()
+    {
+        var r = new DeviceReport { Platform = "ios" };
+        r.Set("battery.temp", "info", "31°C");
+        r.Set("battery.serial", "info", "FICTICIO123");
+        var text = IosCollector.LiveBatteryText(r, Ios27);
+        Assert.Contains("nível: 24%", text);
+        Assert.Contains("entrada medida: 470 mA", text);
+        Assert.Contains("a porta oferece: 500 mA", text);
+        Assert.Contains("31°C", text);
+        Assert.Contains("não o carregador da pessoa", text);
+        Assert.DoesNotContain("2800", text);
+        Assert.DoesNotContain("FICTICIO123", text);
+
+        var off = IosCollector.LiveBatteryText(new DeviceReport(), new Dictionary<string, string>
+            { ["CurrentCapacity"] = "24", ["ExternalConnected"] = "false", ["AdapterDetails.Current"] = "500" });
+        Assert.Contains("a receber energia: não", off);
+        Assert.DoesNotContain("500 mA", off);
+    }
+
+    [Fact]
+    public void Falhas_NaoContamAsEstatisticasDaApple()
+    {
+        var dir = Directory.CreateTempSubdirectory("diag-ips").FullName;
+        try
+        {
+            void Log(string name, string type, string body = "") =>
+                File.WriteAllText(Path.Combine(dir, name), "{\"bug_type\":\"" + type + "\",\"x\":1}\n" + body);
+            for (var i = 0; i < 100; i++) Log($"Analytics-2026-12-27-0101{i:00}.ips", "313");
+            Log("Jogo-2026-12-20-101010.ips", "309");
+            Log("JetsamEvent-2026-12-21-101010.ips", "298");
+            Log("panic-full-2026-11-01-101010.000.ips", "210", "\"panicString\" : \"antigo\"");
+            Log("panic-full-2026-12-01-101010.000.ips", "210", "\"panicString\" : \"recente\"");
+            var r = new DeviceReport { Platform = "ios" };
+            IosCollector.ApplyCrashLogs(r, dir);
+            Assert.Equal("2", r.Results["logs.panics"].Value);
+            Assert.Contains("recente", r.Results["logs.panics"].Detail);
+            Assert.Equal(DeviceValueText.IosCrashCountsText(1, 1), r.Results["logs.crashes"].Value);
+            Assert.DoesNotContain("Analytics", r.LogsText);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
