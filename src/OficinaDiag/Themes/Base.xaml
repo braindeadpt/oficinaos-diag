@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                    xmlns:components="clr-namespace:OficinaDiag.Components">
     <!-- Estilos partilhados dos dois temas do redesenho. As cores ficam em
          Claro.xaml/Escuro.xaml; aqui só há referências dinâmicas. -->
     <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
@@ -139,6 +140,40 @@
                         <Trigger Property="IsExpanded" Value="True">
                             <Setter TargetName="Body" Property="Visibility" Value="Visible"/>
                         </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="components:ToolRow">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="components:ToolRow">
+                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10" MinHeight="61">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto" MaxWidth="260"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
+                                <TextBlock Text="{TemplateBinding Header}" FontSize="15" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
+                                <TextBlock Text="{TemplateBinding Description}" FontSize="13" Margin="0,2,0,0"
+                                           TextWrapping="Wrap" Foreground="{DynamicResource BodyDimBrush}"/>
+                            </StackPanel>
+                            <ContentPresenter x:Name="Action" Grid.Column="1" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="Why" Grid.Column="1" Text="{TemplateBinding Reason}" FontSize="13"
+                                       TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource BodyDimBrush}" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Content.IsEnabled, RelativeSource={RelativeSource Self}}" Value="False">
+                            <Setter TargetName="Action" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Why" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

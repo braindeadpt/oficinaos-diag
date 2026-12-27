@@ -708,6 +708,7 @@ internal static partial class Program
             Capturar(() => PainelEmJanela(new BenchPanel("Pixel 8 (Android)",
                     () => Task.FromResult<LiveTelemetry?>(null))),
                 Path.Combine(destino, $"bench-{tema}.png"), 920, 620);
+            CapturasBancada(destino, tema, relatorio);
             CapturasComponentes(destino, tema);
             CapturasEcrasXx(destino, tema, relatorio, entregaAtual, areaPrincipal, historicoDgux3);
         }
@@ -1529,6 +1530,36 @@ internal static partial class Program
     }
 
     /// <summary>
+    /// A Bancada com um telemóvel pronto (larga) e sem telemóvel (estreita).
+    /// </summary>
+    private static void CapturasBancada(string destino, string tema, DeviceReport relatorio)
+    {
+        MainWindow Tecnico(bool ligado)
+        {
+            var w = ComRelatorio(new MainWindow(), relatorio);
+            Definir(w, "_profile", UserProfile.Tecnico);
+            if (ligado)
+            {
+                Definir(w, "_reportDeviceId", "SERIAL-BANCADA");
+                Definir(w, "_current", new DetectedDevice(DeviceKind.Android, "SERIAL-BANCADA", "Pixel 8 (Android)", "ready"));
+            }
+            return w;
+        }
+
+        void Abrir(Window w, bool ligado)
+        {
+            if (ligado)
+                foreach (var nome in new[] { "MaintenanceButton", "BenchButton", "PerfButton", "CompareButton", "TestButton", "MirrorButton", "AppsButton" })
+                    ((Button)w.FindName(nome)).IsEnabled = true;
+            typeof(MainWindow).GetMethod("ShowWorkbench", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, [false]);
+            typeof(MainWindow).GetMethod("StopTelemetry", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, null);
+        }
+
+        Capturar(() => Tecnico(true), Path.Combine(destino, $"bancada-{tema}.png"), 1280, 1100, ajustar: w => Abrir(w, true));
+        Capturar(() => Tecnico(false), Path.Combine(destino, $"bancada-sem-telemovel-{tema}.png"), 960, 640, ajustar: w => Abrir(w, false));
+    }
+
+    /// <summary>
     /// Pseudo-locale dos três ecrãs completos DG-UX2 — a prova de clipping
     /// com strings ~35% maiores nos ecrãs a sério, não só nos componentes.
     /// </summary>
@@ -2017,14 +2048,13 @@ internal static partial class Program
             var botao = estado?.FindName("WorkbenchButton") as Button;
             var bancada = janela.FindName("WorkbenchScreen") as FrameworkElement;
             var redesign = janela.FindName("RedesignShell") as FrameworkElement;
-            var manutencao = janela.FindName("RepararActionsCard") as FrameworkElement;
             var comparar = janela.FindName("CompareCard") as FrameworkElement;
             var voltar = janela.FindName("WorkbenchBackButton") as Button;
             Verificar("bancada: controlos de entrada e navegação existem",
                 botao is not null && bancada is not null && redesign is not null
-                && manutencao is not null && comparar is not null && voltar is not null
+                && comparar is not null && voltar is not null
                 && janela.FindName("LegacyShell") is null);
-            if (botao is null || bancada is null || redesign is null || manutencao is null
+            if (botao is null || bancada is null || redesign is null
                 || comparar is null || voltar is null) return;
 
             Verificar("bancada: modo técnico mostra a entrada explícita",
@@ -2043,6 +2073,19 @@ internal static partial class Program
                 && janela.FindName("ServiceButton") is Button
                 && janela.FindName("MaintenanceButton") is Button
                 && janela.FindName("CompareButton") is Button);
+            var linhas = Descendentes<ToolRow>(bancada).ToList();
+            Verificar($"bancada: cada ferramenta diz o nome e para que serve ({linhas.Count})",
+                linhas.Count == 10 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
+                    && Descendentes<Button>(l).Count() == 1));
+            Verificar("bancada: sem telemóvel, o motivo aparece no lugar do botão",
+                janela.FindName("BenchRow") is ToolRow potencia
+                && Descendentes<TextBlock>(potencia).Any(x => x.IsVisible && x.Text == L10n.T("tools.why.phone"))
+                && !Descendentes<Button>(potencia).Any(b => b.IsVisible));
+            Verificar("bancada: a consola abre fechada", janela.FindName("TechnicalData") is Expander { IsExpanded: false });
+            typeof(MainWindow).GetMethod("Log", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(janela, ["resposta da ferramenta"]);
+            Respirar();
+            Verificar("bancada: com a consola fechada, a resposta da ferramenta vê-se na barra de avisos",
+                janela.FindName("SessionText") is TextBlock { IsVisible: true, Text: "resposta da ferramenta" });
             Verificar("bancada: secção de comparação fica visível na bancada",
                 comparar.Visibility == Visibility.Visible);
             Verificar("bancada: botão de relatório IA geral existe e fica ativo com relatório",

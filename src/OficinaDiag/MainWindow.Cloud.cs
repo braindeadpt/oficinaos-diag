@@ -151,8 +151,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Config_Click(object sender, RoutedEventArgs e) => OpenSettings();
-
     private SettingsDialog? _settingsPanel;
     private System.Windows.IInputElement? _settingsPreviousFocus;
 

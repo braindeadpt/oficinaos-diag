@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Automation;
+using OficinaDiag.Components;
 using OficinaDiag.Devices;
 using OficinaDiag.Presentation;
 using OficinaDiag.Profiles;
@@ -235,8 +236,7 @@ public partial class MainWindow
         }
         void Tool(Button button, bool allowed)
         {
-            var label = button == BenchButton ? L10n.T("ux.power")
-                : button == PerfButton ? L10n.T("ux.perf") : button.Content?.ToString() ?? "";
+            var label = (button.Parent is ToolRow row ? row.Header : button.Content)?.ToString() ?? "";
             Add(label, () =>
             {
                 if (!button.IsEnabled || !LeaveInspection()) return;

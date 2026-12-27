@@ -48,7 +48,7 @@ public partial class MainWindow : Window
             if (_busy) return;
             var tab = RedesignNav.CurrentTab;
             // O perfil gravado nas Definições é aplicado no próprio
-            // Config_Click — vale para todos os caminhos que abrem o diálogo.
+            // OpenSettings — vale para todos os caminhos que abrem o diálogo.
             OpenSettingsThen(() =>
             {
                 UpdateHomeFooter();

@@ -15,9 +15,12 @@ public partial class MainWindow : Window
     /// adb o vê, ou seja depuração USB ativa. Sem isso o scrcpy arranca e
     /// morre com "device unauthorized", que é ruído para o técnico.
     /// </summary>
-    private void SyncMirrorButton() =>
+    private void SyncMirrorButton()
+    {
         MirrorButton.IsEnabled = !_mirrorRunning
             && _current is { Kind: DeviceKind.Android, State: "ready" };
+        SyncToolReasons();
+    }
 
     private void Mirror_Click(object sender, RoutedEventArgs e)
     {

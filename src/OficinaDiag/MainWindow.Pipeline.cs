@@ -12,17 +12,28 @@ public partial class MainWindow : Window
     /// <summary>
     /// Reflete o modo do aparelho nas secções da bancada técnica. Sem aparelho
     /// (ou modo desconhecido) a bancada fica limpa; nos modos de firmware
-    /// (BROM/EDL/Odin/DFU/Fastboot/Recovery) destaca o aviso dedicado e esconde
-    /// ações que exigem sistema completo.
+    /// (BROM/EDL/Odin/DFU/Fastboot/Recovery) destaca o aviso dedicado.
     /// </summary>
     private void SyncStageVisibility()
     {
         var mode = _current?.Mode ?? DeviceMode.Unknown;
         var diag = PipelineStages.AllowsDiagnosticar(mode);
         var firmwareOnly = !diag;
-        StageModeHint.Text = firmwareOnly ? L10n.T("stage.modehint.firmware") : "";
         RepararFirmwareHint.Visibility = firmwareOnly ? Visibility.Visible : Visibility.Collapsed;
-        RepararActionsCard.Visibility = firmwareOnly || _current is null ? Visibility.Collapsed : Visibility.Visible;
+        SyncToolReasons();
+    }
+
+    /// <summary>O que falta para usar cada ferramenta. Só se vê com o botão dela desligado.</summary>
+    private void SyncToolReasons()
+    {
+        var phone = _busy ? "tools.why.busy" : _current is null ? "tools.why.phone"
+            : _current.State != "ready" ? "tools.why.ready" : null;
+        foreach (var row in new[] { BenchRow, PerfRow, TestRow, AppsRow })
+            row.Reason = L10n.T(phone ?? "tools.why.busy");
+        MaintenanceRow.Reason = L10n.T(phone ?? "tools.why.android");
+        MirrorRow.Reason = L10n.T(_mirrorRunning ? "tools.why.mirror" : phone ?? "tools.why.android");
+        CompareRow.Reason = L10n.T(_busy ? "tools.why.busy" : "tools.why.report");
+        ChecklistRow.Reason = ServiceRow.Reason = LogRow.Reason = L10n.T("tools.why.busy");
     }
 
     // ── painel interativo embutido (Bench/Perf) ─────────────────────
