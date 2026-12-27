@@ -89,6 +89,37 @@ public sealed class AgentTests
         Assert.DoesNotContain("procurar_sistema", new AgentToolbox(new Phone().Execute).Names);
     }
 
+    [Theory]
+    [InlineData(SamsungSystemOutcome.Newer, SamsungDownloadOutcome.Ready, true, "passou a verificação")]
+    [InlineData(SamsungSystemOutcome.Current, SamsungDownloadOutcome.Ready, true, "não foi alterado")]
+    [InlineData(SamsungSystemOutcome.Newer, SamsungDownloadOutcome.Declined, false, "não quis")]
+    [InlineData(SamsungSystemOutcome.Newer, SamsungDownloadOutcome.Failed, false, "continua de onde ficou")]
+    [InlineData(SamsungSystemOutcome.Unknown, null, false, "não sei se há mais nova")]
+    [InlineData(SamsungSystemOutcome.NotFound, null, false, "não há sistema oficial")]
+    public async Task DescarregarSistema_SoAUltimaDaLista_ENaoMexeNoTelemovel(
+        SamsungSystemOutcome found, SamsungDownloadOutcome? outcome, bool ok, string expected)
+    {
+        const string latest = "A105FNXXS9CWC1/A105FNOXM9CWC1/A105FNXXS9CWC1/A105FNXXS9CWC1";
+        var phone = SamsungPhone("A105FNXXS9CWB1");
+        string? asked = null;
+        var box = new AgentToolbox(phone.Execute)
+        {
+            LookForSystem = (_, _, _, _) => Task.FromResult(new SamsungSystemResult(found, latest)),
+            DownloadSystem = (model, region, version, _) =>
+            {
+                asked = $"{model} {region} {version}";
+                return Task.FromResult(outcome ?? throw new Xunit.Sdk.XunitException("sem versão certa não se descarrega"));
+            },
+        };
+        // A IA pode escrever outra versão: não conta.
+        var result = await Run(box, "descarregar_sistema", ("versao", "A105FNXXU1AAA1"));
+        Assert.Equal(ok, result.Ok);
+        Assert.Contains(expected, result.Text);
+        Assert.Equal(outcome is null ? null : "SM-A105FN TPH " + latest, asked);
+        Assert.All(phone.Commands, c => Assert.Contains("getprop", c));
+        Assert.DoesNotContain("descarregar_sistema", new AgentToolbox(phone.Execute).Names);
+    }
+
     private static Phone SamsungPhone(string build) => new()
     {
         Reply = c => Out(c.Contains("ro.product.model") ? "SM-A105FN\n" : c.Contains("sales_code") ? "TPH\n" : build),

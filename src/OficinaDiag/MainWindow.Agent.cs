@@ -244,6 +244,7 @@ public partial class MainWindow
         var serial = (_reportDeviceId ?? "").TrimEnd('!');
         var exec = new DeviceExec(_adbPath);
         var iphone = _report?.Platform == "ios";
+        var samsung = string.Equals(_report?.Device.Brand, "samsung", StringComparison.OrdinalIgnoreCase);
         var tools = new AgentToolbox((command, ms, undo, token) => exec.ExecuteAsync(serial, command, ms, token, undo))
         {
             PhoneReady = () => AndroidReady,
@@ -253,7 +254,8 @@ public partial class MainWindow
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
             AskPerson = AskPersonAsync,
-            LookForSystem = string.Equals(_report?.Device.Brand, "samsung", StringComparison.OrdinalIgnoreCase)
+            DownloadSystem = samsung && _profile == UserProfile.Tecnico ? DownloadSystemAsync : null,
+            LookForSystem = samsung
                 ? (model, region, installed, token) =>
                     Firmware.SamsungSystem.LookAsync(AppContext.BaseDirectory, model, region, installed, token)
                 : null,
@@ -284,6 +286,21 @@ public partial class MainWindow
             + "\n\nA pessoa diz: " + HidePhones(text);
         await TalkAsync(session, first, text, ct);
     });
+
+    /// <summary>O tamanho e o sim são do programa: a IA só pede a descarga.</summary>
+    private async Task<Firmware.SamsungDownloadOutcome> DownloadSystemAsync(
+        string model, string region, string version, CancellationToken ct)
+    {
+        void Show(string? text) => Dispatcher.Invoke(() => AssistantScreen.ShowProgress(text));
+        try
+        {
+            return await new Firmware.SamsungDownload(AppContext.BaseDirectory).RunAsync(model, region, version,
+                (size, token) => OnScreen(() => AssistantScreen.ConfirmAsync(
+                    L10n.F("agent.system.ask", version.Split('/')[0], (size / 1e9).ToString("0.0")), token)),
+                percent => Show(percent is { } done ? L10n.F("agent.system.progress", done) : L10n.T("agent.system.checking")), ct);
+        }
+        finally { Show(null); }
+    }
 
     /// <summary>Uma pergunta à IA. Se ela não chegou a responder, responde o programa com o que sabe.</summary>
     private async Task TalkAsync(AgentSession session, string message, string text, CancellationToken ct)

@@ -57,6 +57,10 @@ public static class SamsungSystem
         Model.IsMatch(model) && Region.IsMatch(region)
             ? ["check-update", "--model", model, "--region", region, "--all"] : null;
 
+    /// <summary>Uma versão curta não serve para pedir o tamanho, que usa as primeiras 16 letras.</summary>
+    internal static bool IsKnown(string model, string region, string version) =>
+        Model.IsMatch(model) && Region.IsMatch(region) && Version.IsMatch(version) && version.Length >= 16;
+
     internal static SamsungSystemResult Read(int exitCode, string output, string error, string installed)
     {
         if (exitCode != 0)
