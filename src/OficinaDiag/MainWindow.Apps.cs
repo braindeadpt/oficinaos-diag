@@ -31,6 +31,13 @@ public partial class MainWindow
         {
             AppsButton.IsEnabled = _current is { State: "ready",
                 Kind: DeviceKind.Android or DeviceKind.Ios };
+            if (AndroidReady)
+            {
+                // Aqui também se tiram aplicações: a Coruja volta a ler-se.
+                ForgetCoruja(_reportDeviceId!);
+                SyncAssistantContext();
+                _ = LookForCorujaAsync();
+            }
         }
     }
 }
