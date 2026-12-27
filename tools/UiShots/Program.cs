@@ -2079,10 +2079,6 @@ internal static partial class Program
                 && janela.FindName("ServiceButton") is Button
                 && janela.FindName("MaintenanceButton") is Button
                 && janela.FindName("CompareButton") is Button);
-            var linhas = Descendentes<ToolRow>(bancada).ToList();
-            Verificar($"bancada: cada ferramenta diz o nome e para que serve ({linhas.Count})",
-                linhas.Count == 10 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
-                    && l.Content is Button { Content: string { Length: > 0 } }));
             var manuais = (Expander)janela.FindName("ManualTools");
             Verificar("bancada: abre com a IA à frente e as ferramentas à mão fechadas",
                 janela.FindName("WorkbenchAsk") is Border { IsVisible: true } && !manuais.IsExpanded
@@ -2090,6 +2086,10 @@ internal static partial class Program
                 && janela.FindName("WorkbenchExamples") is WrapPanel { Children.Count: 3 });
             manuais.IsExpanded = true;
             Respirar();
+            var linhas = Descendentes<ToolRow>(bancada).ToList();
+            Verificar($"bancada: cada ferramenta diz o nome e para que serve ({linhas.Count})",
+                linhas.Count == 10 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
+                    && l.Content is Button { Content: string { Length: > 0 } }));
             Verificar("bancada: sem telemóvel, o motivo aparece no lugar do botão",
                 janela.FindName("BenchRow") is ToolRow potencia
                 && Descendentes<TextBlock>(potencia).Any(x => x.IsVisible && x.Text == L10n.T("tools.why.phone"))
