@@ -119,6 +119,20 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// </summary>
     public Func<string, string, string, CancellationToken, Task<SamsungDownloadOutcome>>? DownloadSystem { get; init; }
 
+    /// <summary>
+    /// Instala o sistema já descarregado, com o seu próprio sim, ou continua o que ficou a meio se
+    /// receber null. Só no perfil Técnico.
+    /// </summary>
+    public Func<SamsungTarget?, CancellationToken, Task<SamsungInstallOutcome>>? InstallSystem { get; init; }
+
+    /// <summary>Verdade com uma instalação a meio: aí o telemóvel não responde a leituras, mas tem de se poder continuar.</summary>
+    public Func<bool> InstallPending { get; init; } = () => false;
+
+    private readonly HashSet<string> _publicValues = new(StringComparer.Ordinal);
+
+    /// <summary>Versões do sistema já lidas: parecem números de série e não identificam ninguém.</summary>
+    public IReadOnlySet<string> PublicValues => _publicValues;
+
     public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
 
     /// <summary>Só se anuncia o que esta sessão sabe mesmo fazer.</summary>
@@ -128,6 +142,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
         {
             if (ReadIphone is not null)
                 return AskPerson is null ? ["ver_estado", "esperar", "concluir"] : ["ver_estado", "esperar", "concluir", "pedir_a_pessoa"];
+            if (InstallSystem is not null && InstallPending() && !PhoneReady())
+                return AskPerson is null ? ["ver_estado", "esperar", "concluir", "instalar_sistema"]
+                    : ["ver_estado", "esperar", "concluir", "pedir_a_pessoa", "instalar_sistema"];
             if (!PhoneReady()) return AskPerson is null ? ["ver_estado", "concluir"] : ["ver_estado", "concluir", "pedir_a_pessoa"];
             List<string> names =
             [
@@ -137,6 +154,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
             if (AskPerson is not null) names.Add("pedir_a_pessoa");
             if (LookForSystem is not null) names.Add("procurar_sistema");
             if (LookForSystem is not null && DownloadSystem is not null) names.Add("descarregar_sistema");
+            if (LookForSystem is not null && InstallSystem is not null) names.Add("instalar_sistema");
             if (ConfirmContacts is not null) names.Add("por_contactos");
             if (ConfirmApps is not null) names.AddRange(["tirar_aplicacoes", "repor_aplicacao"]);
             if (ResolveArtifact is not null)
@@ -199,6 +217,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
                 return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
             case "procurar_sistema": return await LookForSystemAsync(ct);
             case "descarregar_sistema": return await DownloadSystemAsync(ct);
+            case "instalar_sistema": return await InstallSystemAsync(ct);
             case "esperar":
                 var seconds = Math.Clamp(Number(args, "segundos"), 1, 300);
                 await Wait(TimeSpan.FromSeconds(seconds), ct);
@@ -280,7 +299,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
         var model = await Prop("ro.product.model");
         var region = await Prop("ro.csc.sales_code");
         var installed = await Prop("ro.build.PDA");
-        return model.Length == 0 || region.Length == 0 || installed.Length == 0 ? null : (model, region, installed);
+        if (model.Length == 0 || region.Length == 0 || installed.Length == 0) return null;
+        _publicValues.Add(installed);
+        return (model, region, installed);
     }
 
     private const string SystemUnread = "falhou: não consegui ler o modelo, o país ou a versão do sistema";
@@ -288,14 +309,21 @@ public sealed class AgentToolbox(AgentExecutor execute)
     private async Task<AgentToolResult> LookForSystemAsync(CancellationToken ct)
     {
         if (await ReadSystemAsync(ct) is not var (model, region, installed)) return new(false, SystemUnread);
-        return Describe(await LookForSystem!(model, region, installed, ct), installed);
+        return Describe(await FindSystemAsync(model, region, installed, ct), installed);
+    }
+
+    private async Task<SamsungSystemResult> FindSystemAsync(string model, string region, string installed, CancellationToken ct)
+    {
+        var found = await LookForSystem!(model, region, installed, ct);
+        if (found.LatestBuild.Length > 0) _publicValues.Add(found.LatestBuild);
+        return found;
     }
 
     /// <summary>A versão é sempre a última oficial para este modelo e país, lida agora. A IA não a escolhe.</summary>
     private async Task<AgentToolResult> DownloadSystemAsync(CancellationToken ct)
     {
         if (await ReadSystemAsync(ct) is not var (model, region, installed)) return new(false, SystemUnread);
-        var found = await LookForSystem!(model, region, installed, ct);
+        var found = await FindSystemAsync(model, region, installed, ct);
         if (found.Outcome is not (SamsungSystemOutcome.Newer or SamsungSystemOutcome.Current))
             return Describe(found, installed) with { Ok = false };
         return await DownloadSystem!(model, region, found.Latest, ct) switch
@@ -307,6 +335,40 @@ public sealed class AgentToolbox(AgentExecutor execute)
             SamsungDownloadOutcome.Unsupported => new(false, "falhou: não sei descarregar o sistema deste modelo"),
             SamsungDownloadOutcome.Missing => new(false, ProgramIncomplete),
             _ => new(false, "falhou: a descarga não chegou ao fim; pode ser da internet deste computador. Repetir continua de onde ficou"),
+        };
+    }
+
+    /// <summary>A mesma versão que se descarrega, nunca uma mais antiga. Com uma instalação a meio, continua essa.</summary>
+    private async Task<AgentToolResult> InstallSystemAsync(CancellationToken ct)
+    {
+        SamsungTarget? target = null;
+        // Com o telemóvel a trabalhar outra vez, é um pedido novo e leva outro sim.
+        if (!InstallPending() || PhoneReady())
+        {
+            if (await ReadSystemAsync(ct) is not var (model, region, installed)) return new(false, SystemUnread);
+            var found = await FindSystemAsync(model, region, installed, ct);
+            if (found.Outcome is not (SamsungSystemOutcome.Newer or SamsungSystemOutcome.Current))
+                return Describe(found, installed) with { Ok = false };
+            target = new(model, region, found.Latest);
+        }
+        // Ao continuar uma instalação parada a meio já não se pode dizer que nada mudou.
+        var untouched = target is null ? "" : ". O telemóvel não foi alterado";
+        const string stuck = "O telemóvel está no modo de instalação e não arranca sozinho. Para sair, a pessoa mantém premidos o botão de baixar o volume e o de ligar, cerca de dez segundos";
+        return await InstallSystem!(target, ct) switch
+        {
+            SamsungInstallOutcome.Installed => new(true, "feito e confirmado: o telemóvel arrancou e a versão lida nele é a que se instalou"),
+            SamsungInstallOutcome.Declined => Refuse("a pessoa não quis instalar o sistema" + untouched),
+            SamsungInstallOutcome.NoFiles => new(false, "falhou: o sistema ainda não está neste computador; descarrega-o primeiro"),
+            SamsungInstallOutcome.LowBattery => new(false, $"falhou: a bateria precisa de ter pelo menos {SamsungInstall.MinBattery} %; o telemóvel não foi alterado"),
+            SamsungInstallOutcome.OtherPhone => new(false, "falhou: há outro Samsung no modo de instalação ligado a este computador; a pessoa tem de o desligar do cabo" + untouched),
+            SamsungInstallOutcome.WrongPhone => new(false, "falhou: o telemóvel no modo de instalação é de outro modelo; a pessoa tem de deixar ligado só o deste trabalho" + untouched),
+            SamsungInstallOutcome.NoDownloadMode => new(false, "falhou: o telemóvel não entrou no modo de instalação" + untouched + ". A pessoa pode entrar à mão: desligar o telemóvel, tirar o cabo, manter premidos os dois botões de volume e ligar o cabo; no aviso, largar tudo e dar um toque curto no botão de subir o volume, sem o manter premido. Depois repete"),
+            SamsungInstallOutcome.NotStarted => new(false, "falhou: a instalação não chegou a começar" + untouched + ". Podes repetir uma vez. " + stuck),
+            SamsungInstallOutcome.Refused => new(false, "falhou: o telemóvel recusou este sistema; não repitas. Pode não arrancar. " + stuck),
+            SamsungInstallOutcome.Interrupted => new(false, "falhou: a instalação parou a meio e o telemóvel pode não arrancar. A pessoa não o deve desligar. Pede-lhe que confirme o cabo e repete: continua sem outra pergunta"),
+            SamsungInstallOutcome.OtherVersion => new(false, "falhou: o telemóvel arrancou, mas a versão lida nele não é a que se instalou"),
+            SamsungInstallOutcome.Missing => new(false, ProgramIncomplete),
+            _ => new(false, "falhou: a instalação acabou, mas o telemóvel ainda não respondeu. Pergunta à pessoa o que aparece no ecrã; o primeiro arranque pode demorar"),
         };
     }
 

@@ -583,6 +583,10 @@ public static class AdbCommands
             ShellTokens("dpm", "set-device-owner", component), Audit(("component", component)));
     }
 
+    /// <summary>Reinicia um Samsung no modo em que recebe o sistema. Não altera nada: sai-se dele com os botões.</summary>
+    public static DeviceCommand RebootToDownloadMode() =>
+        Cmd("adb.reboot-download", DeviceRisk.Reversivel, ["reboot", "download"]);
+
     public static DeviceCommand KeyEvent(string keyEvent)
     {
         if (keyEvent is not ("KEYCODE_WAKEUP" or "KEYCODE_SLEEP"))

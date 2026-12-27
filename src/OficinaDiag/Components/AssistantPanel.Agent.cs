@@ -28,6 +28,14 @@ public partial class AssistantPanel
     private TextBlock? _progressText;
 
     private bool _onPhone;
+    private bool _canStop = true;
+
+    /// <summary>Falso enquanto parar estragava o telemóvel: o botão desaparece em vez de prometer o que não faz.</summary>
+    public bool CanStop
+    {
+        get => _canStop;
+        set { if (_canStop != value) { _canStop = value; Render(); } }
+    }
 
     /// <summary>A pessoa escreveu. A janela decide se instala, atualiza ou conversa.</summary>
     public event EventHandler<string>? Asked;
@@ -58,6 +66,7 @@ public partial class AssistantPanel
         _agentActive = _agentWorking = false;
         _answers = [];
         _progress = null;
+        _canStop = true;
         _nextMessage?.TrySetCanceled();
         _confirmation?.TrySetCanceled();
         _nextMessage = null;
@@ -199,7 +208,7 @@ public partial class AssistantPanel
         else foreach (var answer in _answers)
             // Entre várias respostas nenhuma se destaca: o programa não sugere a escolha.
             row.Children.Add(TextButton(answer, primary: _answers.Count == 1, () => TakeMessage(answer)));
-        row.Children.Add(StopButton());
+        if (_canStop) row.Children.Add(StopButton());
         Conversation.Children.Add(row);
     }
 

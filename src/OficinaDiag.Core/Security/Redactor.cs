@@ -49,12 +49,16 @@ public static class Redactor
     /// Mascara identificadores num texto livre. <paramref name="sensitiveValues"/>
     /// traz valores conhecidos pela estrutura (serial, DeviceName, MAC lido do
     /// aparelho) — regex nenhuma distingue um serial Android de texto comum.
+    /// <paramref name="publicValues"/> são valores que o programa sabe que não
+    /// identificam ninguém, como a versão do sistema, e que parecem um serial.
     /// </summary>
-    public static string? RedactText(string? text, IEnumerable<string?>? sensitiveValues = null) =>
-        RedactText(text, sensitiveValues, maskSerialCandidates: true);
+    public static string? RedactText(string? text, IEnumerable<string?>? sensitiveValues = null,
+        IReadOnlySet<string>? publicValues = null) =>
+        RedactText(text, sensitiveValues, maskSerialCandidates: true, publicValues);
 
     private static string? RedactText(
-        string? text, IEnumerable<string?>? sensitiveValues, bool maskSerialCandidates)
+        string? text, IEnumerable<string?>? sensitiveValues, bool maskSerialCandidates,
+        IReadOnlySet<string>? publicValues = null)
     {
         if (text is null) return null;
         var result = text;
@@ -81,7 +85,7 @@ public static class Redactor
             m => m.Groups["prefix"].Value + MaskValue(m.Groups["serial"].Value));
         if (maskSerialCandidates)
             result = SerialCandidate.Replace(result,
-                m => IsLikelyFreeSerial(m.Value) ? MaskValue(m.Value) : m.Value);
+                m => IsLikelyFreeSerial(m.Value) && publicValues?.Contains(m.Value) != true ? MaskValue(m.Value) : m.Value);
         return result;
     }
 

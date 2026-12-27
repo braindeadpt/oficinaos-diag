@@ -222,7 +222,7 @@ public sealed class SamsungDownload
     }
 
     /// <summary>Adia a suspensão do computador: a descarga leva mais do que o tempo de descanso do Windows.</summary>
-    private static void StayAwake()
+    internal static void StayAwake()
     {
         if (OperatingSystem.IsWindows()) _ = SetThreadExecutionState(1);
     }

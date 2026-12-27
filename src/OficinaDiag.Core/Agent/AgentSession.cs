@@ -42,6 +42,12 @@ public sealed class AgentSession(
     /// <summary>A partir daqui encurtam-se as leituras antigas; a oferta aceita conversas mais curtas.</summary>
     public int MaxChars { get; init; } = 110_000;
 
+    /// <summary>
+    /// O servidor dá um prazo a cada conversa. Verdade para abrir outra senha e
+    /// seguir com o que já se disse, em vez de pedir à pessoa que repita.
+    /// </summary>
+    public bool RenewsJob { get; init; }
+
     /// <summary>Quantas vezes a IA já respondeu nesta conversa.</summary>
     public int Rounds { get; private set; }
 
@@ -62,7 +68,7 @@ public sealed class AgentSession(
         for (var round = 0; round < MaxRounds; round++)
         {
             ct.ThrowIfCancellationRequested();
-            var turn = await ThinkAsync(ct);
+            var turn = await ThinkAsync(firstRound: round == 0, ct);
             if (!turn.Ok)
             {
                 LastError = turn.ErrorCode;
@@ -79,11 +85,18 @@ public sealed class AgentSession(
         return AgentEnd.TooLong;
     }
 
-    private async Task<AgentTurn> ThinkAsync(CancellationToken ct)
+    private async Task<AgentTurn> ThinkAsync(bool firstRound, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
             var turn = await think(Snapshot(), _job, ct);
+            // Esgotar as voltas a meio de um trabalho é um ciclo sem fim: só se renova com uma mensagem nova.
+            if (RenewsJob && _job is not null
+                && (turn.ErrorCode == "JOB_INVALID" || firstRound && turn.ErrorCode == "JOB_TOO_LONG"))
+            {
+                _job = null;
+                continue;
+            }
             if (turn.Ok || attempt == 3 || !Transient.Contains(turn.ErrorCode ?? "")) return turn;
             await RetryDelay(attempt, ct);
         }
@@ -128,7 +141,7 @@ public sealed class AgentSession(
 
     private void Add(string role, string text, string? callId = null)
     {
-        var message = new JsonObject { ["role"] = role, ["text"] = Redactor.RedactText(text, sensitiveValues) };
+        var message = new JsonObject { ["role"] = role, ["text"] = Redactor.RedactText(text, sensitiveValues, tools.PublicValues) };
         if (callId is not null) message["callId"] = callId;
         _messages.Add(message);
     }
