@@ -329,6 +329,7 @@ public partial class MainWindow
                 now => Dispatcher.Invoke(() =>
                 {
                     AssistantScreen.CanStop = now.Step is Firmware.SamsungInstallStep.EnteringDownloadMode or Firmware.SamsungInstallStep.Starting;
+                    AssistantScreen.Waiting = now.Step == Firmware.SamsungInstallStep.Starting;
                     // O que já passou fica escrito na conversa; a linha de baixo diz onde vai agora.
                     if (now.Step == Firmware.SamsungInstallStep.Checking) Say("agent.system.step.check");
                     // As partes pequenas gravam-se em menos de um segundo: não se salta nenhuma.
@@ -345,7 +346,7 @@ public partial class MainWindow
                         Firmware.SamsungInstallStep.Installing => now.Percent is { } done
                             ? L10n.F("agent.system.install.percent", done) : L10n.F("agent.system.install.progress", now.Minutes),
                         _ when now.NeedsPermission => L10n.T("agent.system.install.permission"),
-                        _ => L10n.F("agent.system.install.starting", now.Minutes),
+                        _ => L10n.F("agent.system.install.starting", now.Minutes, Firmware.SamsungInstall.StartMinutes),
                     }, now.Percent);
                 }), ct);
             // O que acabou de acontecer diz-se logo, sem esperar pela resposta da IA.
@@ -354,6 +355,7 @@ public partial class MainWindow
                 if (outcome == Firmware.SamsungInstallOutcome.Erased) Say("agent.system.step.sent.erase");
                 else if (outcome == Firmware.SamsungInstallOutcome.Interrupted) Say("agent.system.step.broken");
                 else if (outcome == Firmware.SamsungInstallOutcome.NotStarted) Say("agent.system.step.notstarted");
+                else if (outcome == Firmware.SamsungInstallOutcome.NotConfirmed) Say("agent.system.step.noanswer");
             });
             OficinaDiag.Log.AppLog.Write($"sistema: instalação {outcome}");
             // Recusar, bateria fraca ou o telemóvel errado resolvem-se com a pessoa.
@@ -369,11 +371,17 @@ public partial class MainWindow
             Dispatcher.Invoke(() => AssistantScreen.AgentSaid(L10n.T("agent.system.install.stopped")));
             throw;
         }
+        catch (OperationCanceledException) when (AssistantScreen.Waiting)
+        {
+            Dispatcher.Invoke(() => AssistantScreen.AgentSaid(L10n.T("agent.system.install.unwatched")));
+            throw;
+        }
         finally
         {
             Dispatcher.Invoke(() =>
             {
                 AssistantScreen.CanStop = true;
+                AssistantScreen.Waiting = false;
                 AssistantScreen.ShowProgress(null);
             });
         }

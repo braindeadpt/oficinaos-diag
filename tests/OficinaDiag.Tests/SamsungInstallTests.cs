@@ -55,7 +55,12 @@ public sealed class SamsungInstallTests : IDisposable
         {
             InDownloadMode = () => _waiting,
             Clock = () => _time,
-            Wait = async (_, ct) => { ct.ThrowIfCancellationRequested(); await Task.Yield(); },
+            Wait = async (time, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                if (_waitTakesTime) Interlocked.Add(ref _time, (long)time.TotalMilliseconds);
+                await Task.Yield();
+            },
             Run = (arguments, _, pulse) =>
             {
                 lock (_runs) _runs.Add([.. arguments]);
@@ -71,6 +76,7 @@ public sealed class SamsungInstallTests : IDisposable
     private Func<Func<ToolPulse, bool>, ToolProcessResult>? _pulses;
     private long _time;
     private int _refusals;
+    private bool _waitTakesTime;
     private readonly List<SamsungInstallProgress> _seen = [];
 
     private bool Flashed => _runs.Any(r => r[0] == "flash");
@@ -295,6 +301,14 @@ public sealed class SamsungInstallTests : IDisposable
         _refusals = 3;
         Assert.Equal(SamsungInstallOutcome.Installed, await Go(Install(), Target));
         Assert.Equal([true, false], _seen.Where(now => now.Step == SamsungInstallStep.Starting).Select(now => now.NeedsPermission));
+    }
+
+    [Fact]
+    public async Task SeOTelemovelNuncaResponde_AEsperaAcabaNoLimiteDito()
+    {
+        (_refusals, _waitTakesTime) = (int.MaxValue, true);
+        Assert.Equal(SamsungInstallOutcome.NotConfirmed, await Go(Install(), Target));
+        Assert.Equal(SamsungInstall.StartMinutes - 1, _seen.Where(now => now.Step == SamsungInstallStep.Starting).Max(now => now.Minutes));
     }
 
     [Fact]

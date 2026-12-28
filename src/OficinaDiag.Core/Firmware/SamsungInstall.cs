@@ -59,6 +59,8 @@ public sealed class SamsungInstall
 {
     internal const int MinBattery = 50;
     private const int InstallMs = 60 * 60 * 1000;
+    /// <summary>Quanto se espera, no máximo, que o telemóvel arranque e responda.</summary>
+    public const int StartMinutes = 15;
 
     private readonly string _exe;
     private readonly SamsungDownload _download;
@@ -233,20 +235,24 @@ public sealed class SamsungInstall
         }
     }
 
-    /// <summary>O primeiro arranque depois de instalar é demorado: dá-se-lhe um quarto de hora.</summary>
+    /// <summary>
+    /// O primeiro arranque depois de instalar é demorado. O limite é de relógio e não de tentativas: um telemóvel
+    /// que não responde gasta segundos em cada uma, e a espera passava muito do que se prometeu.
+    /// </summary>
     private async Task<SamsungInstallOutcome> ReadVersionAsync(
         SamsungTarget wanted, Action<SamsungInstallProgress> progress, CancellationToken ct)
     {
         async Task<string> Prop(string name) =>
             await _phone(AdbCommands.GetProp(name), 8_000, ct) is { ExitOk: true } read ? read.Output?.Trim() ?? "" : "";
         var blocked = false;
-        for (var tries = 0; tries < 180; tries++)
+        var start = Clock();
+        for (int minutes = 0, said = -1; minutes < StartMinutes; minutes = (int)((Clock() - start) / 60_000))
         {
             SamsungDownload.StayAwake();
             var boot = await _phone(AdbCommands.GetProp("sys.boot_completed"), 8_000, ct);
             var refused = !boot.ExitOk && boot.StandardError.Contains("unauthorized", StringComparison.OrdinalIgnoreCase);
-            if (tries % 12 == 0 || refused != blocked)
-                progress(new(SamsungInstallStep.Starting, tries / 12, NeedsPermission: blocked = refused));
+            if (minutes != said || refused != blocked)
+                progress(new(SamsungInstallStep.Starting, said = minutes, NeedsPermission: blocked = refused));
             if (boot.ExitOk && boot.Output?.Trim() == "1" && await Prop("ro.build.PDA") is { Length: > 0 } build)
                 return build == wanted.Build ? SamsungInstallOutcome.Installed : SamsungInstallOutcome.OtherVersion;
             await Wait(TimeSpan.FromSeconds(5), ct);

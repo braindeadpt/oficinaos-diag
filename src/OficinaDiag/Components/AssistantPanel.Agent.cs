@@ -39,6 +39,15 @@ public partial class AssistantPanel
         set { if (_canStop != value) { _canStop = value; Render(); } }
     }
 
+    private bool _waiting;
+
+    /// <summary>Só se espera pelo telemóvel: o botão diz isso, para se ver que parar aqui não estraga nada.</summary>
+    public bool Waiting
+    {
+        get => _waiting;
+        set { if (_waiting != value) { _waiting = value; Render(); ScrollToEnd(); } }
+    }
+
     /// <summary>A pessoa escreveu. A janela decide se instala, atualiza ou conversa.</summary>
     public event EventHandler<string>? Asked;
     public event EventHandler? StopRequested;
@@ -69,6 +78,7 @@ public partial class AssistantPanel
         _answers = [];
         _progress = null;
         _canStop = true;
+        _waiting = false;
         _nextMessage?.TrySetCanceled();
         _confirmation?.TrySetCanceled();
         _choice?.TrySetCanceled();
@@ -294,7 +304,7 @@ public partial class AssistantPanel
     }
 
     private Button StopButton() =>
-        AgentButton(_privateFrom is null ? "agent.stop" : "watch.service.hide", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));
+        AgentButton(_privateFrom is not null ? "watch.service.hide" : _waiting ? "agent.stop.waiting" : "agent.stop", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));
 
     private Border ChoiceCard()
     {

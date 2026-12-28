@@ -5172,6 +5172,15 @@ internal static partial class Program
             assistente.ShowProgress(L10n.T("agent.system.checking"));
             Respirar();
             Verificar("assistente: agente, sem percentagem medida não se inventa uma", Barra().IsIndeterminate);
+            assistente.CanStop = false;
+            Respirar();
+            Verificar("assistente: agente, enquanto se grava no telemóvel não há botão para parar",
+                !Descendentes<Button>(conversa).Any(b => b.Content as string == L10n.T("agent.stop")));
+            assistente.CanStop = assistente.Waiting = true;
+            Respirar();
+            Verificar("assistente: agente, à espera que o telemóvel arranque pode deixar-se de esperar",
+                Descendentes<Button>(conversa).Any(b => b.IsVisible && b.Content as string == L10n.T("agent.stop.waiting")));
+            assistente.Waiting = false;
             assistente.ShowProgress(null);
             Respirar();
             Verificar("assistente: agente, acabado o passo a barra sai", !Descendentes<ProgressBar>(conversa).Any());
