@@ -589,6 +589,17 @@ public sealed class AndroidCollector
 
         // Aqui e não na auditoria de apps, que só corre com a loja ligada à conta.
         r.WatchApps = SpywareList.Find(await AdbAsync(serial, AdbCommands.ListPackages(userZero: false), 15000));
+        if (r.WatchApps is not null)
+        {
+            // Uns 0,2 s por app. Uma resposta cortada ainda serve para acusar, nunca para ilibar.
+            var (signers, complete) = InstalledSigners.Parse(
+                await AdbAsync(serial, AdbCommands.ReadSideloadedSigners(), 30000, allowPartial: true));
+            r.WatchApps = SpywareList.AddBySigner(r.WatchApps, signers);
+            r.UnverifiedApps = complete
+                ? signers.Where(s => s.Certificates.Count == 0 && r.WatchApps.All(w => w.Package != s.Package))
+                    .Select(s => s.Package).ToList()
+                : null;
+        }
         r.ScreenReaders = await ScreenReadersAsync(r, serial);
 
         // IMEI — service call funciona no shell de muitos dispositivos;
@@ -1112,7 +1123,7 @@ public sealed class AndroidCollector
         var appCrashes = crashBuf?.Split('\n')
             .Count(l => l.Contains("FATAL EXCEPTION")) ?? 0;
 
-        if (crashBuf is not null && crashBuf.Length > 0 && !SpywareList.Mentions(crashBuf))
+        if (crashBuf is not null && crashBuf.Length > 0 && !SpywareList.Mentions(crashBuf, r.WatchApps))
             r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
 
         // Gravação incremental: o logcat já foi lido — se o orçamento expirar

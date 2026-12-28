@@ -101,6 +101,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// </summary>
     public Func<string, CancellationToken, Task<string?>>? ReadIphone { get; init; }
 
+    /// <summary>As apps de vigilância que o diagnóstico encontrou: algumas só se conhecem pela assinatura.</summary>
+    public Func<IReadOnlyList<WatchApp>?> WatchApps { get; init; } = () => null;
+
     /// <summary>O que o programa já mediu neste telemóvel.</summary>
     public Func<string>? Diagnosis { get; init; }
 
@@ -170,7 +173,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         if (!Names.Contains(name)) return Refuse("esta ferramenta não existe aqui");
         // Tirar uma app de vigilância pode avisar quem vigia: os avisos estão naquele ecrã e não aqui.
         // A resposta é a mesma quer ela esteja instalada quer não.
-        if (SpywareList.Mentions(args.ToJsonString()))
+        if (SpywareList.Mentions(args.ToJsonString(), WatchApps()))
             return Refuse("esta aplicação só se trata no ecrã «Verificar espionagem», no Diagnóstico; diz isso à pessoa e não a tires");
         if (ConfirmChanges is not null && !_mayChange && Changing.Contains(name))
         {
@@ -191,10 +194,10 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// O ecrã «Verificar espionagem» promete que o resultado não segue para a IA. Qualquer leitura
     /// pode trazer o nome de uma dessas apps, por isso o travão está à saída de todas.
     /// </summary>
-    private static AgentToolResult WithoutWatchApps(AgentToolResult result)
+    private AgentToolResult WithoutWatchApps(AgentToolResult result)
     {
-        if (!SpywareList.Mentions(result.Text)) return result;
-        var rest = SpywareList.WithoutMentions(result.Text);
+        if (!SpywareList.Mentions(result.Text, WatchApps())) return result;
+        var rest = SpywareList.WithoutMentions(result.Text, WatchApps());
         return string.IsNullOrWhiteSpace(rest) ? Refuse("esta leitura não se pode mostrar") : result with { Text = rest };
     }
 
@@ -521,7 +524,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         if (seen.Count == 0) return null;
         seen.UnionWith(CorujaCleanup.RemovalList);
         seen.IntersectWith(on);
-        seen.RemoveWhere(SpywareList.Mentions);
+        seen.RemoveWhere(p => SpywareList.Mentions(p, WatchApps()));
         return new(
             seen.Where(p => !IsNeeded(p)).Order(StringComparer.Ordinal).ToDictionary(p => p, byPerson.Contains, StringComparer.Ordinal),
             seen.Where(IsNeeded).ToHashSet(StringComparer.Ordinal), on);
@@ -765,10 +768,10 @@ public sealed class AgentToolbox(AgentExecutor execute)
         return result.ExitOk ? new(true, "feito e confirmado") : Failure(result);
     }
 
-    private static AgentToolResult Success(DeviceExecResult result) =>
+    private AgentToolResult Success(DeviceExecResult result) =>
         new(true, (result.Output ?? "").Trim() is { Length: > 0 } text ? Clip(text) : "feito");
 
-    private static AgentToolResult Failure(DeviceExecResult result)
+    private AgentToolResult Failure(DeviceExecResult result)
     {
         if (result.Rejected) return Refuse(result.RejectReason ?? "recusado");
         if (result.TimedOut) return new(false, "falhou: o telemóvel não respondeu a tempo");
@@ -779,10 +782,10 @@ public sealed class AgentToolbox(AgentExecutor execute)
     private static AgentToolResult Refuse(string reason) => new(false, "recusado pelo programa: " + reason);
 
     // As apps de vigilância saem antes do corte: um nome cortado a meio já não se reconhecia.
-    private static string Clip(string text)
+    private string Clip(string text)
     {
         if (text.Length <= MaxOutput) return text;
-        text = SpywareList.WithoutMentions(text);
+        text = SpywareList.WithoutMentions(text, WatchApps());
         return text.Length <= MaxOutput ? text : text[..MaxOutput] + "\n(cortado)";
     }
 

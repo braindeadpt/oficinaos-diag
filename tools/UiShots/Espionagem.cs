@@ -19,16 +19,20 @@ internal static partial class Program
         Caso("espia", 1280, 800, [espia, controlo], true);
         Caso("espia", 960, 640, [espia], true);
         Caso("controlo", 1280, 800, [controlo], true);
+        Caso("nome-trocado", 1280, 800, [new("com.exemplo.notas", "TheTruthSpy", WatchAppKind.Spyware, BySigner: true)], true);
         Caso("nada", 1280, 800, [], true);
+        Caso("parcial", 1280, 800, [], true, ["com.exemplo.notas"]);
         Caso("por-verificar", 1280, 800, null, true);
         Caso("resumo", 1280, 800, [espia], false);
 
-        void Caso(string nome, double largura, double altura, IReadOnlyList<WatchApp>? apps, bool abrir)
+        void Caso(string nome, double largura, double altura, IReadOnlyList<WatchApp>? apps, bool abrir,
+            IReadOnlyList<string>? porVerificar = null)
         {
             var caso = $"espionagem-{nome}-{tema}-{largura:0}";
             var relatorio = RelatorioAtual();
             relatorio.WatchApps = apps;
             relatorio.ScreenReaders = apps is null ? null : [];
+            relatorio.UnverifiedApps = porVerificar ?? [];
             Capturar(() => ComRelatorio(new MainWindow(), relatorio), Path.Combine(destino, caso + ".png"), largura, altura,
                 areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, largura, altura), ajustar: w =>
                 {

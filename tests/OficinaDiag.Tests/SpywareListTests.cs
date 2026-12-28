@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
@@ -23,6 +25,100 @@ public class SpywareListTests
         var lines = reader.ReadToEnd().ReplaceLineEndings("\n").Split('\n').Where(l => l.Length > 0 && l[0] != '#').ToList();
         Assert.NotEmpty(lines);
         Assert.All(lines, l => Assert.Matches(@"^[A-Za-z]\w*(\.\w+)+\t(spyware|control)\t\S[^\t]*$", l));
+    }
+
+    // Um certificado público da TheTruthSpy, da lista de origem.
+    private const string SpySigner = "31A6ECECD97CF39BC4126B8745CD94A7C30BF81C";
+    private const string Disguised = "com.exemplo.notas";
+
+    [Fact]
+    public void TodasAsAssinaturasTemSha1TipoEFamilia()
+    {
+        using var stream = typeof(SpywareList).Assembly.GetManifestResourceStream("spyware-certs.tsv")!;
+        using var reader = new StreamReader(stream);
+        var lines = reader.ReadToEnd().ReplaceLineEndings("\n").Split('\n').Where(l => l.Length > 0 && l[0] != '#').ToList();
+        Assert.NotEmpty(lines);
+        Assert.All(lines, l => Assert.Matches(@"^[0-9A-F]{40}\t(spyware|control)\t\S[^\t]*$", l));
+        // A chave de teste pública do Android assina muitas apps inocentes: nunca pode acusar.
+        Assert.DoesNotContain(lines, l => l.StartsWith("61ED377E85D386A8DFEE6B864BD85B0BFAA5AF81", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AppComOutroNomeEApanhadaPelaAssinatura()
+    {
+        var byName = SpywareList.Find(Pm(SpyPackage, Disguised, "com.exemplo.jogo"))!;
+        var all = SpywareList.AddBySigner(byName,
+        [
+            new(SpyPackage, [SpySigner]), // já apanhada pelo nome: não se repete
+            new(Disguised, ["0000000000000000000000000000000000000000", SpySigner]),
+            new("com.exemplo.jogo", ["1111111111111111111111111111111111111111"]),
+            new("com.exemplo.sem", []),
+        ]);
+        Assert.Equal([new(Disguised, SpyFamily, WatchAppKind.Spyware, BySigner: true), new(SpyPackage, SpyFamily, WatchAppKind.Spyware)], all);
+    }
+
+    [Fact]
+    public void AssinaturaNovaEAntigaDaoOMesmoCertificado()
+    {
+        using var key = RSA.Create(2048);
+        using var certificate = new CertificateRequest("CN=Teste", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var sha1 = Convert.ToHexString(SHA1.HashData(certificate.RawData));
+        var old = new X509Certificate2Collection(certificate).Export(X509ContentType.Pkcs7)!;
+        var (apps, complete) = InstalledSigners.Parse(
+            $"#com.exemplo.nova\r\nv2\r\n{Lines(SigningBlock(certificate.RawData))}\r\n#com.exemplo.antiga\nv1\n{Lines(old)}\n"
+            + "#com.exemplo.vazia\nv1\n#com.exemplo.lixo\nv2\nAAAA\n#com.exemplo.erro\nv1\n???\n#\n");
+        Assert.True(complete);
+        Assert.Equal(["com.exemplo.nova", "com.exemplo.antiga", "com.exemplo.vazia", "com.exemplo.lixo", "com.exemplo.erro"], apps.Select(a => a.Package));
+        Assert.Equal([sha1], apps[0].Certificates);
+        Assert.Equal([sha1], apps[1].Certificates);
+        Assert.All(apps.Skip(2), a => Assert.Empty(a.Certificates));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("#com.exemplo.nova\nv2\nAAAA", false)] // cortada a meio de uma app
+    [InlineData("#\n", true)] // nenhuma app de fora da Play Store
+    public void SoAMarcaFinalProvaQueSeViramTodas(string? output, bool complete)
+    {
+        var read = InstalledSigners.Parse(output);
+        Assert.Equal(complete, read.Complete);
+        Assert.Empty(read.Apps);
+    }
+
+    [Fact]
+    public async Task ALeituraDizQueAppsFicaramPorVerificar()
+    {
+        var read = await ScanAsync(false, Pm("com.exemplo.nova", SpyPackage), signers: $"#com.exemplo.nova\nv1\n#{SpyPackage}\nv1\n#\n");
+        Assert.Equal(["com.exemplo.nova"], read.UnverifiedApps!); // a espiã já está no alerta
+        Assert.DoesNotContain("com.exemplo.nova", ReportBuilder.ToJson(read));
+        Assert.Empty((await ScanAsync(false, Pm("com.whatsapp"), signers: "#\n")).UnverifiedApps!);
+        Assert.Null((await ScanAsync(false, Pm("com.whatsapp"), signers: "")).UnverifiedApps);
+    }
+
+    [Fact]
+    public void ONomeDeUmaAppApanhadaPelaAssinaturaTambemNaoSai()
+    {
+        var report = new DeviceReport { WatchApps = [new(Disguised, SpyFamily, WatchAppKind.Spyware, BySigner: true)] };
+        report.Set("security.audit.sideload", "warn", "2 app(s)", $"{Disguised}, com.exemplo.jogo");
+        SpywareList.HideNames(report);
+        Assert.Equal("app por identificar, com.exemplo.jogo", report.Results["security.audit.sideload"].Detail);
+        Assert.True(SpywareList.Mentions($"at {Disguised}.Servico.onCreate(S.java:1)", report.WatchApps));
+        Assert.False(SpywareList.Mentions("com.exemplo.jogo", report.WatchApps));
+    }
+
+    private static string Lines(byte[] data) => Convert.ToBase64String(data, Base64FormattingOptions.InsertLineBreaks);
+
+    /// <summary>APK Signing Block v2 mínimo: um signatário, sem resumos, com um certificado.</summary>
+    private static byte[] SigningBlock(byte[] certificate)
+    {
+        static byte[] Prefixed(byte[] data) => [.. BitConverter.GetBytes(data.Length), .. data];
+        byte[] signedData = [.. Prefixed([]), .. Prefixed(Prefixed(certificate))];
+        var value = Prefixed(Prefixed(Prefixed(signedData)));
+        byte[] entry = [.. BitConverter.GetBytes((long)value.Length + 4), .. BitConverter.GetBytes(0x7109871a), .. value];
+        var size = BitConverter.GetBytes((long)entry.Length + 24);
+        return [.. size, .. entry, .. size, .. "APK Sig Block 42"u8];
     }
 
     [Fact]
@@ -93,6 +189,7 @@ public class SpywareListTests
         {
             Platform = "android",
             WatchApps = [new WatchApp(SpyPackage, SpyFamily, WatchAppKind.Spyware)],
+            UnverifiedApps = [Disguised],
         };
         report.Set("battery.capacity", "pass", "90%");
         var tudo = new ReportBuilder.ClientDisclosure(true, true, true, true);
@@ -115,6 +212,7 @@ public class SpywareListTests
             Assert.DoesNotContain(SpyFamily, text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(SpyPackage, text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(nameof(DeviceReport.WatchApps), text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(Disguised, text, StringComparison.OrdinalIgnoreCase);
         });
     }
 
@@ -175,7 +273,7 @@ public class SpywareListTests
     }
 
     private static async Task<DeviceReport> ScanAsync(bool securityAudit, string packages,
-        string userPackages = "", string accessibility = "", string crashes = "", string grants = "", string? failAt = null)
+        string userPackages = "", string accessibility = "", string crashes = "", string grants = "", string? failAt = null, string signers = "#\n")
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-espia-");
         try
@@ -187,6 +285,7 @@ public class SpywareListTests
                 var line = string.Join(' ', arguments);
                 if (failAt is not null && line.Contains(failAt, StringComparison.Ordinal)) throw new InvalidOperationException();
                 var output = line.EndsWith("pm list packages", StringComparison.Ordinal) ? packages
+                    : line.Contains("APK Sig Block", StringComparison.Ordinal) ? signers
                     : line.Contains("pm list packages -3", StringComparison.Ordinal) && !line.Contains(" -d") ? userPackages
                     : line.Contains("enabled_accessibility_services", StringComparison.Ordinal) ? accessibility
                     : line.Contains("logcat", StringComparison.Ordinal) ? crashes

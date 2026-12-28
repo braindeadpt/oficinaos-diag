@@ -141,6 +141,25 @@ public static class AdbCommands
             ("includeApkPath", includeApkPath ? "true" : null)));
     }
 
+    /// <summary>
+    /// A assinatura das apps que não vieram da Play Store, sem copiar os APK. Por app: «#pacote»,
+    /// «v2» e o bloco de assinatura, ou «v1» e o ficheiro de META-INF, em base64. «#» fecha a lista.
+    /// O bloco vem mesmo antes do índice do ZIP, cuja posição está nos últimos 6 bytes do ficheiro.
+    /// </summary>
+    public static DeviceCommand ReadSideloadedSigners() =>
+        Shell("android.sideloaded-signers", DeviceRisk.Leitura,
+            // Sem a lista não se escreve o «#» final: uma falha do pm não pode parecer «nenhuma app».
+            "p=$(pm list packages -3 -f -i) || exit 1; "
+            + "echo \"$p\" | grep -v 'installer=com.android.vending' | while read -r l _; do "
+            + "case $l in package:*) ;; *) continue;; esac; l=${l#package:}; f=${l%=*}; echo \"#${l##*=}\"; "
+            + "s=$(stat -c %s \"$f\"); o=$(tail -c 6 \"$f\" | od -An -tu4 -N4); "
+            + "if [ \"$(tail -c $((s-o+16)) \"$f\" | head -c 16)\" = 'APK Sig Block 42' ]; then "
+            + "n=$(tail -c $((s-o+24)) \"$f\" | od -An -tu4 -N4); echo v2; "
+            // Um bloco real tem uns KB: um tamanho absurdo fica por verificar.
+            + "[ $n -gt 0 ] && [ $n -lt 1048576 ] && tail -c $((s-o+n+8)) \"$f\" | head -c $((n+8)) | base64; "
+            + "else echo v1; e=$(unzip -l \"$f\" | grep -oE 'META-INF/[^/]+[.](RSA|DSA|EC)$' | head -n 1); "
+            + "[ -n \"$e\" ] && unzip -p \"$f\" \"$e\" | base64; fi; done 2>/dev/null; echo '#'");
+
     /// <summary>SHA-256 do ficheiro principal de uma aplicação instalada.</summary>
     public static DeviceCommand PackageFileHash(string package)
     {
