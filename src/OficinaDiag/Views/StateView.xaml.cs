@@ -55,6 +55,9 @@ public partial class StateView : UserControl
 
     private void Next_Click(object sender, RoutedEventArgs e) => NextRequested?.Invoke(this, _next);
 
+    // O aviso de ligação passa a ter a ação principal. As ações do relatório continuam acessíveis.
+    internal void SetSessionPriority(bool priority) => NextButton.Tag = priority ? null : "ativo";
+
     internal void ConfigureNext(DeviceStatePresentation state, bool connected, bool editable, UserProfile profile, bool hasSteps)
     {
         var problem = state.Items.FirstOrDefault(i => i.Status is "fail" or "warn");

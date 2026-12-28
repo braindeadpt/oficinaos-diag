@@ -20,6 +20,12 @@ public partial class HomeView : UserControl
     private string? _toolMissing;
     private string? _deviceLabel;
     private bool _deviceCanScan;
+    private DeviceKind? _kind;
+    private string? _deviceState;
+    private string _suffix = "";
+    private bool _showGuide;
+    private bool _technical;
+    private bool _retryInBar;
     private bool _operationRunning;
     private double? _operationPercent;
     private ScanProgressSnapshot? _scanSnapshot;
@@ -108,9 +114,45 @@ public partial class HomeView : UserControl
 
     private void PaintTitle()
     {
+        var detected = _deviceLabel is not null;
+        var ready = detected && _deviceState == "ready";
+        var authorize = detected && _deviceState == "unauthorized";
+        var guide = !detected || _showGuide;
+        ConnectionLine.Visibility = detected && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
+        ConnectionHelp.Content = L10n.T(_showGuide ? "btn.close" : "phase2.help");
+        ConnectionHelp.Visibility = detected && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
+        PlatformTabs.Visibility = StepsPanel.Visibility = TroubleButton.Visibility = NoPowerButton.Visibility =
+            guide && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
+        if (!guide) HowToPanel.Visibility = TroublePanel.Visibility = Visibility.Collapsed;
+        if (detected)
+        {
+            var brush = ready ? "SuccessTextBrush" : "WarningTextBrush";
+            ConnectionDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brush);
+            ConnectionText.SetResourceReference(TextBlock.ForegroundProperty, brush);
+            ConnectionText.Text = L10n.T(ready ? "phase2.ready" : authorize ? "phase2.waiting" : "phase2.detected")
+                + (_suffix.Length == 0 ? "" : "   " + _suffix);
+            TitleText.Text = authorize ? L10n.T("phase2.allow") : _deviceLabel;
+            SubtitleText.Text = ready ? L10n.T(_technical ? "phase2.readyTech" : "phase2.readyHint")
+                : authorize ? L10n.T(_kind == DeviceKind.Ios ? "phase2.trust" : "phase2.unlock")
+                : L10n.T("home.subtitle");
+            return;
+        }
         var seen = _deviceLabel is null && !_iphone ? SeenWithoutDebugging : null;
         TitleText.Text = seen is null ? L10n.T("home.title") : L10n.F("home.seen.title", seen);
         SubtitleText.Text = L10n.T(seen is null ? "home.subtitle" : "home.seen.subtitle");
+    }
+
+    private void ConnectionHelp_Click(object sender, RoutedEventArgs e)
+    {
+        _showGuide = !_showGuide;
+        PaintTitle();
+    }
+
+    internal void SetRecoveryAction(bool inBar)
+    {
+        if (_retryInBar == inBar) return;
+        _retryInBar = inBar;
+        PaintDevice();
     }
 
     private void Home_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
@@ -224,7 +266,7 @@ public partial class HomeView : UserControl
     private void ApplyPlatformSteps()
     {
         PaintTitle();
-        if (!NoPowerOpen) PreviewPhone.DeviceFamily = _iphone ? "iphone" : "holepunch";
+        if (!NoPowerOpen) PreviewPhone.DeviceFamily = (_kind == DeviceKind.Ios || _kind is null && _iphone) ? "iphone" : "holepunch";
         var prefix = _iphone ? "home.step.iphone." : "home.step.android.";
         Step1Text.Text = L10n.T(prefix + "1");
         Step2Text.Text = L10n.T(prefix + "2");
@@ -294,14 +336,23 @@ public partial class HomeView : UserControl
     }
 
     /// <summary>O aparelho ligado, quando existe — o desenho deixa de ser um placeholder mudo.</summary>
-    public void SetDevice(string? label, bool canScan, string? state = null)
+    public void SetDevice(string? label, bool canScan, string? state = null, DeviceKind? kind = null, string? id = null)
     {
+        var suffix = DeviceCaption.ShortId(id);
+        if (_deviceLabel != label || _suffix != suffix || _deviceState != state)
+        {
+            _showGuide = false;
+            if (kind is not null) _iphone = kind == DeviceKind.Ios;
+        }
+        _kind = kind;
+        _suffix = suffix;
+        _deviceState = state ?? (canScan ? "ready" : null);
         NoPowerPanel.DetectedState = state;
         _deviceLabel = string.IsNullOrWhiteSpace(label) ? null : label;
         _deviceCanScan = canScan;
         // Já foi detetado: se voltar a faltar a depuração, conta como novo.
         if (_deviceLabel is not null) SeenWithoutDebugging = _usbCandidate = null;
-        PaintTitle();
+        ApplyPlatformSteps();
         PaintDevice();
     }
 
@@ -312,7 +363,7 @@ public partial class HomeView : UserControl
             PaintNoPower();
             return;
         }
-        PreviewPhone.DeviceFamily = _iphone ? "iphone" : "holepunch";
+        PreviewPhone.DeviceFamily = (_kind == DeviceKind.Ios || _kind is null && _iphone) ? "iphone" : "holepunch";
         var scan = _scanSnapshot;
         var connected = _operationRunning || scan is not null || _deviceLabel is not null;
         // Erro ou silêncio prolongado: a luz e as ondas param, e vê-se logo.
@@ -322,7 +373,7 @@ public partial class HomeView : UserControl
             scan is null ? _operationPercent : scan.Percent);
         Cable.SetConnected(connected);
         Cable.SetReading(scan is not null && receiving);
-        ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_operationRunning && _scanSnapshot is null
+        ScanButton.Visibility = _deviceLabel is not null && _deviceCanScan && !_retryInBar && !_operationRunning && _scanSnapshot is null
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -363,6 +414,7 @@ public partial class HomeView : UserControl
     {
         _scanSnapshot = snapshot;
         CloseNoPower();
+        ConnectionLine.Visibility = ConnectionHelp.Visibility = Visibility.Collapsed;
         PlatformTabs.Visibility = Visibility.Collapsed;
         TitleText.Visibility = Visibility.Collapsed;
         SubtitleText.Visibility = Visibility.Collapsed;
@@ -406,6 +458,7 @@ public partial class HomeView : UserControl
         HowToButton.Visibility = Visibility.Visible;
         TroubleButton.Visibility = Visibility.Visible;
         NoPowerButton.Visibility = Visibility.Visible;
+        PaintTitle();
         PaintDevice();
     }
 
@@ -478,13 +531,14 @@ public partial class HomeView : UserControl
     private void PaintScanProgress(ScanProgressSnapshot snapshot)
     {
         ScanTitleText.Text = L10n.F("ux6.reading", snapshot.DeviceName);
-        ReadingProgress.IsIndeterminate = snapshot.Percent is null && snapshot.Error is null
-            && Motion.On;
-        ReadingProgress.Value = snapshot.Percent ?? 0;
-        AutomationProperties.SetName(ReadingProgress, ScanTitleText.Text);
+        ReadingProgress.IsIndeterminate = false;
+        ScanStepNumberText.Text = L10n.F("phase2.step", snapshot.CurrentStepNumber, snapshot.Steps.Count);
+        ReadingProgress.Value = snapshot.ProgressBarValue;
+        AutomationProperties.SetName(ReadingProgress, ScanTitleText.Text + " " + ScanStepNumberText.Text);
         ScanSubtitleText.Text = L10n.T("scan.reading.subtitle");
         ScanElapsedText.Text = L10n.F("scan.elapsed", ScanDuration(snapshot.Elapsed));
-        ScanEstimateText.Text = L10n.F("ux6.duration", ScanDuration(snapshot.EstimatedTotal));
+        ScanEstimateText.Text = snapshot.Remaining is { } remaining
+            ? L10n.F("phase2.remaining", ScanDuration(TimeSpan.FromSeconds(5 * Math.Ceiling(remaining.TotalSeconds / 5)))) : "";
         ScanRetryButton.Content = L10n.T("scan.retry");
         ScanErrorSkipButton.Content = L10n.T("scan.skip");
         ScanSkipButton.Content = L10n.T("scan.skip");
@@ -492,9 +546,9 @@ public partial class HomeView : UserControl
         PaintDevice();
 
         PaintSteps(snapshot);
-        if (snapshot.StillWorking && snapshot.Error is null)
+        if ((snapshot.StillWorking || snapshot.ExceededEstimate) && snapshot.Error is null)
         {
-            ScanSubphaseText.Text = L10n.T("ux6.still");
+            ScanSubphaseText.Text = L10n.T(snapshot.ExceededEstimate ? "phase2.longer" : "ux6.still");
             ScanBytesText.Text = "";
         }
         else if (snapshot.SubphaseKey is { } subphase)
@@ -605,7 +659,12 @@ public partial class HomeView : UserControl
     }
 
     /// <summary>O perfil Técnico vê também os modos de bancada.</summary>
-    internal void SetTechnician(bool technician) => NoPowerPanel.SetTechnician(technician);
+    internal void SetTechnician(bool technician)
+    {
+        _technical = technician;
+        NoPowerPanel.SetTechnician(technician);
+        PaintTitle();
+    }
 
     /// <summary>A ficha só encaixa quando o computador ouviu alguma coisa; o ecrã só acorda se o telemóvel respondeu.</summary>
     private void PaintNoPower()

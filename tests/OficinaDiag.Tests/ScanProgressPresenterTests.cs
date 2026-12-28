@@ -128,6 +128,24 @@ public class ScanProgressPresenterTests
 
         Assert.Null(identidade.Percent);
         Assert.Null(pedido.Percent);
+        Assert.Equal(0d, identidade.ProgressBarValue);
+        Assert.Equal(100d / steps.Count, pedido.ProgressBarValue);
+        Assert.Equal(1, pedido.CompletedSteps);
+        Assert.Equal(steps.ToList().IndexOf("bugreport") + 1, pedido.CurrentStepNumber);
+    }
+
+    [Fact]
+    public void EstimativaDeTempoTerminaQuandoPrazoEUltrapassado()
+    {
+        var steps = AndroidCollector.PlanSteps(securityAudit: false, bugreportConsent: true);
+        var presenter = new ScanProgressPresenter("Telemóvel", steps, withBugreport: true);
+        var now = DateTimeOffset.UtcNow;
+        presenter.Start(now);
+        presenter.Report(new AndroidScanProgress("identity", 1, steps.Count), now);
+        Assert.NotNull(presenter.Tick(now.AddSeconds(10)).Remaining);
+        var late = presenter.Tick(now + presenter.EstimatedTotal);
+        Assert.True(late.ExceededEstimate);
+        Assert.Null(late.Remaining);
     }
 
     [Fact]

@@ -30,7 +30,23 @@ public sealed record ScanProgressSnapshot(
     bool StillWorking,
     bool ExceededEstimate,
     string? Error,
-    double? Percent);
+    double? Percent)
+{
+    public int CompletedSteps => Steps.Count(s => s.State is ScanStepVisualState.Done or ScanStepVisualState.Skipped);
+    // A barra tem um patamar por passo, mesmo quando não há percentagem medida pelo aparelho.
+    public double ProgressBarValue => Percent ?? (Steps.Count == 0 ? 0 : CompletedSteps * 100d / Steps.Count);
+    public int CurrentStepNumber
+    {
+        get
+        {
+            for (var i = 0; i < Steps.Count; i++)
+                if (Steps[i].StepId == CurrentStepId) return i + 1;
+            return Math.Min(CompletedSteps + 1, Steps.Count);
+        }
+    }
+    public TimeSpan? Remaining => Error is null && CurrentStepId is not null && Elapsed < EstimatedTotal
+        ? EstimatedTotal - Elapsed : null;
+}
 
 /// <summary>
 /// Transforma eventos finos do coletor no estado estável do ecrã. O relógio é
@@ -176,16 +192,13 @@ public sealed class ScanProgressPresenter
         var elapsed = _started ? now - _startedAt : TimeSpan.Zero;
         if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
         var silent = _current is not null && now - _lastEventAt >= SilenceBeforeStillWorking;
-        var exceeded = _current is not null && elapsed > EstimatedTotal;
+        var exceeded = _current is not null && elapsed >= EstimatedTotal;
         var completedCount = rows.Count(r => r.State is ScanStepVisualState.Done or ScanStepVisualState.Skipped);
-        // Só há percentagem quando há medida real ou quando o passo em curso
-        // já não está em curso. Enquanto um passo corre sem bytes/fase
-        // mensurável, a UI mostra indeterminado — uma barra inventada pelo
-        // relógio voltava a parecer progresso onde não havia prova nenhuma.
+        // Sem medição, não apresentar uma percentagem numérica do passo em curso.
         double? percent = null;
         if (_steps.Count > 0 && _current is null)
             percent = completedCount * 100.0 / _steps.Count;
-        else if (_steps.Count > 0
+        else if (_steps.Count > 0 && _error is null
             && _bytesReceived is { } received && _bytesEstimated is { } estimated && estimated > 0)
         {
             var fraction = Math.Clamp(received / (double)estimated, 0, 0.98);

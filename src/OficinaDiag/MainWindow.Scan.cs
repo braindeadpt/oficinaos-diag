@@ -103,7 +103,8 @@ public partial class MainWindow : Window
         // _current depois do prompt recolhia iOS com serial Android.
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
-        var scannedLabel = _current.Label;
+        var scannedLabel = DeviceCaption.Label(_current.Label, _current.Id);
+        using var recoveryWatch = WatchScanRecovery(scannedId);
         // Tanto o clique manual como o arranque automático consomem a tentativa
         // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
         // voltar a abrir o consentimento. O botão manual continua disponível.
@@ -189,7 +190,7 @@ public partial class MainWindow : Window
         // resposta» que substituía o diagnóstico do aparelho NOVO entretanto
         // ligado — e o scan automático deste ficava gasto. Aborta-se a
         // recolha do aparelho que já cá não está e reavalia-se o atual.
-        if (_current?.State != "ready" || !DeviceIds.Same(_current.Id, scannedId))
+        if (recoveryWatch.Lost || _current?.State != "ready" || !DeviceIds.Same(_current.Id, scannedId))
         {
             Log(L10n.T("scan.consent.devswap"));
             HomeScreen.HideScanProgress();
@@ -199,6 +200,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        ClearScanRecovery();
         BeginBusy(L10n.T("busy.scan"), cancellable: true);
         _scanProgressPresenter = scanPresenter;
         _scanControl = scannedKind == DeviceKind.Android ? new AndroidScanControl() : null;
@@ -224,7 +226,7 @@ public partial class MainWindow : Window
                     .CollectAsync(scannedId.TrimEnd('!'), ct, progress))
                 : await Task.Run(() => new IosCollector().CollectAsync(scannedId, ct));
             ct.ThrowIfCancellationRequested();
-            if (_current?.Id != scannedId) return;
+            if (recoveryWatch.Lost || _current?.Id != scannedId) return;
             // O scan substitui o relatório mas há resultados que ele não
             // volta a produzir — checklist manual, teste no ecrã e bancada.
             // PreserveManualFrom copia só esses: arrastar chaves USB/
@@ -256,6 +258,7 @@ public partial class MainWindow : Window
             // Veio de outro aparelho aberto: completa com o que este já tinha.
             if (!DeviceIds.Same(_reportDeviceId, scannedId) && SavedReading(scannedId) is { } earlier) fresh.PreserveManualFrom(earlier);
             ct.ThrowIfCancellationRequested();
+            if (recoveryWatch.Lost || _current?.Id != scannedId) return;
             CloseCustomerView();
             StopPhoneTest();
             _notice = null;
@@ -321,8 +324,8 @@ public partial class MainWindow : Window
                 completed = true;
             }
         }
-        catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
-        catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
+        catch (OperationCanceledException) { if (!recoveryWatch.Lost) NotifyUser(L10n.T("busy.cancelled")); }
+        catch (Exception ex) { if (!recoveryWatch.Lost) NotifyUser(L10n.F("log.err", ex.Message)); }
         finally { EndBusy(); }
         if (completed)
         {

@@ -102,12 +102,17 @@
             </Grid>
 
             <StackPanel x:Name="InstructionsPanel" Grid.Column="2" VerticalAlignment="Center" MaxWidth="590">
+                <DockPanel x:Name="ConnectionLine" LastChildFill="True" Margin="0,0,0,10" Visibility="Collapsed">
+                    <Ellipse x:Name="ConnectionDot" Width="9" Height="9" Margin="0,0,8,0"/>
+                    <TextBlock x:Name="ConnectionText" FontSize="14" FontWeight="SemiBold"
+                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
                 <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="38"
                            FontWeight="ExtraBold" LineHeight="42" TextWrapping="Wrap"
                            Foreground="{DynamicResource FgBrush}"/>
                 <TextBlock x:Name="SubtitleText" Margin="0,10,0,0" FontSize="16" LineHeight="23"
                            TextWrapping="Wrap" Foreground="{DynamicResource BodyDimBrush}"/>
-                <Button x:Name="ScanButton" Style="{DynamicResource TermButton}" Margin="0,18,0,0"
+                <Button x:Name="ScanButton" Style="{DynamicResource TermStageButton}" Tag="ativo" Margin="0,18,0,0"
                         Padding="22,10" MinHeight="44" FontSize="15" FontWeight="Bold"
                         HorizontalAlignment="Left" Visibility="Collapsed" Click="Scan_Click"/>
 
@@ -116,6 +121,8 @@
                                FontWeight="ExtraBold" TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
                     <TextBlock x:Name="ScanSubtitleText" Margin="0,5,0,10" FontSize="14" LineHeight="21"
                                TextWrapping="Wrap" Foreground="{DynamicResource BodyDimBrush}"/>
+                    <TextBlock x:Name="ScanStepNumberText" FontSize="14" FontWeight="SemiBold"
+                               Margin="0,0,0,6" Foreground="{DynamicResource AccentTextBrush}"/>
                     <ProgressBar x:Name="ReadingProgress" Height="5" Margin="0,0,0,12" BorderThickness="0"
                                  Background="{DynamicResource LineBrush}" Foreground="{DynamicResource AccentActionBrush}"/>
                     <StackPanel x:Name="ScanStepListPanel" Margin="0,0,0,6"/>
@@ -123,11 +130,11 @@
                                TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
                     <TextBlock x:Name="ScanBytesText" Margin="0,4,0,0" FontSize="14"
                                Foreground="{DynamicResource BodyDimBrush}"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <WrapPanel Margin="0,4,0,0">
                         <TextBlock x:Name="ScanElapsedText" FontSize="13" Foreground="{DynamicResource DimBrush}"/>
                         <TextBlock x:Name="ScanEstimateText" Margin="16,0,0,0" FontSize="13"
                                    Foreground="{DynamicResource DimBrush}"/>
-                    </StackPanel>
+                    </WrapPanel>
                     <Border x:Name="ScanErrorPanel" Margin="0,10,0,0" Padding="14,12" CornerRadius="8"
                             Background="{DynamicResource WarnSoftBrush}" Visibility="Collapsed">
                         <StackPanel>
@@ -147,6 +154,8 @@
                             Click="ScanSkip_Click"/>
                 </StackPanel>
 
+                <Button x:Name="ConnectionHelp" Visibility="Collapsed" Style="{StaticResource HomeLink}"
+                        Margin="0,10,0,0" Click="ConnectionHelp_Click"/>
                 <StackPanel x:Name="PlatformTabs" Orientation="Horizontal" Margin="0,18,0,16">
                     <Button x:Name="AndroidTab" Style="{StaticResource HomeTab}" Click="Android_Click"/>
                     <Button x:Name="IphoneTab" Style="{StaticResource HomeTab}" Margin="8,0,0,0" Click="Iphone_Click"/>

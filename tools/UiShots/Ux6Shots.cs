@@ -122,6 +122,10 @@ internal static partial class Program
                     {
                         "leitura-ainda" => ["ScanSkipButton"],
                         "leitura-erro" => ["ScanRetryButton", "ScanErrorSkipButton"],
+                        "usb-pronto" => ["ConnectionLine", "ScanButton"],
+                        "usb-autorizacao" => ["ConnectionLine", "ConnectionHelp"],
+                        "usb-troca" => ["SessionCommand", "SessionHeading"],
+                        "usb-retoma" => ["SessionCommand"],
                         "estado" => ["RescanButton"],
                         "resolver" => ["ApplyButton"],
                         "entregar" => ["DeliverButton"],
@@ -162,6 +166,53 @@ internal static partial class Program
                 _ = Ux6Invoke(w, "OpenScanConsent"));
 
             Principal("estado", () => ComRelatorio(new MainWindow(), relatorio));
+            var phone = new DetectedDevice(DeviceKind.Android, "TESTDEVICE1729", "Samsung Galaxy S21");
+            Principal("usb-pronto", () => new MainWindow(), w =>
+            {
+                ChamarMainWindow((MainWindow)w, "AttachDevice", phone);
+                var home = (HomeView)w.FindName("HomeScreen");
+                Verificar("ligação: o Início identifica o aparelho pronto e dispensa o guia",
+                    ((TextBlock)home.FindName("TitleText")).Text == phone.Label
+                    && ((TextBlock)home.FindName("ConnectionText")).Text.Contains("•• 1729")
+                    && !((FrameworkElement)home.FindName("StepsPanel")).IsVisible);
+            });
+            Principal("usb-autorizacao", () => new MainWindow(), w =>
+            {
+                ChamarMainWindow((MainWindow)w, "AttachDevice", phone with { State = "unauthorized", Id = phone.Id + "!" });
+                var home = (HomeView)w.FindName("HomeScreen");
+                Verificar("ligação: antes da autorização não oferece a leitura",
+                    !((Button)home.FindName("ScanButton")).IsVisible
+                    && ((TextBlock)home.FindName("SubtitleText")).Text == L10n.T("phase2.unlock"));
+            });
+            Principal("usb-troca", () =>
+            {
+                var w = ComRelatorio(new MainWindow(), relatorio);
+                Definir(w, "_reportDeviceId", "TESTDEVICE4608");
+                return w;
+            }, w =>
+            {
+                ChamarMainWindow((MainWindow)w, "AttachDevice", phone);
+                var text = ((TextBlock)w.FindName("SessionText")).Text;
+                var state = (StateView)w.FindName("StateScreen");
+                Verificar("ligação: dois aparelhos iguais são distinguíveis sem expor o identificador",
+                    text.Contains("•• 1729") && text.Contains("•• 4608") && !text.Contains("TESTDEVICE")
+                    && !((Button)state.FindName("RescanButton")).IsEnabled
+                    && ((Button)state.FindName("NextButton")).Tag is null);
+            });
+            Principal("usb-retoma", () => new MainWindow(), w =>
+            {
+                var main = (MainWindow)w;
+                ChamarMainWindow(main, "AttachDevice", phone);
+                using (var watch = (IDisposable)Ux6Invoke(main, "WatchScanRecovery", phone.Id)!)
+                    ChamarMainWindow(main, "DetachDevice", phone);
+                Verificar("ligação: a interrupção explica como voltar a ligar",
+                    ((TextBlock)main.FindName("SessionText")).Text == L10n.T("phase2.reconnect"));
+                ChamarMainWindow(main, "AttachDevice", phone);
+                var home = (HomeView)main.FindName("HomeScreen");
+                Verificar("ligação: o regresso do mesmo aparelho oferece uma só ação de retoma",
+                    ((Button)main.FindName("SessionCommand")).Content as string == L10n.T("scan.retry")
+                    && !((Button)home.FindName("ScanButton")).IsVisible);
+            });
             foreach (var (estado, metodo) in new[]
             {
                 ("resolver", "ShowResolver"), ("entregar", "ShowDelivery"),
