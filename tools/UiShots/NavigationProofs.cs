@@ -135,7 +135,9 @@ internal static partial class Program
                         && inicio is { IsVisible: true } && inicio.Content as string == L10n.T("nav.home")
                         && nav.FindName("ResolverButton") is Button { IsVisible: false }
                         && nav.FindName("EntregarButton") is Button { IsVisible: false });
-                    if (inicio is not null) Clicar(inicio);
+                    if (tecnico && inicio is not null)
+                        ProvarRegressoAoInicio(semRelatorio, nav, inicio);
+                    else if (inicio is not null) Clicar(inicio);
                     Respirar();
                     Verificar($"navegação {perfil}: início sem relatório",
                         (semRelatorio.FindName("HomeScreen") as FrameworkElement)?.IsVisible == true);
@@ -143,6 +145,42 @@ internal static partial class Program
                 else Verificar($"navegação {perfil}: entrada de instalar", false);
             }
             finally { Fechar(semRelatorio); }
+        }
+    }
+
+    private static void ProvarRegressoAoInicio(MainWindow janela, DeviceNav nav, Button inicio)
+    {
+        Clicar((Button)nav.FindName("BancadaButton"));
+        Respirar();
+        // Simular o aparelho que chegou na Bancada sem iniciar telemetria.
+        var phone = new DetectedDevice(DeviceKind.Android, "NAV-DEFERRED", "Android");
+        Definir(janela, "_current", phone);
+        Clicar((Button)janela.FindName("WorkbenchBackButton"));
+        Respirar();
+        Verificar("navegação: vindo de Instalar sem relatório, Voltar recupera Instalar",
+            janela.FindName("InstallScreen") is FrameworkElement { IsVisible: true });
+
+        var automatico = typeof(MainWindow).GetField("_autoScanAoLigar", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var anterior = automatico.GetValue(null);
+        var barra = (FrameworkElement)janela.FindName("BusyBar");
+        var visibilidade = barra.Visibility;
+        try
+        {
+            // Observar o agendamento. A barra visível impede ReadPhoneAsync
+            // de iniciar uma recolha real sobre o aparelho sintético.
+            barra.Visibility = Visibility.Visible;
+            automatico.SetValue(null, true);
+            Clicar(inicio);
+            Respirar();
+            var tentativas = (HashSet<string>)typeof(MainWindow)
+                .GetField("_autoScanAttempted", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(janela)!;
+            Verificar("navegação: Início retoma a leitura adiada na Bancada após passar por Instalar",
+                tentativas.Contains(phone.Id));
+        }
+        finally
+        {
+            automatico.SetValue(null, anterior);
+            barra.Visibility = visibilidade;
         }
     }
 }

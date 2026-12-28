@@ -71,13 +71,7 @@ public partial class MainWindow : Window
                 return;
             }
             if (!LeaveInspection()) return;
-            if (tab == "estado")
-            {
-                var fromBench = WorkbenchScreen.Visibility == Visibility.Visible;
-                ShowRedesign();
-                if (fromBench && _current is not null) MaybeQueueAutoScan(_current);
-                return;
-            }
+            if (tab == "estado") { ReturnToOverview(); return; }
             if (tab == "resolver") { ShowResolver(); return; }
             if (tab == "instalar") { ShowInstall(); return; }
             if (tab == "bancada") { _manualTools = false; ShowWorkbench(); return; }
@@ -565,9 +559,14 @@ public partial class MainWindow : Window
         if (tab == "instalar") ShowInstall();
         else if (_report is not null && tab == "resolver") ShowResolver();
         else if (_report is not null && tab == "entregar") ShowDelivery();
-        else ShowRedesign();
-        // Um aparelho ligado enquanto a bancada estava aberta não teve o
-        // diagnóstico automático agendado — reavalia-se ao regressar.
+        else ReturnToOverview();
+    }
+
+    private void ReturnToOverview()
+    {
+        ShowRedesign();
+        // A ligação na Bancada ficou à espera. Também pode ter havido
+        // um regresso intermédio a Instalar antes de chegar ao Início.
         if (_current is not null && HomeScreen.Visibility == Visibility.Visible) MaybeQueueAutoScan(_current);
     }
 
