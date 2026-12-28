@@ -335,6 +335,8 @@ public partial class MainWindow
                     for (var part = 1; part <= now.Part; part++) Say("agent.system.step.part" + part);
                     if (now.Step == Firmware.SamsungInstallStep.Starting) Say("agent.system.step.sent.keep");
                     if (now.NeedsPermission) Say("agent.system.step.permission");
+                    // Já devia ter respondido: pode ter arrancado com a depuração USB desligada, e isso daqui não se vê.
+                    else if (now is { Step: Firmware.SamsungInstallStep.Starting, Minutes: >= 3 }) Say("agent.system.step.debug");
                     AssistantScreen.ShowProgress(now.Step switch
                     {
                         Firmware.SamsungInstallStep.EnteringDownloadMode => L10n.T("agent.system.install.mode"),

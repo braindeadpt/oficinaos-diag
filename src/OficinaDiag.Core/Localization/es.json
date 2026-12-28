@@ -1951,6 +1951,7 @@
   "agent.system.install.starting": "El sistema se envió. Esperando a que el móvil arranque, {0} min hasta ahora.",
   "agent.system.install.permission": "El móvil ya se encendió. Desbloquéalo y acepta la solicitud de depuración USB para que confirme la versión.",
   "agent.system.step.permission": "El móvil ya se encendió y vuelve a pedir autorización para este ordenador",
+  "agent.system.step.debug": "Si el móvil ya se encendió, desbloquéalo y comprueba que la depuración USB está activada en las Opciones de desarrollador. Sin ella no puedo confirmar la versión",
   "agent.system.install.stopped": "El móvil puede haberse quedado en modo de instalación. Para salir, mantén pulsados el botón de bajar el volumen y el de encendido, unos diez segundos. Si aún quieres instalar, escribe continúa.",
   "agent.system.install.same": "No se pudo leer el modelo del móvil que está en modo de instalación. Comprueba que es el mismo {0} en el que se empezó y que no hay otro Samsung conectado. ¿Es ese?",
   "agent.tool.ver_aplicacao": "Revisando una aplicación",
