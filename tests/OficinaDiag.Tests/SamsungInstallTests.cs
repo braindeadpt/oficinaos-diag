@@ -362,16 +362,27 @@ public sealed class SamsungInstallTests : IDisposable
     [Fact]
     public void OQueVaiNoPacoteSemSerGravado_NaoContaParaAPercentagem()
     {
-        var path = Path.Combine(_dir, "pacote.tar.md5");
-        using (var tar = new System.Formats.Tar.TarWriter(File.Create(path), System.Formats.Tar.TarEntryFormat.Ustar))
-            foreach (var (name, size) in new[] { ("boot.img.lz4", 700), ("meta-data/fota.zip", 5000), ("system.img.lz4", 300) })
-                tar.WriteEntry(new System.Formats.Tar.UstarTarEntry(System.Formats.Tar.TarEntryType.RegularFile, name)
-                {
-                    DataStream = new MemoryStream(new byte[size]),
-                });
-        // Os pacotes oficiais trazem a soma de verificação depois do fim.
-        File.AppendAllText(path, "d41d8cd98f00b204e9800998ecf8427e  pacote.tar");
-        Assert.Equal(1000, SamsungInstallMeter.ImageBytes(path));
+        string Pack(string file, params (string Name, byte[] Data)[] entries)
+        {
+            var path = Path.Combine(_dir, file);
+            using (var tar = new System.Formats.Tar.TarWriter(File.Create(path), System.Formats.Tar.TarEntryFormat.Ustar))
+                foreach (var (name, data) in entries)
+                    tar.WriteEntry(new System.Formats.Tar.UstarTarEntry(System.Formats.Tar.TarEntryType.RegularFile, name)
+                    {
+                        DataStream = new MemoryStream(data),
+                    });
+            // Os pacotes oficiais trazem a soma de verificação depois do fim.
+            File.AppendAllText(path, "d41d8cd98f00b204e9800998ecf8427e  pacote.tar");
+            return path;
+        }
+        var system = Pack("AP.tar.md5", ("boot.img.lz4", new byte[700]), ("userdata.img.lz4", new byte[2000]),
+            ("meta-data/fota.zip", new byte[5000]), ("system.img.lz4", new byte[300]));
+        var erase = Pack("CSC.tar.md5", ("cache.img.lz4", new byte[50]));
+        var keep = Pack("HOME.tar.md5", ("cache.img.lz4", new byte[50]),
+            ("meta-data/download-list.txt", "boot.img\nsystem.img\ncache.img\n"u8.ToArray()));
+        Assert.Equal([3000, 50], SamsungInstallMeter.ImageBytes([system, erase]));
+        // Ao manter os dados, a parte dos dados não se grava e a percentagem tem de chegar ao fim na mesma.
+        Assert.Equal([1000, 50], SamsungInstallMeter.ImageBytes([system, keep]));
     }
 
     [Fact]

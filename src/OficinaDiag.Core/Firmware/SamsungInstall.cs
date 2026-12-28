@@ -165,7 +165,7 @@ public sealed class SamsungInstall
         var work = Task.Run(() =>
         {
             var meter = new SamsungInstallMeter([.. sent.Select(f => new FileInfo(f).Length)],
-                [.. sent.Select(SamsungInstallMeter.ImageBytes)], Clock);
+                SamsungInstallMeter.ImageBytes(sent), Clock);
             return Run(Arguments(files, wanted.Erase), InstallMs, pulse =>
             {
                 var goOn = meter.Read(pulse);

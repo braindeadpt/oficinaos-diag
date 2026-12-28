@@ -16,7 +16,7 @@ public sealed record SamsungInstallProgress(
 /// Diz em que ponto vai a instalação. A ferramenta só mostra percentagens numa consola, por isso
 /// mede-se quanto ela já leu dos ficheiros: primeiro lê-os todos para os verificar e, depois de
 /// abrir a sessão com o telemóvel, volta a lê-los pela mesma ordem para os gravar
-/// (medido num SM-A105FN: 4,04 GB a verificar e 3,7 GB a gravar).
+/// (medido num SM-A105FN: 4,04 GB a verificar; a gravar, 3,7 GB ao apagar tudo e 2,5 GB ao manter os dados).
 /// </summary>
 internal sealed class SamsungInstallMeter(long[] files, long[] images, Func<long> clock)
 {
@@ -62,22 +62,43 @@ internal sealed class SamsungInstallMeter(long[] files, long[] images, Func<long
     private static int? Share(long done, long total) =>
         done < 0 || total <= 0 ? null : (int)Math.Min(99, done * 100 / total);
 
-    /// <summary>O que vai mesmo para o telemóvel. As informações que vêm no pacote não se gravam.</summary>
-    internal static long ImageBytes(string path)
+    /// <summary>
+    /// Quanto vai mesmo para o telemóvel, por pacote. As informações que vêm no pacote não se gravam e, ao
+    /// manter os dados, só se grava o que a lista oficial diz: num SM-A105FN fica de fora um terço.
+    /// </summary>
+    internal static long[] ImageBytes(string[] paths)
+    {
+        var packages = paths.Select(Images).ToArray();
+        var list = packages.Select(p => p?.List).FirstOrDefault(l => l is not null);
+        return [.. packages.Select((package, i) => package is null
+            // A conta fica menos certa, mas não é aqui que se decide se o ficheiro serve.
+            ? new FileInfo(paths[i]).Length
+            : package.Files.Where(f => list is null || list.Contains(f.Name)).Sum(f => f.Bytes))];
+    }
+
+    private sealed record Package(List<(string Name, long Bytes)> Files, HashSet<string>? List);
+
+    private static Package? Images(string path)
     {
         try
         {
             using var file = File.OpenRead(path);
             using var tar = new TarReader(file);
-            long total = 0;
+            var files = new List<(string, long)>();
+            HashSet<string>? list = null;
             while (tar.GetNextEntry() is { } entry)
-                if (!entry.Name.StartsWith("meta-data", StringComparison.Ordinal)) total += entry.Length;
-            return total;
+            {
+                var name = entry.Name[(entry.Name.LastIndexOf('/') + 1)..];
+                if (name == "download-list.txt" && entry.DataStream is { } text)
+                {
+                    using var reader = new StreamReader(text);
+                    list = [.. reader.ReadToEnd().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
+                }
+                else if (!entry.Name.StartsWith("meta-data", StringComparison.Ordinal))
+                    files.Add((name.EndsWith(".lz4", StringComparison.Ordinal) ? name[..^4] : name, entry.Length));
+            }
+            return new(files, list);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException)
-        {
-            // A conta fica menos certa, mas não é aqui que se decide se o ficheiro serve.
-            return new FileInfo(path).Length;
-        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException) { return null; }
     }
 }
