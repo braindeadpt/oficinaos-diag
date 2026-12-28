@@ -101,6 +101,17 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// </summary>
     public Func<string, CancellationToken, Task<string?>>? ReadIphone { get; init; }
 
+    /// <summary>
+    /// Conta à equipa uma falha do programa: a última ferramenta que falhou e o texto da IA.
+    /// Null sem o sim da pessoa.
+    /// </summary>
+    public Action<string, string>? ReportProblem { get; init; }
+
+    private const int MaxReports = 3;
+    private readonly List<string> _contactNames = [];
+    private string _lastFailed = "";
+    private int _reports;
+
     /// <summary>As apps de vigilância que o diagnóstico encontrou: algumas só se conhecem pela assinatura.</summary>
     public Func<IReadOnlyList<WatchApp>?> WatchApps { get; init; } = () => null;
 
@@ -146,7 +157,9 @@ public sealed class AgentToolbox(AgentExecutor execute)
     public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
 
     /// <summary>Só se anuncia o que esta sessão sabe mesmo fazer.</summary>
-    public IReadOnlyList<string> Names
+    public IReadOnlyList<string> Names => ReportProblem is null ? PhoneNames : [.. PhoneNames, "relatar_problema"];
+
+    private IReadOnlyList<string> PhoneNames
     {
         get
         {
@@ -176,6 +189,13 @@ public sealed class AgentToolbox(AgentExecutor execute)
     }
 
     public async Task<AgentToolResult> RunAsync(string name, JsonObject args, CancellationToken ct)
+    {
+        var result = await RunCheckedAsync(name, args, ct);
+        if (!result.Ok && name != "relatar_problema") _lastFailed = name;
+        return result;
+    }
+
+    private async Task<AgentToolResult> RunCheckedAsync(string name, JsonObject args, CancellationToken ct)
     {
         if (!Names.Contains(name)) return Refuse("esta ferramenta não existe aqui");
         // Tirar uma app de vigilância pode avisar quem vigia: os avisos estão naquele ecrã e não aqui.
@@ -225,6 +245,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
             case "ver_aplicacao": return await ReadPackageAsync(Text(args, "pacote"), ct);
             case "ver_definicao":
                 return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
+            case "relatar_problema": return TellTeam(args);
             case "procurar_sistema": return await LookForSystemAsync(ct);
             case "descarregar_sistema": return await DownloadSystemAsync(ct);
             case "instalar_sistema": return await InstallSystemAsync(ct);
@@ -434,6 +455,20 @@ public sealed class AgentToolbox(AgentExecutor execute)
     public static string HidePrivate(string text, string phone, string voucher) =>
         PhoneNumber.Replace(VoucherFormat.InText.Replace(FamilyCode.Replace(text, voucher), voucher), phone);
 
+    private AgentToolResult TellTeam(JsonObject args)
+    {
+        if (_reports >= MaxReports) return Refuse("já contaste o suficiente nesta conversa");
+        var parts = new[] { ("Falhou", "falhou"), ("Tentou", "tentei"), ("Resultou", "resultou") }
+            .Select(p => (Label: p.Item1, Text: OptionalText(args, p.Item2))).Where(p => p.Text.Length > 0).ToList();
+        if (parts.Count == 0) return Refuse("falta dizer o que falhou");
+        var text = string.Join('\n', parts.Select(p => $"{p.Label}: {p.Text}"));
+        foreach (var name in _contactNames)
+            text = Regex.Replace(text, $@"(?<!\w){Regex.Escape(name)}(?!\w)", "[nome]", RegexOptions.IgnoreCase);
+        ReportProblem!(_lastFailed, text);
+        _reports++;
+        return new(true, "registado");
+    }
+
     private string? PhoneOf(string mark)
     {
         // Só a marca: um número escrito pela IA nunca serve.
@@ -455,6 +490,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
             if (PhoneOf(OptionalText(contact, "numero")) is not { } phone)
                 return Refuse($"não tenho o número de {name}; pede-o à pessoa e usa a marca [número N] que aparece na conversa");
             contacts.Add(new(name, relation, phone));
+            _contactNames.Add(name);
         }
         if (contacts.Count is 0 or > 20) return Refuse("são precisos entre 1 e 20 contactos");
 

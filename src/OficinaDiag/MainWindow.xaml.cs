@@ -97,6 +97,7 @@ public partial class MainWindow : Window
     {
         _history = historico ?? new ScanHistory();
         _cloud = new Cloud.CloudClient(_config);
+        InitializeProblemReports();
         _deviceExec = new DeviceExec(_adbPath);
         _tunnel = new Devices.AdbTunnel(RunDeviceAsync, WarnTunnelLeft);
         InitializeComponent();
@@ -200,6 +201,7 @@ public partial class MainWindow : Window
         // Arranque é a melhor altura para escoar envios que ficaram à espera de
         // rede: o técnico acabou de ligar o PC à net da loja.
         _ = DrenarFilaAsync();
+        SendPendingReports();
         // A área útil é a do monitor onde a janela está, não a do principal:
         // `SystemParameters.WorkArea` num portátil com dock deixa a janela
         // maior do que o ecrã onde ela nasceu. Antes de ajustar, escolhe-se a
@@ -248,6 +250,8 @@ public partial class MainWindow : Window
         ScanButton.IsEnabled = true; // permite tentar mesmo sem evento
         // MSIX/Store não tem auto-update: nem vale a pena bater no GitHub.
         if (!Cloud.UpdateChecker.IsPackagedApp()) _ = CheckForUpdateAsync();
+        // Quem já usava o Diag responde agora; quem entra em técnico, depois do aviso desse modo.
+        if (_profile != Profiles.UserProfile.Tecnico || Profiles.TechnicianConsent.IsAccepted(_config)) _ = AskAboutReportsAsync();
     }
 
     /// <summary>Reaplica todos os textos da janela — corre no arranque e ao trocar de idioma.</summary>
@@ -407,6 +411,7 @@ public partial class MainWindow : Window
     /// </summary>
     internal void RegistarFalha(Exception ex)
     {
+        ReportException("crash", ex);
         var acao = OficinaDiag.Log.FailureGuard.AcaoReconhecida(_acaoEmCurso,
             Environment.TickCount64 - _acaoQuando);
         if (acao is not null) Falhou(acao, ex);

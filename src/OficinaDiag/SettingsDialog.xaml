@@ -142,6 +142,8 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
+                <CheckBox x:Name="ReportsBox" Margin="0,12,0,0"/>
+                <TextBlock x:Name="ReportsHint" FontSize="13" Margin="30,3,0,0"/>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

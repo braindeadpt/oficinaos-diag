@@ -4,15 +4,19 @@ using System.Windows.Automation;
 namespace OficinaDiag.Views;
 
 /// <summary>
-/// Consentimento da análise profunda dentro da app, nunca MessageBox.
+/// Uma pergunta de sim ou não dentro da app, nunca MessageBox. Serve a análise
+/// profunda e o envio dos erros: só mudam os textos.
 /// </summary>
 public partial class ScanConsentDialog : Window
 {
     private bool _embedded, _finished;
     internal event Action<bool>? PanelClosed;
 
-    public ScanConsentDialog()
+    private readonly string _textPrefix;
+
+    public ScanConsentDialog(string textPrefix = "scan.deep")
     {
+        _textPrefix = textPrefix;
         InitializeComponent();
         DialogFit.Attach(this);
         ApplyStrings();
@@ -22,7 +26,7 @@ public partial class ScanConsentDialog : Window
 
     private void ApplyStrings()
     {
-        const string prefix = "scan.deep";
+        var prefix = _textPrefix;
         Title = L10n.T(prefix + ".title");
         TitleText.Text = L10n.T(prefix + ".title");
         QuestionText.Text = L10n.T(prefix + ".question");

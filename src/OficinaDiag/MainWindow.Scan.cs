@@ -13,11 +13,13 @@ public partial class MainWindow : Window
 {
     private ScanConsentDialog? _scanConsentPanel;
 
-    internal Task<bool> OpenScanConsent()
+    internal Task<bool> OpenScanConsent() => OpenConsent("scan.deep");
+
+    private Task<bool> OpenConsent(string textPrefix)
     {
         if (_scanConsentPanel is not null) return Task.FromResult(false);
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var dialog = new ScanConsentDialog();
+        var dialog = new ScanConsentDialog(textPrefix);
         var previousFocus = System.Windows.Input.Keyboard.FocusedElement;
         _scanConsentPanel = dialog;
         try { ScanConsentHost.Content = dialog.TakePanelContent(); }
@@ -281,6 +283,7 @@ public partial class MainWindow : Window
                 _notice = L10n.F("log.err", detail);
                 ApplyGrade(persistHistory: false);
                 Log(_notice);
+                ReportProblem("scan", $"Leitura {_report.Platform}: {detail}", detail);
             }
             else
             {
@@ -303,7 +306,11 @@ public partial class MainWindow : Window
             }
         }
         catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
-        catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
+        catch (Exception ex)
+        {
+            NotifyUser(L10n.F("log.err", ex.Message));
+            ReportException("scan", ex);
+        }
         finally { EndBusy(); }
         if (completed)
         {
@@ -346,6 +353,7 @@ public partial class MainWindow : Window
             }
             using var cancelled = cancellationToken.Register(() =>
                 decision.TrySetResult(AndroidScanFailureDecision.Skip));
+            _owner.ReportProblem("scan", "Leitura android: passo " + failure.StepId, failure.Error);
             return await decision.Task;
         }
     }
