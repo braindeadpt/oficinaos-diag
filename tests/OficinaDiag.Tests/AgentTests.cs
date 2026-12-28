@@ -464,6 +464,19 @@ public sealed class AgentTests
     }
 
     [Fact]
+    public async Task UmaAppApanhadaPelaAssinatura_TambemNaoChegaAIa()
+    {
+        const string disguised = "com.exemplo.notas";
+        var phone = new Phone { Reply = _ => Out("package:com.exemplo.jogo\npackage:" + disguised) };
+        var box = new AgentToolbox(phone.Execute)
+            { WatchApps = () => [new(disguised, "TheTruthSpy", OficinaDiag.Devices.WatchAppKind.Spyware, BySigner: true)] };
+        var result = await Run(box, "ver_estado", ("parte", "aplicacoes"));
+        Assert.Contains("com.exemplo.jogo", result.Text);
+        Assert.DoesNotContain(disguised, result.Text);
+        Assert.False((await Run(box, "ver_aplicacao", ("pacote", disguised))).Ok);
+    }
+
+    [Fact]
     public async Task UmaLeituraSoComAppsDeVigilancia_NaoDizQueEstaVazia()
     {
         var phone = new Phone { Reply = _ => Out(Spy + "/.Servico") };

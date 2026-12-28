@@ -257,6 +257,7 @@ public partial class MainWindow
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
             ReportProblem = AgentProblemReport("conversa"),
+            WatchApps = () => _report?.WatchApps,
             AskPerson = AskPersonAsync,
             DownloadSystem = technical ? DownloadSystemAsync : null,
             InstallSystem = technical ? (target, token) => InstallSystemAsync(install, target, token) : null,
@@ -596,6 +597,7 @@ public partial class MainWindow
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
             ReportProblem = AgentProblemReport("instalação da Coruja"),
+            WatchApps = () => _report?.WatchApps,
             AskPerson = AskPersonAsync,
             ResolveArtifact = async (id, token) =>
             {

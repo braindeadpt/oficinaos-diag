@@ -21,8 +21,11 @@ public partial class WatchView : UserControl
         ResultGlyph.Status = page.Glyph;
         ResultTitle.Text = page.Title;
         ResultBody.Text = page.Body;
-        Fill(AppsList, page.Apps.Select(a => L10n.F(
-            a.Kind == WatchAppKind.Spyware ? "watch.app.spyware" : "watch.app.control", a.Family, a.Package)));
+        Fill(AppsList, page.Apps.Select(a =>
+        {
+            var line = L10n.F(a.Kind == WatchAppKind.Spyware ? "watch.app.spyware" : "watch.app.control", a.Family, a.Package);
+            return a.BySigner ? L10n.F("watch.app.bysigner", line) : line;
+        }));
         AdviceTitle.Text = L10n.T("watch.advice");
         Fill(AdviceList, page.Advice, numbered: true);
         AdvicePanel.Visibility = page.Advice.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
