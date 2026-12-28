@@ -18,6 +18,41 @@ public partial class MainWindow
     private Window? _phoneQr;
     private string? _notice;
     private Action? _sessionAction;
+    private readonly Dictionary<string, string> _questionDrafts = new(StringComparer.Ordinal);
+    private int _questionSessionGeneration;
+
+    private void ReplaceQuestion(string text)
+    {
+        // Nem Ctrl+Z deve recuperar o texto do cliente anterior.
+        var undo = WorkbenchQuestion.IsUndoEnabled;
+        WorkbenchQuestion.IsUndoEnabled = false;
+        WorkbenchQuestion.Text = text;
+        WorkbenchQuestion.IsUndoEnabled = undo;
+    }
+
+    private void ChangeQuestionDevice(string? previous, string? next)
+    {
+        var oldKey = DeviceIds.Canonical(previous);
+        var newKey = DeviceIds.Canonical(next);
+        if (oldKey == newKey) return;
+        if (oldKey is not null)
+        {
+            if (WorkbenchQuestion.Text.Length == 0) _questionDrafts.Remove(oldKey);
+            else _questionDrafts[oldKey] = WorkbenchQuestion.Text;
+        }
+        ReplaceQuestion(newKey is not null ? _questionDrafts.GetValueOrDefault(newKey) ?? "" : "");
+    }
+
+    private void RestoreQuestion(string question, string? owner, int generation)
+    {
+        if (generation != _questionSessionGeneration) return;
+        var key = DeviceIds.Canonical(owner);
+        if (DeviceIds.Same(owner, _current?.Id))
+        {
+            if (WorkbenchQuestion.Text.Length == 0) WorkbenchQuestion.Text = question;
+        }
+        else if (key is not null && !_questionDrafts.ContainsKey(key)) _questionDrafts[key] = question;
+    }
     private bool MatchesReport => _report is not null && _current is not null &&
         DeviceIds.Same(_reportDeviceId, _current.Id);
     private bool CanUseDevice => !_busy && MatchesReport && _current?.State == "ready";
@@ -199,6 +234,9 @@ public partial class MainWindow
     private void EndSession()
     {
         if (_busy || _sendBusy || _aiBusy || !LeaveInspection()) return;
+        _questionSessionGeneration++;
+        _questionDrafts.Clear();
+        ReplaceQuestion("");
         CloseTalk();
         CloseCustomerView();
         StopPhoneTest();

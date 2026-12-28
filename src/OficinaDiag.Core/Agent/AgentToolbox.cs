@@ -125,7 +125,14 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// </summary>
     public Func<SamsungTarget?, CancellationToken, Task<SamsungInstallOutcome>>? InstallSystem { get; init; }
 
-    /// <summary>Verdade com uma instalação a meio: aí o telemóvel não responde a leituras, mas tem de se poder continuar.</summary>
+    /// <summary>O perfil pode mudar entre pedidos da mesma conversa.</summary>
+    public Func<bool> CanManageSystem { get; init; } = () => true;
+
+    // A conversa fica aberta para assistência, mas a autorização para ligar a localização termina aqui.
+    private bool _installationEnded;
+    public void EndInstallation() => _installationEnded = true;
+
+    /// <summary>Verdade com uma instalação a meio: o telemóvel pode não responder a leituras.</summary>
     public Func<bool> InstallPending { get; init; } = () => false;
 
     private readonly HashSet<string> _publicValues = new(StringComparer.Ordinal);
@@ -142,7 +149,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         {
             if (ReadIphone is not null)
                 return AskPerson is null ? ["ver_estado", "esperar", "concluir"] : ["ver_estado", "esperar", "concluir", "pedir_a_pessoa"];
-            if (InstallSystem is not null && InstallPending() && !PhoneReady())
+            if (CanManageSystem() && InstallSystem is not null && InstallPending() && !PhoneReady())
                 return AskPerson is null ? ["ver_estado", "esperar", "concluir", "instalar_sistema"]
                     : ["ver_estado", "esperar", "concluir", "pedir_a_pessoa", "instalar_sistema"];
             if (!PhoneReady()) return AskPerson is null ? ["ver_estado", "concluir"] : ["ver_estado", "concluir", "pedir_a_pessoa"];
@@ -153,8 +160,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
             ];
             if (AskPerson is not null) names.Add("pedir_a_pessoa");
             if (LookForSystem is not null) names.Add("procurar_sistema");
-            if (LookForSystem is not null && DownloadSystem is not null) names.Add("descarregar_sistema");
-            if (LookForSystem is not null && InstallSystem is not null) names.Add("instalar_sistema");
+            if (CanManageSystem() && LookForSystem is not null && DownloadSystem is not null) names.Add("descarregar_sistema");
+            if (CanManageSystem() && LookForSystem is not null && InstallSystem is not null) names.Add("instalar_sistema");
             if (ConfirmContacts is not null) names.Add("por_contactos");
             if (ConfirmApps is not null) names.AddRange(["tirar_aplicacoes", "repor_aplicacao"]);
             if (ResolveArtifact is not null)
@@ -356,6 +363,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         const string stuck = "O telemóvel está no modo de instalação e não arranca sozinho. Para sair, a pessoa mantém premidos o botão de baixar o volume e o de ligar, cerca de dez segundos";
         return await InstallSystem!(target, ct) switch
         {
+            SamsungInstallOutcome.UnverifiedPhone => new(false, "falhou: não foi possível confirmar a identidade do Samsung original; a escrita não começou nesta tentativa. Verifica o aparelho e o cabo"),
             SamsungInstallOutcome.Installed => new(true, "feito e confirmado: o telemóvel arrancou e a versão lida nele é a que se instalou"),
             SamsungInstallOutcome.Declined => Refuse("a pessoa não quis instalar o sistema" + untouched),
             SamsungInstallOutcome.NoFiles => new(false, "falhou: o sistema ainda não está neste computador; descarrega-o primeiro"),
@@ -692,7 +700,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
     {
         var (group, key, value) = (Text(args, "grupo"), Text(args, "chave"), Text(args, "valor"));
         // A localização só se liga, e só ao instalar: é por ela que a família sabe onde a pessoa está.
-        var location = group == "secure" && key == "location_mode" && value == "3" && ResolveArtifact is not null;
+        var location = group == "secure" && key == "location_mode" && value == "3"
+            && ResolveArtifact is not null && !_installationEnded;
         if (!location && !WritableSettings.Contains(group + "/" + key)) return Refuse("definição fora da lista permitida");
         var before = await execute(AdbCommands.SettingsGet(group, key), 8000, null, ct);
         // Sem saber o valor anterior não havia como desfazer: não se muda.

@@ -138,6 +138,7 @@ public partial class MainWindow : Window
     private void SelectDevice(Devices.DetectedDevice? d, bool announce)
     {
         var sameDevice = d is not null && DeviceIds.Same(_current?.Id, d.Id);
+        if (!sameDevice) ChangeQuestionDevice(_current?.Id, d?.Id);
         if (!sameDevice && _current is not null)
         {
             InstallScreen.ClearSession();

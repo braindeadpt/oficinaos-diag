@@ -1713,6 +1713,7 @@ internal static partial class Program
             Definir(janela, "_report", RelatorioAtual());
             Definir(janela, "_reportDeviceId", aparelho.Id);
             Definir(janela, "_reference", RelatorioAnterior());
+            ((TextBox)janela.FindName("WorkbenchQuestion")).Text = "dados do cliente anterior";
             typeof(MainWindow).GetMethod("EndSession", BindingFlags.NonPublic | BindingFlags.Instance)!
                 .Invoke(janela, null);
             object? Ler(string campo) => typeof(MainWindow)
@@ -1720,7 +1721,27 @@ internal static partial class Program
             Verificar("sessão: terminar limpa o relatório visível", Ler("_report") is null);
             Verificar("sessão: terminar limpa a referência anterior", Ler("_reference") is null);
             Verificar("sessão: terminar limpa a associação do relatório", Ler("_reportDeviceId") is null);
+            Verificar("sessão: terminar limpa a pergunta do cliente",
+                ((TextBox)janela.FindName("WorkbenchQuestion")).Text.Length == 0);
             Verificar("sessão: terminar permite uma nova sessão no aparelho ligado", Ativo(janela)?.Id == aparelho.Id);
+
+            // A resposta é local e síncrona. A mudança USB ocorre com o agente ocupado.
+            Definir(janela, "_report", RelatorioAtual());
+            Definir(janela, "_reportDeviceId", aparelho.Id);
+            var outro = new DetectedDevice(DeviceKind.Android, "SESSAO-B", "Segundo aparelho", "ready");
+            var scan = (Button)janela.FindName("ScanButton");
+            Func<DeviceReport, CancellationToken, Task> trocar = (_, _) =>
+            {
+                ChamarMainWindow(janela, "DetachDevice", aparelho);
+                ChamarMainWindow(janela, "AttachDevice", outro);
+                Verificar("agente: leitura suspensa durante a resposta", !scan.IsEnabled);
+                return Task.CompletedTask;
+            };
+            var resposta = (Task)typeof(MainWindow).GetMethod("RunAgentAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(janela, [false, trocar])!;
+            resposta.GetAwaiter().GetResult();
+            Verificar("agente: o novo aparelho fica pronto para ler e testar",
+                Ativo(janela)?.Id == outro.Id && scan.IsEnabled && ((Button)janela.FindName("TestButton")).IsEnabled);
         }
         finally { Fechar(janela); }
     }
@@ -2306,12 +2327,29 @@ internal static partial class Program
                 Definir(janela, "_current", android);
                 ((Button)janela.FindName("ScanButton")).IsEnabled = true;
                 respostas = ResponderConsentimentosDeScanNaoContando();
-                janela.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => Definir(janela, "_current", null)));
+                void Selecionar(DetectedDevice? aparelho) => typeof(MainWindow)
+                    .GetMethod("SelectDevice", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .Invoke(janela, [aparelho, false]);
+                janela.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                    Selecionar(null)));
                 ChamarMainWindow(janela, "AskFromWorkbench", "reinicia sozinho");
                 while (!respostas.IsCompleted) Pausa(20);
                 Verificar("bancada: a pergunta começa uma leitura", respostas.GetAwaiter().GetResult().Respondidos == 1);
-                Verificar("bancada: se a leitura não acaba, a pergunta volta para a caixa",
-                    Esperar(() => ((TextBox)janela.FindName("WorkbenchQuestion")).Text == "reinicia sozinho", 5_000));
+                var caixa = (TextBox)janela.FindName("WorkbenchQuestion");
+                var rascunhos = (Dictionary<string, string>)typeof(MainWindow)
+                    .GetField("_questionDrafts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(janela)!;
+                Verificar("bancada: o pedido cancelado fica guardado para o dono",
+                    Esperar(() => rascunhos.ContainsKey(serial), 5_000));
+                Verificar("bancada: a pergunta não aparece sem o aparelho",
+                    caixa.Text.Length == 0);
+                var outro = new DetectedDevice(DeviceKind.Android, serial + "-B!", "Outro aparelho", "unauthorized");
+                Selecionar(outro);
+                Verificar("bancada: outro cliente não recebe a pergunta cancelada", caixa.Text.Length == 0);
+                caixa.Text = "pergunta do outro cliente";
+                Selecionar(android);
+                Verificar("bancada: a pergunta volta ao aparelho original", caixa.Text == "reinicia sozinho");
+                Selecionar(outro);
+                Verificar("bancada: o outro cliente conserva o seu rascunho", caixa.Text == "pergunta do outro cliente");
             }
             finally { Fechar(janela); }
         }

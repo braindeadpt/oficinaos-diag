@@ -245,7 +245,7 @@ public partial class MainWindow
         var exec = new DeviceExec(_adbPath);
         var iphone = _report?.Platform == "ios";
         var samsung = string.Equals(_report?.Device.Brand, "samsung", StringComparison.OrdinalIgnoreCase);
-        var technical = samsung && _profile == UserProfile.Tecnico;
+
         var install = new Firmware.SamsungInstall(AppContext.BaseDirectory,
             (command, ms, token) => exec.ExecuteAsync(serial, command, ms, token));
         var tools = new AgentToolbox((command, ms, undo, token) => exec.ExecuteAsync(serial, command, ms, token, undo))
@@ -257,8 +257,9 @@ public partial class MainWindow
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
             AskPerson = AskPersonAsync,
-            DownloadSystem = technical ? DownloadSystemAsync : null,
-            InstallSystem = technical ? (target, token) => InstallSystemAsync(install, target, token) : null,
+            CanManageSystem = () => _profile == UserProfile.Tecnico,
+            DownloadSystem = samsung ? DownloadSystemAsync : null,
+            InstallSystem = samsung ? (target, token) => InstallSystemAsync(install, target, token) : null,
             InstallPending = () => install.Pending,
             LookForSystem = samsung
                 ? (model, region, installed, token) =>
@@ -451,6 +452,8 @@ public partial class MainWindow
             WorkbenchAsk.IsEnabled = ManualToolsButton.IsEnabled = WorkbenchBackButton.IsEnabled = true;
             _agentStop = null;
             _busy = false;
+            SelectDevice(_current, announce: false);
+            SyncReportButtons();
             UpdateAiButtons();
             SyncToolReasons();
             LayoutAssistant();
@@ -631,6 +634,7 @@ public partial class MainWindow
         }
         finally
         {
+            tools.EndInstallation();
             OficinaDiag.Log.AppLog.Write(
                 $"agente: instalação acabou ({session.Outcome ?? "sem conclusão"}), {session.Rounds} voltas em {started.Elapsed.TotalMinutes:0.0} min");
         }
