@@ -5,6 +5,7 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Assistente IA: a caixa diz «Escreve aqui o que precisas» em todos os perfis, em vez de perguntar pela avaria.
 - O menu agrupa as ferramentas por tarefa e o botão «Voltar» da Bancada leva-te ao ecrã de onde vieste.
 - Sistema oficial de um Samsung: escolhe-se entre manter os dados e apagar tudo. Apagar pede dois «sim» e
   avisa para tirar antes a conta Google ou Samsung.

@@ -270,7 +270,7 @@ public partial class MainWindow : Window
         RepararFirmwareText.Text = L10n.T("reparar.firmware");
         WorkbenchAskTitle.Text = L10n.T("workbench.ask.title");
         WorkbenchAskButton.Content = L10n.T("assistant.send");
-        WorkbenchQuestionHint.Text = L10n.T("assistant.placeholder.shop");
+        WorkbenchQuestionHint.Text = L10n.T("assistant.placeholder");
         AutomationProperties.SetName(WorkbenchQuestion, WorkbenchAskTitle.Text);
         ShowWorkbenchExamples();
         LayoutAssistant();

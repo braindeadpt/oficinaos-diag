@@ -157,8 +157,7 @@ public partial class AssistantPanel : UserControl
         SubtitleText.Text = L10n.T("assistant.subtitle");
         CloseButton.Content = L10n.T("btn.close");
         SendButton.Content = L10n.T("assistant.send");
-        var placeholder = L10n.T(_agentActive || _listening ? "assistant.placeholder.agent"
-            : _personal ? "assistant.placeholder.personal" : "assistant.placeholder.shop");
+        var placeholder = L10n.T(_agentActive || _listening ? "assistant.placeholder.agent" : "assistant.placeholder");
         PlaceholderText.Text = placeholder;
         AutomationProperties.SetName(QuestionBox, placeholder);
         AutomationProperties.SetName(this, TitleText.Text);
