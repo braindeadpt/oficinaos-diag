@@ -37,6 +37,23 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
 
     public event EventHandler<string>? TabRequested;
 
+    private static readonly Geometry ReportIcon = Geometry.Parse(
+        "M8,6 H17 L23,12 V26 H8 Z M17,6 V12 H23 M11.5,16 H19.5 M11.5,20 H17");
+
+    internal void SetIdentity(string suffix, bool report, bool live)
+    {
+        _phoneIcon ??= IdentityPath.Data;
+        IdentityPath.Data = report && !live ? ReportIcon : _phoneIcon;
+        LinkDot.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+        LinkDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "PassBrush");
+        DeviceStatusText.SetResourceReference(TextBlock.ForegroundProperty, live ? "SuccessTextBrush" : "BodyDimBrush");
+        DeviceSuffix.Text = suffix;
+        DeviceSuffix.Visibility = suffix.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(IdentityPanel, L10n.T(report && !live ? "connection.report" : "connection.active"));
+    }
+
+    private Geometry? _phoneIcon;
+
     public string DeviceName
     {
         get => (string)GetValue(DeviceNameProperty);
@@ -62,8 +79,8 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         var padding = ActualWidth > 0 && ActualWidth < 780 ? new Thickness(9, 9, 9, 9) : new Thickness(12, 9, 12, 9);
         foreach (var tab in new[] { EstadoButton, ResolverButton, InstalarButton, EntregarButton, BancadaButton })
             tab.Padding = padding;
-        DeviceNameText.MaxWidth = ActualWidth is > 0 and < 780 ? 150 : 240;
-        DeviceStatusText.MaxWidth = DeviceNameText.MaxWidth;
+        IdentityPanel.MaxWidth = ActualWidth is > 0 and < 780 ? 174 : 272;
+        IdentityIcon.Visibility = ActualWidth is > 0 and < 780 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     public string CurrentTab
@@ -95,6 +112,8 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
     private void UpdateContent()
     {
         DeviceNameText.Text = DeviceName;
+        IdentityPanel.Visibility = string.IsNullOrEmpty(DeviceName) && string.IsNullOrEmpty(DeviceStatus)
+            ? Visibility.Collapsed : Visibility.Visible;
         DeviceStatusText.Text = DeviceStatus;
         DeviceStatusText.Visibility = string.IsNullOrEmpty(DeviceStatus) ? Visibility.Collapsed : Visibility.Visible;
         DeviceReadingText.Text = DeviceReading;

@@ -229,6 +229,23 @@ public sealed class DeviceDetectorTests
     // --- parse do stdout real do adb ------------------------------------
 
     [Fact]
+    public void ListagemLongaMostraModeloSemAlterarAlvoNemConfundirEstados()
+    {
+        const string output = "List of devices attached\r\n" +
+            "R00TEST0001      device product:oriole model:Pixel_6 device:oriole transport_id:3\r\n" +
+            "R00TEST0002      unauthorized transport_id:4\r\n" +
+            "R00TEST0003      device model:R00TEST0003 transport_id:5\r\n" +
+            "emulator-5554    offline transport_id:6\r\n";
+        var devices = DeviceDetector.ParseAdbDevices(output);
+        Assert.Equal(3, devices.Count);
+        Assert.Equal("Pixel 6", devices[0].Label);
+        Assert.Equal("R00TEST0001", devices[0].Id);
+        Assert.Equal("unauthorized", devices[1].State);
+        Assert.Equal("R00TEST0002!", devices[1].Id);
+        Assert.Equal("Android", devices[2].Label);
+    }
+
+    [Fact]
     public void AdbDevicesOutput_CrlfWindows_Parse()
     {
         // Bytes reais do adb.exe Windows: CRLF, não LF — o regex sem \r?

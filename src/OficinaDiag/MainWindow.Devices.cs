@@ -137,6 +137,7 @@ public partial class MainWindow : Window
     /// <summary>Aplica o dispositivo ativo e o que ele permite fazer.</summary>
     private void SelectDevice(Devices.DetectedDevice? d, bool announce)
     {
+        ObserveScanDeviceChange(d);
         var sameDevice = d is not null && DeviceIds.Same(_current?.Id, d.Id);
         if (!sameDevice) ChangeQuestionDevice(_current?.Id, d?.Id);
         if (!sameDevice && _current is not null)

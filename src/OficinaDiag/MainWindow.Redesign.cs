@@ -295,7 +295,7 @@ public partial class MainWindow : Window
         _ = UpdateCorujaCompatAsync(installPlan);
         _ = FindUnreadCorujaAsync();
         RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
-        RedesignNav.DeviceName = _report is not null ? DeviceStatePresenter.Build(_report).DeviceName : "";
+        RedesignNav.DeviceName = _report is not null ? DeviceStatePresenter.Build(_report).DeviceName : _current?.Label ?? "";
         RedesignNav.DeviceStatus = ConnectedText();
         RedesignNav.CurrentTab = "instalar";
         RedesignNav.Visibility = Visibility.Visible;
@@ -608,6 +608,8 @@ public partial class MainWindow : Window
             && (_current is null || !DeviceIds.Same(_reportDeviceId, _current.Id)))
             return L10n.T("state.device.disconnected");
         if (_report is not null && _reportDeviceId is null) return L10n.T("ux.saved");
+        if (_current is { State: not "ready" } waiting)
+            return L10n.T(waiting.State == "unauthorized" ? "connection.waiting" : "connection.detected");
         if (_current is null || _deviceConnectedSince is not { } since) return "";
         var minutes = Math.Max(0, (int)(DateTimeOffset.Now - since).TotalMinutes);
         return minutes == 0 ? L10n.T("state.connected.now") : L10n.F("state.connected.min", minutes);
@@ -621,14 +623,14 @@ public partial class MainWindow : Window
         // mesma chamada depois do EndBusy que o traz de volta. Com a guarda
         // «só sem relatório» o botão de scan do Início morria no primeiro
         // scan e nunca mais aparecia.
-        HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy, _current?.State);
+        HomeScreen.SetDevice(_current?.Label, _current?.State == "ready" && !_busy, _current?.State,
+            _current?.Kind, _current?.Id);
         // Sem aparelho ligado a repetição fica disponível: o «Repetir
         // diagnóstico» trata ele próprio do caso «nada ligado» — escondê-lo
         // aqui punha o relatório aberto sem saída quando o operador tirava
         // o cabo antes de repetir.
-        StateScreen.ScanCapable = _current is null
-            ? !_busy
-            : _current.State == "ready" && !_busy;
+        StateScreen.ScanCapable = !_busy && (_current is null ||
+            _current.State == "ready" && (_report is null || MatchesReport));
         if (RedesignNav.Visibility == Visibility.Visible)
             RedesignNav.DeviceStatus = ConnectedText();
     }
@@ -646,7 +648,7 @@ public partial class MainWindow : Window
     {
         if (_current is null)
         {
-            Log(L10n.T("log.nodev"));
+            NotifyUser(L10n.T("connection.replug"));
             return;
         }
         if (_current.State != "ready")
@@ -654,9 +656,9 @@ public partial class MainWindow : Window
             Log(L10n.T("scan.rescan.notready"));
             return;
         }
-        if (_reportDeviceId is not null && !DeviceIds.Same(_reportDeviceId, _current.Id))
+        if (_report is not null && !MatchesReport)
         {
-            Log(L10n.T("scan.rescan.otherdev"));
+            UpdateSessionBar();
             return;
         }
         Scan_Click(ScanButton, new RoutedEventArgs());
@@ -669,14 +671,17 @@ public partial class MainWindow : Window
         // cancelar ou se a recolha falhar.
         if (!_autoScanAoLigar || WorkbenchScreen.Visibility == Visibility.Visible || HasInteractive || EntradaEmCurso) return;
         if (device.State != "ready" || _busy || _scanConsentOpen) return;
-        if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
+        // Um relatório aberto ou uma recuperação pendente exige uma escolha explícita.
+        // A troca pedida no seletor já abriu a leitura ou guardou o relatório anterior.
+        if (_report is not null || _interruptedScanId is not null) return;
         // A tentativa só se consome dentro do callback, com as guardas todas
         // revalidadas: consumir aqui fora e o callback correr já com a entrada
         // aberta (modal de consentimento/1.ª utilização entretanto) queimava
         // a única tentativa sem scan nenhum — e o scan adiado nunca arrancava.
         Dispatcher.InvokeAsync(() =>
         {
-            if (IsLoaded && _current?.Id == device.Id && !_busy && !_scanConsentOpen
+            if (IsLoaded && _current?.Id == device.Id && _current.State == "ready"
+                && _report is null && _interruptedScanId is null && !_busy && !_scanConsentOpen
                 && WorkbenchScreen.Visibility != Visibility.Visible && !HasInteractive && !EntradaEmCurso
                 && _autoScanAttempted.Add(device.Id))
                 Scan_Click(ScanButton, new RoutedEventArgs());

@@ -61,8 +61,13 @@ internal static partial class Program
                     Carregar("AndroidTab");
                     Verificar($"{caso}: Android escolhido, título com o nome", titulo.Text.Contains("Galaxy A10"));
                     inicio.SetDevice("Samsung Galaxy A10", true);
-                    Verificar($"{caso}: já detetado, título geral", titulo.Text == L10n.T("home.title"));
+                    var botaoLeitura = (System.Windows.Controls.Button)inicio.FindName("ScanButton");
+                    Verificar($"{caso}: aparelho pronto mostra o modelo e a ação de diagnóstico",
+                        titulo.Text == "Samsung Galaxy A10" && botaoLeitura.Visibility == Visibility.Visible
+                        && !guia.IsVisible && inicio.SeenWithoutDebugging is null);
                     inicio.SetDevice(null, false);
+                    Verificar($"{caso}: retirar o cabo repõe a espera",
+                        titulo.Text == L10n.T("home.title") && botaoLeitura.Visibility == Visibility.Collapsed);
                     Verificar($"{caso}: volta a faltar a depuração", Esperar(Visto, 5000));
                     w.UpdateLayout();
                     Verificar($"{caso}: guia aberto", guia.IsVisible);
