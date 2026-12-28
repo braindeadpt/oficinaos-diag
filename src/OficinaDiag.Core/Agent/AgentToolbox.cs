@@ -22,7 +22,7 @@ public sealed record AgentHome(string Address, double Latitude, double Longitude
     private const string Number = @"(-?\d{1,3}(?:\.\d+)?)";
     private static readonly Regex Pair = new($@"^\s*[@(]?\s*{Number}\s*,\s*{Number}\s*\)?(,[\d.]+[a-z])?\s*$", RegexOptions.Compiled);
     // O alfinete da casa. O «@» é só o centro do ecrã, e serve quando a página é a de um sítio.
-    private static readonly Regex Pin = new($@"!3d{Number}!4d{Number}", RegexOptions.Compiled | RegexOptions.RightToLeft);
+    private static readonly Regex Pin = new($@"!3d{Number}!4d{Number}", RegexOptions.Compiled);
     private static readonly Regex View = new($@"/maps/place/[^@\s]*/@{Number},{Number}", RegexOptions.Compiled);
     private static readonly Regex GoogleMaps = new(@"^\s*https://(www\.)?google\.[a-z.]+/maps/\S+\s*$|^\s*https://maps\.google\.[a-z.]+/\S+\s*$", RegexOptions.Compiled);
 
@@ -32,6 +32,8 @@ public sealed record AgentHome(string Address, double Latitude, double Longitude
     /// <summary>O sítio da casa, tirado do endereço da página do Google Maps ou de «38.71234, -9.14321». Null se não estiver lá.</summary>
     public static (double Latitude, double Longitude)? Coordinates(string pasted)
     {
+        // Dois sítios diferentes na mesma página: não se adivinha qual é a casa.
+        if (Pin.Matches(pasted).Select(m => m.Value).Distinct().Count() > 1) return null;
         var match = !GoogleMaps.IsMatch(pasted) ? Pair.Match(pasted)
             : Pin.Match(pasted) is { Success: true } pin ? pin : View.Match(pasted);
         if (!match.Success) return null;
