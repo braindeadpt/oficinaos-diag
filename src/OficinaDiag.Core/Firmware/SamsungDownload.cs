@@ -25,12 +25,12 @@ public enum SamsungDownloadOutcome
 
 /// <summary>
 /// Traz para o computador o sistema oficial de um Samsung e verifica-o. Não toca
-/// no telemóvel. Só pede as partes que reinstalam sem apagar: as que limpam os
-/// dados nem chegam a ser descarregadas.
+/// no telemóvel. Vêm as duas versões da última parte, a que mantém os dados e a
+/// que os apaga: qual se usa decide-se ao instalar, com o sim da pessoa.
 /// </summary>
 public sealed class SamsungDownload
 {
-    internal static readonly string[] Parts = ["BL", "AP", "CP", "HOME_CSC"];
+    internal static readonly string[] Parts = ["BL", "AP", "CP", "HOME_CSC", "CSC"];
 
     // Uma ligação lenta leva horas; quem quiser desistir tem o botão Parar.
     private const int DownloadMs = 12 * 60 * 60 * 1000;

@@ -6,7 +6,7 @@ using Xunit;
 
 namespace OficinaDiag.Tests;
 
-/// <summary>A descarga do sistema oficial: só com o sim, só as partes que não apagam, e só vale depois de verificada.</summary>
+/// <summary>A descarga do sistema oficial: só com o sim, só as partes oficiais, e só vale depois de verificada.</summary>
 public sealed class SamsungDownloadTests : IDisposable
 {
     private const string Model = "SM-A105FN";
@@ -54,13 +54,13 @@ public sealed class SamsungDownloadTests : IDisposable
         download.RunAsync(Model, "TPH", Version, (size, _) => { asked?.Invoke(size); return Task.FromResult(yes); }, _progress.Add, ct);
 
     [Fact]
-    public async Task DizOTamanho_Descarrega_EVerificaOsQuatroFicheiros()
+    public async Task DizOTamanho_Descarrega_EVerificaOsFicheirosTodos()
     {
         long size = 0;
         Assert.Equal(SamsungDownloadOutcome.Ready, await Go(Download(), asked: s => size = s));
         Assert.Equal(Bytes, size);
         Assert.Equal(["download", "verify-md5"], _runs.Select(r => r[0]));
-        Assert.Equal(5, _runs[1].Length);
+        Assert.Equal(6, _runs[1].Length);
         Assert.Null(_progress[^1]);
     }
 
@@ -104,7 +104,7 @@ public sealed class SamsungDownloadTests : IDisposable
         Assert.Equal(SamsungDownloadOutcome.Damaged,
             await Go(Download(_ => Exit(1, $"ERROR: MD5 verification failed for \"{bad}\": mismatch"))));
         Assert.False(File.Exists(bad));
-        Assert.Equal(3, Directory.GetFiles(Folder).Length);
+        Assert.Equal(4, Directory.GetFiles(Folder).Length);
     }
 
     [Theory]
@@ -131,10 +131,10 @@ public sealed class SamsungDownloadTests : IDisposable
     }
 
     [Fact]
-    public void SoPedeAsPartesQueNaoApagam()
+    public void SoPedeAsPartesOficiais_ENadaQueSalteVerificacoes()
     {
         var arguments = SamsungDownload.Arguments(Model, "TPH", Version, "pasta")!;
-        Assert.Equal("bl,ap,cp,home_csc", arguments[Array.IndexOf(arguments, "--select") + 1]);
+        Assert.Equal("bl,ap,cp,home_csc,csc", arguments[Array.IndexOf(arguments, "--select") + 1]);
         Assert.DoesNotContain(arguments, a => a is "--force" or "-f" or "--no-extract" || a.Contains("userdata") || a.Contains("erase"));
         Assert.Null(SamsungDownload.Arguments("--force", "TPH", Version, "pasta"));
         Assert.Null(SamsungDownload.Arguments(Model, "-f1", Version, "pasta"));
@@ -155,6 +155,7 @@ public sealed class SamsungDownloadTests : IDisposable
         Part("BL", 100, null);
         Part("CP", 100, null);
         Part("AP", 200, 700);
+        Part("CSC", 0, null);
         Assert.Null(SamsungDownload.Percent(Folder, []));
         Part("HOME_CSC", 50, 100);
         Assert.Equal(45, SamsungDownload.Percent(Folder, []));

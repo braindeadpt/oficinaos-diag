@@ -149,6 +149,9 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
     /// <summary>Verdade com uma instalação a meio: o telemóvel pode não responder a leituras.</summary>
     public Func<bool> InstallPending { get; init; } = () => false;
 
+    /// <summary>Verdade se a instalação a meio foi autorizada a apagar tudo.</summary>
+    public Func<bool> PendingErase { get; init; } = () => false;
+
     private readonly HashSet<string> _publicValues = new(StringComparer.Ordinal);
 
     /// <summary>Versões do sistema já lidas: parecem números de série e não identificam ninguém.</summary>
@@ -210,6 +213,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
         }
         try
         {
+            KeepBefore();
             return WithoutWatchApps(await DispatchAsync(name, args, ct));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
@@ -249,12 +253,13 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             case "limpar_aplicacao": return await CleanAppAsync(args, ct);
             case "fechar_portas": return await CloseDoorsAsync(ct);
             case "verificar_outra_vez": return await CheckAgainAsync(ct);
+            case "escrever_relatorio": return await WriteReportAsync(args, ct);
             case "ver_definicao":
                 return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
             case "relatar_problema": return TellTeam(args);
             case "procurar_sistema": return await LookForSystemAsync(ct);
             case "descarregar_sistema": return await DownloadSystemAsync(ct);
-            case "instalar_sistema": return await InstallSystemAsync(ct);
+            case "instalar_sistema": return await InstallSystemAsync(args, ct);
             case "esperar":
                 var seconds = Math.Clamp(Number(args, "segundos"), 1, 300);
                 await Wait(TimeSpan.FromSeconds(seconds), ct);
@@ -376,8 +381,10 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
     }
 
     /// <summary>A mesma versão que se descarrega, nunca uma mais antiga. Com uma instalação a meio, continua essa.</summary>
-    private async Task<AgentToolResult> InstallSystemAsync(CancellationToken ct)
+    private async Task<AgentToolResult> InstallSystemAsync(JsonObject args, CancellationToken ct)
     {
+        // Sem uma escolha clara, mantêm-se os dados.
+        bool? erase = args["apagar_tudo"] is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : null;
         SamsungTarget? target = null;
         // Com o telemóvel a trabalhar outra vez, é um pedido novo e leva outro sim.
         if (!InstallPending() || PhoneReady())
@@ -386,15 +393,24 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             var found = await FindSystemAsync(model, region, installed, ct);
             if (found.Outcome is not (SamsungSystemOutcome.Newer or SamsungSystemOutcome.Current))
                 return Describe(found, installed) with { Ok = false };
-            target = new(model, region, found.Latest);
+            target = new(model, region, found.Latest, erase == true);
         }
+        // Quem mudou de ideias não pode ficar com a escolha antiga sem dar por isso. Para apagar, a escolha diz-se sempre.
+        else if ((erase == true) != PendingErase())
+            return Refuse(PendingErase()
+                ? "a instalação que ficou a meio apaga tudo. Pergunta à pessoa: para a continuar, repete com apagar_tudo a true; para manter os dados, tem de sair do modo de instalação e recomeçar"
+                : "a instalação que ficou a meio mantém os dados. Para a continuar, repete com apagar_tudo a false; para apagar tudo, acaba-a primeiro e instala outra vez");
         // Ao continuar uma instalação parada a meio já não se pode dizer que nada mudou.
         var untouched = target is null ? "" : ". O telemóvel não foi alterado";
         const string stuck = "O telemóvel está no modo de instalação e não arranca sozinho. Para sair, a pessoa mantém premidos o botão de baixar o volume e o de ligar, cerca de dez segundos";
-        return await InstallSystem!(target, ct) switch
+        var outcome = await InstallSystem!(target, ct);
+        // Num telemóvel apagado já não há mudanças nossas para repor.
+        if (outcome == SamsungInstallOutcome.Erased) _changes.Clear();
+        return outcome switch
         {
+            SamsungInstallOutcome.Erased => new(true, "o telemóvel recebeu o sistema todo, com a opção que apaga tudo. Falta confirmar: a depuração USB ficou desligada e daqui já não se lê a versão. O primeiro arranque pode levar um quarto de hora. Pergunta à pessoa se apareceu o ecrã de boas-vindas, e só depois dizes que ficou feito"),
             SamsungInstallOutcome.UnverifiedPhone => new(false, "falhou: não foi possível confirmar a identidade do Samsung original; a escrita não começou nesta tentativa. Verifica o aparelho e o cabo"),
-            SamsungInstallOutcome.Installed => new(true, "feito e confirmado: o telemóvel arrancou e a versão lida nele é a que se instalou"),
+            SamsungInstallOutcome.Installed => new(true, "feito e confirmado: o telemóvel arrancou e a versão lida nele é a que se instalou, com a opção que mantém os dados"),
             SamsungInstallOutcome.Declined => Refuse("a pessoa não quis instalar o sistema" + untouched),
             SamsungInstallOutcome.NoFiles => new(false, "falhou: o sistema ainda não está neste computador; descarrega-o primeiro"),
             SamsungInstallOutcome.LowBattery => new(false, $"falhou: a bateria precisa de ter pelo menos {SamsungInstall.MinBattery} %; o telemóvel não foi alterado"),

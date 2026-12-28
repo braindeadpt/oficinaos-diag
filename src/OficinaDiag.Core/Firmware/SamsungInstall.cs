@@ -12,6 +12,11 @@ public enum SamsungInstallOutcome
 {
     /// <summary>O telemóvel arrancou e leu-se nele a versão instalada.</summary>
     Installed,
+    /// <summary>
+    /// Recebeu tudo e foi mandado apagar os dados. Sem dados a depuração USB fica desligada:
+    /// a versão já não se lê daqui, e quem confirma o arranque é a pessoa.
+    /// </summary>
+    Erased,
     Declined,
     /// <summary>Os ficheiros ainda não estão completos neste computador.</summary>
     NoFiles,
@@ -40,14 +45,15 @@ public enum SamsungInstallOutcome
 public enum SamsungInstallStep { EnteringDownloadMode, Installing, Starting }
 
 /// <param name="Version">A versão completa, tal como veio da lista oficial.</param>
-public sealed record SamsungTarget(string Model, string Region, string Version)
+/// <param name="Erase">Apagar tudo o que está no telemóvel, em vez de manter os dados.</param>
+public sealed record SamsungTarget(string Model, string Region, string Version, bool Erase = false)
 {
     public string Build => Version.Split('/')[0];
 }
 
 /// <summary>
-/// Instala num Samsung o sistema oficial já descarregado, com as partes que
-/// mantêm os dados. Depois de começar a escrever nada o interrompe: nem o botão
+/// Instala num Samsung o sistema oficial já descarregado, a manter os dados ou a
+/// apagá-los, conforme o sim da pessoa. Depois de começar a escrever nada o interrompe: nem o botão
 /// Parar nem o fecho da janela. Só se dá por instalado com a versão lida no
 /// telemóvel já arrancado.
 /// </summary>
@@ -92,6 +98,9 @@ public sealed class SamsungInstall
 
     /// <summary>A pessoa já disse que sim e o telemóvel pode estar no modo de instalação, onde já não responde a leituras.</summary>
     public bool Pending => _pending is not null;
+
+    /// <summary>O que ficou a meio foi autorizado a apagar tudo.</summary>
+    public bool PendingErase => _pending?.Target.Erase == true;
 
     /// <param name="target">O que instalar, ou null para continuar o que ficou a meio, sem outro sim.</param>
     /// <param name="confirmSame">
@@ -151,7 +160,7 @@ public sealed class SamsungInstall
 
         ct.ThrowIfCancellationRequested();
         progress(SamsungInstallStep.Installing, 0);
-        var work = Task.Run(() => Run(Arguments(files), InstallMs), CancellationToken.None);
+        var work = Task.Run(() => Run(Arguments(files, wanted.Erase), InstallMs), CancellationToken.None);
         // Daqui para a frente o Parar já não conta: cortar a escrita é o que estraga o telemóvel.
         await TickAsync(work, SamsungInstallStep.Installing, progress);
         var run = await work;
@@ -165,11 +174,13 @@ public sealed class SamsungInstall
         }
 
         _pending = null;
+        if (wanted.Erase) return SamsungInstallOutcome.Erased;
         return await ReadVersionAsync(wanted, progress, ct);
     }
 
-    /// <summary>Só as quatro partes oficiais que mantêm os dados. Nenhuma opção que apague ou que salte uma verificação.</summary>
-    internal static string[] Arguments(string[] files) => ["flash", "-b", files[0], "-a", files[1], "-c", files[2], "-s", files[3]];
+    /// <summary>Só quatro partes oficiais: a última mantém os dados ou apaga-os. Nenhuma opção que salte uma verificação.</summary>
+    internal static string[] Arguments(string[] files, bool erase) =>
+        ["flash", "-b", files[0], "-a", files[1], "-c", files[2], "-s", files[erase ? 4 : 3]];
 
     private static bool SameUnit(string known, string read) =>
         known.Length > 0 && known.Equals(read, StringComparison.OrdinalIgnoreCase);
