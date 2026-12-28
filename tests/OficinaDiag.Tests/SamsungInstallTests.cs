@@ -52,18 +52,23 @@ public sealed class SamsungInstallTests : IDisposable
         new(_dir, Phone, Path.Combine(_dir, "systems"))
         {
             InDownloadMode = () => _waiting,
+            Clock = () => _time,
             Wait = async (_, ct) => { ct.ThrowIfCancellationRequested(); await Task.Yield(); },
-            Run = (arguments, _) =>
+            Run = (arguments, _, pulse) =>
             {
                 lock (_runs) _runs.Add([.. arguments]);
                 return arguments[0] == "detect" ? Exit(0, $$"""{"modelName":"{{model}}","serialNumber":"{{_detected}}"}""")
-                    : flash?.Invoke() ?? Exit(0, "Beginning session...");
+                    : _pulses is { } check ? check(pulse!) : flash?.Invoke() ?? Exit(0, "Beginning session...");
             },
         };
 
     private Task<SamsungInstallOutcome> Go(SamsungInstall install, SamsungTarget? target, bool yes = true, bool? same = null, CancellationToken ct = default) =>
         install.RunAsync(target, (_, _) => Task.FromResult(yes),
-            (_, _) => Task.FromResult(same ?? throw new Xunit.Sdk.XunitException("o modelo leu-se ou acabou de se reiniciar")), (step, _) => { if (!_steps.Contains(step)) _steps.Add(step); }, ct);
+            (_, _) => Task.FromResult(same ?? throw new Xunit.Sdk.XunitException("o modelo leu-se ou acabou de se reiniciar")), now => { if (!_steps.Contains(now.Step)) _steps.Add(now.Step); _seen.Add(now); }, ct);
+
+    private Func<Func<ToolPulse, bool>, ToolProcessResult>? _pulses;
+    private long _time;
+    private readonly List<SamsungInstallProgress> _seen = [];
 
     private bool Flashed => _runs.Any(r => r[0] == "flash");
 
@@ -80,7 +85,7 @@ public sealed class SamsungInstallTests : IDisposable
         Assert.StartsWith("CP_", Path.GetFileName(flash[6]));
         // A outra parte com este nome apaga os dados.
         Assert.StartsWith("HOME_CSC_", Path.GetFileName(flash[8]));
-        Assert.Equal([SamsungInstallStep.EnteringDownloadMode, SamsungInstallStep.Installing, SamsungInstallStep.Starting], _steps);
+        Assert.Equal([SamsungInstallStep.EnteringDownloadMode, SamsungInstallStep.Checking, SamsungInstallStep.Starting], _steps);
     }
 
     [Fact]
@@ -151,7 +156,7 @@ public sealed class SamsungInstallTests : IDisposable
         {
             _waiting = 1;
             return Task.FromResult(true);
-        }, (_, _) => throw new InvalidOperationException(), (_, _) => { }, default);
+        }, (_, _) => throw new InvalidOperationException(), _ => { }, default);
         Assert.Equal(SamsungInstallOutcome.OtherPhone, result);
         Assert.False(install.Pending);
         Assert.DoesNotContain("reboot download", _commands);
@@ -196,7 +201,7 @@ public sealed class SamsungInstallTests : IDisposable
         {
             _detected = "CUG200OUTRO";
             return Task.FromResult(true);
-        }, (_, _) => { }, default);
+        }, _ => { }, default);
         Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, result);
         Assert.False(Flashed);
     }
@@ -278,6 +283,83 @@ public sealed class SamsungInstallTests : IDisposable
     {
         _build = "A105FNXXS8CVK1";
         Assert.Equal(SamsungInstallOutcome.OtherVersion, await Go(Install(), Target));
+    }
+
+    [Fact]
+    public async Task EncravadaAntesDeGravar_EParada_ENaoContaComoInterrompida()
+    {
+        _pulses = pulse =>
+        {
+            Assert.True(pulse(new("", 1)));
+            _time += SamsungInstallMeter.StuckMs;
+            Assert.False(pulse(new("", 1)));
+            return Exit(1, "Initializing protocol...");
+        };
+        Assert.Equal(SamsungInstallOutcome.NotStarted, await Go(Install(), Target));
+    }
+
+    [Fact]
+    public async Task OPassoAGravar_ChegaAQuemOMostra()
+    {
+        _pulses = pulse =>
+        {
+            pulse(new("Beginning session...", 4));
+            var limit = DateTime.UtcNow.AddSeconds(10);
+            while (!_steps.Contains(SamsungInstallStep.Installing) && DateTime.UtcNow < limit) Thread.Sleep(5);
+            return Exit(0, "Beginning session...");
+        };
+        Assert.Equal(SamsungInstallOutcome.Installed, await Go(Install(), Target));
+        Assert.Contains(_seen, now => now is { Step: SamsungInstallStep.Installing, Part: 1, Percent: 0 });
+    }
+
+    [Fact]
+    public void Medidor_VerificaPrimeiro_DepoisGravaPorPartes_ENuncaDiz100()
+    {
+        var meter = new SamsungInstallMeter([10, 80, 5, 5], [10, 70, 5, 5], () => _time);
+        Assert.True(meter.Read(new("", 50)));
+        Assert.Equal(new(SamsungInstallStep.Checking, Percent: 50), meter.Now);
+        const string open = "Beginning session...";
+        void At(long read, int part, int percent)
+        {
+            Assert.True(meter.Read(new(open, read)));
+            Assert.Equal(new(SamsungInstallStep.Installing, Part: part, Percent: percent), meter.Now);
+        }
+        At(100, 1, 0);
+        At(110, 2, 11);
+        At(145, 2, 50);
+        At(180, 3, 88);
+        At(186, 4, 95);
+        At(500, 4, 99);
+        // A gravar nunca se corta, nem parada há uma hora.
+        _time += 3_600_000;
+        At(500, 4, 99);
+    }
+
+    [Fact]
+    public void Medidor_SemSaberQuantoSeLeu_NaoInventaPercentagem_NemPara()
+    {
+        var meter = new SamsungInstallMeter([10], [10], () => _time);
+        Assert.True(meter.Read(new("", -1)));
+        _time += 3_600_000;
+        Assert.True(meter.Read(new("", -1)));
+        Assert.Null(meter.Now.Percent);
+        Assert.True(meter.Read(new("Beginning session...", -1)));
+        Assert.Equal(new(SamsungInstallStep.Installing), meter.Now);
+    }
+
+    [Fact]
+    public void OQueVaiNoPacoteSemSerGravado_NaoContaParaAPercentagem()
+    {
+        var path = Path.Combine(_dir, "pacote.tar.md5");
+        using (var tar = new System.Formats.Tar.TarWriter(File.Create(path), System.Formats.Tar.TarEntryFormat.Ustar))
+            foreach (var (name, size) in new[] { ("boot.img.lz4", 700), ("meta-data/fota.zip", 5000), ("system.img.lz4", 300) })
+                tar.WriteEntry(new System.Formats.Tar.UstarTarEntry(System.Formats.Tar.TarEntryType.RegularFile, name)
+                {
+                    DataStream = new MemoryStream(new byte[size]),
+                });
+        // Os pacotes oficiais trazem a soma de verificação depois do fim.
+        File.AppendAllText(path, "d41d8cd98f00b204e9800998ecf8427e  pacote.tar");
+        Assert.Equal(1000, SamsungInstallMeter.ImageBytes(path));
     }
 
     [Fact]

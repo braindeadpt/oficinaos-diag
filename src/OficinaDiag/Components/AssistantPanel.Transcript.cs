@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using OficinaDiag.Agent;
 using OficinaDiag.Presentation;
@@ -41,7 +43,44 @@ public partial class AssistantPanel
         return AgentToolbox.HidePrivate(text.ToString(), L10n.T("assistant.talk.phone"), L10n.T("assistant.talk.voucher")).TrimEnd();
     }
 
-    private void CopyTalk_Click(object sender, RoutedEventArgs e)
+    private bool _allSelected;
+
+    /// <summary>Ctrl+A e Ctrl+C valem para a conversa toda, e não só para a mensagem onde se carregou.</summary>
+    private void Conversation_KeyDown(object sender, KeyEventArgs e)
+    {
+        // A conversa privada não se copia inteira.
+        if (Keyboard.Modifiers != ModifierKeys.Control || IsPrivate || _turns.Count == 0) return;
+        if (e.Key == Key.A)
+        {
+            foreach (var message in Messages(Conversation)) message.SelectAll();
+            _allSelected = e.Handled = true;
+        }
+        else if (e.Key == Key.C && _allSelected)
+        {
+            CopyTalk();
+            e.Handled = true;
+        }
+    }
+
+    private void Conversation_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_allSelected) return;
+        _allSelected = false;
+        foreach (var message in Messages(Conversation)) message.Select(0, 0);
+    }
+
+    private static IEnumerable<TextBox> Messages(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (child is TextBox message) yield return message;
+            else foreach (var inner in Messages(child)) yield return inner;
+        }
+    }
+
+    private void CopyTalk_Click(object sender, RoutedEventArgs e) => CopyTalk();
+
+    private void CopyTalk()
     {
         try
         {

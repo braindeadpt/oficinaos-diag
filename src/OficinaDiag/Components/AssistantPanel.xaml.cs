@@ -167,14 +167,13 @@ public partial class AssistantPanel : UserControl
         OfferText.Text = L10n.T(christmas ? "assistant.full.offer.desc" : "assistant.full.desc");
         OfferButton.Content = L10n.T("assistant.full.action");
 
-        CopyTalkButton.Content = L10n.T("assistant.talk.copy.short");
-        SaveTalkButton.Content = L10n.T("assistant.talk.save.short");
-        CopyTalkButton.ToolTip = L10n.T("assistant.talk.copy");
-        SaveTalkButton.ToolTip = L10n.T("assistant.talk.save");
+        CopyTalkButton.Content = L10n.T("assistant.talk.copy");
+        SaveTalkButton.Content = L10n.T("assistant.talk.save");
         System.Windows.Automation.AutomationProperties.SetName(CopyTalkButton, L10n.T("assistant.talk.copy"));
         System.Windows.Automation.AutomationProperties.SetName(SaveTalkButton, L10n.T("assistant.talk.save"));
         TranscriptActions.Visibility = _turns.Count > 0 && _privateFrom is null ? Visibility.Visible : Visibility.Collapsed;
 
+        _allSelected = false;
         Conversation.Children.Clear();
         if (!_wide) AddIntro();
         ShowPhoneSummary();
@@ -376,6 +375,8 @@ public partial class AssistantPanel : UserControl
         {
             Text = DeviceValueText.KeepUnits(text),
             FontSize = size,
+            // Com a conversa toda selecionada, as outras mensagens também se veem marcadas.
+            IsInactiveSelectionHighlightEnabled = true,
             // O campo do Windows afasta o texto 2 px de cada lado.
             Margin = new Thickness(margin.Left - 2, margin.Top, margin.Right - 2, margin.Bottom),
         };
