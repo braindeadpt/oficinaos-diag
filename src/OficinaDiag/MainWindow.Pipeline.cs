@@ -31,7 +31,7 @@ public partial class MainWindow : Window
             : _current.State != "ready" ? "tools.why.system" : null;
         foreach (var row in new[] { BenchRow, PerfRow, TestRow, AppsRow })
             row.Reason = L10n.T(phone ?? "tools.why.busy");
-        MaintenanceRow.Reason = L10n.T(phone ?? "tools.why.android");
+        MaintenanceRow.Reason = DeepRow.Reason = L10n.T(phone ?? "tools.why.android");
         MirrorRow.Reason = L10n.T(_mirrorRunning ? "tools.why.mirror" : phone ?? "tools.why.android");
         CompareRow.Reason = L10n.T(_busy ? "tools.why.busy" : "tools.why.report");
         // Uma leitura guardada também serve para perguntar, mesmo sem o telemóvel ligado.

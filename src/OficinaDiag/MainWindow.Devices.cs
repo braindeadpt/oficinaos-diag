@@ -166,6 +166,7 @@ public partial class MainWindow : Window
             TestButton.IsEnabled = false;
             BenchButton.IsEnabled = false;
             PerfButton.IsEnabled = false;
+            DeepButton.IsEnabled = false;
             AppsButton.IsEnabled = false;
             MaintenanceButton.IsEnabled = false;
             ScanButton.IsEnabled = !busy; // permite tentar mesmo sem evento
@@ -191,6 +192,8 @@ public partial class MainWindow : Window
         // Limpeza/otimização é Android-only (comandos pm/am/settings) e precisa
         // do sistema completo — recovery/sideload não a têm.
         MaintenanceButton.IsEnabled = ready && !busy && d.Kind == DeviceKind.Android;
+        // O relatório completo é do Android; o iPhone já traz as falhas na leitura normal.
+        DeepButton.IsEnabled = MaintenanceButton.IsEnabled;
         SyncTelemetry();
         SyncStageVisibility();
         SyncRedesignConnection();

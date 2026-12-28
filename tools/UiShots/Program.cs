@@ -566,7 +566,7 @@ internal static partial class Program
                     (w.FindName("EnterButton") as Button)?.IsEnabled == false));
             // DG-FIX: os estados novos da leitura e o consentimento sem
             // MessageBox ficam com referência visual própria.
-            Capturar(() => new ScanConsentDialog(UserProfile.Balcao),
+            Capturar(() => new ScanConsentDialog(),
                 Path.Combine(destino, $"scan-consentimento-{tema}.png"), 560, 360);
             Capturar(() => ComScanProgress(new MainWindow(), ScanProgressoCenario(erro: false)),
                 Path.Combine(destino, $"scan-progresso-{tema}.png"), 1280, 800,
@@ -1551,7 +1551,7 @@ internal static partial class Program
         void Abrir(Window w, bool ligado)
         {
             if (ligado)
-                foreach (var nome in new[] { "MaintenanceButton", "BenchButton", "PerfButton", "CompareButton", "TestButton", "MirrorButton", "AppsButton" })
+                foreach (var nome in new[] { "MaintenanceButton", "BenchButton", "PerfButton", "DeepButton", "CompareButton", "TestButton", "MirrorButton", "AppsButton" })
                     ((Button)w.FindName(nome)).IsEnabled = true;
             typeof(MainWindow).GetMethod("ShowWorkbench", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, [false]);
             typeof(MainWindow).GetMethod("StopTelemetry", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, null);
@@ -2086,6 +2086,7 @@ internal static partial class Program
                 janela.FindName("TestButton") is Button
                 && janela.FindName("BenchButton") is Button
                 && janela.FindName("PerfButton") is Button
+                && janela.FindName("DeepButton") is Button
                 && janela.FindName("MirrorButton") is Button
                 && janela.FindName("AppsButton") is Button
                 && janela.FindName("ServiceButton") is Button
@@ -2104,7 +2105,7 @@ internal static partial class Program
                 && trocar.Content as string == L10n.T("workbench.ask.back"));
             var linhas = Descendentes<ToolRow>(bancada).ToList();
             Verificar($"bancada: cada ferramenta diz o nome e para que serve ({linhas.Count})",
-                linhas.Count == 10 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
+                linhas.Count == 11 && linhas.All(l => l.Header is string { Length: > 0 } && l.Description is { Length: > 0 }
                     && l.Content is Button { Content: string { Length: > 0 } }));
             Verificar("bancada: sem telemóvel, o motivo aparece no lugar do botão",
                 janela.FindName("BenchRow") is ToolRow potencia
@@ -2243,11 +2244,9 @@ internal static partial class Program
 
     /// <summary>
     /// Corrida vista no Samsung A10 real: ligar o cabo arma o scan automático;
-    /// um clique manual antes de ele despachar abria o consentimento e, dentro
-    /// do loop modal desse consentimento, o automático abria outro por cima.
-    /// O utilizador respondia duas vezes e dois scans corriam em fila.
-    /// Aqui o automático fica armado, o manual ganha a corrida e só pode haver
-    /// um prompt e um arranque.
+    /// um clique manual antes de ele despachar punha dois scans em fila. Aqui o
+    /// automático fica armado, o manual ganha a corrida e só pode haver um arranque,
+    /// sem pergunta nenhuma. A pergunta é só da análise profunda, e um «não» não lê nada.
     /// </summary>
     private static void ProvarConsentimentoUnicoDeScan()
     {
@@ -2273,43 +2272,41 @@ internal static partial class Program
                     home is not null && scanHome is not null && consola is not null);
                 if (home is null || scanHome is null || consola is null) return;
 
+                int Arranques() => consola.Text.Split(
+                    new[] { L10n.T("log.scan.run") }, StringSplitOptions.None).Length - 1;
+
                 // Nada de Respirar aqui: é essa ausência de bombeamento que
-                // deixa o automático na fila até o clique manual abrir o modal.
+                // deixa o automático na fila até o clique manual arrancar.
                 ChamarMainWindow(janela, "AttachDevice", android);
                 Verificar("consentimento: a corrida manual/automática fica armada",
                     scanHome.Visibility == Visibility.Visible);
-
-                var respostas = ResponderConsentimentosDeScanNaoContando();
                 Verificar("consentimento: o scan manual aceita o clique", Clicar(scanHome));
-                // O respondedor WPF termina com várias chamadas ao dispatcher.
-                // Um GetResult síncrono aqui bloqueava exactamente essa thread
-                // e trancava a prova; bombear mensagens deixa-o concluir.
+                Verificar("consentimento: a normal não faz perguntas", ConsentimentosDeScan().Count == 0);
+                CancelarOperacao(janela);
+                Pausa(400);
+                Verificar("consentimento: só um scan arrancou", Arranques() == 1);
+                Verificar("consentimento: não fica nenhuma pergunta à espreita", ConsentimentosDeScan().Count == 0);
+
+                // A análise profunda pergunta uma vez, e um «não» não começa leitura nenhuma.
+                Definir(janela, "_current", android);
+                var respostas = ResponderConsentimentosDeScanNaoContando();
+                var profunda = (Button)janela.FindName("DeepButton");
+                profunda.IsEnabled = true;
+                Clicar(profunda);
                 while (!respostas.IsCompleted) Pausa(20);
                 var contagem = respostas.GetAwaiter().GetResult();
-                CancelarOperacao(janela);
-
-                var arranques = consola.Text.Split(
-                    new[] { L10n.T("log.scan.run") }, StringSplitOptions.None).Length - 1;
-                Verificar("consentimento: só um prompt esteve aberto",
-                    contagem.MaximoSimultaneos == 1);
-                Verificar("consentimento: só foi preciso responder uma vez",
-                    contagem.Respondidos == 1);
-                Verificar("consentimento: só um scan arrancou", arranques == 1);
                 Pausa(400);
-                Verificar("consentimento: não fica segundo prompt à espreita",
-                    ConsentimentosDeScan().Count == 0);
+                Verificar("consentimento: a análise profunda pergunta uma só vez",
+                    contagem.MaximoSimultaneos == 1 && contagem.Respondidos == 1);
+                Verificar("consentimento: um «não» à análise profunda não começa leitura nenhuma", Arranques() == 1);
 
                 // Uma pergunta feita na Bancada começa uma leitura. Se ela não acabar, o texto não se perde.
-                // O telemóvel sai com o consentimento aberto: a leitura desiste sempre no mesmo ponto.
                 Definir(janela, "_report", null);
                 Definir(janela, "_reportDeviceId", null);
-                Definir(janela, "_current", android);
                 ((Button)janela.FindName("ScanButton")).IsEnabled = true;
-                respostas = ResponderConsentimentosDeScanNaoContando();
-                janela.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => Definir(janela, "_current", null)));
                 ChamarMainWindow(janela, "AskFromWorkbench", "reinicia sozinho");
-                while (!respostas.IsCompleted) Pausa(20);
-                Verificar("bancada: a pergunta começa uma leitura", respostas.GetAwaiter().GetResult().Respondidos == 1);
+                Verificar("bancada: a pergunta começa uma leitura", Esperar(() => Arranques() == 2, 5_000));
+                CancelarOperacao(janela);
                 Verificar("bancada: se a leitura não acaba, a pergunta volta para a caixa",
                     Esperar(() => ((TextBox)janela.FindName("WorkbenchQuestion")).Text == "reinicia sozinho", 5_000));
             }
