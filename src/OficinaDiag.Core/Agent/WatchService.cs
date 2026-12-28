@@ -1,8 +1,8 @@
 namespace OficinaDiag.Agent;
 
 /// <summary>
-/// O serviço de espionagem com IA. Fica escondido até estar completo: falta-lhe a
-/// limpeza, a segunda verificação e o relatório.
+/// O serviço de espionagem com IA. Fica escondido até estar completo: falta-lhe
+/// o relatório para a pessoa.
 /// </summary>
 public static class WatchService
 {

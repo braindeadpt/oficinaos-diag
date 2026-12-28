@@ -2004,7 +2004,7 @@
   "agent.tool.ver_espionagem": "A ver o que a verificação encontrou",
   "agent.tool.pedir_decisao": "A decisão é da pessoa",
   "watch.service.title": "Ver isto com a pessoa, com ajuda da IA",
-  "watch.service.text": "Explica o que se encontrou, ajuda a perceber o que é normal e deixa a pessoa decidir. Não muda nada no telemóvel.",
+  "watch.service.text": "Explica o que se encontrou, ajuda a perceber o que é normal e deixa a pessoa decidir. Só muda o telemóvel se a pessoa escolher limpar.",
   "watch.service.start": "Começar com a pessoa",
   "watch.service.privacy": "Este resultado fica só neste ecrã. Não vai em relatórios nem fica guardado no histórico. Só segue para a IA se a pessoa aceitar começar, e sem o nome das apps encontradas.",
   "watch.service.shop": "Isto precisa de uma loja ligada com os relatórios com IA ativos.",
@@ -2021,5 +2021,12 @@
   "watch.service.hide": "Fechar já",
   "watch.service.close": "Terminar e apagar do ecrã",
   "watch.service.later": "Podemos continuar noutra altura.",
-  "watch.service.closed": "Este serviço não está disponível para esta loja. O telemóvel ficou como estava."
+  "watch.service.closed": "Este serviço não está disponível para esta loja.",
+  "agent.tool.limpar_aplicacao": "A tirar a app",
+  "agent.tool.fechar_portas": "A fechar as portas que ficaram abertas",
+  "agent.tool.verificar_outra_vez": "A verificar outra vez",
+  "watch.service.clean.erase": "Apagar {0} deste telemóvel?\n\nOs dados desta app perdem-se, também como prova, e quem vigia pode dar por isso. Não há volta atrás.",
+  "watch.service.clean.off": "Desligar {0} neste telemóvel?\n\nVeio de fábrica, por isso não se apaga. Quem vigia pode dar por isso.",
+  "watch.service.clean.yes": "Sim, a pessoa quer",
+  "watch.service.clean.no": "Não mexer nesta app"
 }

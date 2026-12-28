@@ -2004,7 +2004,7 @@
   "agent.tool.ver_espionagem": "Viendo lo que encontró la comprobación",
   "agent.tool.pedir_decisao": "La decisión es de la persona",
   "watch.service.title": "Verlo con la persona, con ayuda de la IA",
-  "watch.service.text": "Explica lo que se encontró, ayuda a entender qué es normal y deja decidir a la persona. No cambia nada en el teléfono.",
+  "watch.service.text": "Explica lo que se encontró, ayuda a entender qué es normal y deja decidir a la persona. Solo cambia el teléfono si la persona elige limpiarlo.",
   "watch.service.start": "Empezar con la persona",
   "watch.service.privacy": "Este resultado se queda solo en esta pantalla. No va en los informes ni se guarda en el historial. Solo se envía a la IA si la persona acepta empezar, y sin el nombre de las apps encontradas.",
   "watch.service.shop": "Esto necesita una tienda conectada con los informes con IA activos.",
@@ -2021,5 +2021,12 @@
   "watch.service.hide": "Cerrar ya",
   "watch.service.close": "Terminar y borrar de la pantalla",
   "watch.service.later": "Podemos seguir en otro momento.",
-  "watch.service.closed": "Este servicio no está disponible para esta tienda. El teléfono se quedó como estaba."
+  "watch.service.closed": "Este servicio no está disponible para esta tienda.",
+  "agent.tool.limpar_aplicacao": "Quitando la app",
+  "agent.tool.fechar_portas": "Cerrando las puertas que quedaron abiertas",
+  "agent.tool.verificar_outra_vez": "Comprobando otra vez",
+  "watch.service.clean.erase": "¿Borrar {0} de este teléfono?\n\nLos datos de esta app se pierden, también como prueba, y quien vigila puede darse cuenta. No se puede deshacer.",
+  "watch.service.clean.off": "¿Desactivar {0} en este teléfono?\n\nVino de fábrica, por eso no se borra. Quien vigila puede darse cuenta.",
+  "watch.service.clean.yes": "Sí, la persona quiere",
+  "watch.service.clean.no": "No tocar esta app"
 }

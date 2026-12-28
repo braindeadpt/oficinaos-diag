@@ -5,7 +5,7 @@ using OficinaDiag.Devices;
 namespace OficinaDiag.Agent;
 
 /// <summary>
-/// As ferramentas do serviço de espionagem. Só leituras: nada aqui muda o telemóvel.
+/// As leituras e as perguntas do serviço de espionagem. O que muda o telemóvel está em AgentToolbox.Clean.cs.
 /// O nome das apps da lista fica no programa; a IA conhece-as por [app 1], [app 2].
 /// </summary>
 public sealed partial class AgentToolbox
@@ -26,13 +26,33 @@ public sealed partial class AgentToolbox
 
     private bool InWatchService => AskDecision is not null;
 
-    private IReadOnlyList<WatchApp> Watched => InWatchService ? WatchApps() ?? [] : [];
+    private readonly List<WatchApp> _watched = [];
+
+    /// <summary>
+    /// Tudo o que se encontrou desde o início. Só cresce: uma app que já saiu continua com a sua marca,
+    /// e o nome dela continua a não seguir para a IA.
+    /// </summary>
+    private IReadOnlyList<WatchApp> Watched
+    {
+        get
+        {
+            if (!InWatchService) return [];
+            foreach (var app in WatchApps() ?? [])
+                if (_watched.All(w => w.Package != app.Package)) _watched.Add(app);
+            return _watched;
+        }
+    }
+
+    private IReadOnlyList<WatchApp>? Hidden => InWatchService ? Watched : WatchApps();
 
     private List<string> WatchNames()
     {
         List<string> names = ["ver_espionagem", "ver_estado", "esperar", "concluir", "pedir_decisao", HushTool];
         if (AskPerson is not null) names.Add("pedir_a_pessoa");
-        if (PhoneReady()) names.AddRange(["ver_aplicacao", "ver_definicao"]);
+        if (!PhoneReady()) return names;
+        names.AddRange(["ver_aplicacao", "ver_definicao"]);
+        if (ConfirmClean is not null) names.AddRange(["limpar_aplicacao", "fechar_portas"]);
+        if (CheckAgain is not null) names.Add("verificar_outra_vez");
         return names;
     }
 
@@ -70,10 +90,15 @@ public sealed partial class AgentToolbox
             apps.Any(a => a.Kind == WatchAppKind.Spyware) ? "encontrada"
             : apps.Count > 0 ? "só localização ou controlo"
             : report.UnverifiedApps is { Count: 0 } ? "nada da lista" : "incompleta");
-        for (var i = 0; i < apps.Count; i++)
+        for (var i = 0; i < Watched.Count; i++)
+        {
+            var app = Watched[i];
             text.Append(Mark(i)).Append(": ")
-                .Append(apps[i].Kind == WatchAppKind.Spyware ? "espiã conhecida" : "localização ou controlo parental, vendida às claras")
-                .AppendLine(apps[i].BySigner ? "; com outro nome, reconhecida pela assinatura" : "");
+                .Append(app.Kind == WatchAppKind.Spyware ? "espiã conhecida" : "localização ou controlo parental, vendida às claras")
+                .Append(app.BySigner ? "; com outro nome, reconhecida pela assinatura" : "")
+                .AppendLine(apps.All(a => a.Package != app.Package) ? "; já não está instalada"
+                    : _off.Contains(app.Package) ? "; de fábrica, já desligada" : "");
+        }
 
         List<string> signals = [];
         if (report.ScreenReaders is not { } readers) signals.Add("não se conseguiu ler que outras aplicações leem o ecrã");
@@ -102,10 +127,16 @@ public sealed partial class AgentToolbox
     private static string Named(IEnumerable<string> packages) =>
         string.Join(", ", packages.Select(p => AppNames.Of(p) is { } name ? $"{name} ({p})" : p));
 
-    private async Task<AgentToolResult> DecideAsync(CancellationToken ct) => new(true, await AskDecision!(ct) switch
+    private async Task<AgentToolResult> DecideAsync(CancellationToken ct)
     {
-        WatchDecision.Clean => "escolheu: limpar. Esta versão do programa ainda não limpa: diz isso à pessoa e não ensines a fazê-lo à mão",
-        WatchDecision.GetHelp => "escolheu: pedir_ajuda. O programa já mostrou os contactos",
-        _ => "escolheu: deixar",
-    });
+        var decision = await AskDecision!(ct);
+        // Vale a última decisão: quem muda de ideias volta a fechar a limpeza.
+        _mayClean = decision == WatchDecision.Clean;
+        return new(true, decision switch
+        {
+            WatchDecision.Clean => "escolheu: limpar",
+            WatchDecision.GetHelp => "escolheu: pedir_ajuda. O programa já mostrou os contactos",
+            _ => "escolheu: deixar",
+        });
+    }
 }
