@@ -165,6 +165,8 @@ public sealed partial class AgentToolbox
         else
         {
             PhoneChanged();
+            // Quem voltou a poder instalar deixa de contar como fechada até se ler outra vez.
+            _closed.ExceptWith(before);
             foreach (var package in before)
                 await ChangeAsync(package + "/" + op, AdbCommands.AppOpsSet(package, op, "deny"), AdbCommands.AppOpsSet(package, op, "allow"), ct);
             if (await InstallersAsync() is not { } after)
@@ -188,7 +190,7 @@ public sealed partial class AgentToolbox
             }
         }
 
-        if (_closed.Count > 0) Note("closed", L10n.F("watch.report.installers.closed", InFull(_closed)));
+        Note("closed", _closed.Count > 0 ? L10n.F("watch.report.installers.closed", InFull(_closed)) : null);
 
         return new(left.Count == 0, (done.Count > 0 ? "feito e confirmado: " + string.Join("; ", done) + "\n" : "")
             + (left.Count > 0 ? "por fazer: " + string.Join("; ", left) + "\n" : "")

@@ -23,7 +23,7 @@ public sealed class WatchCleanTests
     private readonly List<DeviceCommand> _writes = [];
     private readonly List<AgentApp> _asked = [];
     private string _verifier = "0";
-    private bool _refusesOff, _silent, _losesAfterRemoval, _losesVerifier, _connected = true, _yes = true, _readsAgain = true;
+    private bool _refusesOff, _silent, _losesAfterRemoval, _losesVerifier, _losesAppOps, _connected = true, _yes = true, _readsAgain = true;
     private WatchDecision _decision = WatchDecision.Clean;
     private WatchReportEnd _end = WatchReportEnd.Saved;
     private readonly List<WatchReportDraft> _drafts = [];
@@ -88,7 +88,7 @@ public sealed class WatchCleanTests
             case "android.dumpsys.appops":
                 return Say("Current AppOps Service state:\n" + string.Join('\n',
                     _installers.Select(p => $"  Package {p}:\n    REQUEST_INSTALL_PACKAGES (allow):")));
-            case "android.appops.set": _installers.Remove(command.AuditArguments["package"]!); return Say("");
+            case "android.appops.set": _installers.Remove(command.AuditArguments["package"]!); _silent = _losesAppOps; return Say("");
             default: throw new Xunit.Sdk.XunitException("comando inesperado: " + command.Id);
         }
     }
@@ -246,6 +246,22 @@ public sealed class WatchCleanTests
         Assert.Contains("por fazer: pedi para ligar a verificação de aplicações mas não consegui confirmar", closed.Text);
         Assert.DoesNotContain("continua desligada", closed.Text);
         Assert.Contains(L10n.T("watch.report.verifier.unread"), (await Report()).Text);
+    }
+
+    [Fact]
+    public async Task AppQueVoltouAPoderInstalar_NaoFicaComoFechadaSemSeConfirmar()
+    {
+        _installers.Remove(Spy);
+        await Run("pedir_decisao");
+        await Run("fechar_portas");
+        Assert.Contains("Já não podem instalar outras apps: " + Reader, (await Report()).Text);
+
+        _installers.Add(Reader);
+        _losesAppOps = true;
+        Assert.False((await Run("fechar_portas")).Ok);
+        var text = (await Report()).Text;
+        Assert.DoesNotContain("Já não podem instalar", text);
+        Assert.Contains(L10n.T("watch.report.installers.unread"), text);
     }
 
     [Fact]
