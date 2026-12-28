@@ -153,6 +153,55 @@ public sealed class AgentTests
         Assert.NotEqual("agent.tool.instalar_sistema", L10n.T("agent.tool.instalar_sistema"));
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(null, false)]
+    [InlineData("true", false)]
+    public async Task InstalarSistema_SoApagaComAEscolhaClara(object? choice, bool erase)
+    {
+        SamsungTarget? asked = null;
+        var box = new AgentToolbox(SamsungPhone("A105FNXXS9CWB1").Execute)
+        {
+            LookForSystem = (_, _, _, _) => Task.FromResult(new SamsungSystemResult(SamsungSystemOutcome.Current,
+                "A105FNXXS9CWB1/A105FNOXM9CWB1/A105FNXXS9CWB1/A105FNXXS9CWB1")),
+            InstallSystem = (target, _) =>
+            {
+                asked = target;
+                return Task.FromResult(target!.Erase ? SamsungInstallOutcome.Erased : SamsungInstallOutcome.Installed);
+            },
+        };
+        var args = new JsonObject();
+        if (choice is bool flag) args["apagar_tudo"] = flag;
+        if (choice is string text) args["apagar_tudo"] = text;
+        var result = await box.RunAsync("instalar_sistema", args, default);
+        Assert.True(result.Ok);
+        Assert.Equal(erase, asked!.Erase);
+        Assert.Contains(erase ? "Falta confirmar" : "mantém os dados", result.Text);
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, null, true)]
+    public async Task InstalacaoAMeio_NaoTrocaDeEscolhaSemSeDarPorIsso(bool pending, bool? asked, bool continues)
+    {
+        var calls = 0;
+        var box = new AgentToolbox(SamsungPhone("A105FNXXS9CWB1").Execute)
+        {
+            PhoneReady = () => false,
+            InstallPending = () => true,
+            PendingErase = () => pending,
+            LookForSystem = (_, _, _, _) => throw new Xunit.Sdk.XunitException("o telemóvel não responde"),
+            InstallSystem = (_, _) => { calls++; return Task.FromResult(SamsungInstallOutcome.Interrupted); },
+        };
+        var args = new JsonObject();
+        if (asked is { } flag) args["apagar_tudo"] = flag;
+        await box.RunAsync("instalar_sistema", args, default);
+        Assert.Equal(continues ? 1 : 0, calls);
+    }
+
     [Fact]
     public async Task InstalacaoParadaAMeio_ContinuaSemLerOTelemovel_ENaoDizQueNadaMudou()
     {
