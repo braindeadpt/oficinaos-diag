@@ -185,6 +185,7 @@ public sealed class AgentTests
     [InlineData(false, true, false)]
     [InlineData(true, true, true)]
     [InlineData(false, null, true)]
+    [InlineData(true, null, false)]
     public async Task InstalacaoAMeio_NaoTrocaDeEscolhaSemSeDarPorIsso(bool pending, bool? asked, bool continues)
     {
         var calls = 0;

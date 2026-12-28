@@ -60,7 +60,7 @@ public sealed class SamsungDownloadTests : IDisposable
         Assert.Equal(SamsungDownloadOutcome.Ready, await Go(Download(), asked: s => size = s));
         Assert.Equal(Bytes, size);
         Assert.Equal(["download", "verify-md5"], _runs.Select(r => r[0]));
-        Assert.Equal(5, _runs[1].Length);
+        Assert.Equal(6, _runs[1].Length);
         Assert.Null(_progress[^1]);
     }
 

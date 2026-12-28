@@ -390,8 +390,8 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
                 return Describe(found, installed) with { Ok = false };
             target = new(model, region, found.Latest, erase == true);
         }
-        // Quem mudou de ideias não pode ficar com a escolha antiga sem dar por isso.
-        else if (erase is { } wish && wish != PendingErase())
+        // Quem mudou de ideias não pode ficar com a escolha antiga sem dar por isso. Para apagar, a escolha diz-se sempre.
+        else if ((erase == true) != PendingErase())
             return Refuse(PendingErase()
                 ? "a instalação que ficou a meio apaga tudo. Pergunta à pessoa: para a continuar, repete com apagar_tudo a true; para manter os dados, tem de sair do modo de instalação e recomeçar"
                 : "a instalação que ficou a meio mantém os dados. Para a continuar, repete com apagar_tudo a false; para apagar tudo, acaba-a primeiro e instala outra vez");
