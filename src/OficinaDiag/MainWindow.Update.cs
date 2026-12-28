@@ -89,6 +89,8 @@ public partial class MainWindow : Window
     {
         // A versão que está a entrar é a que se anunciou: não se troca a meio.
         if (_updateArmado || _updateStep == UpdateStep.Downloading || _update?.Tag == info.Tag) return;
+        // O que se disse da versão anterior não vale para esta. Uma falha contada no arranque fica.
+        if (_update is not null) _updateStep = UpdateStep.Available;
         _update = info;
         _updateLater = false;
         UpdateButton.Visibility = Visibility.Visible;

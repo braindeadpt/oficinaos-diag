@@ -3107,6 +3107,10 @@ internal static partial class Program
             Clicar(agora);
             Verificar("atualização: uma descarga falhada diz-se e deixa tentar outra vez",
                 descargas == 1 && terminou == 0 && agora.IsVisible && Diz() == L10n.T("update.notice.failed"));
+            ChamarMainWindow(janela, "ShowUpdate",
+                new UpdateChecker.UpdateInfo(new Version(9, 9, 10), "v9.9.10", "", "", ""));
+            Verificar("atualização: outra versão não herda a falha da anterior",
+                Diz() == L10n.T("update.notice.available"));
 
             Definir(janela, "_busy", false);
             Clicar(agora);
