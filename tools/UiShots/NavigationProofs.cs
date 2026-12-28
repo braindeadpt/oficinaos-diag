@@ -19,6 +19,7 @@ internal static partial class Program
         var relatorio = RelatorioAtual();
         foreach (var perfil in new[] { UserProfile.Balcao, UserProfile.Particular, UserProfile.Tecnico })
         {
+            var tecnico = perfil == UserProfile.Tecnico;
             var janela = ComRelatorio(new MainWindow { Width = 700, Height = 480 }, relatorio);
             Definir(janela, "_profile", perfil);
             Abrir(janela);
@@ -27,7 +28,6 @@ internal static partial class Program
                 var nav = (DeviceNav)janela.FindName("RedesignNav");
                 var botoes = new[] { "EstadoButton", "ResolverButton", "InstalarButton", "EntregarButton", "BancadaButton" };
                 var vistas = new[] { "StateScreen", "ResolverScreen", "InstallScreen", "DeliveryScreen", "WorkbenchScreen" };
-                var tecnico = perfil == UserProfile.Tecnico;
                 Verificar($"navegação {perfil}: separadores no relatório",
                     nav.IsVisible && botoes.Take(4).All(n => nav.FindName(n) is Button { IsVisible: true })
                     && (nav.FindName(botoes[4]) is Button { IsVisible: true }) == tecnico);
