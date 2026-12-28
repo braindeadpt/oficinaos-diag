@@ -449,4 +449,28 @@ public sealed class IosCollectorParsingTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void Falhas_ContaTodasMesmoAposLimiteDeDetalhes()
+    {
+        var dir = Directory.CreateTempSubdirectory("diag-ips").FullName;
+        try
+        {
+            void Log(string name, string type) =>
+                File.WriteAllText(Path.Combine(dir, name), "{\"bug_type\":\"" + type + "\"}\n");
+            for (var i = 0; i < 65; i++)
+            {
+                Log($"panic-{i:000}.ips", "210");
+                Log($"app-{i:000}.ips", "309");
+                Log($"jetsam-{i:000}.ips", "298");
+                Log($"analytics-{i:000}.ips", "313");
+            }
+            var r = new DeviceReport { Platform = "ios" };
+            IosCollector.ApplyCrashLogs(r, dir, complete: false);
+            Assert.Equal("65", r.Results["logs.panics"].Value);
+            Assert.Equal(DeviceValueText.IosCrashCountsText(65, 65), r.Results["logs.crashes"].Value);
+            Assert.Contains("pode estar incompleta", r.Results["logs.crashes"].Detail);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

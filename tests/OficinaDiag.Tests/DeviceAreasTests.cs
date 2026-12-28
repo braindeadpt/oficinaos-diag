@@ -486,6 +486,8 @@ public sealed class DeviceAreasTests
         try
         {
             var r = new DeviceReport { Platform = "ios" };
+            r.Set("battery.current", "info", "420 mA");
+            Assert.Equal("420 mA", DeviceAreasPresenter.ValueOf(r, "battery.current"));
             r.Set("battery.current", "info", "412 mA — a descarregar");
             Assert.Equal("412 mA, " + L10n.T("area.value.discharging"), DeviceAreasPresenter.ValueOf(r, "battery.current"));
         }
