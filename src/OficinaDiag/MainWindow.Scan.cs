@@ -209,7 +209,7 @@ public partial class MainWindow : Window
                     .CollectAsync(scannedId.TrimEnd('!'), ct, progress))
                 : await Task.Run(() => new IosCollector().CollectAsync(scannedId, ct));
             ct.ThrowIfCancellationRequested();
-            if (recoveryWatch.Lost || _current?.Id != scannedId) return;
+            if (recoveryWatch.Lost || !DeviceIds.Same(_current?.Id, scannedId)) return;
             // O scan substitui o relatório mas há resultados que ele não
             // volta a produzir — checklist manual, teste no ecrã e bancada.
             // PreserveManualFrom copia só esses: arrastar chaves USB/
@@ -242,7 +242,7 @@ public partial class MainWindow : Window
             // Veio de outro aparelho aberto: completa com o que este já tinha.
             if (!DeviceIds.Same(_reportDeviceId, scannedId) && SavedReading(scannedId) is { } earlier) fresh.PreserveManualFrom(earlier);
             ct.ThrowIfCancellationRequested();
-            if (recoveryWatch.Lost || _current?.Id != scannedId) return;
+            if (recoveryWatch.Lost || !DeviceIds.Same(_current?.Id, scannedId)) return;
             CloseCustomerView();
             StopPhoneTest();
             _notice = null;
