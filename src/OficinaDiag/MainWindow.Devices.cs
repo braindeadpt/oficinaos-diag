@@ -139,6 +139,7 @@ public partial class MainWindow : Window
     {
         ObserveScanDeviceChange(d);
         var sameDevice = d is not null && DeviceIds.Same(_current?.Id, d.Id);
+        if (!sameDevice) ChangeQuestionDevice(_current?.Id, d?.Id);
         if (!sameDevice && _current is not null)
         {
             InstallScreen.ClearSession();

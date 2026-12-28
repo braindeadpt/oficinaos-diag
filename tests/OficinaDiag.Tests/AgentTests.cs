@@ -126,6 +126,7 @@ public sealed class AgentTests
     [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.NoFiles, false, "descarrega-o primeiro")]
     [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.NoDownloadMode, false, "não foi alterado")]
     [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.Interrupted, false, "pode não arrancar")]
+    [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.UnverifiedPhone, false, "identidade do Samsung original")]
     [InlineData(SamsungSystemOutcome.Current, SamsungInstallOutcome.NotConfirmed, false, "ainda não respondeu")]
     [InlineData(SamsungSystemOutcome.Unknown, null, false, "não sei se há mais nova")]
     [InlineData(SamsungSystemOutcome.NotFound, null, false, "não há sistema oficial")]
@@ -1036,5 +1037,53 @@ public sealed class AgentTests
             new("diagnose", null, "balcao", "pt", ["ver_estado"]), [], null);
         Assert.False(turn.Ok);
         Assert.Equal(expected, turn.ErrorCode);
+    }
+
+    [Fact]
+    public async Task PerfilMudadoNaConversa_RevalidaFerramentasSamsungMesmoSemCabo()
+    {
+        var technical = true;
+        var ready = true;
+        var pending = false;
+        var calls = 0;
+        var box = new AgentToolbox(new Phone().Execute)
+        {
+            CanManageSystem = () => technical,
+            PhoneReady = () => ready,
+            InstallPending = () => pending,
+            LookForSystem = (_, _, _, _) => throw new Xunit.Sdk.XunitException("não devia procurar"),
+            DownloadSystem = (_, _, _, _) => throw new Xunit.Sdk.XunitException("não devia descarregar"),
+            InstallSystem = (_, _) => { calls++; return Task.FromResult(SamsungInstallOutcome.Installed); },
+        };
+        Assert.Contains("descarregar_sistema", box.Names);
+        technical = false;
+        Assert.DoesNotContain("descarregar_sistema", box.Names);
+        Assert.False((await Run(box, "descarregar_sistema")).Ok);
+        Assert.False((await Run(box, "instalar_sistema")).Ok);
+        technical = true;
+        Assert.Contains("descarregar_sistema", box.Names);
+        ready = false;
+        pending = true;
+        Assert.Contains("instalar_sistema", box.Names);
+        technical = false;
+        Assert.DoesNotContain("instalar_sistema", box.Names);
+        Assert.False((await Run(box, "instalar_sistema")).Ok);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task ConversaTerminada_RevogaLocalizacaoEMantemDiagnostico()
+    {
+        var phone = new Phone { Reply = _ => Out("0\n") };
+        var box = Install(phone);
+        (string, JsonNode)[] Mode() => [("grupo", "secure"), ("chave", "location_mode"), ("valor", "3")];
+        Assert.Contains("instalar_aplicacao", box.Names);
+        Assert.True((await Run(box, "mudar_definicao", Mode())).Ok);
+        box.EndInstallation();
+        var count = phone.Commands.Count;
+        Assert.Contains("instalar_aplicacao", box.Names);
+        Assert.False((await Run(box, "mudar_definicao", Mode())).Ok);
+        Assert.Equal(count, phone.Commands.Count);
+        Assert.Contains("ver_estado", box.Names);
     }
 }

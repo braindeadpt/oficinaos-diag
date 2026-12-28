@@ -311,7 +311,9 @@ public static class DeviceAreasPresenter
         Match m;
         switch (key)
         {
-            case "battery.current" when (m = Regex.Match(raw, @"^(\d+) mA — a (des)?carregar$")).Success:
+            case "battery.current" when Regex.IsMatch(raw, @"^-?\d+ mA$"):
+                return raw;
+            case "battery.current" when (m = Regex.Match(raw, @"^(-?\d+) mA — a (des)?carregar$")).Success:
                 return $"{m.Groups[1].Value} mA, "
                     + L10n.T(m.Groups[2].Success ? "area.value.discharging" : "area.value.charging");
             case "battery.capacity" or "battery.health" when Percent(raw) is { } pct:
