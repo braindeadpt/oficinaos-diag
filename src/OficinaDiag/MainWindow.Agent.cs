@@ -454,7 +454,6 @@ public partial class MainWindow
             _busy = false;
             SelectDevice(_current, announce: false);
             SyncReportButtons();
-            UpdateAiButtons();
             SyncToolReasons();
             LayoutAssistant();
             if (_closeAfterAgent) _ = Dispatcher.BeginInvoke(new Action(Close));

@@ -1734,13 +1734,13 @@ internal static partial class Program
             {
                 ChamarMainWindow(janela, "DetachDevice", aparelho);
                 ChamarMainWindow(janela, "AttachDevice", outro);
-                Verificar("agente: leitura suspensa durante a resposta", !scan.IsEnabled);
+                Verificar("sessão: leitura suspensa durante a resposta do agente", !scan.IsEnabled);
                 return Task.CompletedTask;
             };
             var resposta = (Task)typeof(MainWindow).GetMethod("RunAgentAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
                 .Invoke(janela, [false, trocar])!;
             resposta.GetAwaiter().GetResult();
-            Verificar("agente: o novo aparelho fica pronto para ler e testar",
+            Verificar("sessão: após a resposta do agente o novo aparelho fica pronto para ler e testar",
                 Ativo(janela)?.Id == outro.Id && scan.IsEnabled && ((Button)janela.FindName("TestButton")).IsEnabled);
         }
         finally { Fechar(janela); }
