@@ -101,6 +101,20 @@ internal static partial class Program
                         && janela.FindName("DeliveryScreen") is FrameworkElement { IsVisible: true }
                         && Clicar((Button)nav.FindName("EstadoButton"))
                         && janela.FindName("StateScreen") is FrameworkElement { IsVisible: true });
+                    var segundo = new DetectedDevice(DeviceKind.Android, "NAVTEST1730", "Android");
+                    ChamarMainWindow(janela, "AttachDevice", segundo);
+                    bool PodeTrocar()
+                    {
+                        var aparelhos = new ContextMenu();
+                        ChamarMainWindow(janela, "AddDeviceItems", aparelhos.Items);
+                        return aparelhos.Items.OfType<MenuItem>().Any(m => m.IsEnabled);
+                    }
+                    var livre = PodeTrocar();
+                    Definir(janela, "_sendBusy", true);
+                    var aEnviar = PodeTrocar();
+                    Definir(janela, "_sendBusy", false);
+                    Verificar("navegação: trocar de aparelho fica desligado durante um envio", livre && !aEnviar);
+                    ChamarMainWindow(janela, "DetachDevice", segundo);
                     ChamarMainWindow(janela, "DetachDevice", phone);
                     // Uma escolha feita no menu antigo não pode terminar o trabalho seguinte.
                     var outro = RelatorioAtual();
@@ -152,12 +166,16 @@ internal static partial class Program
     {
         Clicar((Button)nav.FindName("BancadaButton"));
         Respirar();
+        // O mesmo que guardar as Definições com a Bancada aberta.
+        ChamarMainWindow(janela, "UpdateRedesignReport");
+        ChamarMainWindow(janela, "RestoreTab", "bancada");
+        Respirar();
         // Simular o aparelho que chegou na Bancada sem iniciar telemetria.
         var phone = new DetectedDevice(DeviceKind.Android, "NAV-DEFERRED", "Android");
         Definir(janela, "_current", phone);
         Clicar((Button)janela.FindName("WorkbenchBackButton"));
         Respirar();
-        Verificar("navegação: vindo de Instalar sem relatório, Voltar recupera Instalar",
+        Verificar("navegação: vindo de Instalar sem relatório, Voltar recupera Instalar mesmo depois das Definições",
             janela.FindName("InstallScreen") is FrameworkElement { IsVisible: true });
 
         var automatico = typeof(MainWindow).GetField("_autoScanAoLigar", BindingFlags.NonPublic | BindingFlags.Static)!;

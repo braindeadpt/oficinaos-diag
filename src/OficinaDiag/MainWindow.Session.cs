@@ -252,7 +252,14 @@ public partial class MainWindow
     {
         if (_zoneChecklistOpen || _scanReadingActive) return;
         if (tab == "instalar") ShowInstall();
-        else if (tab == "bancada" && _profile == UserProfile.Tecnico) ShowWorkbench();
+        else if (tab == "bancada" && _profile == UserProfile.Tecnico)
+        {
+            // Guardar as Definições fecha a Bancada por um instante. Reabri-la
+            // não é entrar de novo: o Voltar continua a levar à origem.
+            var (returnTab, returnReport) = (_workbenchReturnTab, _workbenchReturnReport);
+            ShowWorkbench();
+            (_workbenchReturnTab, _workbenchReturnReport) = (returnTab, returnReport);
+        }
         else if (_report is not null && tab == "resolver") ShowResolver();
         else if (_report is not null && tab == "entregar") ShowDelivery();
         else if (tab == "bancada") ShowRedesign();
@@ -329,7 +336,8 @@ public partial class MainWindow
             {
                 Header = DeviceCaption.Label(device.Label, device.Id), Padding = new Thickness(12, 8, 18, 8),
                 IsCheckable = true, IsChecked = selected,
-                IsEnabled = !selected || (!MatchesReport && (_report is not null || CurrentReading(device.Id) is not null))
+                IsEnabled = !_busy && !_sendBusy && !_aiBusy
+                    && (!selected || (!MatchesReport && (_report is not null || CurrentReading(device.Id) is not null)))
             };
             item.Click += (_, _) =>
             {
