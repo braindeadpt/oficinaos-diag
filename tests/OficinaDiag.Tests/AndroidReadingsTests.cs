@@ -186,7 +186,7 @@ public sealed class AndroidReadingsTests
         Task<DeviceReport> Read() => Scan(line =>
         {
             if (line.Contains("dumpsys nfc")) return Ok("State: off\n");
-            if (!line.Contains("dropbox")) return Ok("");
+            if (!line.Contains("dropbox") || line.Contains("KMSG")) return Ok("");
             if (line.Contains("tail -n 1")) return Ok("2026-12-25 04:27:52\n2026-12-25 04:32:45\n");
             if (!line.Contains("--print")) return Ok($"    {system} SYSTEM_TOMBSTONE \n");
             asked++;
