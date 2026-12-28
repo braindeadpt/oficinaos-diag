@@ -154,6 +154,20 @@ public sealed class WatchServiceTests
         return session;
     }
 
+    [Fact]
+    public async Task OQueSeEscreveNaConversaSaiSemOsNomes()
+    {
+        var sent = "";
+        var session = new AgentSession(Service(), (messages, _, _) =>
+        {
+            sent = messages.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+            return Task.FromResult(new AgentTurn(true, "certo", [], "senha"));
+        }, []);
+        await session.RunAsync("ela diz que o Hoverwatch e o com.ispyoo não são dela", default);
+        Assert.Contains("o [app 2] e o [app 1] não são dela", sent);
+        NoNames(sent);
+    }
+
     [Theory]
     [InlineData("parar_sem_dizer")]
     [InlineData("ver_espionagem", "parar_sem_dizer")]
