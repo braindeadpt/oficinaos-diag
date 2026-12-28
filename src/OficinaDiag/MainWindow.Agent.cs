@@ -328,6 +328,11 @@ public partial class MainWindow
                     });
                 }), ct);
             OficinaDiag.Log.AppLog.Write($"sistema: instalação {outcome}");
+            // Recusar, bateria fraca ou o telemóvel errado resolvem-se com a pessoa.
+            if (outcome is not (Firmware.SamsungInstallOutcome.Installed or Firmware.SamsungInstallOutcome.Declined
+                or Firmware.SamsungInstallOutcome.NoFiles or Firmware.SamsungInstallOutcome.LowBattery
+                or Firmware.SamsungInstallOutcome.OtherPhone or Firmware.SamsungInstallOutcome.WrongPhone))
+                ReportProblem("install", "Instalação do sistema: " + outcome, null);
             return outcome;
         }
         catch (OperationCanceledException) when (install.Pending)

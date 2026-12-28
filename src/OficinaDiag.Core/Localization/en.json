@@ -128,7 +128,7 @@
   "reports.ask.yes": "Yes, send",
   "reports.ask.no": "No",
   "set.reports": "Send errors to the Diag team",
-  "set.reports.hint": "The error and the phone model are sent. Never the IMEI, accounts, contacts or conversations.",
+  "set.reports.hint": "We send the error and the phone model. Never the IMEI, accounts, contacts or conversations.",
   "feedback.title": "Report a problem",
   "feedback.body": "We only send your text, the program version, the profile and the phone model. Phone numbers and emails are hidden.",
   "feedback.label": "What happened?",

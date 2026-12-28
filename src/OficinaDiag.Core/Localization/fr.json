@@ -128,7 +128,7 @@
   "reports.ask.yes": "Oui, envoyer",
   "reports.ask.no": "Non",
   "set.reports": "Envoyer les erreurs à l’équipe de Diag",
-  "set.reports.hint": "L’erreur et le modèle du téléphone sont envoyés. Jamais l’IMEI, les comptes, les contacts ni les conversations.",
+  "set.reports.hint": "Nous envoyons l’erreur et le modèle du téléphone. Jamais l’IMEI, les comptes, les contacts ni les conversations.",
   "feedback.title": "Signaler un problème",
   "feedback.body": "Nous envoyons seulement votre texte, la version du programme, le profil et le modèle du téléphone. Les numéros de téléphone et les adresses e-mail sont masqués.",
   "feedback.label": "Que s’est-il passé ?",

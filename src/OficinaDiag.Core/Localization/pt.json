@@ -128,7 +128,7 @@
   "reports.ask.yes": "Sim, enviar",
   "reports.ask.no": "Não",
   "set.reports": "Enviar os erros à equipa do Diag",
-  "set.reports.hint": "Segue o erro e o modelo do telemóvel. Nunca o IMEI, contas, contactos nem conversas.",
+  "set.reports.hint": "Enviamos o erro e o modelo do telemóvel. Nunca o IMEI, contas, contactos nem conversas.",
   "feedback.title": "Comunicar um problema",
   "feedback.body": "Enviamos só o teu texto, a versão do programa, o perfil e o modelo do telemóvel. Números de telefone e emails vão escondidos.",
   "feedback.label": "O que aconteceu?",

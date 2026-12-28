@@ -55,9 +55,17 @@ public partial class MainWindow : Window
 
     private void ReportException(string kind, Exception ex)
     {
-        if (!ProblemReporter.IsProgramFault(ex)) return;
-        var cause = ex.GetBaseException();
-        ReportProblem(kind, ProblemReporter.CodeOf(ex), $"{cause.GetType().Name}: {cause.Message}\n{cause.StackTrace}");
+        // Corre dentro de quem trata os erros: rebentar aqui fechava o programa.
+        try
+        {
+            if (!ProblemReporter.IsProgramFault(ex)) return;
+            var cause = ex.GetBaseException();
+            ReportProblem(kind, ProblemReporter.CodeOf(ex), $"{cause.GetType().Name}: {cause.Message}\n{cause.StackTrace}");
+        }
+        catch (Exception failure)
+        {
+            OficinaDiag.Log.AppLog.Write("relatos: não consegui contar um erro (" + failure.GetType().Name + ")");
+        }
     }
 
     /// <summary>Marca, modelo e versão. Nunca o nome que o dono deu ao telemóvel.</summary>
