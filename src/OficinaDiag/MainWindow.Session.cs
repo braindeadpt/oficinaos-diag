@@ -293,6 +293,7 @@ public partial class MainWindow
             var target = _report is null || CanUseDevice;
             Tool(BenchButton, target);
             Tool(PerfButton, target);
+            Tool(DeepButton, target);
             Tool(MirrorButton, target);
             Tool(AppsButton, target);
             Tool(MaintenanceButton, target);

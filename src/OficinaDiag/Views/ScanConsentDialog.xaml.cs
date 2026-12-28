@@ -1,22 +1,18 @@
 using System.Windows;
 using System.Windows.Automation;
-using OficinaDiag.Profiles;
 
 namespace OficinaDiag.Views;
 
 /// <summary>
-/// Consentimento do bugreport dentro da app — nunca MessageBox. Balcão e
-/// Particular recebem a pergunta sem jargão; Técnico mantém os termos reais.
+/// Consentimento da análise profunda dentro da app, nunca MessageBox.
 /// </summary>
 public partial class ScanConsentDialog : Window
 {
-    private readonly UserProfile _profile;
     private bool _embedded, _finished;
     internal event Action<bool>? PanelClosed;
 
-    public ScanConsentDialog(UserProfile profile)
+    public ScanConsentDialog()
     {
-        _profile = profile;
         InitializeComponent();
         DialogFit.Attach(this);
         ApplyStrings();
@@ -26,8 +22,7 @@ public partial class ScanConsentDialog : Window
 
     private void ApplyStrings()
     {
-        var simple = _profile != UserProfile.Tecnico;
-        var prefix = simple ? "scan.bugreport.simple" : "scan.bugreport.tech";
+        const string prefix = "scan.deep";
         Title = L10n.T(prefix + ".title");
         TitleText.Text = L10n.T(prefix + ".title");
         QuestionText.Text = L10n.T(prefix + ".question");

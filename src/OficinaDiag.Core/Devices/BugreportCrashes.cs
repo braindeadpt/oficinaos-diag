@@ -54,13 +54,11 @@ public static class BugreportCrashes
         int appCrashes = 0, anrs = 0, kernelPanics = 0, systemCrashes = 0;
         var dropboxTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var datedTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string? mainEntry = null;
+        var mainEntry = MainEntry(zip);
 
         foreach (var e in zip.Entries)
         {
             var name = e.FullName.Replace('\\', '/');
-            if (mainEntry is null && Regex.IsMatch(name, @"bugreport-[^/]*\.txt$"))
-                mainEntry = e.FullName;
             switch (Classify(e.FullName))
             {
                 case "tombstone":
@@ -87,7 +85,7 @@ public static class BugreportCrashes
         // como entradas. Conta só pares tag@timestamp distintos.
         if (mainEntry is not null)
         {
-            using var stream = zip.GetEntry(mainEntry)!.Open();
+            using var stream = mainEntry.Open();
             using var reader = new StreamReader(stream);
             string? line;
             while ((line = reader.ReadLine()) is not null)
@@ -116,6 +114,17 @@ public static class BugreportCrashes
         }
 
         return new Counts(tombstones.Count, appCrashes, anrs, kernelPanics, systemCrashes);
+    }
+
+    /// <summary>O próprio zip diz qual é o texto principal: os Samsung chamam-lhe «dumpstate», não «bugreport».</summary>
+    private static ZipArchiveEntry? MainEntry(ZipArchive zip)
+    {
+        if (zip.GetEntry("main_entry.txt") is { } index)
+        {
+            using var reader = new StreamReader(index.Open());
+            if (reader.ReadLine()?.Trim() is { Length: > 0 } name && zip.GetEntry(name) is { } named) return named;
+        }
+        return zip.Entries.FirstOrDefault(e => Regex.IsMatch(e.FullName, @"bugreport-[^/\\]*\.txt$"));
     }
 
     /// <summary>Só a frase com que o kernel anuncia a paragem prova um panic; mais nada sai daqui.</summary>
