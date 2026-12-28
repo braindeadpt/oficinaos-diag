@@ -536,6 +536,7 @@ public partial class MainWindow
         "voucher_conflict" => "coruja.err.voucher",
         "rate_limited" => "coruja.err.rate_limited",
         "network" => "coruja.err.network",
+        "UNAUTHORIZED" => "coruja.err.auth",
         null => "coruja.err.claim",
         _ => "coruja.err.claim",
     };
