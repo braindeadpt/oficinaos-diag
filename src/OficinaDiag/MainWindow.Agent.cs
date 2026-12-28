@@ -255,6 +255,8 @@ public partial class MainWindow
             ReadIphone = !iphone ? null : async (part, token) =>
                 await OnScreen(() => Task.FromResult(IphoneReady)) ? await new IosCollector().ReadLiveAsync(serial, part, token) : null,
             ConfirmChanges = token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.confirm.changes"), token)),
+            // Os contactos não: mudá-los substitui a lista toda, e esta conversa não sabe quais lá estão.
+            AskHome = iphone ? null : token => OnScreen(() => AskHomeAsync(token)),
             ConfirmApps = ConfirmAppsAsync,
             Removing = ShowRemoval,
             Diagnosis = DiagnosisForAgent,
