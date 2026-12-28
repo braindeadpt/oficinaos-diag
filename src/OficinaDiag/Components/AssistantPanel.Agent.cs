@@ -268,6 +268,9 @@ public partial class AssistantPanel
         Add([new Turn("", topics.Count > 0 ? topics[0] : null), .. topics.Skip(1).Select(t => new Turn(null, t))]);
     }
 
+    /// <summary>Responde pela pessoa à pergunta em espera, com o que o programa encontrou sozinho.</summary>
+    public void AnswerWaiting(string text) => _nextMessage?.TrySetResult(text);
+
     private void TakeMessage(string text)
     {
         if (_nextMessage is { } waiting)

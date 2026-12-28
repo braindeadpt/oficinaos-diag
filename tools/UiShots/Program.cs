@@ -5162,6 +5162,12 @@ internal static partial class Program
             Verificar("assistente: agente, a morada vê-se no ecrã e não vai na conversa copiada",
                 morada is { IsCompletedSuccessfully: true, Result: "Rua de Exemplo 1, Lisboa" } && Le("Rua de Exemplo 1, Lisboa")
                 && !assistente.Transcript().Contains("Exemplo") && assistente.Transcript().Contains(L10n.T("assistant.talk.private")));
+            var sitio = assistente.NextMessageAsync([], CancellationToken.None, isPrivate: true);
+            assistente.AnswerWaiting("sitio-do-mapa");
+            Respirar();
+            Verificar("assistente: agente, o sítio apanhado do mapa responde à pergunta e não aparece na conversa",
+                sitio is { IsCompletedSuccessfully: true, Result: "sitio-do-mapa" } && !Le("sitio-do-mapa")
+                && !assistente.Transcript().Contains("sitio-do-mapa"));
             assistente.PersonSaid("a Ana é 900 000 001");
             Respirar();
             var texto = assistente.Transcript();

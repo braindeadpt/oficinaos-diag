@@ -859,6 +859,7 @@ public partial class MainWindow
             if (await AssistantScreen.ConfirmAsync(L10n.T("agent.home.map"), ct)) OpenMap(address);
 
             AssistantScreen.AgentSaid(L10n.T("agent.home.coords"));
+            using var watch = WatchForMapLink();
             var pasted = await AssistantScreen.NextMessageAsync([skip], ct, isPrivate: true);
             while (pasted != skip && AgentHome.Coordinates(pasted) is null)
             {
@@ -869,6 +870,38 @@ public partial class MainWindow
             if (await AssistantScreen.ConfirmAsync(L10n.F("agent.home.confirm", address), ct, isPrivate: true))
                 return new(address, place.Latitude, place.Longitude);
         }
+    }
+
+    /// <summary>
+    /// Enquanto se espera pelo sítio da casa, apanha o endereço do mapa assim que a pessoa o copia.
+    /// Só aproveita um endereço do Google Maps copiado depois da pergunta; tudo o resto fica por usar.
+    /// </summary>
+    private IDisposable WatchForMapLink()
+    {
+        var before = ClipboardText();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+        timer.Tick += (_, _) =>
+        {
+            var copied = ClipboardText();
+            if (copied == before || !AgentHome.IsMapLink(copied)) return;
+            timer.Stop();
+            Activate();
+            AssistantScreen.AnswerWaiting(copied);
+        };
+        timer.Start();
+        return new Stopper(timer.Stop);
+    }
+
+    private sealed class Stopper(Action stop) : IDisposable
+    {
+        public void Dispose() => stop();
+    }
+
+    private static string ClipboardText()
+    {
+        try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; }
+        // Outro programa tem a área de transferência presa: vê-se na volta seguinte.
+        catch (System.Runtime.InteropServices.COMException) { return ""; }
     }
 
     private void OpenMap(string address)
