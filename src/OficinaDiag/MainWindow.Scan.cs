@@ -325,8 +325,14 @@ public partial class MainWindow : Window
                 completed = true;
             }
         }
-        catch (OperationCanceledException) { if (!recoveryWatch.Lost) NotifyUser(L10n.T("busy.cancelled")); }
-        catch (Exception ex) { if (!recoveryWatch.Lost) NotifyUser(L10n.F("log.err", ex.Message)); }
+        catch (Exception ex) when (recoveryWatch.Lost && ex is OperationCanceledException or System.IO.IOException)
+        {
+            // A sessão já explica a interrupção. Não deixar um aviso de
+            // cancelamento pendente para o aparelho que entrar a seguir.
+            Log(L10n.T("phase2.reconnect"));
+        }
+        catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
+        catch (Exception ex) { NotifyUser(L10n.F("log.err", ex.Message)); }
         finally { EndBusy(); }
         if (completed)
         {

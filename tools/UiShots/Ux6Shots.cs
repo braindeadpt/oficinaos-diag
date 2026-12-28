@@ -215,9 +215,11 @@ internal static partial class Program
             {
                 var main = (MainWindow)w;
                 ChamarMainWindow(main, "AttachDevice", phone);
+                Definir(main, "_scanConsentOpen", true);
                 var consent = (Task<bool>)Ux6Invoke(main, "OpenScanConsent")!;
                 using (var watch = (IDisposable)Ux6Invoke(main, "WatchScanRecovery", phone.Id)!)
                     ChamarMainWindow(main, "DetachDevice", phone);
+                Definir(main, "_scanConsentOpen", false);
                 Verificar("ligação: retirar o cabo fecha o consentimento sem o conceder",
                     consent.IsCompletedSuccessfully && !consent.Result);
                 Verificar("ligação: a interrupção explica como voltar a ligar",
