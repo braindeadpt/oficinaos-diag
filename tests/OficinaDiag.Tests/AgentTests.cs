@@ -816,13 +816,28 @@ public sealed class AgentTests
     [Theory]
     [InlineData("38.71234, -9.14321", true)]
     [InlineData(" (38.71234,-9.14321) ", true)]
+    [InlineData("@38.71234,-9.14321,17z", true)]
+    [InlineData("https://www.google.com/maps/place/Rua+de+Exemplo+1/@38.7,-9.1,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d38.71234!4d-9.14321!16s", true)]
+    [InlineData("https://www.google.pt/maps/place/Rua+de+Exemplo+1/@38.71234,-9.14321,17z", true)]
+    [InlineData("https://www.google.com/maps/search/Rua+de+Exemplo+1/@38.7,-9.1,12z", false)] // várias casas: o centro do ecrã não é nenhuma
+    [InlineData("https://www.exemplo.pt/maps/place/x/@38.71234,-9.14321,17z", false)]
     [InlineData("0, 0", false)]
     [InlineData("91, 10", false)]
     [InlineData("38,71234, -9,14321", false)]
     [InlineData("Rua de Exemplo 1", false)]
     [InlineData("", false)]
-    public void Coordenadas_SoAsQueOMapaCopia(string pasted, bool valid) =>
-        Assert.Equal(valid, AgentHome.Coordinates(pasted) is not null);
+    public void Coordenadas_SoAsQueOMapaCopia(string pasted, bool valid)
+    {
+        (double, double)? expected = valid ? (38.71234, -9.14321) : null;
+        Assert.Equal(expected, AgentHome.Coordinates(pasted));
+    }
+
+    [Theory]
+    [InlineData("https://www.google.com/maps/place/x/@38.71234,-9.14321,17z", true)]
+    [InlineData("38.71234, -9.14321", false)] // copiado por outra razão qualquer: só vale se a pessoa o colar
+    [InlineData("a minha palavra-passe", false)]
+    public void SoOEnderecoDoMapaSeApanhaSozinho(string copied, bool taken) =>
+        Assert.Equal(taken, AgentHome.IsMapLink(copied));
 
     [Fact]
     public async Task Contactos_SemSimOuSemNumero_NadaChegaAoTelemovel()

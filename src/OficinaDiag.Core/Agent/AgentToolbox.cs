@@ -19,12 +19,22 @@ public sealed record AgentContact(string Name, string Relation, string Phone, bo
 /// <summary>A casa da pessoa. Fica no programa e no telemóvel: a IA nunca a vê.</summary>
 public sealed record AgentHome(string Address, double Latitude, double Longitude)
 {
-    private static readonly Regex Pair = new(@"^\s*\(?\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?\s*$", RegexOptions.Compiled);
+    private const string Number = @"(-?\d{1,3}(?:\.\d+)?)";
+    private static readonly Regex Pair = new($@"^\s*[@(]?\s*{Number}\s*,\s*{Number}\s*\)?(,[\d.]+[a-z])?\s*$", RegexOptions.Compiled);
+    // O alfinete da casa. O «@» é só o centro do ecrã, e serve quando a página é a de um sítio.
+    private static readonly Regex Pin = new($@"!3d{Number}!4d{Number}", RegexOptions.Compiled | RegexOptions.RightToLeft);
+    private static readonly Regex View = new($@"/maps/place/[^@\s]*/@{Number},{Number}", RegexOptions.Compiled);
+    private static readonly Regex GoogleMaps = new(@"^\s*https://(www\.)?google\.[a-z.]+/maps/\S+\s*$|^\s*https://maps\.google\.[a-z.]+/\S+\s*$", RegexOptions.Compiled);
 
-    /// <summary>As coordenadas como o Google Maps as copia: «38.71234, -9.14321». Null se não for isso.</summary>
+    /// <summary>Um endereço do Google Maps que diz onde é a casa.</summary>
+    public static bool IsMapLink(string text) => GoogleMaps.IsMatch(text) && Coordinates(text) is not null;
+
+    /// <summary>O sítio da casa, tirado do endereço da página do Google Maps ou de «38.71234, -9.14321». Null se não estiver lá.</summary>
     public static (double Latitude, double Longitude)? Coordinates(string pasted)
     {
-        if (Pair.Match(pasted) is not { Success: true } match) return null;
+        var match = !GoogleMaps.IsMatch(pasted) ? Pair.Match(pasted)
+            : Pin.Match(pasted) is { Success: true } pin ? pin : View.Match(pasted);
+        if (!match.Success) return null;
         var latitude = double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
         var longitude = double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
         // 0,0 é o mar: a colagem falhou.
