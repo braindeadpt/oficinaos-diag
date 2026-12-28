@@ -39,9 +39,12 @@ internal static class ToolProcess
     /// <summary>Versão detalhada usada pelo DeviceExec para auditoria e erros úteis.
     /// <paramref name="drainGraceMs"/> é o teto da drenagem dos pipes depois de o
     /// processo sair — os testes alargam-no para sincronizar o cancelamento com
-    /// a janela de drenagem sem depender do agendador de uma máquina carregada.</summary>
+    /// a janela de drenagem sem depender do agendador de uma máquina carregada.
+    /// <paramref name="closeInput"/> fecha a entrada: uma ferramenta que faça uma pergunta
+    /// recebe o fim da entrada em vez de ficar à espera numa consola que ninguém vê.</summary>
     internal static ToolProcessResult RunDetailed(string exe, IReadOnlyList<string> arguments, int timeoutMs,
-        CancellationToken ct = default, Encoding? outputEncoding = null, int drainGraceMs = 2000)
+        CancellationToken ct = default, Encoding? outputEncoding = null, int drainGraceMs = 2000,
+        bool closeInput = false)
     {
         try
         {
@@ -49,6 +52,7 @@ internal static class ToolProcess
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                RedirectStandardInput = closeInput,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 StandardOutputEncoding = outputEncoding,
@@ -59,6 +63,7 @@ internal static class ToolProcess
             using var p = Process.Start(psi);
             if (p is null)
                 return new ToolProcessResult(null, "", null, false, false, false);
+            if (closeInput) p.StandardInput.Close();
 
             // Em Windows o Kill(entireProcessTree) enumera a árvore DEPOIS de
             // matar o pai — um neto criado/órfão nessa janela podia escapar.

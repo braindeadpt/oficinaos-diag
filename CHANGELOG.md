@@ -8,7 +8,8 @@ Versões seguem o tag `v*` do release.
 - Assistente IA: a caixa diz «Escreve aqui o que precisas» em todos os perfis, em vez de perguntar pela avaria.
 - O menu agrupa as ferramentas por tarefa e o botão «Voltar» da Bancada leva-te ao ecrã de onde vieste.
 - Sistema oficial de um Samsung: escolhe-se entre manter os dados e apagar tudo. Apagar pede dois «sim» e
-  avisa para tirar antes a conta Google ou Samsung.
+  avisa para tirar antes a conta Google ou Samsung. Depois dos dois «sim», a instalação já não fica parada
+  à espera de uma confirmação que não se via.
 - Versão nova do Diag: o Início avisa em todos os perfis, com «Atualizar» e «Mais tarde», e o programa volta
   a ver de 6 em 6 horas. Nunca se fecha a meio de uma leitura, de um teste ou de uma instalação.
 - «Verificar espionagem», no diagnóstico de um Android: o programa procura apps espiãs conhecidas, sem

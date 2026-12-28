@@ -84,14 +84,15 @@ public sealed class SamsungInstallTests : IDisposable
     }
 
     [Fact]
-    public async Task ApagarTudo_TrocaSoAUltimaParte_ENaoDizQueLeuAVersao()
+    public async Task ApagarTudo_TrocaAUltimaParte_ConfirmaAFerramenta_ENaoDizQueLeuAVersao()
     {
         var install = Install();
         Assert.Equal(SamsungInstallOutcome.Erased, await Go(install, Target with { Erase = true }));
         Assert.False(install.Pending);
         Assert.False(install.PendingErase);
         var flash = _runs.Single(r => r[0] == "flash");
-        Assert.Equal(["flash", "-b", "-a", "-c", "-s"], flash.Where(a => a == "flash" || a.StartsWith('-')));
+        // Sem «--force» a ferramenta fica a perguntar numa consola que ninguém vê (visto no A10 real).
+        Assert.Equal(["flash", "-b", "-a", "-c", "-s", "--force"], flash.Where(a => a == "flash" || a.StartsWith('-')));
         Assert.StartsWith("CSC_", Path.GetFileName(flash[8]));
         Assert.DoesNotContain(_commands, c => c.Contains("boot_completed"));
     }
@@ -107,7 +108,9 @@ public sealed class SamsungInstallTests : IDisposable
         Assert.Equal(erase, install.PendingErase);
         _waiting = 1;
         await Go(install, null, yes: false);
-        Assert.StartsWith(part, Path.GetFileName(_runs.Single(r => r[0] == "flash")[8]));
+        var flash = _runs.Single(r => r[0] == "flash");
+        Assert.StartsWith(part, Path.GetFileName(flash[8]));
+        Assert.Equal(erase, flash.Contains("--force"));
     }
 
     [Fact]

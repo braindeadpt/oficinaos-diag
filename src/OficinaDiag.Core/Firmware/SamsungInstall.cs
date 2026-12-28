@@ -74,7 +74,7 @@ public sealed class SamsungInstall
         _exe = Path.Combine(baseDir, PackagePaths.SamsungToolRelativePath);
         _download = new SamsungDownload(baseDir, root);
         _phone = phone;
-        Run = (arguments, ms) => ToolProcess.RunDetailed(_exe, arguments, ms, CancellationToken.None, Encoding.UTF8);
+        Run = (arguments, ms) => ToolProcess.RunDetailed(_exe, arguments, ms, CancellationToken.None, Encoding.UTF8, closeInput: true);
     }
 
     internal Func<IReadOnlyList<string>, int, ToolProcessResult> Run { get; init; }
@@ -178,9 +178,13 @@ public sealed class SamsungInstall
         return await ReadVersionAsync(wanted, progress, ct);
     }
 
-    /// <summary>Só quatro partes oficiais: a última mantém os dados ou apaga-os. Nenhuma opção que salte uma verificação.</summary>
+    /// <summary>
+    /// Só quatro partes oficiais: a última mantém os dados ou apaga-os. Nenhuma opção que salte uma verificação.
+    /// Ao apagar, a ferramenta volta a perguntar se é mesmo para apagar: «--force» responde com os dois «sim» que
+    /// a pessoa já deu no programa. Ao manter os dados nunca vai, para a ferramenta recusar se algo os fosse apagar.
+    /// </summary>
     internal static string[] Arguments(string[] files, bool erase) =>
-        ["flash", "-b", files[0], "-a", files[1], "-c", files[2], "-s", files[erase ? 4 : 3]];
+        ["flash", "-b", files[0], "-a", files[1], "-c", files[2], "-s", files[erase ? 4 : 3], .. erase ? ["--force"] : Array.Empty<string>()];
 
     private static bool SameUnit(string known, string read) =>
         known.Length > 0 && known.Equals(read, StringComparison.OrdinalIgnoreCase);

@@ -47,6 +47,19 @@ public class ToolProcessTests
     }
 
     [Fact]
+    public void EntradaFechada_UmaPerguntaNaoFicaAEspera()
+    {
+        var (exe, args) = OperatingSystem.IsWindows()
+            ? ("cmd.exe", new[] { "/c", "set /p x=& echo fim" })
+            : ("/bin/sh", new[] { "-c", "read x; echo fim" });
+
+        var result = ToolProcess.RunDetailed(exe, args, 5000, closeInput: true);
+
+        Assert.True(result.Completed);
+        Assert.Equal("fim", result.Stdout?.Trim());
+    }
+
+    [Fact]
     public async Task ThreadpoolOcupado_NaoAtrasaALeituraDaResposta()
     {
         // No A10 real, com a recolha longa em curso, o adb respondia em 100 ms
