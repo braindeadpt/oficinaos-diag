@@ -174,12 +174,12 @@ public partial class AssistantPanel : UserControl
         SaveTalkButton.ToolTip = L10n.T("assistant.talk.save");
         System.Windows.Automation.AutomationProperties.SetName(CopyTalkButton, L10n.T("assistant.talk.copy"));
         System.Windows.Automation.AutomationProperties.SetName(SaveTalkButton, L10n.T("assistant.talk.save"));
-        TranscriptActions.Visibility = _turns.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TranscriptActions.Visibility = _turns.Count > 0 && _privateFrom is null ? Visibility.Visible : Visibility.Collapsed;
 
         Conversation.Children.Clear();
         if (!_wide) AddIntro();
         ShowPhoneSummary();
-        foreach (var turn in _turns)
+        foreach (var turn in _turns.Skip(_privateFrom ?? 0))
         {
             if (turn.Line is { } line)
             {

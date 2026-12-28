@@ -36,6 +36,7 @@ public partial class MainWindow
     private void InitializeAgent()
     {
         AssistantScreen.Asked += async (_, text) => await AnswerAsync(text);
+        StateScreen.WatchServiceRequested += async (_, _) => await RunWatchServiceAsync();
         AssistantScreen.StopRequested += (_, _) => _agentStop?.Cancel();
         InstallScreen.InstallRequested += async (_, voucher) => await FromButtonAsync("agent.install.ask", request => RunCorujaAgentAsync(request, voucher));
         InstallScreen.UpdateRequested += async (_, _) => await FromButtonAsync("install.update", _ => UpdateCorujaAsync(ask: false));

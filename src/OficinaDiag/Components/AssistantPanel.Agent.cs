@@ -69,8 +69,10 @@ public partial class AssistantPanel
         _canStop = true;
         _nextMessage?.TrySetCanceled();
         _confirmation?.TrySetCanceled();
+        _choice?.TrySetCanceled();
         _nextMessage = null;
         _confirmation = null;
+        _choice = null;
         Render();
         ScrollToEnd();
     }
@@ -143,6 +145,52 @@ public partial class AssistantPanel
         }
     }
 
+    private TaskCompletionSource<int>? _choice;
+    private string _choiceText = "";
+    private IReadOnlyList<string> _options = [];
+
+    /// <summary>
+    /// Uma escolha da pessoa, feita só por botões. O texto é do programa e nenhuma opção se
+    /// destaca: aqui não há resposta certa. Devolve a posição da opção escolhida.
+    /// </summary>
+    public async Task<int> ChooseAsync(string text, IReadOnlyList<string> options, CancellationToken ct)
+    {
+        var wait = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        (_choice, _choiceText, _options) = (wait, text, options);
+        SetAgentWorking(false);
+        try
+        {
+            using (ct.Register(() => wait.TrySetCanceled(ct)))
+                return await wait.Task;
+        }
+        finally
+        {
+            if (ReferenceEquals(_choice, wait)) _choice = null;
+            if (_agentActive) SetAgentWorking(true);
+        }
+    }
+
+    // Onde começa a conversa privada: o que está para trás volta a aparecer quando ela acaba.
+    private int? _privateFrom;
+
+    public bool IsPrivate => _privateFrom is not null;
+
+    /// <summary>Daqui até <see cref="EndPrivate"/>, a conversa não se copia nem se guarda, e no fim apaga-se.</summary>
+    public void BeginPrivate()
+    {
+        _privateFrom = _turns.Count;
+        Render();
+    }
+
+    public void EndPrivate()
+    {
+        if (_privateFrom is not { } from) return;
+        _turns.RemoveRange(from, _turns.Count - from);
+        _privateFrom = null;
+        QuestionBox.Clear();
+        Render();
+    }
+
     /// <summary>Sem a IA: a resposta pronta do programa, por baixo do que a pessoa já escreveu.</summary>
     public void AnswerLocally(string text)
     {
@@ -197,6 +245,11 @@ public partial class AssistantPanel
             Conversation.Children.Add(ConfirmCard());
             return;
         }
+        if (_choice is not null)
+        {
+            Conversation.Children.Add(ChoiceCard());
+            return;
+        }
         var row = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
         if (_agentWorking)
         {
@@ -213,7 +266,27 @@ public partial class AssistantPanel
     }
 
     private Button StopButton() =>
-        AgentButton("agent.stop", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));
+        AgentButton(_privateFrom is null ? "agent.stop" : "watch.service.hide", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));
+
+    private Border ChoiceCard()
+    {
+        var body = new StackPanel();
+        body.Children.Add(Readable(_choiceText, TalkSize, "FgBrush", new Thickness(0, 0, 0, 12)));
+        for (var i = 0; i < _options.Count; i++)
+        {
+            var index = i;
+            var option = TextButton(_options[i], primary: false, () => _choice?.TrySetResult(index));
+            option.Content = new TextBlock { Text = _options[i], TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+            option.Margin = new Thickness(0, 0, 0, 8);
+            option.HorizontalAlignment = HorizontalAlignment.Stretch;
+            body.Children.Add(option);
+        }
+        var hide = StopButton();
+        hide.HorizontalAlignment = HorizontalAlignment.Left;
+        hide.Margin = new Thickness(0, 8, 0, 6);
+        body.Children.Add(hide);
+        return Card(body);
+    }
 
     private Border ConfirmCard()
     {
@@ -226,6 +299,11 @@ public partial class AssistantPanel
         // «Não» recusa só este passo; para desistir de tudo é preciso Parar.
         buttons.Children.Add(StopButton());
         body.Children.Add(buttons);
+        return Card(body);
+    }
+
+    private static Border Card(UIElement body)
+    {
         var card = new Border
         {
             Margin = new Thickness(0, 14, 0, 0),

@@ -29,6 +29,7 @@ public partial class StateView : UserControl
         Statuses.TestRequested += (_, item) => TestRequested?.Invoke(this, item);
         Verdict.AspectActionRequested += (_, _) => ChecklistRequested?.Invoke(this, EventArgs.Empty);
         Areas.Selected += (_, area) => ShowArea(area);
+        WatchPanel.ServiceRequested += (_, _) => WatchServiceRequested?.Invoke(this, EventArgs.Empty);
         WatchPanel.CloseRequested += (_, _) =>
         {
             ShowArea(null);
@@ -130,14 +131,17 @@ public partial class StateView : UserControl
 
     public DeviceArea? SelectedArea => _selected;
 
+    public event EventHandler? WatchServiceRequested;
+
     /// <summary>
     /// O botão chama a atenção sem dizer o que se encontrou: quem trouxe o telemóvel
     /// pode estar a olhar para o ecrã.
     /// </summary>
-    internal void SetWatch(WatchPage page)
+    /// <param name="quiet">O serviço fechou-se à pressa: o botão deixa de chamar a atenção até à próxima leitura.</param>
+    internal void SetWatch(WatchPage page, bool service = false, bool quiet = false)
     {
-        WatchPanel.SetPage(page);
-        var review = page.Glyph == "warn";
+        WatchPanel.SetPage(page, service);
+        var review = page.Glyph == "warn" && !quiet;
         WatchButton.SetResourceReference(StyleProperty, review ? "TermStageButton" : "TermButton");
         WatchButton.Tag = review ? "ativo" : null;
         AutomationProperties.SetItemStatus(WatchButton, review ? L10n.T("watch.review") : "");

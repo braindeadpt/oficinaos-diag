@@ -9,7 +9,8 @@ public sealed record AgentCall(string Id, string Name, JsonObject Args);
 public sealed record AgentTurn(
     bool Ok, string Text, IReadOnlyList<AgentCall> Calls, string? Job, string? ErrorCode = null);
 
-public enum AgentEnd { WaitingForPerson, Finished, ServerFailed, TooLong }
+/// <remarks><c>Hushed</c>: chegou alguém. Quem chama apaga a conversa do ecrã e não diz porquê.</remarks>
+public enum AgentEnd { WaitingForPerson, Finished, ServerFailed, TooLong, Hushed }
 
 /// <summary>
 /// O ciclo do agente: a IA decide, o programa faz, a IA vê o resultado e
@@ -76,6 +77,9 @@ public sealed class AgentSession(
             }
             Rounds++;
             _job = turn.Job ?? _job;
+            // Antes de mostrar seja o que for: até o texto que vem com ela pode denunciar a pessoa.
+            if (turn.Calls.Any(c => c.Name == AgentToolbox.HushTool) && tools.Names.Contains(AgentToolbox.HushTool))
+                return AgentEnd.Hushed;
             AddAssistant(turn);
             if (turn.Text.Length > 0) Said?.Invoke(turn.Text);
             if (turn.Calls.Count == 0) return AgentEnd.WaitingForPerson;
