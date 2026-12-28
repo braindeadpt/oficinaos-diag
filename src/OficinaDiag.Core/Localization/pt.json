@@ -135,7 +135,7 @@
   "feedback.send": "Enviar",
   "feedback.sent": "Obrigado. O teu relato já seguiu.",
   "feedback.waiting": "O teu relato ficou guardado e segue da próxima vez que abrires o Diag com Internet.",
-  "feedback.failed": "Não consegui guardar o relato. Tenta outra vez.",
+  "feedback.failed": "O relato não seguiu. Tenta outra vez.",
   "agent.tool.relatar_problema": "A avisar a equipa do Diag desta falha",
   "busy.test": "a preparar o teste no ecrã…",
   "busy.cancel": "cancelar",

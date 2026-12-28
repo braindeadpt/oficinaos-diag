@@ -135,7 +135,7 @@
   "feedback.send": "Send",
   "feedback.sent": "Thank you. Your report has been sent.",
   "feedback.waiting": "Your report is saved and will be sent the next time you open Diag with Internet access.",
-  "feedback.failed": "The report could not be saved. Try again.",
+  "feedback.failed": "The report was not sent. Try again.",
   "agent.tool.relatar_problema": "Telling the Diag team about this failure",
   "busy.test": "preparing the on-screen test…",
   "busy.cancel": "cancel",

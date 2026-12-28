@@ -135,7 +135,7 @@
   "feedback.send": "Enviar",
   "feedback.sent": "Gracias. Tu aviso ya se ha enviado.",
   "feedback.waiting": "Tu aviso está guardado y se enviará la próxima vez que abras Diag con Internet.",
-  "feedback.failed": "No se ha podido guardar el aviso. Inténtalo otra vez.",
+  "feedback.failed": "El aviso no se ha enviado. Inténtalo de nuevo.",
   "agent.tool.relatar_problema": "Avisando al equipo de Diag de este fallo",
   "busy.test": "preparando la prueba en pantalla…",
   "busy.cancel": "Cancelar",

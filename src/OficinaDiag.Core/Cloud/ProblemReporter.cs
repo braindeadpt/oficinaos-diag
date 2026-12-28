@@ -54,7 +54,10 @@ public sealed partial class ProblemReporter(
             }
             var name = DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture)
                 + "-" + Guid.NewGuid().ToString("N")[..8] + ".json";
-            File.WriteAllText(Path.Combine(folder, name), LocalProtectedText.Protect(JsonSerializer.Serialize(clean)));
+            // Um envio a decorrer noutra thread apagava um ficheiro ainda a meio: só ganha o nome final completo.
+            var path = Path.Combine(folder, name);
+            File.WriteAllText(path + ".tmp", LocalProtectedText.Protect(JsonSerializer.Serialize(clean)));
+            File.Move(path + ".tmp", path);
             return true;
         }
         catch (Exception ex)
@@ -64,13 +67,17 @@ public sealed partial class ProblemReporter(
         }
     }
 
-    /// <summary>Envia o que está guardado. Devolve verdade quando não ficou nada por enviar.</summary>
-    public async Task<bool> FlushAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Envia o que está guardado: Sent quando não ficou nada por enviar, PermanentFailure
+    /// quando o servidor recusou o que uma pessoa escreveu, para não se dizer que seguiu.
+    /// </summary>
+    public async Task<OutboxDeliveryStatus> FlushAsync(CancellationToken ct = default)
     {
         await _flushing.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (!Directory.Exists(folder)) return true;
+            var result = OutboxDeliveryStatus.Sent;
+            if (!Directory.Exists(folder)) return result;
             foreach (var file in Directory.GetFiles(folder, "*.json").Order(StringComparer.Ordinal))
             {
                 // Quem mudou para «Não» já não envia nem o que estava à espera.
@@ -80,15 +87,17 @@ public sealed partial class ProblemReporter(
                     File.Delete(file);
                     continue;
                 }
-                if (await send(report, ct).ConfigureAwait(false) == OutboxDeliveryStatus.RetryLater) return false;
+                var status = await send(report, ct).ConfigureAwait(false);
+                if (status == OutboxDeliveryStatus.RetryLater) return status;
+                if (status == OutboxDeliveryStatus.PermanentFailure && report.Kind == Feedback) result = status;
                 File.Delete(file);
             }
-            return true;
+            return result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.AppLog.Write("relatos: pasta indisponível (" + ex.GetType().Name + ")");
-            return false;
+            return OutboxDeliveryStatus.RetryLater;
         }
         finally { _flushing.Release(); }
     }

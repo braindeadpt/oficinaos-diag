@@ -36,7 +36,7 @@ public sealed class ProblemReporterTests : IDisposable
         Assert.False(reporter.Save(Report(), []));
         Assert.Equal(0, Waiting);
         Assert.True(reporter.Save(Report(kind: ProblemReporter.Feedback), []));
-        Assert.True(await reporter.FlushAsync());
+        Assert.Equal(OutboxDeliveryStatus.Sent, await reporter.FlushAsync());
         Assert.Equal(ProblemReporter.Feedback, Assert.Single(_sent).Kind);
         Assert.Equal(0, Waiting);
     }
@@ -48,13 +48,13 @@ public sealed class ProblemReporterTests : IDisposable
         var reporter = Reporter();
         Assert.True(reporter.Save(Report("a"), []));
         Assert.True(reporter.Save(Report("b"), []));
-        Assert.False(await reporter.FlushAsync());
+        Assert.Equal(OutboxDeliveryStatus.RetryLater, await reporter.FlushAsync());
         Assert.Single(_sent);
         Assert.Equal(2, Waiting);
 
         _sent.Clear();
         _answer = OutboxDeliveryStatus.Sent;
-        Assert.True(await Reporter().FlushAsync());
+        Assert.Equal(OutboxDeliveryStatus.Sent, await Reporter().FlushAsync());
         Assert.Equal(["a", "b"], _sent.Select(r => r.Code).Order());
         Assert.Equal(0, Waiting);
     }
@@ -64,7 +64,7 @@ public sealed class ProblemReporterTests : IDisposable
     {
         Assert.True(Reporter().Save(Report(), []));
         _allowed = false;
-        Assert.True(await Reporter().FlushAsync());
+        Assert.Equal(OutboxDeliveryStatus.Sent, await Reporter().FlushAsync());
         Assert.Empty(_sent);
         Assert.Equal(0, Waiting);
     }
@@ -77,8 +77,18 @@ public sealed class ProblemReporterTests : IDisposable
         reporter.Save(Report("a"), []);
         reporter.Save(Report("b"), []);
         File.WriteAllText(Path.Combine(_dir, "0.json"), "{meio");
-        Assert.True(await reporter.FlushAsync());
+        Assert.Equal(OutboxDeliveryStatus.Sent, await reporter.FlushAsync());
         Assert.Equal(2, _sent.Count);
+        Assert.Equal(0, Waiting);
+    }
+
+    [Fact]
+    public async Task OQueAPessoaEscreveuERecusado_NaoSeDizEnviado()
+    {
+        _answer = OutboxDeliveryStatus.PermanentFailure;
+        var reporter = Reporter();
+        reporter.Save(Report(kind: ProblemReporter.Feedback), []);
+        Assert.Equal(OutboxDeliveryStatus.PermanentFailure, await reporter.FlushAsync());
         Assert.Equal(0, Waiting);
     }
 

@@ -99,6 +99,11 @@ public partial class MainWindow : Window
     {
         if (!SaveReport(ProblemReporter.Feedback, "Comunicado por uma pessoa", $"{text}\n\nPerfil: {ProfileStore.ToStorage(_profile)}", "diag"))
             return FeedbackResult.Failed;
-        return await Task.Run(() => _problems.FlushAsync()) ? FeedbackResult.Sent : FeedbackResult.Waiting;
+        return await Task.Run(() => _problems.FlushAsync()) switch
+        {
+            OutboxDeliveryStatus.Sent => FeedbackResult.Sent,
+            OutboxDeliveryStatus.RetryLater => FeedbackResult.Waiting,
+            _ => FeedbackResult.Failed,
+        };
     }) { Owner = this }.ShowDialog();
 }

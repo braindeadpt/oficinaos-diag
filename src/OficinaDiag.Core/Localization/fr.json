@@ -135,7 +135,7 @@
   "feedback.send": "Envoyer",
   "feedback.sent": "Merci. Votre message a été envoyé.",
   "feedback.waiting": "Votre message est enregistré et partira la prochaine fois que vous ouvrirez Diag avec Internet.",
-  "feedback.failed": "Le message n’a pas pu être enregistré. Réessayez.",
+  "feedback.failed": "Le signalement n’a pas été envoyé. Réessayez.",
   "agent.tool.relatar_problema": "L’équipe de Diag est prévenue de cette panne",
   "busy.test": "préparer le test à l’écran…",
   "busy.cancel": "Annuler",
