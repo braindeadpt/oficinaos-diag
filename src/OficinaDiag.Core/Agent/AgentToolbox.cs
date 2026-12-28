@@ -201,7 +201,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
         if (!Names.Contains(name)) return Refuse("esta ferramenta não existe aqui");
         // Tirar uma app de vigilância pode avisar quem vigia: os avisos estão naquele ecrã e não aqui.
         // A resposta é a mesma quer ela esteja instalada quer não.
-        if (SpywareList.Mentions(args.ToJsonString(), WatchApps()))
+        if (SpywareList.Mentions(args.ToJsonString(), Hidden))
             return Refuse(InWatchService ? "usa a marca que veio em ver_espionagem, por exemplo [app 1]" : "esta aplicação só se trata no ecrã «Verificar espionagem», no Diagnóstico; diz isso à pessoa e não a tires");
         if (ConfirmChanges is not null && !_mayChange && Changing.Contains(name))
         {
@@ -224,8 +224,8 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
     /// </summary>
     private AgentToolResult WithoutWatchApps(AgentToolResult result)
     {
-        if (!SpywareList.Mentions(result.Text, WatchApps())) return result;
-        var rest = SpywareList.WithoutMentions(result.Text, WatchApps());
+        if (!SpywareList.Mentions(result.Text, Hidden)) return result;
+        var rest = SpywareList.WithoutMentions(result.Text, Hidden);
         return string.IsNullOrWhiteSpace(rest) ? Refuse("esta leitura não se pode mostrar") : result with { Text = rest };
     }
 
@@ -246,6 +246,9 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             case "ver_aplicacao": return await ReadPackageAsync(Text(args, "pacote"), ct);
             case "ver_espionagem": return ReadWatch();
             case "pedir_decisao": return await DecideAsync(ct);
+            case "limpar_aplicacao": return await CleanAppAsync(args, ct);
+            case "fechar_portas": return await CloseDoorsAsync(ct);
+            case "verificar_outra_vez": return await CheckAgainAsync(ct);
             case "ver_definicao":
                 return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
             case "relatar_problema": return TellTeam(args);
@@ -834,7 +837,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
     private string Clip(string text)
     {
         if (text.Length <= MaxOutput) return text;
-        text = SpywareList.WithoutMentions(text, WatchApps());
+        text = SpywareList.WithoutMentions(text, Hidden);
         return text.Length <= MaxOutput ? text : text[..MaxOutput] + "\n(cortado)";
     }
 

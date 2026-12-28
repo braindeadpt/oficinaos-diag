@@ -129,7 +129,7 @@ public sealed class WatchServiceTests
     [Theory]
     [InlineData(WatchDecision.Leave, "escolheu: deixar")]
     [InlineData(WatchDecision.GetHelp, "escolheu: pedir_ajuda")]
-    [InlineData(WatchDecision.Clean, "escolheu: limpar. Esta versão do programa ainda não limpa")]
+    [InlineData(WatchDecision.Clean, "escolheu: limpar")]
     public async Task ADecisaoVemDoEcra_ENenhumaMexeNoTelemovel(WatchDecision decision, string expected)
     {
         Assert.StartsWith(expected, (await Run(Service(decision), "pedir_decisao")).Text);

@@ -583,11 +583,8 @@ public sealed class AndroidCollector
             .ToList();
     }
 
-    private async Task CollectSecurityAsync(DeviceReport r, string serial, Dictionary<string, string> props)
+    private async Task CollectWatchAsync(DeviceReport r, string serial)
     {
-        string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
-
-        // Aqui e não na auditoria de apps, que só corre com a loja ligada à conta.
         r.WatchApps = SpywareList.Find(await AdbAsync(serial, AdbCommands.ListPackages(userZero: false), 15000));
         if (r.WatchApps is not null)
         {
@@ -601,6 +598,39 @@ public sealed class AndroidCollector
                 : null;
         }
         r.ScreenReaders = await ScreenReadersAsync(r, serial);
+    }
+
+    /// <summary>
+    /// Repete só a verificação de espionagem e passa o resultado para o relatório. Falso, e o relatório
+    /// fica como estava, quando o telemóvel não respondeu.
+    /// </summary>
+    public async Task<bool> CheckWatchAgainAsync(DeviceReport report, string serial, CancellationToken ct)
+    {
+        _ct = ct;
+        try
+        {
+            var fresh = new DeviceReport { Platform = "android" };
+            await CollectWatchAsync(fresh, serial);
+            if (fresh.WatchApps is null) return false;
+            // Só se repete a auditoria que já tinha sido feita, mesmo que tenha ficado a meio.
+            if (report.SnapshotResults().Keys.Any(k => k.StartsWith("security.audit.", StringComparison.Ordinal))) await CollectAppAuditAsync(fresh, serial);
+            SpywareList.HideNames(fresh);
+            (report.WatchApps, report.UnverifiedApps, report.ScreenReaders) = (fresh.WatchApps, fresh.UnverifiedApps, fresh.ScreenReaders);
+            foreach (var (key, check) in fresh.SnapshotResults()) report.Set(key, check.Status, check.Value, check.Detail);
+            return true;
+        }
+        finally
+        {
+            _ct = CancellationToken.None;
+        }
+    }
+
+    private async Task CollectSecurityAsync(DeviceReport r, string serial, Dictionary<string, string> props)
+    {
+        string? Prop(string name) => props.TryGetValue(name, out var v) ? v : null;
+
+        // Aqui e não na auditoria de apps, que só corre com a loja ligada à conta.
+        await CollectWatchAsync(r, serial);
 
         // IMEI — service call funciona no shell de muitos dispositivos;
         // quando o fabricante bloqueia, sai como "info" sem quebrar o scan.

@@ -2009,7 +2009,7 @@
   "agent.tool.ver_espionagem": "Looking at what the check found",
   "agent.tool.pedir_decisao": "The choice is the person's",
   "watch.service.title": "Go through this with the person, with AI help",
-  "watch.service.text": "It explains what was found, helps tell what is normal and lets the person decide. It changes nothing on the phone.",
+  "watch.service.text": "It explains what was found, helps tell what is normal and lets the person decide. It only changes the phone if the person chooses to clean it.",
   "watch.service.start": "Start with the person",
   "watch.service.privacy": "This result stays on this screen only. It is not included in reports or kept in the history. It only goes to the AI if the person agrees to start, and without the names of the apps found.",
   "watch.service.shop": "This needs a connected shop with AI reports active.",
@@ -2026,5 +2026,12 @@
   "watch.service.hide": "Close now",
   "watch.service.close": "Finish and clear the screen",
   "watch.service.later": "We can continue another time.",
-  "watch.service.closed": "This service is not available for this shop. The phone was left as it was."
+  "watch.service.closed": "This service is not available for this shop.",
+  "agent.tool.limpar_aplicacao": "Removing the app",
+  "agent.tool.fechar_portas": "Closing the doors left open",
+  "agent.tool.verificar_outra_vez": "Checking again",
+  "watch.service.clean.erase": "Erase {0} from this phone?\n\nThis app's data is lost, also as evidence, and whoever is watching may notice. This cannot be undone.",
+  "watch.service.clean.off": "Turn off {0} on this phone?\n\nIt came with the phone, so it cannot be erased. Whoever is watching may notice.",
+  "watch.service.clean.yes": "Yes, the person wants this",
+  "watch.service.clean.no": "Leave this app alone"
 }

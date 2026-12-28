@@ -2009,7 +2009,7 @@
   "agent.tool.ver_espionagem": "Lecture de ce que la vérification a trouvé",
   "agent.tool.pedir_decisao": "Le choix revient à la personne",
   "watch.service.title": "Voir cela avec la personne, avec l'aide de l'IA",
-  "watch.service.text": "Explique ce qui a été trouvé, aide à comprendre ce qui est normal et laisse la personne décider. Ne change rien sur le téléphone.",
+  "watch.service.text": "Explique ce qui a été trouvé, aide à comprendre ce qui est normal et laisse la personne décider. Ne change le téléphone que si la personne choisit de le nettoyer.",
   "watch.service.start": "Commencer avec la personne",
   "watch.service.privacy": "Ce résultat reste uniquement sur cet écran. Il ne figure pas dans les rapports et n'est pas gardé dans l'historique. Il n'est envoyé à l'IA que si la personne accepte de commencer, et sans le nom des apps trouvées.",
   "watch.service.shop": "Il faut une boutique connectée avec les rapports IA actifs.",
@@ -2026,5 +2026,12 @@
   "watch.service.hide": "Fermer vite",
   "watch.service.close": "Terminer et effacer de l'écran",
   "watch.service.later": "Nous pourrons continuer une autre fois.",
-  "watch.service.closed": "Ce service n'est pas disponible pour cette boutique. Le téléphone est resté tel quel."
+  "watch.service.closed": "Ce service n'est pas disponible pour cette boutique.",
+  "agent.tool.limpar_aplicacao": "Suppression de l'app",
+  "agent.tool.fechar_portas": "Fermeture des portes restées ouvertes",
+  "agent.tool.verificar_outra_vez": "Nouvelle vérification",
+  "watch.service.clean.erase": "Supprimer {0} de ce téléphone ?\n\nLes données de cette app sont perdues, aussi comme preuve, et la personne qui surveille peut s'en rendre compte. C'est irréversible.",
+  "watch.service.clean.off": "Désactiver {0} sur ce téléphone ?\n\nElle est d'origine, elle ne peut donc pas être supprimée. La personne qui surveille peut s'en rendre compte.",
+  "watch.service.clean.yes": "Oui, la personne le veut",
+  "watch.service.clean.no": "Ne pas toucher à cette app"
 }
