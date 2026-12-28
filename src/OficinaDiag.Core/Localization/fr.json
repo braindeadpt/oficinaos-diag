@@ -1925,6 +1925,8 @@
   "agent.system.checking": "Vérification des fichiers téléchargés",
   "agent.tool.instalar_sistema": "Installation du système officiel",
   "agent.system.install.ask": "Je vais installer sur ce téléphone le système officiel, version {0}, avec l’option qui conserve les données. Il y a toujours un risque : en cas d’échec en cours de route, le téléphone peut ne pas démarrer avant une nouvelle tentative, et des données peuvent être perdues. Sauvegardez d’abord ce qui est important. Une fois commencée, l’installation ne peut pas être arrêtée. Ne touchez ni au câble ni au téléphone jusqu’à ce qu’il se rallume.",
+  "agent.system.erase.ask": "Je vais installer sur ce téléphone le système officiel, version {0}, et effacer tout son contenu : photos, messages, contacts, applications et comptes. C’est irréversible. S’il contient un compte Google ou Samsung, supprimez-le d’abord dans les Paramètres : s’il reste, le téléphone le demandera ensuite, et ce programme ne le contourne pas. Il y a toujours un risque : en cas d’échec en cours de route, le téléphone peut ne pas démarrer avant une nouvelle tentative. Une fois commencée, l’installation ne peut pas être arrêtée. Ne touchez ni au câble ni au téléphone jusqu’à ce qu’il se rallume.",
+  "agent.system.erase.sure": "Dernière confirmation : voulez-vous vraiment tout effacer sur ce {0} ? Après votre accord, son contenu ne pourra pas être récupéré.",
   "agent.system.install.mode": "Passage du téléphone en mode installation",
   "agent.system.install.progress": "Installation du système depuis {0} min. Ne touchez ni au câble ni au téléphone.",
   "agent.system.install.starting": "Le système a été envoyé. En attente du démarrage du téléphone, depuis {0} min.",

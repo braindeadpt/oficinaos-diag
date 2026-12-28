@@ -1925,6 +1925,8 @@
   "agent.system.checking": "A verificar os ficheiros descarregados",
   "agent.tool.instalar_sistema": "A instalar o sistema oficial",
   "agent.system.install.ask": "Vou instalar neste telemóvel o sistema oficial, versão {0}, com a opção que mantém os dados. Há sempre risco: se falhar a meio, o telemóvel pode não arrancar até se repetir, e os dados podem perder-se. Guarda antes o que for importante. Depois de começar não se pode parar. Não mexas no cabo nem no telemóvel até ele voltar a ligar.",
+  "agent.system.erase.ask": "Vou instalar neste telemóvel o sistema oficial, versão {0}, e apagar tudo o que está nele: fotografias, mensagens, contactos, aplicações e contas. Não há volta atrás. Se tiver uma conta Google ou Samsung, tira-a antes nas Definições: se ela ficar, o telemóvel pede-a depois, e este programa não a contorna. Há sempre risco: se falhar a meio, o telemóvel pode não arrancar até se repetir. Depois de começar não se pode parar. Não mexas no cabo nem no telemóvel até ele voltar a ligar.",
+  "agent.system.erase.sure": "Última confirmação: queres mesmo apagar tudo neste {0}? Depois do sim, o que lá está não se recupera.",
   "agent.system.install.mode": "A pôr o telemóvel no modo de instalação",
   "agent.system.install.progress": "A instalar o sistema há {0} min. Não mexas no cabo nem no telemóvel.",
   "agent.system.install.starting": "O sistema foi enviado. À espera que o telemóvel arranque, há {0} min.",

@@ -1925,6 +1925,8 @@
   "agent.system.checking": "Comprobando los archivos descargados",
   "agent.tool.instalar_sistema": "Instalando el sistema oficial",
   "agent.system.install.ask": "Voy a instalar en este móvil el sistema oficial, versión {0}, con la opción que conserva los datos. Siempre hay riesgo: si falla a medias, el móvil puede no arrancar hasta que se repita, y los datos pueden perderse. Guarda antes lo que sea importante. Una vez empezado no se puede parar. No toques el cable ni el móvil hasta que vuelva a encenderse.",
+  "agent.system.erase.ask": "Voy a instalar en este móvil el sistema oficial, versión {0}, y borrar todo lo que contiene: fotos, mensajes, contactos, aplicaciones y cuentas. No hay vuelta atrás. Si tiene una cuenta de Google o Samsung, quítala antes en Ajustes: si se queda, el móvil la pedirá después, y este programa no se la salta. Siempre hay riesgo: si falla a medias, el móvil puede no arrancar hasta que se repita. Una vez empezado no se puede parar. No toques el cable ni el móvil hasta que vuelva a encenderse.",
+  "agent.system.erase.sure": "Última confirmación: ¿seguro que quieres borrar todo en este {0}? Después del sí, lo que contiene no se recupera.",
   "agent.system.install.mode": "Poniendo el móvil en modo de instalación",
   "agent.system.install.progress": "Instalando el sistema desde hace {0} min. No toques el cable ni el móvil.",
   "agent.system.install.starting": "El sistema se envió. Esperando a que el móvil arranque, {0} min hasta ahora.",

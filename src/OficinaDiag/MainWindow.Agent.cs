@@ -264,6 +264,7 @@ public partial class MainWindow
             DownloadSystem = samsung ? DownloadSystemAsync : null,
             InstallSystem = samsung ? (target, token) => InstallSystemAsync(install, target, token) : null,
             InstallPending = () => install.Pending,
+            PendingErase = () => install.PendingErase,
             LookForSystem = samsung
                 ? (model, region, installed, token) =>
                     Firmware.SamsungSystem.LookAsync(AppContext.BaseDirectory, model, region, installed, token)
@@ -318,7 +319,10 @@ public partial class MainWindow
         try
         {
             var outcome = await install.RunAsync(target,
-                (wanted, token) => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.F("agent.system.install.ask", wanted.Build), token)),
+                (wanted, token) => OnScreen(async () => wanted.Erase
+                    ? await AssistantScreen.ConfirmAsync(L10n.F("agent.system.erase.ask", wanted.Build), token)
+                        && await AssistantScreen.ConfirmAsync(L10n.F("agent.system.erase.sure", wanted.Model), token)
+                    : await AssistantScreen.ConfirmAsync(L10n.F("agent.system.install.ask", wanted.Build), token)),
                 (wanted, token) => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.F("agent.system.install.same", wanted.Model), token)),
                 (step, minutes) => Dispatcher.Invoke(() =>
                 {
@@ -332,7 +336,8 @@ public partial class MainWindow
                 }), ct);
             OficinaDiag.Log.AppLog.Write($"sistema: instalação {outcome}");
             // Recusar, bateria fraca ou o telemóvel errado resolvem-se com a pessoa.
-            if (outcome is not (Firmware.SamsungInstallOutcome.Installed or Firmware.SamsungInstallOutcome.Declined
+            if (outcome is not (Firmware.SamsungInstallOutcome.Installed or Firmware.SamsungInstallOutcome.Erased
+                or Firmware.SamsungInstallOutcome.Declined
                 or Firmware.SamsungInstallOutcome.NoFiles or Firmware.SamsungInstallOutcome.LowBattery
                 or Firmware.SamsungInstallOutcome.OtherPhone or Firmware.SamsungInstallOutcome.WrongPhone))
                 ReportProblem("install", "Instalação do sistema: " + outcome, null);

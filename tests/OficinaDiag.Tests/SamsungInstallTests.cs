@@ -5,7 +5,7 @@ using Xunit;
 
 namespace OficinaDiag.Tests;
 
-/// <summary>Instalar o sistema: só com o sim, só o que mantém os dados, e só vale com a versão lida no telemóvel.</summary>
+/// <summary>Instalar o sistema: só com o sim, só apaga se foi isso que se escolheu, e só vale com a versão lida no telemóvel.</summary>
 public sealed class SamsungInstallTests : IDisposable
 {
     private static readonly SamsungTarget Target =
@@ -81,6 +81,33 @@ public sealed class SamsungInstallTests : IDisposable
         // A outra parte com este nome apaga os dados.
         Assert.StartsWith("HOME_CSC_", Path.GetFileName(flash[8]));
         Assert.Equal([SamsungInstallStep.EnteringDownloadMode, SamsungInstallStep.Installing, SamsungInstallStep.Starting], _steps);
+    }
+
+    [Fact]
+    public async Task ApagarTudo_TrocaSoAUltimaParte_ENaoDizQueLeuAVersao()
+    {
+        var install = Install();
+        Assert.Equal(SamsungInstallOutcome.Erased, await Go(install, Target with { Erase = true }));
+        Assert.False(install.Pending);
+        Assert.False(install.PendingErase);
+        var flash = _runs.Single(r => r[0] == "flash");
+        Assert.Equal(["flash", "-b", "-a", "-c", "-s"], flash.Where(a => a == "flash" || a.StartsWith('-')));
+        Assert.StartsWith("CSC_", Path.GetFileName(flash[8]));
+        Assert.DoesNotContain(_commands, c => c.Contains("boot_completed"));
+    }
+
+    [Theory]
+    [InlineData(true, "CSC_")]
+    [InlineData(false, "HOME_CSC_")]
+    public async Task Continuar_FicaComAEscolhaQueTeveOSim(bool erase, string part)
+    {
+        _entersMode = false;
+        var install = Install();
+        Assert.Equal(SamsungInstallOutcome.NoDownloadMode, await Go(install, Target with { Erase = erase }));
+        Assert.Equal(erase, install.PendingErase);
+        _waiting = 1;
+        await Go(install, null, yes: false);
+        Assert.StartsWith(part, Path.GetFileName(_runs.Single(r => r[0] == "flash")[8]));
     }
 
     [Fact]

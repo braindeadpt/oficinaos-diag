@@ -1925,6 +1925,8 @@
   "agent.system.checking": "Checking the downloaded files",
   "agent.tool.instalar_sistema": "Installing the official system",
   "agent.system.install.ask": "I will install the official system, version {0}, on this phone using the option that keeps the data. There is always a risk: if it fails halfway, the phone may not start until it is done again, and data may be lost. Save anything important first. Once it starts it cannot be stopped. Do not touch the cable or the phone until it turns back on.",
+  "agent.system.erase.ask": "I will install the official system, version {0}, on this phone and erase everything on it: photos, messages, contacts, apps and accounts. This cannot be undone. If it has a Google or Samsung account, remove it first in Settings: if it stays, the phone will ask for it afterwards, and this program does not get around that. There is always a risk: if it fails halfway, the phone may not start until it is done again. Once it starts it cannot be stopped. Do not touch the cable or the phone until it turns back on.",
+  "agent.system.erase.sure": "Last check: do you really want to erase everything on this {0}? After you say yes, what is on it cannot be recovered.",
   "agent.system.install.mode": "Putting the phone in installation mode",
   "agent.system.install.progress": "Installing the system for {0} min. Do not touch the cable or the phone.",
   "agent.system.install.starting": "The system was sent. Waiting for the phone to start, {0} min so far.",
