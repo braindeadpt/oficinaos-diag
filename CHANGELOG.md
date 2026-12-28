@@ -8,7 +8,7 @@ Versões seguem o tag `v*` do release.
 - A instalar o sistema de um Samsung, a conversa diz o que se está a passar: a verificar os ficheiros, que
   parte se grava, a percentagem medida e quando já se pode tirar o cabo. Se encravar antes de começar a
   gravar, o programa para sozinho ao fim de um minuto e diz que o telemóvel não foi alterado.
-- «Copiar conversa» leva também os avisos e as tuas respostas, e Ctrl+A apanha a conversa toda.
+- Na conversa, «Copiar tudo» leva também os avisos e as tuas respostas, e Ctrl+A apanha a conversa toda.
 - Assistente IA: a caixa diz «Escreve aqui o que precisas» em todos os perfis, em vez de perguntar pela avaria.
 - O menu agrupa as ferramentas por tarefa e o botão «Voltar» da Bancada leva-te ao ecrã de onde vieste.
 - Sistema oficial de um Samsung: escolhe-se entre manter os dados e apagar tudo. Apagar pede dois «sim» e
