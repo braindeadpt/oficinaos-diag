@@ -9,7 +9,7 @@ internal sealed record InstalledSigner(string Package, IReadOnlyList<string> Cer
 
 /// <summary>
 /// Lê a resposta de <see cref="Exec.AdbCommands.ReadSideloadedSigners"/>: por app, «#pacote»,
-/// «v2» ou «v1» e a assinatura em base64; no fim, «#» sozinho.
+/// «v2» ou «v1» e a assinatura em base64; no fim, «#fim», que nunca é um pacote por não ter ponto.
 /// </summary>
 internal static class InstalledSigners
 {
@@ -24,7 +24,7 @@ internal static class InstalledSigners
             var lines = block.Split('\n', StringSplitOptions.TrimEntries);
             apps.Add(new(lines[0], Certificates(lines.ElementAtOrDefault(1), string.Concat(lines.Skip(2)))));
         }
-        return (apps, blocks.Length > 1 && blocks[^1].Trim().Length == 0);
+        return (apps, blocks[^1].Trim() == "fim");
     }
 
     private static IReadOnlyList<string> Certificates(string? scheme, string base64)

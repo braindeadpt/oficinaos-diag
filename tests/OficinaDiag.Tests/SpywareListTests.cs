@@ -67,7 +67,7 @@ public class SpywareListTests
         var old = new X509Certificate2Collection(certificate).Export(X509ContentType.Pkcs7)!;
         var (apps, complete) = InstalledSigners.Parse(
             $"#com.exemplo.nova\r\nv2\r\n{Lines(SigningBlock(certificate.RawData))}\r\n#com.exemplo.antiga\nv1\n{Lines(old)}\n"
-            + "#com.exemplo.vazia\nv1\n#com.exemplo.lixo\nv2\nAAAA\n#com.exemplo.erro\nv1\n???\n#\n");
+            + "#com.exemplo.vazia\nv1\n#com.exemplo.lixo\nv2\nAAAA\n#com.exemplo.erro\nv1\n???\n#fim\n");
         Assert.True(complete);
         Assert.Equal(["com.exemplo.nova", "com.exemplo.antiga", "com.exemplo.vazia", "com.exemplo.lixo", "com.exemplo.erro"], apps.Select(a => a.Package));
         Assert.Equal([sha1], apps[0].Certificates);
@@ -79,7 +79,9 @@ public class SpywareListTests
     [InlineData(null, false)]
     [InlineData("", false)]
     [InlineData("#com.exemplo.nova\nv2\nAAAA", false)] // cortada a meio de uma app
-    [InlineData("#\n", true)] // nenhuma app de fora da Play Store
+    [InlineData("#", false)] // cortada logo a seguir à marca de uma app
+    [InlineData("#fi", false)]
+    [InlineData("#fim\n", true)] // nenhuma app de fora da Play Store
     public void SoAMarcaFinalProvaQueSeViramTodas(string? output, bool complete)
     {
         var read = InstalledSigners.Parse(output);
@@ -90,10 +92,10 @@ public class SpywareListTests
     [Fact]
     public async Task ALeituraDizQueAppsFicaramPorVerificar()
     {
-        var read = await ScanAsync(false, Pm("com.exemplo.nova", SpyPackage), signers: $"#com.exemplo.nova\nv1\n#{SpyPackage}\nv1\n#\n");
+        var read = await ScanAsync(false, Pm("com.exemplo.nova", SpyPackage), signers: $"#com.exemplo.nova\nv1\n#{SpyPackage}\nv1\n#fim\n");
         Assert.Equal(["com.exemplo.nova"], read.UnverifiedApps!); // a espiã já está no alerta
         Assert.DoesNotContain("com.exemplo.nova", ReportBuilder.ToJson(read));
-        Assert.Empty((await ScanAsync(false, Pm("com.whatsapp"), signers: "#\n")).UnverifiedApps!);
+        Assert.Empty((await ScanAsync(false, Pm("com.whatsapp"), signers: "#fim\n")).UnverifiedApps!);
         Assert.Null((await ScanAsync(false, Pm("com.whatsapp"), signers: "")).UnverifiedApps);
     }
 
@@ -273,7 +275,7 @@ public class SpywareListTests
     }
 
     private static async Task<DeviceReport> ScanAsync(bool securityAudit, string packages,
-        string userPackages = "", string accessibility = "", string crashes = "", string grants = "", string? failAt = null, string signers = "#\n")
+        string userPackages = "", string accessibility = "", string crashes = "", string grants = "", string? failAt = null, string signers = "#fim\n")
     {
         var dir = Directory.CreateTempSubdirectory("oficinadiag-espia-");
         try
