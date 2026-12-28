@@ -747,6 +747,71 @@ public sealed class AgentTests
     }
 
     [Fact]
+    public async Task Contactos_SoRecebeALocalizacaoQuemAPessoaDisse()
+    {
+        var phone = new Phone { Reply = _ => Out("result=1, data=\"applied: 2 contacts, -1 reminders, 0 album photos\"") };
+        List<AgentContact> seen = [];
+        var box = WithContacts(phone, confirm: true, seen);
+        box.KeepPrivate("900000001 e 900000002");
+        var ana = Contact("Ana", "", "[número 1]");
+        ana["recebe_localizacao"] = true;
+        var all = new JsonArray(ana, Contact("Rui", "", "[número 2]"));
+        var result = await Run(box, "por_contactos", ("contactos", all.DeepClone()), ("urgencia", "desligada"));
+        Assert.Equal([true, false], seen.Select(c => c.GetsLocation));
+        Assert.Contains("\"location_allowed\":true", Assert.Single(phone.Commands));
+        Assert.DoesNotContain("não tem a quem avisar", result.Text);
+
+        ana["recebe_localizacao"] = false;
+        result = await Run(box, "por_contactos", ("contactos", all), ("urgencia", "desligada"));
+        Assert.Contains("não tem a quem avisar", result.Text);
+    }
+
+    [Fact]
+    public async Task Morada_VaiParaACoruja_ENuncaParaAIa()
+    {
+        const string address = "Rua d'Exemplo 1, Lisboa";
+        AgentHome? home = new(address, 38.7, -9.1);
+        // O comando repete o que recebeu, como faz o Android.
+        var phone = new Phone { Reply = c => Out(c + "\nresult=1, data=\"applied: -1 contacts, -1 reminders, 0 album photos\"") };
+        var box = new AgentToolbox(phone.Execute) { AskHome = _ => Task.FromResult(home) };
+        var result = await Run(box, "por_morada");
+        Assert.True(result.Ok, result.Text);
+        Assert.DoesNotContain("Exemplo", result.Text);
+        var line = Assert.Single(phone.Commands);
+        var config = JsonNode.Parse(line[(line.IndexOf("--es json ", StringComparison.Ordinal) + 10)..].Trim('\''))!["home"]!;
+        Assert.Equal((address, 38.7, -9.1), ((string?)config["address"], (double)config["lat"]!, (double)config["lon"]!));
+
+        phone.Commands.Clear();
+        home = null;
+        Assert.False((await Run(box, "por_morada")).Ok);
+        Assert.Empty(phone.Commands);
+        Assert.DoesNotContain("por_morada", new AgentToolbox(phone.Execute).Names);
+    }
+
+    [Fact]
+    public async Task Morada_SemAConfirmacaoDaCoruja_NaoContaComoFeita_NemMostraAMorada()
+    {
+        var box = new AgentToolbox(new Phone { Reply = c => Out(c + "\nresult=0") }.Execute)
+        {
+            AskHome = _ => Task.FromResult<AgentHome?>(new("Rua de Exemplo 1, Lisboa", 38.7, -9.1)),
+        };
+        var result = await Run(box, "por_morada");
+        Assert.False(result.Ok);
+        Assert.DoesNotContain("Exemplo", result.Text);
+    }
+
+    [Theory]
+    [InlineData("38.71234, -9.14321", true)]
+    [InlineData(" (38.71234,-9.14321) ", true)]
+    [InlineData("0, 0", false)]
+    [InlineData("91, 10", false)]
+    [InlineData("38,71234, -9,14321", false)]
+    [InlineData("Rua de Exemplo 1", false)]
+    [InlineData("", false)]
+    public void Coordenadas_SoAsQueOMapaCopia(string pasted, bool valid) =>
+        Assert.Equal(valid, AgentHome.Coordinates(pasted) is not null);
+
+    [Fact]
     public async Task Contactos_SemSimOuSemNumero_NadaChegaAoTelemovel()
     {
         var phone = new Phone();

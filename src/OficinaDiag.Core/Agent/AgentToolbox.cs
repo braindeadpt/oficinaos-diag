@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -12,7 +13,28 @@ namespace OficinaDiag.Agent;
 
 public sealed record AgentToolResult(bool Ok, string Text);
 
-public sealed record AgentContact(string Name, string Relation, string Phone);
+/// <param name="GetsLocation">Pode receber por SMS onde a pessoa está, e pedi-lo.</param>
+public sealed record AgentContact(string Name, string Relation, string Phone, bool GetsLocation = false);
+
+/// <summary>A casa da pessoa. Fica no programa e no telemóvel: a IA nunca a vê.</summary>
+public sealed record AgentHome(string Address, double Latitude, double Longitude)
+{
+    private static readonly Regex Pair = new(@"^\s*\(?\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?\s*$", RegexOptions.Compiled);
+
+    /// <summary>As coordenadas como o Google Maps as copia: «38.71234, -9.14321». Null se não for isso.</summary>
+    public static (double Latitude, double Longitude)? Coordinates(string pasted)
+    {
+        if (Pair.Match(pasted) is not { Success: true } match) return null;
+        var latitude = double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        var longitude = double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+        // 0,0 é o mar: a colagem falhou.
+        return Math.Abs(latitude) > 90 || Math.Abs(longitude) > 180 || latitude == 0 && longitude == 0
+            ? null : (latitude, longitude);
+    }
+
+    public static bool IsAddress(string text) => text.Trim() is { Length: >= 8 and <= 200 } address
+        && address.Any(char.IsLetter) && !address.Any(c => char.IsControl(c) && c is not ('\n' or '\r'));
+}
 
 /// <summary>Uma aplicação que o agente propõe tirar. As de fábrica só se desligam; as outras apagam-se com os dados.</summary>
 public sealed record AgentApp(string Name, string Package, bool Erases);
@@ -82,6 +104,12 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
 
     /// <summary>Mostra os contactos com os números à vista e pede o sim. O segundo valor é quem a Urgência chama.</summary>
     public Func<IReadOnlyList<AgentContact>, AgentContact?, CancellationToken, Task<bool>>? ConfirmContacts { get; init; }
+
+    /// <summary>
+    /// Pergunta a morada à pessoa e pede o sim. É tudo entre o programa e ela: a IA só fica a saber se ficou posta.
+    /// Null se a pessoa não a quiser pôr.
+    /// </summary>
+    public Func<CancellationToken, Task<AgentHome?>>? AskHome { get; init; }
 
     /// <summary>Mostra a lista de aplicações a tirar e pede o sim, uma só vez.</summary>
     public Func<IReadOnlyList<AgentApp>, CancellationToken, Task<bool>>? ConfirmApps { get; init; }
@@ -186,6 +214,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             if (CanManageSystem() && LookForSystem is not null && DownloadSystem is not null) names.Add("descarregar_sistema");
             if (CanManageSystem() && LookForSystem is not null && InstallSystem is not null) names.Add("instalar_sistema");
             if (ConfirmContacts is not null) names.Add("por_contactos");
+            if (AskHome is not null) names.Add("por_morada");
             if (ConfirmApps is not null) names.AddRange(["tirar_aplicacoes", "repor_aplicacao"]);
             if (ResolveArtifact is not null)
                 names.AddRange(["instalar_aplicacao", "tornar_administrador", "dar_papel", "dar_permissao",
@@ -322,6 +351,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
                 _familyLinked |= linked.Ok;
                 return linked;
             case "por_contactos": return await SetContactsAsync(args, ct);
+            case "por_morada": return await SetHomeAsync(ct);
             case "tirar_aplicacoes": return await RemoveAppsAsync(args, ct);
             case "repor_aplicacao":
                 // Só o que se desligou nesta conversa: o resto pode estar desligado de propósito.
@@ -514,7 +544,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             if (name.Length is 0 or > 40 || relation.Length > 40) return Refuse("nome em falta ou demasiado comprido");
             if (PhoneOf(OptionalText(contact, "numero")) is not { } phone)
                 return Refuse($"não tenho o número de {name}; pede-o à pessoa e usa a marca [número N] que aparece na conversa");
-            contacts.Add(new(name, relation, phone));
+            contacts.Add(new(name, relation, phone, contact["recebe_localizacao"] is JsonValue allowed && allowed.TryGetValue<bool>(out var yes) && yes));
             _contactNames.Add(name);
         }
         if (contacts.Count is 0 or > 20) return Refuse("são precisos entre 1 e 20 contactos");
@@ -533,6 +563,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             ["contacts"] = new JsonArray(contacts.Select((c, i) => (JsonNode)new JsonObject
             {
                 ["id"] = ids[i], ["name"] = c.Name, ["relation"] = c.Relation, ["phone"] = c.Phone,
+                ["location_allowed"] = c.GetsLocation,
             }).ToArray()),
             ["elder"] = new JsonObject
             {
@@ -544,8 +575,29 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             CorujaCleanup.CorujaPackage + "/org.abueloos.os.LocalConfigReceiver", config), 20000, null, ct);
         // O am diz sempre que entregou; só a resposta da Coruja prova que guardou.
         return sent.ExitOk && (sent.Output ?? "").Contains($"applied: {contacts.Count} contacts", StringComparison.Ordinal)
-            ? new(true, $"feito e confirmado pela Coruja: {contacts.Count} contactos" + (urgent is null ? ", botão Urgência desligado" : ", botão Urgência ligado"))
+            ? new(true, $"feito e confirmado pela Coruja: {contacts.Count} contactos" + (urgent is null ? ", botão Urgência desligado" : ", botão Urgência ligado")
+                + (urgent is null && !contacts.Any(c => c.GetsLocation)
+                    ? ". Ninguém recebe a localização: o botão Avisar a família onde estou não tem a quem avisar" : ""))
             : Failure(sent);
+    }
+
+    private async Task<AgentToolResult> SetHomeAsync(CancellationToken ct)
+    {
+        if (await AskHome!(ct) is not { } home)
+            return Refuse("a pessoa não quis pôr a morada agora; segue em frente e diz no fim que fica por pôr");
+        var config = new JsonObject
+        {
+            ["home"] = new JsonObject
+            {
+                ["address"] = home.Address.Trim(), ["lat"] = home.Latitude, ["lon"] = home.Longitude,
+            },
+        };
+        var sent = await execute(AdbCommands.BroadcastCorujaConfig(
+            CorujaCleanup.CorujaPackage + "/org.abueloos.os.LocalConfigReceiver", config), 20000, null, ct);
+        // A resposta do comando repete o que se mandou: não segue para a IA, porque traz a morada.
+        return sent.ExitOk && (sent.Output ?? "").Contains("\"applied: ", StringComparison.Ordinal)
+            ? new(true, "feito e confirmado pela Coruja: a morada ficou posta")
+            : new(false, "falhou: a Coruja não confirmou a morada");
     }
 
     private sealed record AppList(IReadOnlyDictionary<string, bool> Removable, IReadOnlySet<string> Needed, IReadOnlySet<string> On);
