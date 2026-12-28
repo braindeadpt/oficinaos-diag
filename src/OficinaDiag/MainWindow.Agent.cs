@@ -334,6 +334,7 @@ public partial class MainWindow
                     // As partes pequenas gravam-se em menos de um segundo: não se salta nenhuma.
                     for (var part = 1; part <= now.Part; part++) Say("agent.system.step.part" + part);
                     if (now.Step == Firmware.SamsungInstallStep.Starting) Say("agent.system.step.sent.keep");
+                    if (now.NeedsPermission) Say("agent.system.step.permission");
                     AssistantScreen.ShowProgress(now.Step switch
                     {
                         Firmware.SamsungInstallStep.EnteringDownloadMode => L10n.T("agent.system.install.mode"),
@@ -341,6 +342,7 @@ public partial class MainWindow
                             ? L10n.F("agent.system.install.checking", read) : L10n.T("agent.system.checking"),
                         Firmware.SamsungInstallStep.Installing => now.Percent is { } done
                             ? L10n.F("agent.system.install.percent", done) : L10n.F("agent.system.install.progress", now.Minutes),
+                        _ when now.NeedsPermission => L10n.T("agent.system.install.permission"),
                         _ => L10n.F("agent.system.install.starting", now.Minutes),
                     }, now.Percent);
                 }), ct);
@@ -489,7 +491,8 @@ public partial class MainWindow
             WorkbenchAsk.IsEnabled = ManualToolsButton.IsEnabled = WorkbenchBackButton.IsEnabled = true;
             _agentStop = null;
             _busy = false;
-            SelectDevice(_current, announce: false);
+            // Se o telemóvel deste trabalho não voltou, outro que esteja ligado já pode ocupar o lugar.
+            SelectDevice(_current ?? NextDevice(), announce: false);
             SyncReportButtons();
             SyncToolReasons();
             LayoutAssistant();

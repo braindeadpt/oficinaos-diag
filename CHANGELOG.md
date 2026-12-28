@@ -7,7 +7,10 @@ Versões seguem o tag `v*` do release.
 
 - A instalar o sistema de um Samsung, a conversa diz o que se está a passar: a verificar os ficheiros, que
   parte se grava, a percentagem medida e quando já se pode tirar o cabo. Se encravar antes de começar a
-  gravar, o programa para sozinho ao fim de um minuto e diz que o telemóvel não foi alterado.
+  gravar, o programa para sozinho ao fim de um minuto e diz que o telemóvel não foi alterado. Se o
+  telemóvel voltar a pedir autorização para este computador, a conversa diz-te para a aceitares.
+- Enquanto o assistente trabalha num telemóvel que está a reiniciar, outro que esteja ligado já não lhe
+  fica com o lugar.
 - Na conversa, «Copiar tudo» leva também os avisos e as tuas respostas, e Ctrl+A apanha a conversa toda.
 - Assistente IA: a caixa diz «Escreve aqui o que precisas» em todos os perfis, em vez de perguntar pela avaria.
 - O menu agrupa as ferramentas por tarefa e o botão «Voltar» da Bancada leva-te ao ecrã de onde vieste.

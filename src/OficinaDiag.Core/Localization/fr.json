@@ -1949,6 +1949,8 @@
   "agent.system.step.broken": "L’écriture s’est arrêtée en cours de route. N’éteignez pas le téléphone",
   "agent.system.step.notstarted": "L’installation s’est arrêtée avant de commencer à écrire",
   "agent.system.install.starting": "Le système a été envoyé. En attente du démarrage du téléphone, depuis {0} min.",
+  "agent.system.install.permission": "Le téléphone est allumé. Déverrouillez-le et acceptez la demande de débogage USB pour que je confirme la version.",
+  "agent.system.step.permission": "Le téléphone est allumé et redemande l’autorisation pour cet ordinateur",
   "agent.system.install.stopped": "Le téléphone est peut-être resté en mode installation. Pour en sortir, maintenez le bouton volume bas et le bouton marche pendant environ dix secondes. Si vous voulez quand même installer, écrivez continue.",
   "agent.system.install.same": "Le modèle du téléphone en mode installation n’a pas pu être lu. Vérifiez qu’il s’agit du même {0} qu’au début et qu’aucun autre Samsung n’est branché. Est-ce bien lui ?",
   "agent.tool.ver_aplicacao": "Vérification d'une application",

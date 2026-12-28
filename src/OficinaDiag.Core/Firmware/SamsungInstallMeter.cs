@@ -8,7 +8,9 @@ public enum SamsungInstallStep { EnteringDownloadMode, Checking, Installing, Sta
 /// <param name="Minutes">Há quantos minutos dura o passo.</param>
 /// <param name="Part">A parte que se está a gravar, de 1 a 4, ou 0 fora da gravação.</param>
 /// <param name="Percent">Medida, ou null quando não se consegue saber.</param>
-public sealed record SamsungInstallProgress(SamsungInstallStep Step, int Minutes = 0, int Part = 0, int? Percent = null);
+/// <param name="NeedsPermission">Já arrancou e espera que a pessoa aceite outra vez a depuração USB.</param>
+public sealed record SamsungInstallProgress(
+    SamsungInstallStep Step, int Minutes = 0, int Part = 0, int? Percent = null, bool NeedsPermission = false);
 
 /// <summary>
 /// Diz em que ponto vai a instalação. A ferramenta só mostra percentagens numa consola, por isso

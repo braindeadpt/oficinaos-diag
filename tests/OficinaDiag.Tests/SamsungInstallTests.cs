@@ -43,6 +43,8 @@ public sealed class SamsungInstallTests : IDisposable
         // Como no programa: um comando pedido depois de parar não chega a correr.
         if (ct.IsCancellationRequested) return Task.FromResult(new DeviceExecResult { Started = true, Cancelled = true });
         _commands.Add(line);
+        if (line.Contains("boot_completed") && _refusals-- > 0)
+            return Task.FromResult(new DeviceExecResult { Started = true, Completed = true, ExitCode = 1, StandardOutput = "", StandardError = "adb.exe: device unauthorized." });
         if (line == "reboot download" && _entersMode) _waiting++;
         var text = line.Contains("battery") ? $"  level: {_battery}\n" : line.Contains("boot_completed") ? "1\n" : _build + "\n";
         return Task.FromResult(new DeviceExecResult { Started = true, Completed = true, ExitCode = 0, StandardOutput = text });
@@ -68,6 +70,7 @@ public sealed class SamsungInstallTests : IDisposable
 
     private Func<Func<ToolPulse, bool>, ToolProcessResult>? _pulses;
     private long _time;
+    private int _refusals;
     private readonly List<SamsungInstallProgress> _seen = [];
 
     private bool Flashed => _runs.Any(r => r[0] == "flash");
@@ -283,6 +286,15 @@ public sealed class SamsungInstallTests : IDisposable
     {
         _build = "A105FNXXS8CVK1";
         Assert.Equal(SamsungInstallOutcome.OtherVersion, await Go(Install(), Target));
+    }
+
+    [Fact]
+    public async Task DepoisDeArrancar_SePedeAutorizacao_DizSeLogo_EConfirmaQuandoEDada()
+    {
+        // Visto no A10: a reinstalação esqueceu este computador, e a conversa só dizia que esperava.
+        _refusals = 3;
+        Assert.Equal(SamsungInstallOutcome.Installed, await Go(Install(), Target));
+        Assert.Equal([true, false], _seen.Where(now => now.Step == SamsungInstallStep.Starting).Select(now => now.NeedsPermission));
     }
 
     [Fact]

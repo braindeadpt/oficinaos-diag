@@ -1949,6 +1949,8 @@
   "agent.system.step.broken": "Writing stopped halfway. Do not turn the phone off",
   "agent.system.step.notstarted": "The installation stopped before it started writing",
   "agent.system.install.starting": "The system was sent. Waiting for the phone to start, {0} min so far.",
+  "agent.system.install.permission": "The phone is on. Unlock it and accept the USB debugging request so I can confirm the version.",
+  "agent.system.step.permission": "The phone is on and is asking again to allow this computer",
   "agent.system.install.stopped": "The phone may still be in installation mode. To exit, hold the volume down and power buttons for about ten seconds. If you still want to install, type continue.",
   "agent.system.install.same": "The model of the phone in installation mode could not be read. Check that it is the same {0} the installation started on and that no other Samsung is connected. Is it that one?",
   "agent.tool.ver_aplicacao": "Checking an app",

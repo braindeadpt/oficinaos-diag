@@ -239,11 +239,15 @@ public sealed class SamsungInstall
     {
         async Task<string> Prop(string name) =>
             await _phone(AdbCommands.GetProp(name), 8_000, ct) is { ExitOk: true } read ? read.Output?.Trim() ?? "" : "";
+        var blocked = false;
         for (var tries = 0; tries < 180; tries++)
         {
-            if (tries % 12 == 0) progress(new(SamsungInstallStep.Starting, tries / 12));
             SamsungDownload.StayAwake();
-            if (await Prop("sys.boot_completed") == "1" && await Prop("ro.build.PDA") is { Length: > 0 } build)
+            var boot = await _phone(AdbCommands.GetProp("sys.boot_completed"), 8_000, ct);
+            var refused = !boot.ExitOk && boot.StandardError.Contains("unauthorized", StringComparison.OrdinalIgnoreCase);
+            if (tries % 12 == 0 || refused != blocked)
+                progress(new(SamsungInstallStep.Starting, tries / 12, NeedsPermission: blocked = refused));
+            if (boot.ExitOk && boot.Output?.Trim() == "1" && await Prop("ro.build.PDA") is { Length: > 0 } build)
                 return build == wanted.Build ? SamsungInstallOutcome.Installed : SamsungInstallOutcome.OtherVersion;
             await Wait(TimeSpan.FromSeconds(5), ct);
         }
