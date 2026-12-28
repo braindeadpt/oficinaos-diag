@@ -6,6 +6,18 @@ namespace OficinaDiag.Tests;
 
 public class ScanProgressPresenterTests
 {
+    [Fact]
+    public void NomeDescobertoDuranteALeituraMantemAReferenciaParcial()
+    {
+        var presenter = new ScanProgressPresenter("Android", ["identity"], false, deviceId: "TESTDEVICE1729");
+        var now = DateTimeOffset.UtcNow;
+        Assert.Equal("Android …1729", presenter.Start(now).DeviceName);
+        var snapshot = presenter.Report(new AndroidScanProgress("identity", 1, 1,
+            AndroidScanStepEvent.Updated, DeviceName: "Samsung Galaxy S21"), now);
+        Assert.Equal("Samsung Galaxy S21 …1729", snapshot.DeviceName);
+        Assert.Equal(snapshot.DeviceName, presenter.Finish(now).DeviceName);
+    }
+
     [Theory]
     [InlineData(false, "ux6.logs")]
     [InlineData(true, "scan.step.logs")]
@@ -128,6 +140,24 @@ public class ScanProgressPresenterTests
 
         Assert.Null(identidade.Percent);
         Assert.Null(pedido.Percent);
+        Assert.Equal(0d, identidade.ProgressBarValue);
+        Assert.Equal(100d / steps.Count, pedido.ProgressBarValue);
+        Assert.Equal(1, pedido.CompletedSteps);
+        Assert.Equal(steps.ToList().IndexOf("bugreport") + 1, pedido.CurrentStepNumber);
+    }
+
+    [Fact]
+    public void EstimativaDeTempoTerminaQuandoPrazoEUltrapassado()
+    {
+        var steps = AndroidCollector.PlanSteps(securityAudit: false, bugreportConsent: true);
+        var presenter = new ScanProgressPresenter("Telemóvel", steps, withBugreport: true);
+        var now = DateTimeOffset.UtcNow;
+        presenter.Start(now);
+        presenter.Report(new AndroidScanProgress("identity", 1, steps.Count), now);
+        Assert.NotNull(presenter.Tick(now.AddSeconds(10)).Remaining);
+        var late = presenter.Tick(now + presenter.EstimatedTotal);
+        Assert.True(late.ExceededEstimate);
+        Assert.Null(late.Remaining);
     }
 
     [Fact]

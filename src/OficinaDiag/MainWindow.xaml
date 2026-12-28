@@ -10,6 +10,7 @@
     <Window.Resources>
         <local:StatusTagConverter x:Key="StatusTag"/>
         <local:StatusBrushConverter x:Key="StatusBrush"/>
+        <local:DeviceCaptionConverter x:Key="DeviceCaption"/>
     </Window.Resources>
 
     <Grid>
@@ -26,12 +27,20 @@
             <components:DeviceNav x:Name="RedesignNav" Grid.Row="1" Visibility="Collapsed"/>
             <DockPanel Grid.Row="2">
                 <Border DockPanel.Dock="Top" x:Name="SessionBar" Background="{DynamicResource AccentSoftBrush}"
-                        Visibility="Collapsed" Padding="18,5">
+                    Visibility="Collapsed" Padding="20,7">
                     <DockPanel>
-                        <Button x:Name="SessionCommand" DockPanel.Dock="Right" Style="{DynamicResource TermButton}"
-                                Margin="8,0,0,0" Click="SessionCommand_Click"/>
-                        <TextBlock x:Name="SessionText" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
+                    <Button x:Name="SessionCommand" DockPanel.Dock="Right" Style="{DynamicResource TermStageButton}"
+                            Margin="14,0,0,0" VerticalAlignment="Center" Click="SessionCommand_Click"/>
+                    <Path x:Name="SessionWarning" Visibility="Collapsed" Margin="0,0,12,0"
+                          Stroke="{DynamicResource WarningTextBrush}" StrokeThickness="1.8"
+                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          VerticalAlignment="Center" Data="M11,2 L21,20 H1 Z M11,8 V13 M11,16 V16.2"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="SessionHeading" FontWeight="SemiBold" FontSize="14"
+                                   Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
+                        <TextBlock x:Name="SessionText" FontSize="14" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource BodyDimBrush}" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
                     </DockPanel>
                 </Border>
                 <!-- Barra superior da bancada: contexto USB, seletor, telemetria viva e regresso -->
@@ -60,11 +69,11 @@
                             <ComboBox x:Name="DeviceSelector" VerticalAlignment="Center"
                                       Margin="0,0,14,0" Visibility="Collapsed"
                                       Style="{DynamicResource TermCombo}"
-                                      ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
+                        ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}, Converter={StaticResource DeviceCaption}}"
                                       SelectionChanged="DeviceSelector_Changed">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Label}" MaxWidth="210"
+                            <TextBlock Text="{Binding Converter={StaticResource DeviceCaption}}" MaxWidth="230"
                                                    TextTrimming="CharacterEllipsis"
                                                    FontFamily="{DynamicResource UiFont}" FontSize="13"/>
                                     </DataTemplate>

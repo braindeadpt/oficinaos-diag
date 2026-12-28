@@ -113,6 +113,7 @@ public partial class MainWindow : Window
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
         var scannedLabel = _current.Label;
+        using var recoveryWatch = WatchScanRecovery(scannedId);
         // Tanto o clique manual como o arranque automático consomem a tentativa
         // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
         // voltar a abrir o consentimento. O botão manual continua disponível.
@@ -151,7 +152,7 @@ public partial class MainWindow : Window
             _scanReadingActive = true;
             scanPresenter = new ScanProgressPresenter(scannedLabel,
                 AndroidCollector.PlanSteps(securityAudit, bugreportConsent), bugreportConsent,
-                _profile == UserProfile.Tecnico);
+                _profile == UserProfile.Tecnico, scannedId);
             HomeScreen.ShowScanProgress(scanPresenter.Start(DateTimeOffset.UtcNow));
         }
         // O diálogo modal bombeia o dispatcher sem bloquear os outros botões:
@@ -172,7 +173,7 @@ public partial class MainWindow : Window
         // resposta» que substituía o diagnóstico do aparelho NOVO entretanto
         // ligado — e o scan automático deste ficava gasto. Aborta-se a
         // recolha do aparelho que já cá não está e reavalia-se o atual.
-        if (_current?.State != "ready" || !DeviceIds.Same(_current.Id, scannedId))
+        if (recoveryWatch.Lost || _current?.State != "ready" || !DeviceIds.Same(_current.Id, scannedId))
         {
             Log(L10n.T("scan.consent.devswap"));
             HomeScreen.HideScanProgress();
@@ -182,6 +183,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        ClearScanRecovery();
         BeginBusy(L10n.T("busy.scan"), cancellable: true);
         _scanProgressPresenter = scanPresenter;
         _scanControl = scannedKind == DeviceKind.Android ? new AndroidScanControl() : null;
@@ -207,7 +209,7 @@ public partial class MainWindow : Window
                     .CollectAsync(scannedId.TrimEnd('!'), ct, progress))
                 : await Task.Run(() => new IosCollector().CollectAsync(scannedId, ct));
             ct.ThrowIfCancellationRequested();
-            if (_current?.Id != scannedId) return;
+            if (recoveryWatch.Lost || !DeviceIds.Same(_current?.Id, scannedId)) return;
             // O scan substitui o relatório mas há resultados que ele não
             // volta a produzir — checklist manual, teste no ecrã e bancada.
             // PreserveManualFrom copia só esses: arrastar chaves USB/
@@ -223,7 +225,8 @@ public partial class MainWindow : Window
                 // identificador — não se assume que são do aparelho que
                 // acabou de ligar: o técnico confirma antes de copiar os
                 // dados manuais para o scan novo.
-                var nome = DeviceNames.Full(fresh.Device) is { Length: > 0 } deviceName ? deviceName : scannedId;
+                var nome = DeviceCaption.Label(
+                    DeviceNames.Full(fresh.Device) is { Length: > 0 } deviceName ? deviceName : scannedLabel, scannedId);
                 var resp = AppConfirmDialog.YesNoCancel(this, L10n.F("scan.manual.prompt", nome),
                     L10n.T("scan.manual.title"));
                 if (resp == MessageBoxResult.Cancel)
@@ -239,6 +242,7 @@ public partial class MainWindow : Window
             // Veio de outro aparelho aberto: completa com o que este já tinha.
             if (!DeviceIds.Same(_reportDeviceId, scannedId) && SavedReading(scannedId) is { } earlier) fresh.PreserveManualFrom(earlier);
             ct.ThrowIfCancellationRequested();
+            if (recoveryWatch.Lost || !DeviceIds.Same(_current?.Id, scannedId)) return;
             CloseCustomerView();
             StopPhoneTest();
             _notice = null;
@@ -304,6 +308,12 @@ public partial class MainWindow : Window
                 VerificarStatus.Text = "";
                 completed = true;
             }
+        }
+        catch (Exception ex) when (recoveryWatch.Lost && ex is OperationCanceledException or System.IO.IOException)
+        {
+            // A sessão já explica a interrupção. Não deixar um aviso de
+            // cancelamento pendente para o aparelho que entrar a seguir.
+            Log(L10n.T("connection.reconnect"));
         }
         catch (OperationCanceledException) { NotifyUser(L10n.T("busy.cancelled")); }
         catch (Exception ex)

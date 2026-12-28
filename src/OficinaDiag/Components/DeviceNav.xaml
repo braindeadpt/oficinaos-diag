@@ -28,6 +28,10 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
+                                <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="focus" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
@@ -42,17 +46,34 @@
             BorderThickness="0,0,0,1" Padding="20,0">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" MaxWidth="260"/>
+                <ColumnDefinition Width="Auto" MaxWidth="296"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center" Margin="0,5,20,5">
+            <DockPanel x:Name="IdentityPanel" VerticalAlignment="Center" Margin="0,5,18,5">
+                <Grid x:Name="IdentityIcon" Width="30" Height="32" Margin="0,0,9,0" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource SubtleBrush}" CornerRadius="7"/>
+                    <Path x:Name="IdentityPath" Stroke="{DynamicResource BodyDimBrush}" StrokeThickness="1.6"
+                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Data="M10,5.5 H20 Q22,5.5 22,8 V24 Q22,26.5 20,26.5 H10 Q8,26.5 8,24 V8 Q8,5.5 10,5.5 Z M13,23.5 H17"/>
+                    <Ellipse x:Name="LinkDot" Width="12" Height="12" StrokeThickness="2"
+                             Stroke="{DynamicResource HeaderBgBrush}" Margin="0,0,-2,-1"
+                             VerticalAlignment="Bottom" HorizontalAlignment="Right" Visibility="Collapsed"/>
+                </Grid>
+                <StackPanel>
                 <TextBlock x:Name="DeviceNameText" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="Bold"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                            Foreground="{DynamicResource FgBrush}"/>
-                <TextBlock x:Name="DeviceStatusText" TextTrimming="CharacterEllipsis" FontSize="13"
-                           Foreground="{DynamicResource BodyDimBrush}"/>
-            </StackPanel>
+                    <DockPanel>
+                        <TextBlock x:Name="DeviceSuffix" DockPanel.Dock="Right" FontSize="12"
+                                   VerticalAlignment="Center" Margin="7,0,0,0" Visibility="Collapsed"
+                                   Foreground="{DynamicResource DimBrush}"/>
+                        <TextBlock x:Name="DeviceStatusText" TextTrimming="CharacterEllipsis" FontSize="13"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                   Foreground="{DynamicResource BodyDimBrush}"/>
+                    </DockPanel>
+                </StackPanel>
+            </DockPanel>
             <TextBlock x:Name="DeviceReadingText" Grid.Column="2" VerticalAlignment="Center" FontSize="13" Margin="12,0,0,0"
                        Foreground="{DynamicResource BodyDimBrush}"/>
             <WrapPanel Grid.Column="1" VerticalAlignment="Bottom">
