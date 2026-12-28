@@ -172,6 +172,7 @@ public partial class MainWindow
         yield return TestButton;
         yield return BenchButton;
         yield return PerfButton;
+        yield return DeepButton;
         yield return MirrorButton;
         yield return AppsButton;
         yield return MaintenanceButton;

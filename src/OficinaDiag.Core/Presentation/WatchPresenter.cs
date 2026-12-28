@@ -23,7 +23,7 @@ internal static class WatchPresenter
         var signals = Signals(report);
         if (apps.Any(a => a.Kind == WatchAppKind.Spyware)) return Page("spyware", "warn", signals, apps);
         if (apps.Count > 0) return Page("control", "warn", signals, apps);
-        return Page("none", "info", signals);
+        return report.UnverifiedApps is { Count: 0 } ? Page("none", "info", signals) : Page("partial", "skipped", signals);
     }
 
     private static WatchPage Page(string state, string glyph, IReadOnlyList<string> signals, IReadOnlyList<WatchApp>? apps = null) =>
@@ -36,6 +36,9 @@ internal static class WatchPresenter
         if (report.ScreenReaders is not { } readers) signals.Add(L10n.T("watch.signal.unread"));
         else if (readers.Count > 0)
             signals.Add(L10n.F("watch.signal.screen", string.Join(", ", readers.Select(p => AppNames.Of(p) ?? p))));
+        if (report.UnverifiedApps is not { } unverified) signals.Add(L10n.T("watch.signal.signers.unread"));
+        else if (unverified.Count > 0)
+            signals.Add(L10n.F("watch.signal.signers", string.Join(", ", unverified.Select(p => AppNames.Of(p) ?? p))));
         signals.AddRange(SignalKeys
             .Where(key => report.Results.TryGetValue(key, out var check) && check.Status == "warn")
             .Select(key => L10n.T("watch.signal." + key[(key.LastIndexOf('.') + 1)..])));

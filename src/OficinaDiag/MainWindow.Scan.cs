@@ -17,7 +17,7 @@ public partial class MainWindow : Window
     {
         if (_scanConsentPanel is not null) return Task.FromResult(false);
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var dialog = new ScanConsentDialog(_profile);
+        var dialog = new ScanConsentDialog();
         var previousFocus = System.Windows.Input.Keyboard.FocusedElement;
         _scanConsentPanel = dialog;
         try { ScanConsentHost.Content = dialog.TakePanelContent(); }
@@ -77,7 +77,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task ReadPhoneAsync(Action onCompleted)
+    /// <summary>A leitura normal com o relatório completo do Android, para reinícios sem explicação.</summary>
+    private async void Deep_Click(object sender, RoutedEventArgs e) =>
+        await ReadPhoneAsync(static () => { }, deep: true);
+
+    private async Task ReadPhoneAsync(Action onCompleted, bool deep = false)
     {
         // No harness o dispatcher é partilhado por várias janelas e um scan
         // adiado pode aterrar depois do Close; em produção basta uma janela
@@ -114,12 +118,18 @@ public partial class MainWindow : Window
         // Auditoria de segurança das apps é Pro (decisão do dono): sem
         // token Pro na máquina o scan gratuito não a corre.
         var securityAudit = _config.GetShopToken() is not null;
-        // Consentimento explícito por scan: o bugreport tem dados
-        // pessoais do dono do telefone — só com um "sim" claro é que a
-        // contagem profunda de crashes corre (e daí saem só contagens).
-        // O prompt corre ANTES do busy: caso contrário a UI dizia «a recolher»
-        // enquanto estava apenas parada à espera da resposta do operador.
+        // O relatório completo do Android tem dados pessoais e demora minutos:
+        // só na análise profunda, e só com um «sim» claro. Daí saem só contagens.
+        // Pergunta-se antes de mudar de ecrã: um «não» deixa tudo como estava.
         var bugreportConsent = false;
+        if (deep && scannedKind == DeviceKind.Android)
+        {
+            _scanConsentOpen = true;
+            try { bugreportConsent = await OpenScanConsent(); }
+            catch (InvalidOperationException) when (!IsLoaded) { return; }
+            finally { _scanConsentOpen = false; }
+            if (!IsLoaded || !bugreportConsent) return;
+        }
         ScanProgressPresenter? scanPresenter = null;
         if (scannedKind == DeviceKind.Android)
         {
@@ -137,38 +147,6 @@ public partial class MainWindow : Window
             HomeScreen.Visibility = Visibility.Visible;
             RedesignNav.Visibility = _report is null ? Visibility.Collapsed : Visibility.Visible;
             _scanReadingActive = true;
-            // O conteúdo passa já a «a ler»: mesmo que o operador demore no
-            // consentimento, nunca fica a olhar para «Ligue o telemóvel»
-            // com um aparelho detetado. O passo do bugreport entra na lista
-            // depois do «sim» — antes disso ainda não é uma leitura autorizada.
-            scanPresenter = new ScanProgressPresenter(_current.Label,
-                AndroidCollector.PlanSteps(securityAudit, bugreportConsent: false), withBugreport: false,
-                _profile == UserProfile.Tecnico);
-            HomeScreen.ShowScanProgress(scanPresenter.Start(DateTimeOffset.UtcNow));
-            _scanConsentOpen = true;
-            // Qualquer saída antecipada depois de mostrar «a ler» tem de o
-            // desfazer: a janela pode até já não existir, mas em harness e
-            // em reutilizações futuras o estado não pode ficar preso.
-            void AbandonarLeitura()
-            {
-                HomeScreen.HideScanProgress();
-                _scanReadingActive = false;
-            }
-            try
-            {
-                if (!IsLoaded) { AbandonarLeitura(); return; }
-                bugreportConsent = await OpenScanConsent();
-            }
-            catch (InvalidOperationException) when (!IsLoaded)
-            {
-                AbandonarLeitura();
-                return;
-            }
-            finally { _scanConsentOpen = false; }
-            // Fechar a janela com o consentimento aberto também fecha o
-            // diálogo, mas a continuação do clique ainda corria sobre controlos
-            // já descarregados. Sem scan não há decisão a consumir — sai-se já.
-            if (!IsLoaded) { AbandonarLeitura(); return; }
             scanPresenter = new ScanProgressPresenter(scannedLabel,
                 AndroidCollector.PlanSteps(securityAudit, bugreportConsent), bugreportConsent,
                 _profile == UserProfile.Tecnico);

@@ -11,7 +11,7 @@ public class WatchPresenterTests
 
     private static WatchPage Page(IReadOnlyList<WatchApp>? apps, string platform = "android", Action<DeviceReport>? change = null)
     {
-        var report = new DeviceReport { Platform = platform, WatchApps = apps, ScreenReaders = [] };
+        var report = new DeviceReport { Platform = platform, WatchApps = apps, ScreenReaders = [], UnverifiedApps = [] };
         change?.Invoke(report);
         return WatchPresenter.Build(report);
     }
@@ -44,6 +44,21 @@ public class WatchPresenterTests
     }
 
     [Fact]
+    public void UmaAssinaturaPorLerNaoSeConfundeComNadaEncontrado()
+    {
+        var page = Page([], change: r => r.UnverifiedApps = ["com.outra.app"]);
+        Assert.Equal(("skipped", L10n.T("watch.partial.title")), (page.Glyph, page.Title));
+        Assert.Equal([L10n.F("watch.signal.signers", "com.outra.app")], page.Signals);
+
+        page = Page([], change: r => r.UnverifiedApps = null);
+        Assert.Equal(L10n.T("watch.partial.title"), page.Title);
+        Assert.Equal([L10n.T("watch.signal.signers.unread")], page.Signals);
+
+        // Uma app espiã encontrada continua a mandar no resultado.
+        Assert.Equal(L10n.T("watch.spyware.title"), Page([Spy], change: r => r.UnverifiedApps = null).Title);
+    }
+
+    [Fact]
     public void OsSinaisSoAparecemQuandoHaAlgoARever()
     {
         Assert.Empty(Page([]).Signals);
@@ -66,9 +81,10 @@ public class WatchPresenterTests
     {
         var texts = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
             Repo.Read("src", "OficinaDiag.Core", "Localization", $"{lang}.json"))!;
-        Assert.All(new[] { "spyware", "control", "none", "unread", "ios" }.SelectMany(s => new[] { "title", "body", "advice" }
+        Assert.All(new[] { "spyware", "control", "none", "partial", "unread", "ios" }.SelectMany(s => new[] { "title", "body", "advice" }
                 .Select(p => $"watch.{s}.{p}"))
-            .Concat(new[] { "unread", "screen", "mdm", "permissions", "installpackages", "verifier" }.Select(s => $"watch.signal.{s}")),
+            .Concat(new[] { "unread", "screen", "mdm", "permissions", "installpackages", "verifier", "signers", "signers.unread" }.Select(s => $"watch.signal.{s}"))
+            .Append("watch.app.bysigner"),
             key => Assert.False(string.IsNullOrWhiteSpace(texts.GetValueOrDefault(key)), key));
     }
 }

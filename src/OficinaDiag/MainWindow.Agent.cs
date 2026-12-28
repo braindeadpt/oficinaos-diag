@@ -256,6 +256,7 @@ public partial class MainWindow
             ConfirmChanges = token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.confirm.changes"), token)),
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
+            WatchApps = () => _report?.WatchApps,
             AskPerson = AskPersonAsync,
             CanManageSystem = () => _profile == UserProfile.Tecnico,
             DownloadSystem = samsung ? DownloadSystemAsync : null,
@@ -583,6 +584,7 @@ public partial class MainWindow
                 + "\n" + (urgent is null ? L10n.T("agent.confirm.nourgent") : L10n.F("agent.confirm.urgent", urgent.Name)), token)),
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
+            WatchApps = () => _report?.WatchApps,
             AskPerson = AskPersonAsync,
             ResolveArtifact = async (id, token) =>
             {

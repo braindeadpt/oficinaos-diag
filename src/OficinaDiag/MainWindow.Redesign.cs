@@ -663,7 +663,7 @@ public partial class MainWindow : Window
     {
         // O Início promete — e a maqueta depende — que ligar o cabo chega.
         // Uma tentativa por ligação física evita ciclar scans se o técnico
-        // recusar o consentimento do bugreport ou se a recolha falhar.
+        // cancelar ou se a recolha falhar.
         if (!_autoScanAoLigar || WorkbenchScreen.Visibility == Visibility.Visible || HasInteractive || EntradaEmCurso) return;
         if (device.State != "ready" || _busy || _scanConsentOpen) return;
         if (DeviceIds.Same(_reportDeviceId, device.Id)) return;
