@@ -48,6 +48,10 @@ public partial class MainWindow
                 _opCts?.IsCancellationRequested == true)) return;
         watch.Lost = true;
         _interruptedScanId = watch.Id;
+        // A revogação da depuração mantém o mesmo ID canónico. SelectDevice só
+        // cancela ao trocar de aparelho e não pode deixar o coletor à espera.
+        if (next is not null && DeviceIds.Same(watch.Id, next.Id)) _opCts?.Cancel();
+        _scanConsentPanel?.CancelPanel();
     }
 
     private sealed class ScanRecoveryWatch(MainWindow owner, string id) : IDisposable

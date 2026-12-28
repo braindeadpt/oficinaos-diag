@@ -61,6 +61,7 @@ public sealed class ScanProgressPresenter
     private readonly HashSet<string> _terminal = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScanStepVisualState> _terminalStates = new(StringComparer.Ordinal);
     private string _deviceName;
+    private readonly string? _deviceId;
     private readonly bool _withBugreport;
     private readonly bool _technicalTerms;
     private DateTimeOffset _startedAt;
@@ -73,9 +74,10 @@ public sealed class ScanProgressPresenter
     private bool _started;
 
     public ScanProgressPresenter(string deviceName, IEnumerable<string> steps, bool withBugreport,
-        bool technicalTerms = false)
+        bool technicalTerms = false, string? deviceId = null)
     {
         _deviceName = deviceName;
+        _deviceId = deviceId;
         _steps = steps.ToList();
         _withBugreport = withBugreport;
         _technicalTerms = technicalTerms;
@@ -205,7 +207,7 @@ public sealed class ScanProgressPresenter
             percent = (completedCount + fraction) * 100.0 / _steps.Count;
         }
         return new ScanProgressSnapshot(
-            _deviceName,
+            _deviceId is null ? _deviceName : DeviceCaption.Label(_deviceName, _deviceId),
             rows,
             _current,
             _error is null && silent ? "still" : _subphase,

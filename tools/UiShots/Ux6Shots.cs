@@ -178,7 +178,19 @@ internal static partial class Program
             });
             Principal("usb-autorizacao", () => new MainWindow(), w =>
             {
-                ChamarMainWindow((MainWindow)w, "AttachDevice", phone with { State = "unauthorized", Id = phone.Id + "!" });
+                var main = (MainWindow)w;
+                ChamarMainWindow(main, "AttachDevice", phone);
+                using (var watch = (IDisposable)Ux6Invoke(main, "WatchScanRecovery", phone.Id)!)
+                {
+                    Ux6Invoke(main, "BeginBusy", L10n.T("busy.scan"), true);
+                    var cts = (CancellationTokenSource)typeof(MainWindow)
+                        .GetField("_opCts", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(main)!;
+                    ChamarMainWindow(main, "AttachDevice", phone with { State = "unauthorized", Id = phone.Id + "!" });
+                    ChamarMainWindow(main, "DetachDevice", phone);
+                    Verificar("ligação: revogar a depuração no mesmo aparelho interrompe a leitura",
+                        cts.IsCancellationRequested);
+                    Ux6Invoke(main, "EndBusy");
+                }
                 var home = (HomeView)w.FindName("HomeScreen");
                 Verificar("ligação: antes da autorização não oferece a leitura",
                     !((Button)home.FindName("ScanButton")).IsVisible
@@ -203,8 +215,11 @@ internal static partial class Program
             {
                 var main = (MainWindow)w;
                 ChamarMainWindow(main, "AttachDevice", phone);
+                var consent = (Task<bool>)Ux6Invoke(main, "OpenScanConsent")!;
                 using (var watch = (IDisposable)Ux6Invoke(main, "WatchScanRecovery", phone.Id)!)
                     ChamarMainWindow(main, "DetachDevice", phone);
+                Verificar("ligação: retirar o cabo fecha o consentimento sem o conceder",
+                    consent.IsCompletedSuccessfully && !consent.Result);
                 Verificar("ligação: a interrupção explica como voltar a ligar",
                     ((TextBlock)main.FindName("SessionText")).Text == L10n.T("phase2.reconnect")
                     && ((FrameworkElement)main.FindName("SessionWarning")).Visibility == Visibility.Visible);

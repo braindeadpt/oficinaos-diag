@@ -6,6 +6,18 @@ namespace OficinaDiag.Tests;
 
 public class ScanProgressPresenterTests
 {
+    [Fact]
+    public void NomeDescobertoDuranteALeituraMantemAReferenciaParcial()
+    {
+        var presenter = new ScanProgressPresenter("Android", ["identity"], false, deviceId: "TESTDEVICE1729");
+        var now = DateTimeOffset.UtcNow;
+        Assert.Equal("Android …1729", presenter.Start(now).DeviceName);
+        var snapshot = presenter.Report(new AndroidScanProgress("identity", 1, 1,
+            AndroidScanStepEvent.Updated, DeviceName: "Samsung Galaxy S21"), now);
+        Assert.Equal("Samsung Galaxy S21 …1729", snapshot.DeviceName);
+        Assert.Equal(snapshot.DeviceName, presenter.Finish(now).DeviceName);
+    }
+
     [Theory]
     [InlineData(false, "ux6.logs")]
     [InlineData(true, "scan.step.logs")]

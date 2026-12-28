@@ -103,7 +103,7 @@ public partial class MainWindow : Window
         // _current depois do prompt recolhia iOS com serial Android.
         var scannedId = _current.Id;
         var scannedKind = _current.Kind;
-        var scannedLabel = DeviceCaption.Label(_current.Label, _current.Id);
+        var scannedLabel = _current.Label;
         using var recoveryWatch = WatchScanRecovery(scannedId);
         // Tanto o clique manual como o arranque automático consomem a tentativa
         // desta ligação. Ao cancelar, EndBusy sincroniza o seletor e não deve
@@ -169,7 +169,7 @@ public partial class MainWindow : Window
             if (!IsLoaded) { AbandonarLeitura(); return; }
             scanPresenter = new ScanProgressPresenter(scannedLabel,
                 AndroidCollector.PlanSteps(securityAudit, bugreportConsent), bugreportConsent,
-                _profile == UserProfile.Tecnico);
+                _profile == UserProfile.Tecnico, scannedId);
             HomeScreen.ShowScanProgress(scanPresenter.Start(DateTimeOffset.UtcNow));
         }
         // O diálogo modal bombeia o dispatcher sem bloquear os outros botões:
@@ -242,7 +242,8 @@ public partial class MainWindow : Window
                 // identificador — não se assume que são do aparelho que
                 // acabou de ligar: o técnico confirma antes de copiar os
                 // dados manuais para o scan novo.
-                var nome = DeviceNames.Full(fresh.Device) is { Length: > 0 } deviceName ? deviceName : scannedId;
+                var nome = DeviceCaption.Label(
+                    DeviceNames.Full(fresh.Device) is { Length: > 0 } deviceName ? deviceName : scannedLabel, scannedId);
                 var resp = AppConfirmDialog.YesNoCancel(this, L10n.F("scan.manual.prompt", nome),
                     L10n.T("scan.manual.title"));
                 if (resp == MessageBoxResult.Cancel)
