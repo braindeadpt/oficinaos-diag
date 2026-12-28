@@ -758,6 +758,7 @@ internal static partial class Program
         Marcar("commits dos diálogos");
         ProvarCommits();
         Marcar("aviso de reinício da atualização");
+        CapturarAvisoDeAtualizacao(destino);
         ProvarAvisoDeAtualizacao();
         Marcar("botões da barra de acções");
         ProvarBotoes(destino);
@@ -3034,6 +3035,19 @@ internal static partial class Program
             enviouOutro == true);
     }
 
+    private static void CapturarAvisoDeAtualizacao(string destino)
+    {
+        L10n.Set("pt");
+        foreach (var tema in new[] { ThemeManager.Claro, ThemeManager.Escuro })
+        {
+            ThemeManager.Apply(tema);
+            foreach (var (largura, altura) in new[] { (960.0, 640.0), (700.0, 480.0) })
+                Capturar(() => new MainWindow(), Path.Combine(destino, $"atualizacao-aviso-{tema}-{largura:0}.png"), largura, altura,
+                    ajustar: w => ChamarMainWindow((MainWindow)w, "ShowUpdate",
+                        new UpdateChecker.UpdateInfo(new Version(9, 9, 9), "v9.9.9", "", "", "")));
+        }
+    }
+
     /// <summary>
     /// O aviso de reinício depois de a atualização ficar encenada. O caminho
     /// real descarrega 100 MB e acaba em `Shutdown()`, que mataria o harness a
@@ -3060,24 +3074,51 @@ internal static partial class Program
             var tag = "v9.9.9";
             var baseUrl = $"https://github.com/{UpdateChecker.TrustedOwner}/{UpdateChecker.TrustedRepo}" +
                           $"/releases/download/{tag}/";
-            Definir(janela, "_update", new UpdateChecker.UpdateInfo(new Version(9, 9, 9), tag,
+            ChamarMainWindow(janela, "ShowUpdate", new UpdateChecker.UpdateInfo(new Version(9, 9, 9), tag,
                 baseUrl + "oficinaos-diag-win-x64.zip", baseUrl + "SHA256SUMS.txt",
                 baseUrl + "SHA256SUMS.sig"));
+            var aviso = (FrameworkElement)janela.FindName("UpdateNotice");
+            var agora = (Button)janela.FindName("UpdateNowButton");
+            string Diz() => ((TextBlock)janela.FindName("UpdateNoticeText")).Text;
+            Verificar("atualização: o Início avisa da versão nova",
+                aviso.Visibility == Visibility.Visible && Diz() == L10n.T("update.notice.available"));
+            Clicar((Button)janela.FindName("UpdateLaterButton"));
+            Verificar("atualização: «Mais tarde» esconde o aviso e deixa o botão do menu",
+                aviso.Visibility != Visibility.Visible && botao.Visibility == Visibility.Visible);
+            var descargas = 0;
             Definir(janela, "Baixar",
-                new Func<UpdateChecker.UpdateInfo, Version, Task<(bool ok, string message)>>(
-                    (_, _) => Task.FromResult((true, "encenado: os 100 MB ficaram em casa"))));
+                new Func<UpdateChecker.UpdateInfo, Version, Task<(bool ok, string message)>>((_, _) =>
+                {
+                    descargas++;
+                    // Um trabalho que começa durante a descarga.
+                    Definir(janela, "_busy", true);
+                    return Task.FromResult((descargas > 1, "encenado: os 100 MB ficaram em casa"));
+                }));
             var terminou = 0;
             Definir(janela, "Terminar", new Action(() => terminou++));
 
-            // O botão só aparece quando um `CheckAsync` encontra release nova;
-            // aqui a release é a encenada, por isso mostra-se à mão.
-            botao.Visibility = Visibility.Visible;
-            botao.IsEnabled = true;
+            Definir(janela, "_busy", true);
+            Clicar(botao);
+            Verificar("atualização: a meio de um trabalho não descarrega nem fecha",
+                descargas == 0 && terminou == 0 && aviso.Visibility == Visibility.Visible
+                && Diz() == L10n.T("update.notice.busy"));
+
+            Definir(janela, "_busy", false);
+            Clicar(agora);
+            Verificar("atualização: uma descarga falhada diz-se e deixa tentar outra vez",
+                descargas == 1 && terminou == 0 && agora.IsVisible && Diz() == L10n.T("update.notice.failed"));
+
+            Definir(janela, "_busy", false);
+            Clicar(agora);
+            Verificar("atualização: um trabalho começado durante a descarga não é cortado",
+                descargas == 2 && terminou == 0 && Diz() == L10n.T("update.notice.ready")
+                && Equals(agora.Content, L10n.T("update.restart")));
+            Definir(janela, "_busy", false);
 
             using var vigia = new CancellationTokenSource();
             var rede = VigiaDoMessageBox(vigia.Token);
             var resposta = ResponderMessageBox("ok");
-            var clicou = Clicar(botao); // fica dentro do MessageBox até alguém responder
+            var clicou = Clicar(agora); // fica dentro do MessageBox até alguém responder
             var corpo = resposta.GetAwaiter().GetResult();
             vigia.Cancel();
             rede.Wait(500);
@@ -3086,6 +3127,7 @@ internal static partial class Program
             Verificar("atualização: o aviso de reinício é o do L10n",
                 TextoDoAviso(corpo, "log.update.ready"));
             Verificar($"atualização: o aviso vem antes do fecho ({terminou} fecho(s))", terminou == 1);
+            Verificar($"atualização: reiniciar não descarrega outra vez ({descargas} descargas)", descargas == 2);
             Verificar("atualização: o aviso já não está aberto",
                 Esperar(() => DialogoDaApp() == IntPtr.Zero, 2000));
             Verificar("atualização: a consola diz que a atualização está encenada",

@@ -43,6 +43,21 @@
                     </StackPanel>
                     </DockPanel>
                 </Border>
+                <!-- Versão nova: convite no Início, e o andamento em qualquer ecrã -->
+                <Border x:Name="UpdateNotice" DockPanel.Dock="Top" Visibility="Collapsed"
+                        Background="{DynamicResource AccentSoftBrush}" Padding="20,7">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Margin="14,0,0,0">
+                            <Button x:Name="UpdateLaterButton" Style="{DynamicResource TermButton}"
+                                    Margin="0,0,8,0" Click="UpdateLater_Click"/>
+                            <Button x:Name="UpdateNowButton" Style="{DynamicResource TermStageButton}"
+                                    Tag="ativo" Click="Update_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="UpdateNoticeText" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource FgBrush}" AutomationProperties.LiveSetting="Polite"/>
+                    </DockPanel>
+                </Border>
                 <!-- Barra superior da bancada: contexto USB, seletor, telemetria viva e regresso -->
                 <Border x:Name="WorkbenchHeader" DockPanel.Dock="Top" Visibility="Collapsed"
                         Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
