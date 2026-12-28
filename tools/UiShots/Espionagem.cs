@@ -110,6 +110,12 @@ internal static partial class Program
                     comecar();
                     Verificar($"espionagem-{tema}: a conversa privada não se copia nem se guarda",
                         !((FrameworkElement)painel.FindName("TranscriptActions")).IsVisible);
+                    painel.AgentSaid("Mais uma mensagem privada");
+                    Respirar();
+                    var privadas = Descendentes<TextBox>((DependencyObject)painel.FindName("Conversation")).ToList();
+                    painel.StartSelection(privadas[0], new Point(1, 1));
+                    Verificar($"espionagem-{tema}: o rato não marca várias mensagens da conversa privada",
+                        privadas.Count > 1 && !painel.ExtendSelection(new Point(1, 5000)) && painel.SelectedTalk() == "");
                     if (botao == "Fechar")
                     {
                         Clicar((Button)painel.FindName("CloseButton"));

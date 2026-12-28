@@ -20,6 +20,8 @@ Versões seguem o tag `v*` do release.
 - Enquanto o assistente trabalha num telemóvel que está a reiniciar, outro que esteja ligado já não lhe
   fica com o lugar.
 - Na conversa, «Copiar tudo» leva também os avisos e as tuas respostas, e Ctrl+A apanha a conversa toda.
+- Na conversa, arrastar o rato já marca várias mensagens seguidas, e Ctrl+C ou o botão direito copiam só o que
+  está marcado. A morada, os telefones e os códigos continuam a sair tapados.
 - Assistente IA: a caixa diz «Escreve aqui o que precisas» em todos os perfis, em vez de perguntar pela avaria.
 - O menu agrupa as ferramentas por tarefa e o botão «Voltar» da Bancada leva-te ao ecrã de onde vieste.
 - Sistema oficial de um Samsung: escolhe-se entre manter os dados e apagar tudo. Apagar pede dois «sim» e

@@ -175,7 +175,8 @@ public partial class AssistantPanel : UserControl
         System.Windows.Automation.AutomationProperties.SetName(SaveTalkButton, L10n.T("assistant.talk.save"));
         TranscriptActions.Visibility = _turns.Count > 0 && _privateFrom is null ? Visibility.Visible : Visibility.Collapsed;
 
-        _allSelected = false;
+        _allSelected = _spans = false;
+        _from = null;
         Conversation.Children.Clear();
         if (!_wide) AddIntro();
         ShowPhoneSummary();
@@ -259,7 +260,7 @@ public partial class AssistantPanel : UserControl
         return panel;
     }
 
-    private static Border Question(string text, double size = 14)
+    private static Border Question(string text, double size = 14, bool isPrivate = false)
     {
         var bubble = new Border
         {
@@ -267,7 +268,7 @@ public partial class AssistantPanel : UserControl
             Padding = new Thickness(12, 8, 12, 8),
             CornerRadius = new CornerRadius(8),
             HorizontalAlignment = HorizontalAlignment.Right,
-            Child = Readable(text, size, "FgBrush"),
+            Child = Readable(text, size, "FgBrush", isPrivate: isPrivate),
         };
         bubble.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
         return bubble;
@@ -371,10 +372,11 @@ public partial class AssistantPanel : UserControl
     }
 
     /// <summary>Uma mensagem da conversa: seleciona-se com o rato e copia-se com Ctrl+C.</summary>
-    private static TextBox Readable(string text, double size, string brush, Thickness margin = default)
+    private static TextBox Readable(string text, double size, string brush, Thickness margin = default, bool isPrivate = false)
     {
         var box = new TextBox
         {
+            Tag = isPrivate ? PrivateText : null,
             Text = DeviceValueText.KeepUnits(text),
             FontSize = size,
             // Com a conversa toda selecionada, as outras mensagens também se veem marcadas.
