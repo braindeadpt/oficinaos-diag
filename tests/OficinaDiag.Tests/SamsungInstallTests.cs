@@ -19,6 +19,8 @@ public sealed class SamsungInstallTests : IDisposable
     private string _battery = "80";
     private string _build = "A105FNXXS9CWB1";
     private bool _entersMode = true;
+    private string _serial = "R58M00TESTE";
+    private string _detected = "R58M00TESTE";
 
     public SamsungInstallTests()
     {
@@ -41,7 +43,8 @@ public sealed class SamsungInstallTests : IDisposable
         if (ct.IsCancellationRequested) return Task.FromResult(new DeviceExecResult { Started = true, Cancelled = true });
         _commands.Add(line);
         if (line == "reboot download" && _entersMode) _waiting++;
-        var text = line.Contains("battery") ? $"  level: {_battery}\n" : line.Contains("boot_completed") ? "1\n" : _build + "\n";
+        var text = line.Contains("ro.serialno") ? _serial + "\n" :
+            line.Contains("battery") ? $"  level: {_battery}\n" : line.Contains("boot_completed") ? "1\n" : _build + "\n";
         return Task.FromResult(new DeviceExecResult { Started = true, Completed = true, ExitCode = 0, StandardOutput = text });
     }
 
@@ -53,7 +56,7 @@ public sealed class SamsungInstallTests : IDisposable
             Run = (arguments, _) =>
             {
                 lock (_runs) _runs.Add([.. arguments]);
-                return arguments[0] == "detect" ? Exit(0, $$"""{"modelName":"{{model}}","serialNumber":"R58M00TESTE"}""")
+                return arguments[0] == "detect" ? Exit(0, $$"""{"modelName":"{{model}}","serialNumber":"{{_detected}}"}""")
                     : flash?.Invoke() ?? Exit(0, "Beginning session...");
             },
         };
@@ -107,6 +110,66 @@ public sealed class SamsungInstallTests : IDisposable
         Assert.Equal(SamsungInstallOutcome.OtherPhone, await Go(Install(), Target));
         _waiting = 0;
         Assert.Equal(SamsungInstallOutcome.WrongPhone, await Go(Install(model: "SM-A515F"), Target));
+        Assert.False(Flashed);
+    }
+
+    [Fact]
+    public async Task OutroSamsungDuranteOPedidoDeConfirmacao_NaoReiniciaNemAutorizaContinuar()
+    {
+        var install = Install();
+        var result = await install.RunAsync(Target, (_, _) =>
+        {
+            _waiting = 1;
+            return Task.FromResult(true);
+        }, (_, _) => throw new InvalidOperationException(), (_, _) => { }, default);
+        Assert.Equal(SamsungInstallOutcome.OtherPhone, result);
+        Assert.False(install.Pending);
+        Assert.DoesNotContain("reboot download", _commands);
+        Assert.Empty(_runs);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("unknown")]
+    [InlineData("0000000000")]
+    public async Task SemIdentidadeAntesDeReiniciar_NaoAvanca(string serial)
+    {
+        _serial = serial;
+        var install = Install();
+        Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, await Go(install, Target));
+        Assert.False(install.Pending);
+        Assert.DoesNotContain("reboot download", _commands);
+        Assert.Empty(_runs);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("R58M00OUTRO")]
+    public async Task MesmoModeloSemSerieCorrespondente_NaoEscreveNemAoRetomar(string detected)
+    {
+        _detected = detected;
+        var install = Install();
+        Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, await Go(install, Target));
+        Assert.True(install.Pending);
+        Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, await Go(install, null));
+        Assert.False(Flashed);
+        _detected = _serial;
+        Assert.Equal(SamsungInstallOutcome.Installed, await Go(install, null));
+    }
+
+    [Fact]
+    public async Task TrocaDuranteAConfirmacaoDaContinuacao_NaoEscreve()
+    {
+        _entersMode = false;
+        var install = Install(model: "");
+        Assert.Equal(SamsungInstallOutcome.NoDownloadMode, await Go(install, Target));
+        _waiting = 1;
+        var result = await install.RunAsync(null, (_, _) => throw new InvalidOperationException(), (_, _) =>
+        {
+            _detected = "R58M00OUTRO";
+            return Task.FromResult(true);
+        }, (_, _) => { }, default);
+        Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, result);
         Assert.False(Flashed);
     }
 

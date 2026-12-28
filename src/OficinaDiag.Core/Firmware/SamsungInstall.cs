@@ -20,6 +20,8 @@ public enum SamsungInstallOutcome
     OtherPhone,
     /// <summary>O telemóvel que está à espera de sistema é de outro modelo.</summary>
     WrongPhone,
+    /// <summary>Não se conseguiu ligar a identidade em Download Mode ao Samsung autorizado.</summary>
+    UnverifiedPhone,
     /// <summary>O telemóvel não entrou no modo de instalação. Nada foi alterado.</summary>
     NoDownloadMode,
     /// <summary>Falhou antes de se escrever no telemóvel, que ficou no modo de instalação.</summary>
@@ -57,7 +59,8 @@ public sealed class SamsungInstall
     private readonly string _exe;
     private readonly SamsungDownload _download;
     private readonly Func<DeviceCommand, int, CancellationToken, Task<DeviceExecResult>> _phone;
-    private SamsungTarget? _pending;
+    // O número de série só vive nesta operação. Nunca vai para o pedido da IA ou o registo.
+    private (SamsungTarget Target, string Serial)? _pending;
 
     public SamsungInstall(string baseDir, Func<DeviceCommand, int, CancellationToken, Task<DeviceExecResult>> phone, string? root = null)
     {
@@ -99,11 +102,12 @@ public sealed class SamsungInstall
         Func<SamsungTarget, CancellationToken, Task<bool>> confirmSame, Action<SamsungInstallStep, int> progress, CancellationToken ct)
     {
         var resuming = target is null;
-        if ((target ?? _pending) is not { } wanted
+        if ((target ?? _pending?.Target) is not { } wanted
             || !SamsungSystem.IsKnown(wanted.Model, wanted.Region, wanted.Version)) return SamsungInstallOutcome.NoFiles;
         if (!File.Exists(_exe)) return SamsungInstallOutcome.Missing;
         if (SamsungDownload.Files(_download.Folder(wanted.Version, wanted.Region)) is not { } files) return SamsungInstallOutcome.NoFiles;
 
+        string serial;
         if (!resuming)
         {
             // O que já lá estivesse antes de reiniciar este não podia ser este.
@@ -111,11 +115,19 @@ public sealed class SamsungInstall
             var battery = await _phone(AdbCommands.DumpsysBattery(), 10_000, ct);
             if (!battery.ExitOk || MaintenanceParsing.ParseBattery(battery.Output).Level is not >= MinBattery)
                 return SamsungInstallOutcome.LowBattery;
+            var identity = await _phone(AdbCommands.GetProp("ro.serialno"), 8_000, ct);
+            serial = identity.Output?.Trim() ?? "";
+            if (!identity.ExitOk || !ValidSerial(serial)) return SamsungInstallOutcome.UnverifiedPhone;
             if (!await confirm(wanted, ct)) return SamsungInstallOutcome.Declined;
-            _pending = wanted;
         }
+        else serial = _pending!.Value.Serial;
 
-        if (await CountAsync() == 0)
+        // Durante a pergunta pode ter entrado outro Samsung, mesmo do mesmo modelo.
+        var before = await CountAsync();
+        if (!resuming && before != 0) return SamsungInstallOutcome.OtherPhone;
+        ct.ThrowIfCancellationRequested();
+        _pending = (wanted, serial);
+        if (before == 0)
         {
             progress(SamsungInstallStep.EnteringDownloadMode, 0);
             await _phone(AdbCommands.RebootToDownloadMode(), 20_000, ct);
@@ -125,10 +137,18 @@ public sealed class SamsungInstall
         }
         var waiting = await CountAsync();
         if (waiting != 1) return waiting == 0 ? SamsungInstallOutcome.NoDownloadMode : SamsungInstallOutcome.OtherPhone;
-        var model = await Task.Run(DownloadModeModel, ct);
+        var (model, detected) = await Task.Run(DownloadModeIdentity, ct);
         if (model.Length > 0 && !SameModel(model, wanted.Model)) return SamsungInstallOutcome.WrongPhone;
-        // Há modelos que não o dizem. Logo a seguir a reiniciar este, só pode ser ele; numa continuação já não se sabe.
-        if (model.Length == 0 && resuming && !await confirmSame(wanted, ct)) return SamsungInstallOutcome.Declined;
+        if (!serial.Equals(detected, StringComparison.OrdinalIgnoreCase)) return SamsungInstallOutcome.UnverifiedPhone;
+        if (model.Length == 0 && resuming)
+        {
+            if (!await confirmSame(wanted, ct)) return SamsungInstallOutcome.Declined;
+            // A confirmação humana não substitui a identificação, nem congela a ligação USB.
+            (model, detected) = await Task.Run(DownloadModeIdentity, ct);
+            if (!serial.Equals(detected, StringComparison.OrdinalIgnoreCase)) return SamsungInstallOutcome.UnverifiedPhone;
+            if (model.Length > 0 && !SameModel(model, wanted.Model)) return SamsungInstallOutcome.WrongPhone;
+        }
+        if (await CountAsync() != 1) return SamsungInstallOutcome.UnverifiedPhone;
 
         ct.ThrowIfCancellationRequested();
         progress(SamsungInstallStep.Installing, 0);
@@ -152,13 +172,22 @@ public sealed class SamsungInstall
     /// <summary>Só as quatro partes oficiais que mantêm os dados. Nenhuma opção que apague ou que salte uma verificação.</summary>
     internal static string[] Arguments(string[] files) => ["flash", "-b", files[0], "-a", files[1], "-c", files[2], "-s", files[3]];
 
-    /// <summary>O modelo dito pelo telemóvel no modo de instalação, ou vazio. O número de série vem ao lado e não sai daqui.</summary>
-    private string DownloadModeModel()
+    private static bool ValidSerial(string serial) =>
+        serial.Length >= 4 && serial.All(char.IsAsciiLetterOrDigit)
+        && !serial.Equals("unknown", StringComparison.OrdinalIgnoreCase)
+        && !serial.Equals("null", StringComparison.OrdinalIgnoreCase)
+        && serial.Any(c => c != '0');
+
+    private (string Model, string Serial) DownloadModeIdentity()
     {
         var read = Run(["detect", "--json"], 20_000);
-        if (read.ExitCode != 0) return "";
-        try { return (string?)JsonNode.Parse(read.Stdout ?? "")?["modelName"] ?? ""; }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return ""; }
+        if (read.ExitCode != 0) return ("", "");
+        try
+        {
+            var info = JsonNode.Parse(read.Stdout ?? "");
+            return (((string?)info?["modelName"])?.Trim() ?? "", ((string?)info?["serialNumber"])?.Trim() ?? "");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return ("", ""); }
     }
 
     private static bool SameModel(string read, string wanted)
