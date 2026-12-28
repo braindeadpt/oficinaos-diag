@@ -772,32 +772,45 @@ public sealed class AgentTests
         const string address = "Rua d'Exemplo 1, Lisboa";
         AgentHome? home = new(address, 38.7, -9.1);
         // O comando repete o que recebeu, como faz o Android.
-        var phone = new Phone { Reply = c => Out(c + "\nresult=1, data=\"applied: -1 contacts, -1 reminders, 0 album photos\"") };
-        var box = new AgentToolbox(phone.Execute) { AskHome = _ => Task.FromResult(home) };
+        var phone = new Phone { Reply = c => c.Contains("dumpsys package") ? Out("versionCode=13 minSdk=28") : Out(c + "\nresult=1, data=\"applied: -1 contacts, -1 reminders, 0 album photos\"") };
+        var box = new AgentToolbox(phone.Execute) { AskHome = _ => Task.FromResult<AgentHome?>(home) };
         var result = await Run(box, "por_morada");
         Assert.True(result.Ok, result.Text);
         Assert.DoesNotContain("Exemplo", result.Text);
-        var line = Assert.Single(phone.Commands);
+        var line = Assert.Single(phone.Commands, c => c.Contains("SET_LOCAL_CONFIG"));
         var config = JsonNode.Parse(line[(line.IndexOf("--es json ", StringComparison.Ordinal) + 10)..].Trim('\''))!["home"]!;
         Assert.Equal((address, 38.7, -9.1), ((string?)config["address"], (double)config["lat"]!, (double)config["lon"]!));
 
         phone.Commands.Clear();
         home = null;
         Assert.False((await Run(box, "por_morada")).Ok);
-        Assert.Empty(phone.Commands);
+        Assert.DoesNotContain(phone.Commands, c => c.Contains("SET_LOCAL_CONFIG"));
         Assert.DoesNotContain("por_morada", new AgentToolbox(phone.Execute).Names);
     }
 
     [Fact]
     public async Task Morada_SemAConfirmacaoDaCoruja_NaoContaComoFeita_NemMostraAMorada()
     {
-        var box = new AgentToolbox(new Phone { Reply = c => Out(c + "\nresult=0") }.Execute)
+        var box = new AgentToolbox(new Phone { Reply = c => c.Contains("dumpsys package") ? Out("versionCode=13 minSdk=28") : Out(c + "\nresult=0") }.Execute)
         {
-            AskHome = _ => Task.FromResult<AgentHome?>(new("Rua de Exemplo 1, Lisboa", 38.7, -9.1)),
+            AskHome = _ => Task.FromResult<AgentHome?>(new AgentHome("Rua de Exemplo 1, Lisboa", 38.7, -9.1)),
         };
         var result = await Run(box, "por_morada");
         Assert.False(result.Ok);
         Assert.DoesNotContain("Exemplo", result.Text);
+    }
+
+    [Theory]
+    [InlineData("versionCode=8 minSdk=28")] // 3.4.1: responde «applied» e deita a morada fora
+    [InlineData("")]
+    public async Task Morada_ComUmaCorujaQueNaoAGuarda_NemSePergunta(string installed)
+    {
+        var asked = false;
+        var phone = new Phone { Reply = c => Out(c.Contains("dumpsys package") ? installed : "data=\"applied: -1 contacts\"") };
+        var box = new AgentToolbox(phone.Execute) { AskHome = _ => { asked = true; return Task.FromResult<AgentHome?>(null); } };
+        Assert.False((await Run(box, "por_morada")).Ok);
+        Assert.False(asked);
+        Assert.DoesNotContain(phone.Commands, c => c.Contains("SET_LOCAL_CONFIG"));
     }
 
     [Theory]

@@ -581,8 +581,14 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             : Failure(sent);
     }
 
+    /// <summary>A primeira versão da Coruja que guarda a morada (3.4.2). As anteriores ignoram-na e respondem na mesma que sim.</summary>
+    private const int FirstCorujaWithHome = 9;
+
     private async Task<AgentToolResult> SetHomeAsync(CancellationToken ct)
     {
+        var installed = await execute(AdbCommands.DumpsysPackage(CorujaCleanup.CorujaPackage), 15000, null, ct);
+        if (CorujaUpdate.VersionCode(installed) is not { } version) return Refuse("a Coruja não está instalada, ou não se conseguiu ler a versão dela");
+        if (version < FirstCorujaWithHome) return Refuse("esta versão da Coruja ainda não guarda a morada: é preciso atualizá-la primeiro");
         if (await AskHome!(ct) is not { } home)
             return Refuse("a pessoa não quis pôr a morada agora; segue em frente e diz no fim que fica por pôr");
         var config = new JsonObject

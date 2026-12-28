@@ -115,7 +115,7 @@ public static class CorujaUpdate
     private static bool IsOwner(DeviceExecResult policy) =>
         CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "") == Package;
 
-    private static int? VersionCode(DeviceExecResult dump)
+    internal static int? VersionCode(DeviceExecResult dump)
     {
         var match = Regex.Match(dump.Output ?? "", @"versionCode=(\d+)");
         return match.Success && int.TryParse(match.Groups[1].Value, out var code) ? code : null;
