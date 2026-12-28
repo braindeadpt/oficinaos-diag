@@ -105,6 +105,9 @@ public partial class AssistantPanel
         if (outside != 0) ConversationScroll.ScrollToVerticalOffset(ConversationScroll.VerticalOffset + outside);
     }
 
+    /// <summary>Largar o botão acaba a seleção, mesmo fora da janela ou se outro programa ficar com o rato.</summary>
+    private void Conversation_LostMouseCapture(object sender, MouseEventArgs e) => _from = null;
+
     /// <param name="point">Em relação à mensagem.</param>
     internal void StartSelection(TextBox box, Point point)
     {

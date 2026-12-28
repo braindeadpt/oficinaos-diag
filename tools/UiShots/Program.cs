@@ -5201,6 +5201,11 @@ internal static partial class Program
                 marcado.StartsWith("qqq" + Environment.NewLine, StringComparison.Ordinal) && marcado.Contains(L10n.T("agent.confirm.owner"))
                 && marcado.Contains(L10n.T("assistant.talk.private")) && !marcado.Contains("Exemplo")
                 && marcado.Contains(L10n.T("assistant.talk.phone")) && !marcado.Contains("900 000 001") && !marcado.Contains('\u00A0'));
+            mensagens[de].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.LostMouseCaptureEvent });
+            Verificar("assistente: depois de largar o rato, mexê-lo não muda o que ficou marcado",
+                !assistente.ExtendSelection(mensagens[ate].TranslatePoint(Letra(ate, 2), conversa)) && assistente.SelectedTalk() == marcado);
+            mensagens[ate].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent });
+            Verificar("assistente: carregar outra vez desmarca todas as mensagens", mensagens.All(m => m.SelectionLength == 0));
             assistente.SetAgentWorking(true);
             assistente.ShowProgress(L10n.F("agent.system.install.percent", 43), 43);
             Respirar();
