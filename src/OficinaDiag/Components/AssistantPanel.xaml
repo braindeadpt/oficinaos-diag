@@ -44,7 +44,8 @@
             <ScrollViewer x:Name="ConversationScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="ConversationColumn" Margin="18,16">
                     <StackPanel x:Name="Conversation" AutomationProperties.LiveSetting="Polite"
-                                PreviewKeyDown="Conversation_KeyDown" PreviewMouseDown="Conversation_MouseDown"/>
+                                PreviewKeyDown="Conversation_KeyDown" PreviewMouseDown="Conversation_MouseDown"
+                                PreviewMouseMove="Conversation_MouseMove" CommandManager.PreviewExecuted="Conversation_Command"/>
                     <!-- O relatório completo é o único passo que sai do PC e o único pago: fica à parte das respostas locais. -->
                     <Border x:Name="AiOffer" Margin="0,18,0,0" Padding="14,12" CornerRadius="8"
                             Background="{DynamicResource SubtleBrush}">

@@ -24,6 +24,7 @@ public partial class AssistantPanel
     private TaskCompletionSource<string>? _nextMessage;
     private TaskCompletionSource<bool>? _confirmation;
     private string? _confirmText;
+    private bool _confirmPrivate;
     private bool _agentActive;
     private bool _agentWorking;
     private IReadOnlyList<string> _answers = [];
@@ -192,6 +193,7 @@ public partial class AssistantPanel
         var wait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _confirmation = wait;
         _confirmText = text;
+        _confirmPrivate = isPrivate;
         SetAgentWorking(false);
         try
         {
@@ -296,8 +298,8 @@ public partial class AssistantPanel
 
     private FrameworkElement AgentElement(AgentLine line) => line.Kind switch
     {
-        AgentLineKind.Person => Question(line.Text, TalkSize),
-        AgentLineKind.Assistant => Readable(line.Text, TalkSize, "FgBrush", new Thickness(0, 14, 0, 0)),
+        AgentLineKind.Person => Question(line.Text, TalkSize, line.Private),
+        AgentLineKind.Assistant => Readable(line.Text, TalkSize, "FgBrush", new Thickness(0, 14, 0, 0), line.Private),
         _ => Text(L10n.T(line.Text), _wide ? 15 : 13, "BodyDimBrush", margin: new Thickness(0, 6, 0, 0)),
     };
 
@@ -371,7 +373,7 @@ public partial class AssistantPanel
     {
         var body = new StackPanel();
         body.Children.Add(Text(L10n.T("agent.confirm.title"), TalkSize + 1, "FgBrush", FontWeights.SemiBold));
-        body.Children.Add(Readable(_confirmText ?? "", TalkSize, "BodyDimBrush", new Thickness(0, 4, 0, 12)));
+        body.Children.Add(Readable(_confirmText ?? "", TalkSize, "BodyDimBrush", new Thickness(0, 4, 0, 12), _confirmPrivate));
         var buttons = new WrapPanel();
         buttons.Children.Add(AgentButton("agent.confirm.yes", primary: true, () => _confirmation?.TrySetResult(true)));
         buttons.Children.Add(AgentButton("agent.confirm.no", primary: false, () => _confirmation?.TrySetResult(false)));

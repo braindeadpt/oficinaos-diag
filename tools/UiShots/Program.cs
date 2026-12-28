@@ -5171,6 +5171,36 @@ internal static partial class Program
                 && texto.Contains(L10n.T("assistant.talk.phone")) && !texto.Contains("900 000 001") && !texto.Contains("segredo"));
             Verificar("assistente: agente, o que se autorizou também se copia",
                 texto.Contains(L10n.T("agent.confirm.owner")) && texto.Contains(L10n.T("agent.confirm.no")));
+            var mensagens = Descendentes<TextBox>(conversa).ToList();
+            var de = mensagens.FindIndex(m => m.Text == "zzz qqq");
+            var ate = mensagens.Count - 1;
+            Point Letra(int mensagem, int letra)
+            {
+                var sitio = mensagens[mensagem].GetRectFromCharacterIndex(letra);
+                return new Point(sitio.X + 1, sitio.Y + sitio.Height / 2);
+            }
+            bool Arrastar(int origem, int letra, int destino, int ateLetra)
+            {
+                assistente.StartSelection(mensagens[origem], Letra(origem, letra));
+                return assistente.ExtendSelection(mensagens[destino].TranslatePoint(Letra(destino, ateLetra), conversa));
+            }
+            bool Marcado() => mensagens[de].SelectedText == "qqq" && mensagens[ate].SelectedText == "a Ana é 900 000 001"[..^1]
+                && mensagens.Take(de).All(m => m.SelectionLength == 0)
+                && mensagens.Skip(de + 1).Take(ate - de - 1).All(m => m.SelectedText == m.Text);
+            Verificar("assistente: arrastar dentro de uma mensagem fica com o Windows", !Arrastar(de, 0, de, 3));
+            Verificar("assistente: arrastar para baixo marca várias mensagens, da letra onde começou à letra onde parou",
+                ate > de + 1 && Arrastar(de, 4, ate, 18) && Marcado());
+            Verificar("assistente: arrastar para cima marca o mesmo", Arrastar(ate, 18, de, 4) && Marcado());
+            Verificar("assistente: voltar atrás com o rato desmarca as outras mensagens",
+                assistente.ExtendSelection(mensagens[ate].TranslatePoint(Letra(ate, 2), conversa))
+                && mensagens[ate].SelectedText == "Ana é 900 000 00" && mensagens.Take(ate).All(m => m.SelectionLength == 0));
+            Arrastar(de, 4, ate, 18);
+            assistente.ExtendSelection(new Point(0, conversa.ActualHeight + 50));
+            var marcado = assistente.SelectedTalk();
+            Verificar("assistente: o que se marca copia-se por ordem, sem a morada, telefones nem códigos",
+                marcado.StartsWith("qqq" + Environment.NewLine, StringComparison.Ordinal) && marcado.Contains(L10n.T("agent.confirm.owner"))
+                && marcado.Contains(L10n.T("assistant.talk.private")) && !marcado.Contains("Exemplo")
+                && marcado.Contains(L10n.T("assistant.talk.phone")) && !marcado.Contains("900 000 001") && !marcado.Contains('\u00A0'));
             assistente.SetAgentWorking(true);
             assistente.ShowProgress(L10n.F("agent.system.install.percent", 43), 43);
             Respirar();
