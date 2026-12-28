@@ -958,9 +958,39 @@ public sealed class AgentTests
     }
 
     [Fact]
+    public async Task RelatarProblema_SoExisteComOSimDaPessoa_ENaoLevaONomeDosContactos()
+    {
+        Assert.DoesNotContain("relatar_problema", Install(new Phone(), true).Names);
+
+        List<(string Failed, string Text)> told = [];
+        var phone = new Phone { Reply = c => c.Contains("svc nfc") ? Out("erro", 1) : null };
+        var box = new AgentToolbox(phone.Execute)
+        {
+            ReportProblem = (failed, text) => told.Add((failed, text)),
+            ConfirmContacts = (_, _, _) => Task.FromResult(false),
+        };
+        Assert.Contains("relatar_problema", box.Names);
+        Assert.False((await Run(box, "relatar_problema")).Ok);
+
+        var mark = box.KeepPrivate("900000001");
+        await Run(box, "por_contactos", ("contactos", new JsonArray(new JsonObject
+        {
+            ["nome"] = "Maria Teste", ["parentesco"] = "Filha", ["numero"] = mark,
+        })), ("urgencia", "desligada"));
+        var told1 = await Run(box, "relatar_problema",
+            ("falhou", "Os contactos de maria teste não entraram"), ("tentei", "Repetir"), ("resultou", ""));
+        Assert.Equal("registado", told1.Text);
+        Assert.Equal("por_contactos", told[0].Failed);
+        Assert.Equal("Falhou: Os contactos de [nome] não entraram\nTentou: Repetir", told[0].Text);
+
+        for (var i = 0; i < 5; i++) await Run(box, "relatar_problema", ("falhou", "outra"));
+        Assert.Equal(3, told.Count);
+    }
+
+    [Fact]
     public void CadaFerramenta_TemNomeParaAPessoa()
     {
-        foreach (var name in Install(new Phone(), true).Names.Concat(Cleaner(new(), true).Names).Where(n => n != "concluir"))
+        foreach (var name in Install(new Phone(), true).Names.Concat(Cleaner(new(), true).Names).Append("relatar_problema").Where(n => n != "concluir"))
             Assert.NotEqual("agent.tool." + name, L10n.T("agent.tool." + name));
     }
 

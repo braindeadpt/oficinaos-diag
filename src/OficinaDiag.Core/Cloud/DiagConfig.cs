@@ -23,6 +23,8 @@ public sealed class DiagConfig
     private static string _root =
         Environment.GetEnvironmentVariable("OFICINAOS_CONFIG_DIR") ?? AppContext.BaseDirectory;
 
+    internal static string Root => _root;
+
     private static string PortablePath =>
         System.IO.Path.Combine(_root, "oficinaos-diag.config.json");
 
@@ -116,13 +118,20 @@ public sealed class DiagConfig
     public string? PairedShopName { get; set; }
 
     /// <summary>
-    /// Número aleatório que conta as análises da oferta de Natal. Não vem do
+    /// Número aleatório que conta as análises da oferta de Natal e os
+    /// computadores com a mesma falha. Não vem do
     /// aparelho nem do computador: não identifica nenhum dos dois.
     /// </summary>
     public string? AiOfferInstallId { get; set; }
 
     /// <summary>A pessoa já aceitou que as medições sigam para a IA quando conversa com ela.</summary>
     public bool AiTalkAccepted { get; set; }
+
+    /// <summary>
+    /// Enviar à equipa os erros do programa. Null = ainda não se perguntou, e
+    /// até haver resposta não se guarda nem envia nada.
+    /// </summary>
+    public bool? ReportProblems { get; set; }
 
     /// <summary>Devolve o número da oferta; cria e guarda um se faltar ou estiver estragado.</summary>
     public string GetOrCreateAiOfferInstallId()

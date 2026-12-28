@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     private bool _firstRunOpen;
     private bool _technicianConsentOpen;
     private TechnicianConsentDialog? _technicianConsentDialog;
-    private bool EntradaEmCurso => _firstRunOpen || _technicianConsentOpen;
+    private bool EntradaEmCurso => _firstRunOpen || _technicianConsentOpen || _reportsAskOpen;
     private DateTimeOffset? _deviceConnectedSince;
     private readonly HashSet<string> _autoScanAttempted = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _autoScanDetachedUtc = new(StringComparer.OrdinalIgnoreCase);
@@ -217,6 +217,7 @@ public partial class MainWindow : Window
             // modal fechado, o scan automático volta a poder arrancar. Se a
             // primeira utilização ainda estiver por cima, o MaybeQueue sai
             // logo e quem retoma é o CompleteFirstRun.
+            _ = AskAboutReportsAsync();
             if (_current is not null) MaybeQueueAutoScan(_current);
         }
     }
@@ -250,7 +251,9 @@ public partial class MainWindow : Window
         RefreshResults();
         // O aparelho ligado enquanto a pessoa escolhia perfil/idioma não
         // correu scan nenhum — agora que a entrada fechou, cumpre-se a
-        // promessa do Início («o diagnóstico começa sozinho»).
+        // promessa do Início («o diagnóstico começa sozinho»), já depois da
+        // pergunta sobre os erros.
+        _ = AskAboutReportsAsync();
         if (_current is not null) MaybeQueueAutoScan(_current);
     }
 

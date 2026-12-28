@@ -256,6 +256,7 @@ public partial class MainWindow
             ConfirmChanges = token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.confirm.changes"), token)),
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
+            ReportProblem = AgentProblemReport("conversa"),
             WatchApps = () => _report?.WatchApps,
             AskPerson = AskPersonAsync,
             DownloadSystem = technical ? DownloadSystemAsync : null,
@@ -328,6 +329,11 @@ public partial class MainWindow
                     });
                 }), ct);
             OficinaDiag.Log.AppLog.Write($"sistema: instalação {outcome}");
+            // Recusar, bateria fraca ou o telemóvel errado resolvem-se com a pessoa.
+            if (outcome is not (Firmware.SamsungInstallOutcome.Installed or Firmware.SamsungInstallOutcome.Declined
+                or Firmware.SamsungInstallOutcome.NoFiles or Firmware.SamsungInstallOutcome.LowBattery
+                or Firmware.SamsungInstallOutcome.OtherPhone or Firmware.SamsungInstallOutcome.WrongPhone))
+                ReportProblem("install", "Instalação do sistema: " + outcome, null);
             return outcome;
         }
         catch (OperationCanceledException) when (install.Pending)
@@ -354,6 +360,7 @@ public partial class MainWindow
         // Mesmo parada a meio ou sem rede, a pessoa fica a saber o que mudou.
         try { end = await session.RunAsync(message, ct); }
         finally { ShowWhatWasDone(); }
+        ReportAgentEnd(session, end);
         if (end != AgentEnd.ServerFailed || session.Rounds > before
             || AgentErrorKey(session.LastError) == "agent.err.expired")
         {
@@ -389,7 +396,12 @@ public partial class MainWindow
             return;
         }
         // Na instalação é o programa que troca os números por marcas, para os poder usar.
-        if (talk.Install) AfterTurn(await talk.Session.RunAsync(text, ct));
+        if (talk.Install)
+        {
+            var end = await talk.Session.RunAsync(text, ct);
+            ReportAgentEnd(talk.Session, end);
+            AfterTurn(end);
+        }
         else await TalkAsync(talk.Session, HidePhones(text), text, ct);
     });
 
@@ -444,6 +456,7 @@ public partial class MainWindow
         {
             OficinaDiag.Log.AppLog.Write("agente: interrompido (" + ex.GetType().Name + ")");
             AssistantScreen.AgentSaid(L10n.T("agent.error"));
+            ReportException("agent", ex);
         }
         finally
         {
@@ -515,6 +528,7 @@ public partial class MainWindow
             if (VerifyCatalog(claim) is { } problem)
             {
                 AssistantScreen.AgentSaid(L10n.T(problem));
+                ReportProblem("install", "Instalação com IA: " + problem, null, "coruja");
                 return;
             }
             completed = await ConverseAsync(claim, artifacts, exec, serial, precheck.Sdk ?? 28, request, ct);
@@ -582,6 +596,7 @@ public partial class MainWindow
                 + "\n" + (urgent is null ? L10n.T("agent.confirm.nourgent") : L10n.F("agent.confirm.urgent", urgent.Name)), token)),
             ConfirmApps = ConfirmAppsAsync,
             Diagnosis = DiagnosisForAgent,
+            ReportProblem = AgentProblemReport("instalação da Coruja"),
             WatchApps = () => _report?.WatchApps,
             AskPerson = AskPersonAsync,
             ResolveArtifact = async (id, token) =>
@@ -617,6 +632,7 @@ public partial class MainWindow
             while (true)
             {
                 var end = await session.RunAsync(text, ct);
+                ReportAgentEnd(session, end);
                 if (end == AgentEnd.Finished) break;
                 if (end == AgentEnd.ServerFailed) AssistantScreen.AgentSaid(L10n.T(AgentErrorKey(session.LastError)));
                 if (end == AgentEnd.TooLong) AssistantScreen.AgentSaid(L10n.T("agent.toolong"));
@@ -628,7 +644,10 @@ public partial class MainWindow
             // A Coruja pode já mandar no telemóvel: parar ou falhar agora não a
             // tira, e é a leitura final que decide o que acontece à licença.
             if (ex is not OperationCanceledException)
+            {
                 OficinaDiag.Log.AppLog.Write("agente: falhou depois de ativar (" + ex.GetType().Name + ")");
+                ReportException("agent", ex);
+            }
             AssistantScreen.AgentSaid(L10n.T(ex is OperationCanceledException ? "agent.stopped" : "agent.error"));
         }
         finally
@@ -662,6 +681,10 @@ public partial class MainWindow
         if (CorujaInstallPrechecks.ParseDeviceOwnerPackage(policy.Output ?? "") != package)
         {
             AssistantScreen.AgentSaid(L10n.T("agent.verify.notinstalled"));
+            // Sem a ativação pedida, foi a pessoa que não quis ou o telemóvel que não deixou.
+            if (ownerAttempted)
+                ReportProblem("install", "Instalação com IA: a Coruja não ficou ativa",
+                    "A ativação foi pedida e o telemóvel não a mostra." + AgentStepsText(), "coruja");
             return false;
         }
         // O diagnóstico é de antes da instalação: o ecrã Instalar passa já a oferecer a atualização.
@@ -735,6 +758,8 @@ public partial class MainWindow
         session.Working += call => AssistantScreen.AgentStep("agent.tool." + call.Name);
         // Só o nome do passo e o resultado: o que se disse na conversa não vai para o registo.
         session.Worked += LogStep;
+        _agentSteps.Clear();
+        session.Worked += (name, ok, _) => _agentSteps.Add($"{name}: {(ok ? "feito" : "falhou")}");
         session.Worked += (name, ok, _) => { if (ok && Did.Contains(name) && !_did.Contains(name)) _did.Add(name); };
     }
 
