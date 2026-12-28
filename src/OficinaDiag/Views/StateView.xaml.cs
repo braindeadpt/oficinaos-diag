@@ -70,7 +70,7 @@ public partial class StateView : UserControl
                 ? ("tests", "ux.tests")
             : editable && state.AspectGrade.Provisional && profile != UserProfile.Particular ? ("inspect", "ux.inspect")
             : profile == UserProfile.Particular ? ("export", "state.action.save")
-            : ("client", "header.showclient");
+            : ("delivery", "nav.prepareDelivery");
         NextLabel.Text = L10n.T(label);
         AutomationProperties.SetName(NextButton, NextLabel.Text);
         Verdict.ShowAspectAction = editable && state.AspectGrade.Provisional && _next != "inspect" && profile != UserProfile.Particular;
@@ -310,6 +310,7 @@ public partial class StateView : UserControl
         MeasuresTitle.Text = L10n.T("status.group.measurements");
         RepairButton.Content = L10n.T("state.action.repair");
         SaveButton.Content = L10n.T("state.action.save");
+        SaveButton.ToolTip = L10n.T("nav.saveFull");
         LayoutFooter(FooterPair.Columns == 2);
         AutomationProperties.SetName(WatchButton, L10n.T("watch.title"));
         WorkbenchButton.Content = L10n.T("state.action.workbench");

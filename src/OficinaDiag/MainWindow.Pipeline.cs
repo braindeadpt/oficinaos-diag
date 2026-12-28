@@ -49,7 +49,6 @@ public partial class MainWindow : Window
     /// meio deita fora as medições, por isso o painel manda enquanto vive.
     /// </summary>
     private UIElement? _interactive;
-    private bool _returnToWorkbench;
 
     internal void OpenInteractive(UIElement panel)
     {
@@ -61,7 +60,6 @@ public partial class MainWindow : Window
             Log(L10n.T("log.interactive.busy"));
             return;
         }
-        _returnToWorkbench = WorkbenchScreen.Visibility == Visibility.Visible;
         StopTelemetry();
         _interactive = panel;
         InteractiveContent.Content = panel;
@@ -74,14 +72,16 @@ public partial class MainWindow : Window
 
     internal void CloseInteractive()
     {
-        var backToWorkbench = _returnToWorkbench;
-        _returnToWorkbench = false;
         InteractiveContent.Content = null;
         InteractiveHost.Visibility = Visibility.Collapsed;
         _interactive = null;
         RedesignNav.IsEnabled = !_busy;
-        if (backToWorkbench) ShowWorkbench();
-        else ShowRedesign();
+        // Durante o encerramento da app não há página para retomar.
+        if (_busy) return;
+        // O painel cobria a página sem a substituir. Revalidar o USB (pode
+        // ter mudado durante a medição) e manter a secção e a posição.
+        SelectDevice(_current, announce: false);
+        LayoutAssistant();
     }
 
     private void InteractiveBack_Click(object sender, RoutedEventArgs e)

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace OficinaDiag.Components;
@@ -75,12 +76,46 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
 
     private void FitWidth()
     {
+        // Dar prioridade ao nome e às ações. A largura disponível também depende
+        // da presença da Bancada e das leituras no lado direito.
+        var bench = BancadaButton.Visibility == Visibility.Visible;
+        var small = ActualWidth < 820;
+        var readings = ActualWidth >= 1000 && !string.IsNullOrEmpty(DeviceReading);
+        var icons = ActualWidth >= (bench ? 900 : 820)
+            && (!readings || ActualWidth >= (bench ? 1120 : 1020));
         DeviceReadingText.Visibility = ActualWidth >= 1000 ? Visibility.Visible : Visibility.Collapsed;
-        var padding = ActualWidth > 0 && ActualWidth < 780 ? new Thickness(9, 9, 9, 9) : new Thickness(12, 9, 12, 9);
-        foreach (var tab in new[] { EstadoButton, ResolverButton, InstalarButton, EntregarButton, BancadaButton })
-            tab.Padding = padding;
-        IdentityPanel.MaxWidth = ActualWidth is > 0 and < 780 ? 174 : 272;
-        IdentityIcon.Visibility = ActualWidth is > 0 and < 780 ? Visibility.Collapsed : Visibility.Visible;
+        IdentityPanel.MaxWidth = small ? 174 : 272;
+        IdentityIcon.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
+        var inset = small ? 7 : ActualWidth < 960 ? 10 : 12;
+        void SizeTab(Button button, string icon)
+        {
+            button.Padding = new Thickness(inset, 5, inset, 5);
+            button.Tag = icons ? Resources[icon] : null;
+        }
+        SizeTab(EstadoButton, _hasReport ? "DiagnosisIcon" : "HomeIcon");
+        SizeTab(ResolverButton, "RepairIcon");
+        SizeTab(InstalarButton, "InstallIcon");
+        SizeTab(EntregarButton, _personal ? "SheetIcon" : "DeliveryIcon");
+        SizeTab(BancadaButton, "BenchIcon");
+    }
+
+    // As setas só deslocam o foco. Enter ou Espaço confirmam a navegação,
+    // incluindo a saída de uma inspeção ainda por guardar.
+    private void Tabs_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None || e.OriginalSource is not Button focused
+            || e.Key is not (Key.Left or Key.Right or Key.Home or Key.End)) return;
+        var tabs = ((Panel)sender).Children.OfType<Button>().Where(b => b.IsVisible && b.IsEnabled).ToList();
+        var index = tabs.IndexOf(focused);
+        if (index < 0) return;
+        var next = e.Key switch
+        {
+            Key.Home => 0,
+            Key.End => tabs.Count - 1,
+            Key.Left => (index + tabs.Count - 1) % tabs.Count,
+            _ => (index + 1) % tabs.Count,
+        };
+        e.Handled = tabs[next].Focus();
     }
 
     public string CurrentTab
@@ -94,6 +129,14 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
 
     private bool _personal;
     private bool _technician;
+    private bool _hasReport = true;
+
+    internal void SetReportAvailable(bool available)
+    {
+        if (_hasReport == available) return;
+        _hasReport = available;
+        UpdateContent();
+    }
 
     public void SetPersonal(bool personal)
     {
@@ -117,7 +160,8 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         DeviceStatusText.Text = DeviceStatus;
         DeviceStatusText.Visibility = string.IsNullOrEmpty(DeviceStatus) ? Visibility.Collapsed : Visibility.Visible;
         DeviceReadingText.Text = DeviceReading;
-        EstadoButton.Content = L10n.T("nav.estado");
+        EstadoButton.Content = L10n.T(_hasReport ? "nav.estado" : "nav.home");
+        ResolverButton.Visibility = EntregarButton.Visibility = _hasReport ? Visibility.Visible : Visibility.Collapsed;
         ResolverButton.Content = L10n.T("nav.resolver");
         InstalarButton.Content = L10n.T("nav.instalar");
         var reportTab = L10n.T(_personal ? "ux.personal.report" : "nav.entregar");
@@ -132,17 +176,21 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         PaintTab(InstalarButton, CurrentTab == "instalar");
         PaintTab(EntregarButton, CurrentTab == "entregar");
         PaintTab(BancadaButton, CurrentTab == "bancada");
-        AutomationProperties.SetName(EstadoButton, L10n.T("nav.estado"));
+        AutomationProperties.SetName(EstadoButton, (string)EstadoButton.Content);
         AutomationProperties.SetName(ResolverButton, L10n.T("nav.resolver"));
         AutomationProperties.SetName(InstalarButton, L10n.T("nav.instalar"));
         AutomationProperties.SetName(EntregarButton, reportTab);
         AutomationProperties.SetName(BancadaButton, bancadaTab);
+        FitWidth();
     }
 
     private void PaintTab(System.Windows.Controls.Button button, bool active)
     {
-        button.SetResourceReference(Control.ForegroundProperty, active ? "FgBrush" : "DimBrush");
-        button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+        button.SetResourceReference(Control.ForegroundProperty, active ? "AccentTextBrush" : "BodyDimBrush");
+        if (active) button.SetResourceReference(Control.BackgroundProperty, "AccentSoftBrush");
+        else button.ClearValue(Control.BackgroundProperty);
+        button.FontWeight = active ? FontWeights.Bold : FontWeights.Medium;
+        AutomationProperties.SetItemStatus(button, active ? L10n.T("nav.current") : "");
         if (active) button.SetResourceReference(Control.BorderBrushProperty, "AccentTextBrush");
         else button.BorderBrush = Brushes.Transparent;
     }

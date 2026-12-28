@@ -58,6 +58,7 @@
                                 <Button x:Name="RepairButton" Style="{DynamicResource TermButton}" MinHeight="44"
                                         Padding="16,9" Click="Repair_Click"/>
                                 <Button x:Name="SaveButton" Style="{DynamicResource TermButton}" MinHeight="44"
+                                        Background="Transparent" BorderBrush="Transparent" Foreground="{DynamicResource AccentTextBrush}"
                                         Padding="16,9" Click="Save_Click"/>
                             </WrapPanel>
                             <components:StatusGrid x:Name="Statuses" Margin="0,14,0,0"/>

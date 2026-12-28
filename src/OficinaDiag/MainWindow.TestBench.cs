@@ -234,8 +234,8 @@ public partial class MainWindow : Window
             drops.Begin, drops.End);
         bench.CloseRequested += (_, _) =>
         {
-            CloseInteractive();
             _busy = false;
+            CloseInteractive();
             if (detector is not null) detector.Detached -= OnDrop;
             SyncReportButtons();
             var res = bench.Result;

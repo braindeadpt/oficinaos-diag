@@ -181,8 +181,8 @@ public partial class MainWindow : Window
             drops.Begin, drops.End, () => drops.Count);
         win.CloseRequested += (_, _) =>
         {
-            CloseInteractive();
             _busy = false;
+            CloseInteractive();
             if (detector is not null) detector.Detached -= OnDrop;
             if (ReferenceEquals(_testServer, server)) StopPhoneTest();
             SyncReportButtons();
