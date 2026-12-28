@@ -20,7 +20,7 @@ public enum SamsungInstallOutcome
     OtherPhone,
     /// <summary>O telemóvel que está à espera de sistema é de outro modelo.</summary>
     WrongPhone,
-    /// <summary>Não se conseguiu ligar a identidade em Download Mode ao Samsung autorizado.</summary>
+    /// <summary>O que está no modo de instalação não é o telemóvel em que se começou.</summary>
     UnverifiedPhone,
     /// <summary>O telemóvel não entrou no modo de instalação. Nada foi alterado.</summary>
     NoDownloadMode,
@@ -59,8 +59,9 @@ public sealed class SamsungInstall
     private readonly string _exe;
     private readonly SamsungDownload _download;
     private readonly Func<DeviceCommand, int, CancellationToken, Task<DeviceExecResult>> _phone;
-    // O número de série só vive nesta operação. Nunca vai para o pedido da IA ou o registo.
-    private (SamsungTarget Target, string Serial)? _pending;
+    // O número que o telemóvel mostra no modo de instalação, vazio até lá chegar. Não é o que o Android
+    // mostra (medido num SM-A105FN), por isso só se compara com ele próprio. Não vai para a IA nem para o registo.
+    private (SamsungTarget Target, string Unit)? _pending;
 
     public SamsungInstall(string baseDir, Func<DeviceCommand, int, CancellationToken, Task<DeviceExecResult>> phone, string? root = null)
     {
@@ -107,7 +108,7 @@ public sealed class SamsungInstall
         if (!File.Exists(_exe)) return SamsungInstallOutcome.Missing;
         if (SamsungDownload.Files(_download.Folder(wanted.Version, wanted.Region)) is not { } files) return SamsungInstallOutcome.NoFiles;
 
-        string serial;
+        var known = resuming ? _pending!.Value.Unit : "";
         if (!resuming)
         {
             // O que já lá estivesse antes de reiniciar este não podia ser este.
@@ -115,18 +116,14 @@ public sealed class SamsungInstall
             var battery = await _phone(AdbCommands.DumpsysBattery(), 10_000, ct);
             if (!battery.ExitOk || MaintenanceParsing.ParseBattery(battery.Output).Level is not >= MinBattery)
                 return SamsungInstallOutcome.LowBattery;
-            var identity = await _phone(AdbCommands.GetProp("ro.serialno"), 8_000, ct);
-            serial = identity.Output?.Trim() ?? "";
-            if (!identity.ExitOk || !ValidSerial(serial)) return SamsungInstallOutcome.UnverifiedPhone;
             if (!await confirm(wanted, ct)) return SamsungInstallOutcome.Declined;
         }
-        else serial = _pending!.Value.Serial;
 
         // Durante a pergunta pode ter entrado outro Samsung, mesmo do mesmo modelo.
         var before = await CountAsync();
         if (!resuming && before != 0) return SamsungInstallOutcome.OtherPhone;
         ct.ThrowIfCancellationRequested();
-        _pending = (wanted, serial);
+        _pending = (wanted, known);
         if (before == 0)
         {
             progress(SamsungInstallStep.EnteringDownloadMode, 0);
@@ -139,16 +136,18 @@ public sealed class SamsungInstall
         if (waiting != 1) return waiting == 0 ? SamsungInstallOutcome.NoDownloadMode : SamsungInstallOutcome.OtherPhone;
         var (model, detected) = await Task.Run(DownloadModeIdentity, ct);
         if (model.Length > 0 && !SameModel(model, wanted.Model)) return SamsungInstallOutcome.WrongPhone;
-        if (!serial.Equals(detected, StringComparison.OrdinalIgnoreCase)) return SamsungInstallOutcome.UnverifiedPhone;
-        if (model.Length == 0 && resuming)
+        // Na primeira vez não havia nenhum à espera e reiniciou-se este: o que aparece é ele, e fica-se a conhecê-lo.
+        if (known.Length > 0 && detected.Length > 0 && !SameUnit(known, detected)) return SamsungInstallOutcome.UnverifiedPhone;
+        if (model.Length == 0 && resuming && !SameUnit(known, detected))
         {
             if (!await confirmSame(wanted, ct)) return SamsungInstallOutcome.Declined;
-            // A confirmação humana não substitui a identificação, nem congela a ligação USB.
-            (model, detected) = await Task.Run(DownloadModeIdentity, ct);
-            if (!serial.Equals(detected, StringComparison.OrdinalIgnoreCase)) return SamsungInstallOutcome.UnverifiedPhone;
-            if (model.Length > 0 && !SameModel(model, wanted.Model)) return SamsungInstallOutcome.WrongPhone;
+            // Durante a pergunta o cabo pode ter mudado de telemóvel.
+            var (modelNow, detectedNow) = await Task.Run(DownloadModeIdentity, ct);
+            if (modelNow.Length > 0 && !SameModel(modelNow, wanted.Model)) return SamsungInstallOutcome.WrongPhone;
+            if (!SameUnit(detected, detectedNow) && detected.Length + detectedNow.Length > 0) return SamsungInstallOutcome.UnverifiedPhone;
         }
         if (await CountAsync() != 1) return SamsungInstallOutcome.UnverifiedPhone;
+        if (known.Length == 0) _pending = (wanted, detected);
 
         ct.ThrowIfCancellationRequested();
         progress(SamsungInstallStep.Installing, 0);
@@ -172,13 +171,10 @@ public sealed class SamsungInstall
     /// <summary>Só as quatro partes oficiais que mantêm os dados. Nenhuma opção que apague ou que salte uma verificação.</summary>
     internal static string[] Arguments(string[] files) => ["flash", "-b", files[0], "-a", files[1], "-c", files[2], "-s", files[3]];
 
-    private static bool ValidSerial(string serial) =>
-        serial.Length >= 4 && serial.All(char.IsAsciiLetterOrDigit)
-        && !serial.Equals("unknown", StringComparison.OrdinalIgnoreCase)
-        && !serial.Equals("null", StringComparison.OrdinalIgnoreCase)
-        && serial.Any(c => c != '0');
+    private static bool SameUnit(string known, string read) =>
+        known.Length > 0 && known.Equals(read, StringComparison.OrdinalIgnoreCase);
 
-    private (string Model, string Serial) DownloadModeIdentity()
+    private (string Model, string Unit) DownloadModeIdentity()
     {
         var read = Run(["detect", "--json"], 20_000);
         if (read.ExitCode != 0) return ("", "");

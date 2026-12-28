@@ -19,8 +19,9 @@ public sealed class SamsungInstallTests : IDisposable
     private string _battery = "80";
     private string _build = "A105FNXXS9CWB1";
     private bool _entersMode = true;
-    private string _serial = "R58M00TESTE";
-    private string _detected = "R58M00TESTE";
+    // Como num telemóvel real: não é o número que o Android mostra.
+    private const string Unit = "CUG100TESTE";
+    private string _detected = Unit;
 
     public SamsungInstallTests()
     {
@@ -43,8 +44,7 @@ public sealed class SamsungInstallTests : IDisposable
         if (ct.IsCancellationRequested) return Task.FromResult(new DeviceExecResult { Started = true, Cancelled = true });
         _commands.Add(line);
         if (line == "reboot download" && _entersMode) _waiting++;
-        var text = line.Contains("ro.serialno") ? _serial + "\n" :
-            line.Contains("battery") ? $"  level: {_battery}\n" : line.Contains("boot_completed") ? "1\n" : _build + "\n";
+        var text = line.Contains("battery") ? $"  level: {_battery}\n" : line.Contains("boot_completed") ? "1\n" : _build + "\n";
         return Task.FromResult(new DeviceExecResult { Started = true, Completed = true, ExitCode = 0, StandardOutput = text });
     }
 
@@ -128,32 +128,30 @@ public sealed class SamsungInstallTests : IDisposable
         Assert.Empty(_runs);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("unknown")]
-    [InlineData("0000000000")]
-    public async Task SemIdentidadeAntesDeReiniciar_NaoAvanca(string serial)
+    [Fact]
+    public async Task ContinuarComOutroDoMesmoModelo_NaoEscreve_EComOPrimeiroAcaba()
     {
-        _serial = serial;
-        var install = Install();
-        Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, await Go(install, Target));
-        Assert.False(install.Pending);
-        Assert.DoesNotContain("reboot download", _commands);
-        Assert.Empty(_runs);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("R58M00OUTRO")]
-    public async Task MesmoModeloSemSerieCorrespondente_NaoEscreveNemAoRetomar(string detected)
-    {
-        _detected = detected;
-        var install = Install();
-        Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, await Go(install, Target));
-        Assert.True(install.Pending);
+        var interrupted = true;
+        var install = Install(() => interrupted ? Exit(1, "Beginning session...", "ERROR: Transfer timed out") : Exit(0, "Beginning session..."));
+        Assert.Equal(SamsungInstallOutcome.Interrupted, await Go(install, Target));
+        _runs.Clear();
+        _detected = "CUG200OUTRO";
         Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, await Go(install, null));
         Assert.False(Flashed);
-        _detected = _serial;
+        Assert.True(install.Pending);
+        _detected = Unit;
+        interrupted = false;
+        Assert.Equal(SamsungInstallOutcome.Installed, await Go(install, null));
+    }
+
+    [Fact]
+    public async Task SemNumeroNoModoDeInstalacao_InstalaEContinuaPeloModelo()
+    {
+        _detected = "";
+        var interrupted = true;
+        var install = Install(() => interrupted ? Exit(1, "Beginning session...", "ERROR: Transfer timed out") : Exit(0, "Beginning session..."));
+        Assert.Equal(SamsungInstallOutcome.Interrupted, await Go(install, Target));
+        interrupted = false;
         Assert.Equal(SamsungInstallOutcome.Installed, await Go(install, null));
     }
 
@@ -166,7 +164,7 @@ public sealed class SamsungInstallTests : IDisposable
         _waiting = 1;
         var result = await install.RunAsync(null, (_, _) => throw new InvalidOperationException(), (_, _) =>
         {
-            _detected = "R58M00OUTRO";
+            _detected = "CUG200OUTRO";
             return Task.FromResult(true);
         }, (_, _) => { }, default);
         Assert.Equal(SamsungInstallOutcome.UnverifiedPhone, result);
