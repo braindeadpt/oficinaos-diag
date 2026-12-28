@@ -12,6 +12,7 @@
   "phase2.trust": "Desbloquea el iPhone y pulsa Confiar.",
   "phase2.waiting": "Esperando autorización",
   "phase2.detected": "Dispositivo detectado",
+  "phase2.unavailable": "El diagnóstico estará disponible cuando el teléfono vuelva al modo normal.",
   "phase2.changed": "El dispositivo conectado ha cambiado",
   "phase2.other": "Has conectado {0}. El informe abierto corresponde a {1}.",
   "phase2.saved": "Informe sin dispositivo asociado",

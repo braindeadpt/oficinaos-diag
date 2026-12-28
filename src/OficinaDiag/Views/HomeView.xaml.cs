@@ -120,7 +120,7 @@ public partial class HomeView : UserControl
         var guide = !detected || _showGuide;
         ConnectionLine.Visibility = detected && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
         ConnectionHelp.Content = L10n.T(_showGuide ? "btn.close" : "phase2.help");
-        ConnectionHelp.Visibility = detected && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
+        ConnectionHelp.Visibility = detected && !_operationRunning && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
         PlatformTabs.Visibility = StepsPanel.Visibility = TroubleButton.Visibility = NoPowerButton.Visibility =
             guide && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
         if (!guide) HowToPanel.Visibility = TroublePanel.Visibility = Visibility.Collapsed;
@@ -129,12 +129,14 @@ public partial class HomeView : UserControl
             var brush = ready ? "SuccessTextBrush" : "WarningTextBrush";
             ConnectionDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brush);
             ConnectionText.SetResourceReference(TextBlock.ForegroundProperty, brush);
-            ConnectionText.Text = L10n.T(ready ? "phase2.ready" : authorize ? "phase2.waiting" : "phase2.detected")
+            var statusKey = ready ? (_operationRunning ? "phase2.active" : "phase2.ready")
+                : authorize ? "phase2.waiting" : "phase2.detected";
+            ConnectionText.Text = L10n.T(statusKey)
                 + (_suffix.Length == 0 ? "" : "   " + _suffix);
             TitleText.Text = authorize ? L10n.T("phase2.allow") : _deviceLabel;
             SubtitleText.Text = ready ? L10n.T(_technical ? "phase2.readyTech" : "phase2.readyHint")
                 : authorize ? L10n.T(_kind == DeviceKind.Ios ? "phase2.trust" : "phase2.unlock")
-                : L10n.T("home.subtitle");
+                : L10n.T("phase2.unavailable");
             return;
         }
         var seen = _deviceLabel is null && !_iphone ? SeenWithoutDebugging : null;
@@ -383,6 +385,7 @@ public partial class HomeView : UserControl
     {
         _operationRunning = running;
         _operationPercent = running ? percent : null;
+        if (_scanSnapshot is null) PaintTitle();
         PaintDevice();
         if (!running)
         {

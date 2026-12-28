@@ -275,11 +275,11 @@ public sealed class DeviceDetector : IDisposable
             {
                 "device" => new DetectedDevice(DeviceKind.Android, id, AndroidLabel(m.Groups[4].Value, id)),
                 "unauthorized" => new DetectedDevice(DeviceKind.Android, id + "!",
-                    "Android (autorizar no telefone)", "unauthorized"),
+                    "Android", "unauthorized"),
                 "recovery" => new DetectedDevice(DeviceKind.Android, id + "!",
-                    "Android em recovery", "recovery"),
+                    "Android (recovery)", "recovery"),
                 "sideload" => new DetectedDevice(DeviceKind.Android, id + "!",
-                    "Android em sideload", "sideload"),
+                    "Android (sideload)", "sideload"),
                 _ => new DetectedDevice(DeviceKind.Android, id + "!",
                     $"Android ({state})", state),
             });
@@ -323,7 +323,7 @@ public sealed class DeviceDetector : IDisposable
         if (output is null) yield break;
         foreach (Match m in Regex.Matches(output, @"^([\w.:@-]+)\tfastboot\r?$", RegexOptions.Multiline))
             yield return new DetectedDevice(DeviceKind.Android, m.Groups[1].Value + "!",
-                "Android em fastboot", "fastboot");
+                "Android (fastboot)", "fastboot");
     }
 
     /// <summary>

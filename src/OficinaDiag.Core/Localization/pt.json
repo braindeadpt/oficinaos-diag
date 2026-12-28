@@ -12,6 +12,7 @@
   "phase2.trust": "Desbloqueia o iPhone e toca em Confiar.",
   "phase2.waiting": "A aguardar autorização",
   "phase2.detected": "Aparelho detetado",
+  "phase2.unavailable": "A leitura fica disponível quando o telemóvel voltar ao modo normal.",
   "phase2.changed": "O aparelho ligado mudou",
   "phase2.other": "Ligaste {0}. O relatório aberto é de {1}.",
   "phase2.saved": "Relatório sem ligação ao aparelho",

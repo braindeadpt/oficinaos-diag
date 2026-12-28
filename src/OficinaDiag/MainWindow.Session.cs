@@ -34,6 +34,7 @@ public partial class MainWindow
         if (SessionBar is null) return;
         RedesignNav.DeviceStatus = ConnectedText();
         var live = _current?.State == "ready" && (_report is null || MatchesReport);
+        StateScreen.ScanCapable = !_busy && (_current is null || live);
         var source = _report is null ? _current?.Id : _reportDeviceId ?? _report.Device.Serial;
         RedesignNav.SetIdentity(DeviceCaption.ShortId(source), _report is not null, live);
         if (_report is null) RedesignNav.DeviceName = _current?.Label ?? "";
@@ -85,8 +86,13 @@ public partial class MainWindow
         }
         if ((_report is null || _current is null || MatchesReport) && TryShowScanRecovery(Show))
         {
-            Prioritize();
-            HomeScreen.SetRecoveryAction(_sessionAction is not null);
+            if (_sessionAction is null) Prioritize();
+            else
+            {
+                SessionCommand.Tag = "ativo";
+                StateScreen.SetSessionPriority(true);
+                HomeScreen.SetRecoveryAction(true);
+            }
             return;
         }
         if (_current is not null && _report is not null && !MatchesReport)

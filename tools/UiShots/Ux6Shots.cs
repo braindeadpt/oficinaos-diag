@@ -206,11 +206,13 @@ internal static partial class Program
                 using (var watch = (IDisposable)Ux6Invoke(main, "WatchScanRecovery", phone.Id)!)
                     ChamarMainWindow(main, "DetachDevice", phone);
                 Verificar("ligação: a interrupção explica como voltar a ligar",
-                    ((TextBlock)main.FindName("SessionText")).Text == L10n.T("phase2.reconnect"));
+                    ((TextBlock)main.FindName("SessionText")).Text == L10n.T("phase2.reconnect")
+                    && ((FrameworkElement)main.FindName("SessionWarning")).Visibility == Visibility.Visible);
                 ChamarMainWindow(main, "AttachDevice", phone);
                 var home = (HomeView)main.FindName("HomeScreen");
                 Verificar("ligação: o regresso do mesmo aparelho oferece uma só ação de retoma",
                     ((Button)main.FindName("SessionCommand")).Content as string == L10n.T("scan.retry")
+                    && ((FrameworkElement)main.FindName("SessionWarning")).Visibility == Visibility.Collapsed
                     && !((Button)home.FindName("ScanButton")).IsVisible);
             });
             foreach (var (estado, metodo) in new[]

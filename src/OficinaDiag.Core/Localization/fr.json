@@ -12,6 +12,7 @@
   "phase2.trust": "Déverrouillez l’iPhone et touchez Se fier.",
   "phase2.waiting": "En attente d’autorisation",
   "phase2.detected": "Appareil détecté",
+  "phase2.unavailable": "Le diagnostic sera disponible lorsque le téléphone reviendra en mode normal.",
   "phase2.changed": "L’appareil connecté a changé",
   "phase2.other": "Vous avez branché {0}. Le rapport ouvert concerne {1}.",
   "phase2.saved": "Rapport sans appareil associé",

@@ -12,6 +12,7 @@
   "phase2.trust": "Unlock the iPhone and tap Trust.",
   "phase2.waiting": "Waiting for permission",
   "phase2.detected": "Device detected",
+  "phase2.unavailable": "You can run diagnostics when the phone returns to normal mode.",
   "phase2.changed": "The connected device has changed",
   "phase2.other": "You connected {0}. The open report is for {1}.",
   "phase2.saved": "Report without a connected device",
