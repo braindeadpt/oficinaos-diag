@@ -48,17 +48,24 @@ public partial class App : Application
             // técnico e desliga o botão, em vez de deixar um botão que não faz
             // nada. Fora de uma ação dele, fica só no log.
             if (Current.MainWindow is MainWindow janela) janela.RegistarFalha(args.Exception);
-            else Log.AppLog.Exception("UI", args.Exception);
+            else
+            {
+                Log.AppLog.Exception("UI", args.Exception);
+                OficinaDiag.MainWindow.CrashReported?.Invoke(args.Exception);
+            }
             args.Handled = true; // regista e deixa a app viva — o utilizador vê o erro na consola
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
-            if (args.ExceptionObject is Exception ex)
-                Log.AppLog.Exception("fatal", ex);
+            if (args.ExceptionObject is not Exception ex) return;
+            Log.AppLog.Exception("fatal", ex);
+            // O programa fecha a seguir: fica guardado e segue no próximo arranque.
+            OficinaDiag.MainWindow.CrashReported?.Invoke(ex);
         };
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
             Log.AppLog.Exception("background", args.Exception);
+            OficinaDiag.MainWindow.CrashReported?.Invoke(args.Exception);
             args.SetObserved();
         };
 

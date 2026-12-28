@@ -307,6 +307,8 @@ public partial class MainWindow
             }, target);
         }
         if (UpdateButton.Visibility == Visibility.Visible) Tool(UpdateButton, true);
+        menu.Items.Add(new Separator());
+        Add(L10n.T("feedback.title"), OpenFeedback);
         if (_report is not null)
         {
             menu.Items.Add(new Separator());

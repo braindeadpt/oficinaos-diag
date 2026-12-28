@@ -568,6 +568,10 @@ internal static partial class Program
             // MessageBox ficam com referência visual própria.
             Capturar(() => new ScanConsentDialog(),
                 Path.Combine(destino, $"scan-consentimento-{tema}.png"), 560, 360);
+            Capturar(() => new ScanConsentDialog("reports.ask"),
+                Path.Combine(destino, $"relatos-pergunta-{tema}.png"), 560, 360);
+            Capturar(() => new FeedbackDialog(_ => Task.FromResult(FeedbackResult.Sent)),
+                Path.Combine(destino, $"relatos-problema-{tema}.png"), 540, 440);
             Capturar(() => ComScanProgress(new MainWindow(), ScanProgressoCenario(erro: false)),
                 Path.Combine(destino, $"scan-progresso-{tema}.png"), 1280, 800,
                 areaEcra: areaPrincipal);
@@ -1860,6 +1864,14 @@ internal static partial class Program
                 Respirar();
                 Verificar("entrada: continuar fecha a primeira utilização",
                     primeiroEcrã.Visibility == Visibility.Collapsed);
+                Verificar("entrada: a pergunta sobre os erros aparece antes do scan",
+                    ConsentimentosDeScan().Count == 1
+                    && !consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
+                Verificar("entrada: sem resposta não fica nada decidido", DiagConfig.Load().ReportProblems is null);
+                foreach (var pergunta in ConsentimentosDeScan()) RecusarConsentimentoDeScan(pergunta);
+                Respirar();
+                Verificar("entrada: responder «Não» fica gravado e não volta a perguntar",
+                    DiagConfig.Load().ReportProblems == false && ConsentimentosDeScan().Count == 0);
                 Verificar("entrada: o scan automático arranca depois da entrada fechar",
                     consola.Text.Contains(L10n.T("log.scan.run"), StringComparison.Ordinal));
 
@@ -4878,6 +4890,8 @@ internal static partial class Program
     {
         var cfg = new DiagConfig();
         cfg.Profile = "balcao";
+        // Já respondido: a pergunta sobre os erros tapava todas as capturas.
+        cfg.ReportProblems = false;
         cfg.Save();
         if (!File.Exists(ConfigFile(destino)))
             Console.WriteLine("  [FALHA] config do harness não foi gravado");
