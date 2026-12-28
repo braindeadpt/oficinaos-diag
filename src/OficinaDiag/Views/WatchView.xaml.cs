@@ -12,8 +12,10 @@ public partial class WatchView : UserControl
     public WatchView() => InitializeComponent();
 
     public event EventHandler? CloseRequested;
+    public event EventHandler? ServiceRequested;
 
-    internal void SetPage(WatchPage page)
+    /// <param name="service">Oferece o serviço com IA: só com uma leitura feita agora, e nunca num iPhone.</param>
+    internal void SetPage(WatchPage page, bool service)
     {
         BackButton.Content = L10n.T("watch.back");
         AutomationProperties.SetName(BackButton, L10n.T("watch.back"));
@@ -34,7 +36,12 @@ public partial class WatchView : UserControl
         SignalsPanel.Visibility = page.Signals.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HelpTitle.Text = L10n.T("watch.help");
         Fill(HelpList, L10n.T("watch.help.contacts").Split('\n'));
-        PrivacyText.Text = L10n.T("watch.privacy");
+        PrivacyText.Text = L10n.T(service ? "watch.service.privacy" : "watch.privacy");
+        ServiceCard.Visibility = service ? Visibility.Visible : Visibility.Collapsed;
+        ServiceTitle.Text = L10n.T("watch.service.title");
+        ServiceText.Text = L10n.T("watch.service.text");
+        ServiceButton.Content = L10n.T("watch.service.start");
+        AutomationProperties.SetName(ServiceButton, L10n.T("watch.service.start"));
     }
 
     internal void FocusBack() => BackButton.Focus();
@@ -57,6 +64,8 @@ public partial class WatchView : UserControl
             list.Children.Add(row);
         }
     }
+
+    private void Service_Click(object sender, RoutedEventArgs e) => ServiceRequested?.Invoke(this, EventArgs.Empty);
 
     private void Back_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);
 }

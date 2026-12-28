@@ -24,6 +24,7 @@ internal static partial class Program
         Caso("parcial", 1280, 800, [], true, ["com.exemplo.notas"]);
         Caso("por-verificar", 1280, 800, null, true);
         Caso("resumo", 1280, 800, [espia], false);
+        ServicoEspionagem(destino, tema, espia);
 
         void Caso(string nome, double largura, double altura, IReadOnlyList<WatchApp>? apps, bool abrir,
             IReadOnlyList<string>? porVerificar = null)
@@ -53,6 +54,95 @@ internal static partial class Program
                     }
                     Verificar($"{caso}: o resumo não mostra a app", pagina.IsVisible == abrir);
                 });
+        }
+    }
+
+    /// <summary>
+    /// O serviço com a pessoa ao lado: a entrada, o consentimento e as três escolhas, e a prova de
+    /// que «Fechar já» não deixa nada no ecrã. Nenhum passo aqui chega a falar com a Cloud.
+    /// </summary>
+    private static void ServicoEspionagem(string destino, string tema, WatchApp espia)
+    {
+        OficinaDiag.Agent.WatchService.Override = true;
+        try
+        {
+            Passo("oferta", 1280, (_, _, _) => { });
+            Passo("a-sos", 1280, (_, _, comecar) => comecar());
+            Passo("a-sos", 960, (_, _, comecar) => comecar());
+            Passo("consentimento", 1280, (_, painel, comecar) =>
+            {
+                comecar();
+                Carregar(painel, "watch.service.alone.yes");
+            });
+            Passo("escolhas", 1280, (_, painel, _) =>
+            {
+                painel.BeginAgent();
+                painel.BeginPrivate();
+                _ = painel.ChooseAsync(L10n.T("watch.service.decide"), [L10n.T("watch.service.decide.leave"),
+                    L10n.T("watch.service.decide.help"), L10n.T("watch.service.decide.clean")], default);
+                Respirar();
+                Verificar($"espionagem-escolhas-{tema}: nenhuma escolha se destaca",
+                    Descendentes<Button>(painel).Where(b => b.IsVisible).All(b => !Equals(b.Tag, "ativo")));
+            });
+            foreach (var botao in new[] { "watch.service.hide", "watch.service.alone.no" })
+                Passo(botao == "watch.service.hide" ? "fechado" : null, 1280, (janela, painel, comecar) =>
+                {
+                    painel.PersonSaid("Conversa de antes");
+                    comecar();
+                    Verificar($"espionagem-{tema}: a conversa privada não se copia nem se guarda",
+                        !((FrameworkElement)painel.FindName("TranscriptActions")).IsVisible);
+                    Carregar(painel, botao);
+                    var estado = (StateView)janela.FindName("StateScreen");
+                    var conversa = painel.Transcript();
+                    Verificar($"espionagem-{tema}: {botao} apaga tudo e não diz porquê",
+                        !((WatchView)estado.FindName("WatchPanel")).IsVisible
+                        && !Equals(((Button)estado.FindName("WatchButton")).Tag, "ativo")
+                        && !Descendentes<TextBox>(painel).Any(t => t.Text == L10n.T("watch.service.alone"))
+                        && conversa.Contains(L10n.T("watch.service.later")) && conversa.Contains("Conversa de antes")
+                        && !painel.AgentActive);
+                });
+        }
+        finally { OficinaDiag.Agent.WatchService.Override = null; }
+
+        static void Carregar(OficinaDiag.Components.AssistantPanel painel, string chave)
+        {
+            Clicar(Descendentes<Button>(painel).First(b => b.IsVisible
+                && System.Windows.Automation.AutomationProperties.GetName(b) == L10n.T(chave)));
+            Respirar();
+            Respirar();
+        }
+
+        void Passo(string? nome, double largura, Action<Window, OficinaDiag.Components.AssistantPanel, Action> passo)
+        {
+            var relatorio = RelatorioAtual();
+            relatorio.WatchApps = [espia];
+            relatorio.ScreenReaders = [];
+            relatorio.UnverifiedApps = [];
+            var ficheiro = Path.Combine(destino, $"espionagem-servico-{nome ?? "sem-imagem"}-{tema}-{largura:0}.png");
+            Capturar(() =>
+            {
+                var w = ComRelatorio(new MainWindow(), relatorio);
+                Definir(w, "_reportDeviceId", "SERIAL-BANCADA");
+                Definir(w, "_current", new DetectedDevice(DeviceKind.Android, "SERIAL-BANCADA", "Samsung Galaxy S21 (Android)", "ready"));
+                // Só em memória: nunca se grava nem se usa, porque a prova acaba antes de falar com a Cloud.
+                ((OficinaDiag.Cloud.DiagConfig)typeof(MainWindow).GetField("_config", System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).SetShopToken("prova", "diag");
+                return w;
+            }, ficheiro, largura, 800, areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, largura, 800), ajustar: w =>
+            {
+                var estado = (StateView)w.FindName("StateScreen");
+                estado.IsHitTestVisible = false;
+                Clicar((Button)estado.FindName("WatchButton"));
+                w.UpdateLayout();
+                var pagina = (WatchView)estado.FindName("WatchPanel");
+                passo(w, (OficinaDiag.Components.AssistantPanel)w.FindName("AssistantScreen"), () =>
+                {
+                    Clicar((Button)pagina.FindName("ServiceButton"));
+                    Respirar();
+                });
+                Respirar();
+            });
+            if (nome is null) File.Delete(ficheiro);
         }
     }
 }

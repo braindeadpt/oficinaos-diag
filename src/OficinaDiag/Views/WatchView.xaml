@@ -26,6 +26,16 @@
             </Grid>
         </Border>
 
+        <Border x:Name="ServiceCard" Margin="0,12,0,0" Padding="16,14" CornerRadius="8" Visibility="Collapsed"
+                Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <StackPanel>
+                <TextBlock x:Name="ServiceTitle" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource FgBrush}"/>
+                <TextBlock x:Name="ServiceText" Margin="0,4,0,10" FontSize="14" LineHeight="21" TextWrapping="Wrap"
+                           Foreground="{DynamicResource BodyDimBrush}"/>
+                <Button x:Name="ServiceButton" Style="{DynamicResource TermButton}" HorizontalAlignment="Left" Click="Service_Click"/>
+            </StackPanel>
+        </Border>
+
         <StackPanel x:Name="AdvicePanel" Margin="0,16,0,0">
             <TextBlock x:Name="AdviceTitle" Margin="0,0,0,6" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}"/>
             <StackPanel x:Name="AdviceList"/>

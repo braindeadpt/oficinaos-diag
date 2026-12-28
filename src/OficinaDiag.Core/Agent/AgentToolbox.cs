@@ -29,7 +29,7 @@ public delegate Task<DeviceExecResult> AgentExecutor(
 /// escrever, por isso as escritas saem de listas fechadas e o passo sem volta
 /// pede sempre a confirmação da pessoa, diga o modelo o que disser.
 /// </summary>
-public sealed class AgentToolbox(AgentExecutor execute)
+public sealed partial class AgentToolbox(AgentExecutor execute)
 {
     private const int MaxOutput = 6000;
 
@@ -157,12 +157,13 @@ public sealed class AgentToolbox(AgentExecutor execute)
     public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
 
     /// <summary>Só se anuncia o que esta sessão sabe mesmo fazer.</summary>
-    public IReadOnlyList<string> Names => ReportProblem is null ? PhoneNames : [.. PhoneNames, "relatar_problema"];
+    public IReadOnlyList<string> Names => ReportProblem is null || InWatchService ? PhoneNames : [.. PhoneNames, "relatar_problema"];
 
     private IReadOnlyList<string> PhoneNames
     {
         get
         {
+            if (InWatchService) return WatchNames();
             if (ReadIphone is not null)
                 return AskPerson is null ? ["ver_estado", "esperar", "concluir"] : ["ver_estado", "esperar", "concluir", "pedir_a_pessoa"];
             if (CanManageSystem() && InstallSystem is not null && InstallPending() && !PhoneReady())
@@ -201,7 +202,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
         // Tirar uma app de vigilância pode avisar quem vigia: os avisos estão naquele ecrã e não aqui.
         // A resposta é a mesma quer ela esteja instalada quer não.
         if (SpywareList.Mentions(args.ToJsonString(), WatchApps()))
-            return Refuse("esta aplicação só se trata no ecrã «Verificar espionagem», no Diagnóstico; diz isso à pessoa e não a tires");
+            return Refuse(InWatchService ? "usa a marca que veio em ver_espionagem, por exemplo [app 1]" : "esta aplicação só se trata no ecrã «Verificar espionagem», no Diagnóstico; diz isso à pessoa e não a tires");
         if (ConfirmChanges is not null && !_mayChange && Changing.Contains(name))
         {
             _mayChange = await ConfirmChanges(ct);
@@ -243,6 +244,8 @@ public sealed class AgentToolbox(AgentExecutor execute)
         {
             case "ver_estado": return await ReadStateAsync(Text(args, "parte"), ct);
             case "ver_aplicacao": return await ReadPackageAsync(Text(args, "pacote"), ct);
+            case "ver_espionagem": return ReadWatch();
+            case "pedir_decisao": return await DecideAsync(ct);
             case "ver_definicao":
                 return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
             case "relatar_problema": return TellTeam(args);
@@ -438,7 +441,7 @@ public sealed class AgentToolbox(AgentExecutor execute)
     /// </summary>
     public string KeepPrivate(string personText)
     {
-        var text = KeepFamilyCode(personText);
+        var text = HideNames(KeepFamilyCode(personText));
         return ConfirmContacts is null ? text : PhoneNumber.Replace(text, match =>
         {
             var digits = new string(match.Value.Where(char.IsAsciiDigit).ToArray());
@@ -724,13 +727,14 @@ public sealed class AgentToolbox(AgentExecutor execute)
     private static readonly Regex PackageLines = new(
         @"versionName=|versionCode=|granted=|User 0:|firstInstallTime=|lastUpdateTime=", RegexOptions.Compiled);
 
-    private async Task<AgentToolResult> ReadPackageAsync(string package, CancellationToken ct)
+    private async Task<AgentToolResult> ReadPackageAsync(string asked, CancellationToken ct)
     {
+        var package = PackageOf(asked);
         var dump = await execute(AdbCommands.DumpsysPackage(package), 10000, null, ct);
         if (!dump.ExitOk) return Failure(dump);
         var output = dump.Output ?? "";
         if (!output.Contains("Package [" + package + "]", StringComparison.Ordinal))
-            return new(true, package + " não está instalada");
+            return new(true, asked + " não está instalada");
         return new(true, Clip(string.Join('\n', output.Split('\n')
             .Where(l => PackageLines.IsMatch(l)).Select(l => l.Trim()).Distinct())));
     }
