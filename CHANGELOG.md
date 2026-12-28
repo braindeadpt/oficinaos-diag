@@ -8,6 +8,9 @@ Versões seguem o tag `v*` do release.
 - «Verificar espionagem», no diagnóstico de um Android: o programa procura apps espiãs conhecidas, sem
   internet, e diz o que fazer a seguir e quem pode ajudar. O resultado fica só neste ecrã, nunca vai em
   relatórios nem para a Cloud. As apps de localização e controlo parental aparecem à parte.
+- «Verificar espionagem» reconhece também uma app espiã que mudou de nome, pela assinatura de quem a fez,
+  nas apps que não vieram da Play Store. Se não conseguir ler a assinatura de alguma, diz qual ficou por
+  verificar.
 - O assistente com IA não vê nem tira as apps que «Verificar espionagem» procura: manda a pessoa a esse
   ecrã, onde estão os avisos de segurança.
 - Mais de 14 mil modelos Android aparecem com o nome comercial em vez do código, mesmo quando o

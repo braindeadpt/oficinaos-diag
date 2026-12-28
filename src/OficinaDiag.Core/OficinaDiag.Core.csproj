@@ -54,6 +54,7 @@
   <!-- apps espiãs conhecidas: embutida para funcionar sem internet -->
   <ItemGroup>
     <EmbeddedResource Include="Data\spyware-android.tsv" LogicalName="spyware-android.tsv" />
+    <EmbeddedResource Include="Data\spyware-certs.tsv" LogicalName="spyware-certs.tsv" />
   </ItemGroup>
 
   <!-- traduções embutidas por língua (pt/en/es/fr): carregadas uma vez em memória por L10n -->
