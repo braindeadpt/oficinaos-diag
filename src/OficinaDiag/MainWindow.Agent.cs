@@ -797,6 +797,11 @@ public partial class MainWindow
     {
         session.Said += AssistantScreen.AgentSaid;
         session.Working += call => AssistantScreen.AgentStep("agent.tool." + call.Name);
+        session.Retrying += code =>
+        {
+            OficinaDiag.Log.AppLog.Write("agente: a IA falhou (" + code + "), nova tentativa");
+            AssistantScreen.AgentStep("agent.step.retry");
+        };
         // Só o nome do passo e o resultado: o que se disse na conversa não vai para o registo.
         session.Worked += LogStep;
         _agentSteps.Clear();

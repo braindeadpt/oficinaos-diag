@@ -83,6 +83,8 @@ public partial class MainWindow : Window
 
     private void ReportAgentEnd(AgentSession session, AgentEnd end)
     {
+        // Sem o código, uma falha do servidor não se distingue das outras.
+        if (end == AgentEnd.ServerFailed) OficinaDiag.Log.AppLog.Write($"agente: a IA não respondeu ({session.LastError}), ao fim de {session.Rounds} respostas");
         if (end == AgentEnd.TooLong) ReportAgent("Assistente IA: demasiadas voltas sem acabar", $"{session.Rounds} respostas da IA");
         // Sem rede, limites e licenças não são defeitos.
         if (end == AgentEnd.ServerFailed && session.LastError is not ("network" or "AI_BUSY" or "AI_QUOTA" or "JOB_INVALID"

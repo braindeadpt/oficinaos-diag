@@ -849,12 +849,13 @@ public sealed class AgentTests
     [Fact]
     public async Task ServidorOcupado_RepeteEDepoisDiz()
     {
-        var count = 0;
+        var (count, warned) = (0, 0);
         var session = new AgentSession(new AgentToolbox(new Phone().Execute),
             (_, _, _) => { count++; return Task.FromResult(new AgentTurn(false, "", [], null, "AI_BUSY")); }, [])
         { RetryDelay = (_, _) => Task.CompletedTask };
+        session.Retrying += _ => warned++;
         Assert.Equal(AgentEnd.ServerFailed, await session.RunAsync("olá", default));
-        Assert.Equal(3, count);
+        Assert.Equal((AgentSession.MaxAttempts, AgentSession.MaxAttempts - 1), (count, warned));
         Assert.Equal("AI_BUSY", session.LastError);
     }
 
