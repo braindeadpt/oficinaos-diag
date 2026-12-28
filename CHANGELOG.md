@@ -10,6 +10,8 @@ Versões seguem o tag `v*` do release.
   gravar, o programa para sozinho ao fim de um minuto e diz que o telemóvel não foi alterado. Se o
   telemóvel voltar a pedir autorização para este computador, a conversa diz-te para a aceitares.
   Enquanto espera que o telemóvel arranque, tens o botão «Deixar de esperar», e ao fim de 15 minutos desiste sozinho.
+- A tirar aplicações, a conversa diz qual vai e quantas faltam. Em qualquer passo que passe dos cinco
+  segundos aparece há quanto tempo dura, para se ver que o programa não parou.
 - Enquanto o assistente trabalha num telemóvel que está a reiniciar, outro que esteja ligado já não lhe
   fica com o lugar.
 - Na conversa, «Copiar tudo» leva também os avisos e as tuas respostas, e Ctrl+A apanha a conversa toda.

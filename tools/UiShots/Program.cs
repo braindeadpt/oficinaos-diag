@@ -5172,7 +5172,12 @@ internal static partial class Program
             assistente.ShowProgress(L10n.T("agent.system.checking"));
             Respirar();
             Verificar("assistente: agente, sem percentagem medida não se inventa uma", Barra().IsIndeterminate);
+            typeof(OficinaDiag.Components.AssistantPanel).GetField("_stepStart", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(assistente, Environment.TickCount64 - 115_000);
             assistente.CanStop = false;
+            Respirar();
+            Verificar("assistente: agente, um passo demorado mostra há quanto tempo dura",
+                Descendentes<TextBlock>(conversa).Any(t => t.IsVisible && t.Text.StartsWith("1:5", StringComparison.Ordinal)));
             Respirar();
             Verificar("assistente: agente, enquanto se grava no telemóvel não há botão para parar",
                 !Descendentes<Button>(conversa).Any(b => b.Content as string == L10n.T("agent.stop")));

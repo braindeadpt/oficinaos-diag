@@ -1857,6 +1857,7 @@
   "agent.talk.consent": "To answer you with AI, what you type here and this phone's measurements leave this computer for our server and an external AI provider. The serial number, the IMEI and the accounts are not sent. I only ask this once.",
   "agent.confirm.changes": "May I change things on this phone to try to fix it? I change settings that can be put back, close apps and clear temporary files. Before removing an app I ask again.",
   "agent.thinking": "Thinking about the answer",
+  "agent.apps.removing": "Removing app {0} of {1}: {2}",
   "agent.local.network": "There is no connection to our server. Without the AI, I answer only with the measurements on this computer.",
   "agent.local.limit": "Today's AI conversations have all been used. There are more tomorrow. Until then I answer with the measurements on this computer.",
   "agent.local.crowded": "There were many free conversations today and the AI is back tomorrow. Until then I answer with the measurements on this computer.",

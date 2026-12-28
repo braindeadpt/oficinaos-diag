@@ -451,6 +451,16 @@ public sealed class AgentTests
     };
 
     [Fact]
+    public async Task TirarAplicacoes_DizQualVaiEmCadaMomento_ENoFimCala()
+    {
+        List<(int Number, int Total, string Name)?> said = [];
+        var box = new AgentToolbox(new AppsPhone().Phone.Execute) { ConfirmApps = (_, _) => Task.FromResult(true), Removing = said.Add };
+        await Run(box, "tirar_aplicacoes", ("aplicacoes", Apps("com.samsung.android.game.gamehome", "com.exemplo.jogo")));
+        Assert.Equal([(1, 2), (2, 2), null], said.Select(now => now is { } app ? (app.Number, app.Total) : ((int, int)?)null));
+        Assert.All(said.SkipLast(1), now => Assert.NotEmpty(now!.Value.Name));
+    }
+
+    [Fact]
     public async Task TirarAplicacoes_DesligaAsDeFabricaEApagaSoAsDaPessoa()
     {
         var phone = new AppsPhone();
