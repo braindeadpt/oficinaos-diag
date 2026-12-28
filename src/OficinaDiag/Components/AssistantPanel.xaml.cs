@@ -39,8 +39,17 @@ public partial class AssistantPanel : UserControl
             L10n.Changed += Render;
             Render();
         };
-        Unloaded += (_, _) => L10n.Changed -= Render;
+        Unloaded += (_, _) =>
+        {
+            L10n.Changed -= Render;
+            _clockTimer?.Stop();
+        };
         SizeChanged += (_, e) => { if (_wide && e.WidthChanged) ShowPhoneSummary(); };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (Motion.Allowed(this) && ShowClose)
+                Motion.Play(Frame, OpacityProperty, 0.6, 1, 150);
+        };
     }
 
     public event EventHandler? CloseRequested;
@@ -71,11 +80,11 @@ public partial class AssistantPanel : UserControl
             Frame.BorderThickness = new Thickness(value ? 0 : 1, 0, 0, 0);
             TitleBar.Padding = new Thickness(18, 12, value ? 18 : 12, 12);
             TitleBar.BorderThickness = new Thickness(0, 0, 0, value ? 0 : 1);
-            TitleText.Visibility = SubtitleText.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
             foreach (var column in new FrameworkElement[] { TitleRow, ConversationColumn, QuestionRow })
                 column.MaxWidth = value ? 760 : double.PositiveInfinity;
             QuestionBox.FontSize = PlaceholderText.FontSize = value ? 16 : 14;
             QuestionBox.MinHeight = value ? 52 : 40;
+            SendButton.MinHeight = QuestionBox.MinHeight;
             QuestionBox.Padding = value ? new Thickness(13, 13, 13, 13) : new Thickness(9, 8, 9, 8);
             PlaceholderText.Margin = value ? new Thickness(17, 15, 8, 0) : new Thickness(13, 10, 8, 0);
             Render();
@@ -84,21 +93,29 @@ public partial class AssistantPanel : UserControl
 
     private void ShowPhoneSummary()
     {
-        PhoneSummary.Visibility = _wide && _report is not null && ActualWidth >= 1040 ? Visibility.Visible : Visibility.Collapsed;
+        PhoneSummary.Visibility = _wide && _report is not null && _state is not null && !IsPrivate && ActualWidth >= 1040
+            ? Visibility.Visible : Visibility.Collapsed;
         PhoneSummaryRows.Children.Clear();
-        if (PhoneSummary.Visibility != Visibility.Visible || _state is null) return;
-        PhoneSummaryRows.Children.Add(Text(_state.DeviceName, 17, "FgBrush", FontWeights.SemiBold));
-        PhoneSummaryRows.Children.Add(Text(L10n.T("assistant.phone.reading"), 13, "BodyDimBrush", margin: new Thickness(0, 2, 0, 8)));
-        foreach (var area in DeviceAreasPresenter.Build(_report!, _state).Where(a => a.Area
+        if (PhoneSummary.Visibility != Visibility.Visible || _state is null || _report is null) return;
+        SummaryName.Text = _state.DeviceName;
+        SummaryCaption.Text = L10n.T("assistant.phone.reading");
+        SummaryMap.DeviceFamily = _report.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) ? "iphone" : "holepunch";
+        SummaryMap.ShowProgress(_state.Tested, _state.Total);
+        SummaryMap.Markers = _state.Markers.Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label, m.X, m.Y)).ToList();
+        foreach (var area in DeviceAreasPresenter.Build(_report, _state).Where(a => a.Area
             is DeviceArea.Battery or DeviceArea.Thermal or DeviceArea.Storage or DeviceArea.Crashes))
         {
-            PhoneSummaryRows.Children.Add(Text(area.Title, 14, "FgBrush", FontWeights.SemiBold, new Thickness(0, 12, 0, 0)));
+            var divider = new Border { Height = 1, Margin = new Thickness(0, 9, 0, 9) };
+            divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+            PhoneSummaryRows.Children.Add(divider);
+            PhoneSummaryRows.Children.Add(Text(area.Title, 14, "FgBrush", FontWeights.SemiBold));
             PhoneSummaryRows.Children.Add(Text(DeviceValueText.Sentence(area.Summary), 14, "BodyDimBrush", margin: new Thickness(0, 2, 0, 0)));
         }
     }
 
     public void SetContext(DeviceReport? report, DeviceStatePresentation? state, bool canApply, bool canTest, bool personal)
     {
+        if (state?.ReportId != _reportId) ForgetResume();
         // Outro telemóvel é outra conversa: uma resposta antiga ficava a falar
         // das medições do aparelho anterior.
         if (state?.ReportId != _reportId && !_agentActive && !_listening)
@@ -155,6 +172,8 @@ public partial class AssistantPanel : UserControl
     {
         TitleText.Text = L10n.T("assistant.title");
         SubtitleText.Text = L10n.T("assistant.subtitle");
+        SubtitleText.Visibility = !_wide && !HasTalk && !_agentActive ? Visibility.Visible : Visibility.Collapsed;
+        TitleText.FontSize = HasTalk || _agentActive ? 17 : 19;
         CloseButton.Content = L10n.T("btn.close");
         SendButton.Content = L10n.T("assistant.send");
         var placeholder = L10n.T(_agentActive || _listening ? "assistant.placeholder.agent" : "assistant.placeholder");
@@ -196,24 +215,22 @@ public partial class AssistantPanel : UserControl
 
     private void AddIntro()
     {
-        Conversation.Children.Add(Text(L10n.T(_personal ? "assistant.start.personal" : "assistant.start.shop"),
-            15, "FgBrush", FontWeights.SemiBold));
-        for (var step = 1; step <= 3; step++)
+        var intro = new StackPanel();
+        Conversation.Children.Add(intro);
+        if (_agentActive || IsPrivate) return;
+        if (!HasTalk)
         {
-            var row = new Grid { Margin = new Thickness(0, step == 1 ? 10 : 6, 0, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.Children.Add(Text(step + ".", 14, "BodyDimBrush", FontWeights.SemiBold));
-            var text = Text(L10n.T("assistant.step." + step), 14, "BodyDimBrush");
-            Grid.SetColumn(text, 1);
-            row.Children.Add(text);
-            Conversation.Children.Add(row);
+            intro.Children.Add(Text(L10n.T(_personal ? "assistant.start.personal" : "assistant.start.shop"),
+                17, "FgBrush", FontWeights.SemiBold));
+            intro.Children.Add(Text(string.Join(" ", L10n.T("assistant.step.1"), L10n.T("assistant.step.2"),
+                L10n.T("assistant.step.3")), 14, "BodyDimBrush", margin: new Thickness(0, 6, 0, 0)));
         }
-        Conversation.Children.Add(Text(L10n.T("assistant.safe"), 13, "BodyDimBrush", margin: new Thickness(0, 10, 0, 0)));
         if (_report is null) return;
-        if (_coruja is { } coruja) Conversation.Children.Add(CorujaNotice(coruja));
-        Conversation.Children.Add(Text(L10n.T("assistant.try"), 13, "FgBrush", FontWeights.SemiBold, new Thickness(0, 16, 0, 6)));
-        Conversation.Children.Add(Topics(AssistantGuide.SuggestedTopics(_report)));
+        if (_coruja is { } coruja) intro.Children.Add(CorujaNotice(coruja));
+        intro.Children.Add(Text(L10n.T("assistant.try"), 13, "FgBrush", FontWeights.SemiBold, new Thickness(0, HasTalk ? 0 : 16, 0, 6)));
+        intro.Children.Add(Topics(AssistantGuide.SuggestedTopics(_report)));
+        if (!HasTalk)
+            intro.Children.Add(Text(L10n.T("assistant.safe"), 13, "BodyDimBrush", margin: new Thickness(0, 6, 0, 0)));
     }
 
     private StackPanel CorujaNotice(Install.CorujaFound coruja)
@@ -389,8 +406,19 @@ public partial class AssistantPanel : UserControl
         return box;
     }
 
-    private void Question_TextChanged(object sender, TextChangedEventArgs e) =>
+    private void Question_TextChanged(object sender, TextChangedEventArgs e)
+    {
         PlaceholderText.Visibility = QuestionBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateComposer();
+    }
+
+    private void UpdateComposer()
+    {
+        var canWrite = !_agentActive || _nextMessage is not null;
+        Composer.Visibility = canWrite ? Visibility.Visible : Visibility.Collapsed;
+        QuestionBox.IsEnabled = canWrite;
+        SendButton.IsEnabled = canWrite && _report is not null && !string.IsNullOrWhiteSpace(QuestionBox.Text);
+    }
 
     private void Question_KeyDown(object sender, KeyEventArgs e)
     {
@@ -404,7 +432,7 @@ public partial class AssistantPanel : UserControl
     private void Submit()
     {
         var text = QuestionBox.Text.Trim();
-        if (text.Length == 0 || _report is null) { QuestionBox.Focus(); return; }
+        if (!SendButton.IsEnabled || text.Length == 0 || _report is null) { QuestionBox.Focus(); return; }
         QuestionBox.Clear();
         TakeMessage(text);
     }

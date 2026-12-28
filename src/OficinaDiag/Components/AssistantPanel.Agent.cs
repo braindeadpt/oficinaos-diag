@@ -13,11 +13,14 @@ namespace OficinaDiag.Components;
 /// </summary>
 public partial class AssistantPanel
 {
-    private enum AgentLineKind { Person, Assistant, Step }
+    private enum AgentLineKind { Person, Assistant, Step, Notice }
 
     /// <summary>Uma linha da conversa. Os passos guardam a chave para seguirem a língua.</summary>
     /// <param name="Private">Vê-se no ecrã, mas não se copia nem se guarda.</param>
-    private sealed record AgentLine(AgentLineKind Kind, string Text, bool Private = false);
+    private sealed record AgentLine(AgentLineKind Kind, string Text, bool Private = false)
+    {
+        public string? ResumeReportId { get; init; }
+    }
 
     private bool _privateAnswer;
 
@@ -32,6 +35,7 @@ public partial class AssistantPanel
     private string? _progress;
     private int? _percent;
     private TextBlock? _progressText;
+    private TextBlock? _progressPercent;
     private ProgressBar? _progressBar;
 
     // Há quanto tempo dura este passo. Sem isto, um passo demorado parece um programa parado.
@@ -66,7 +70,12 @@ public partial class AssistantPanel
     public bool Listening
     {
         get => _listening;
-        set { _listening = value; Render(); }
+        set
+        {
+            _listening = value;
+            if (!value) ForgetResume();
+            Render();
+        }
     }
 
     private bool _listening;
@@ -78,6 +87,7 @@ public partial class AssistantPanel
     public void BeginAgent(bool onPhone = true)
     {
         _onPhone = onPhone;
+        (_progress, _percent) = (null, null);
         _agentActive = true;
         SetAgentWorking(true);
     }
@@ -87,6 +97,7 @@ public partial class AssistantPanel
         _agentActive = _agentWorking = false;
         _answers = [];
         _progress = null;
+        _percent = null;
         _canStop = true;
         _waiting = false;
         _nextMessage?.TrySetCanceled();
@@ -109,6 +120,15 @@ public partial class AssistantPanel
 
     public void AgentSaid(string text, bool isPrivate = false) => AddLine(new(AgentLineKind.Assistant, text, isPrivate));
 
+    public void AgentNotice(string key, bool canResume = false) =>
+        AddLine(new(AgentLineKind.Notice, key) { ResumeReportId = canResume ? _reportId : null });
+
+    private void ForgetResume()
+    {
+        if (_turns.LastOrDefault()?.Line is { ResumeReportId: not null } line)
+            _turns[^1] = _turns[^1] with { Line = line with { ResumeReportId = null } };
+    }
+
     public void AgentStep(string labelKey)
     {
         _stepStart = Environment.TickCount64;
@@ -124,7 +144,7 @@ public partial class AssistantPanel
             _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _clockTimer.Tick += (_, _) => TickClock();
         }
-        _clockTimer.Start();
+        if (IsLoaded) _clockTimer.Start();
         TickClock();
         return _clock;
     }
@@ -139,6 +159,8 @@ public partial class AssistantPanel
     public void SetAgentWorking(bool working)
     {
         _agentWorking = working;
+        if (!working)
+            (_progress, _percent) = (null, null);
         _stepStart = Environment.TickCount64;
         Render();
         ScrollToEnd();
@@ -148,10 +170,15 @@ public partial class AssistantPanel
     /// <param name="percent">Medida, ou null para uma barra sem fim à vista.</param>
     public void ShowProgress(string? text, int? percent = null)
     {
-        (_progress, _percent) = (text, percent);
+        (_progress, _percent) = (text, text is null ? null : percent);
         if (text is not null && _progressText is { } line && _progressBar is { } bar)
         {
             line.Text = text;
+            if (_progressPercent is { } label)
+            {
+                label.Text = percent is { } value ? $"{value}%" : "";
+                label.Visibility = ShowPercent(text, percent) ? Visibility.Visible : Visibility.Collapsed;
+            }
             bar.IsIndeterminate = percent is null;
             bar.Value = percent ?? 0;
             AutomationProperties.SetName(bar, text);
@@ -293,12 +320,48 @@ public partial class AssistantPanel
         ScrollToEnd();
     }
 
-    private void ScrollToEnd() => Dispatcher.InvokeAsync(ConversationScroll.ScrollToEnd,
-        System.Windows.Threading.DispatcherPriority.Loaded);
+    private void ScrollToEnd() => Dispatcher.InvokeAsync(() =>
+    {
+        // A oferta vem depois da conversa. A última resposta tem de ficar à vista.
+        if (!_agentActive && Conversation.Children.Count > 0)
+            ConversationScroll.ScrollToVerticalOffset(Math.Max(0, ConversationColumn.Margin.Top
+                + Conversation.ActualHeight + 10 - ConversationScroll.ViewportHeight));
+        else ConversationScroll.ScrollToEnd();
+    }, DispatcherPriority.Loaded);
+
+    private bool CanResume(AgentLine line) =>
+        line.ResumeReportId is not null && line.ResumeReportId == _reportId && _report is not null
+        && _listening && !IsPrivate && (!_agentActive || _nextMessage is not null)
+        && ReferenceEquals(_turns.LastOrDefault()?.Line, line);
+
+    private Border Notice(AgentLine line)
+    {
+        var body = new StackPanel();
+        body.Children.Add(Readable(L10n.T(line.Text), TalkSize, "FgBrush"));
+        if (CanResume(line))
+        {
+            var resume = AgentButton("assistant.resume", true, () =>
+            {
+                // É uma mensagem normal. Nunca repetir a operação nem confirmar pela pessoa.
+                if (CanResume(line)) TakeMessage(L10n.T("assistant.resume.message"));
+            });
+            resume.HorizontalAlignment = HorizontalAlignment.Left;
+            resume.Margin = new Thickness(0, 10, 0, 0);
+            body.Children.Add(resume);
+        }
+        var card = new Border
+        {
+            Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(12),
+            CornerRadius = new CornerRadius(10), Child = body,
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "SubtleBrush");
+        return card;
+    }
 
     private FrameworkElement AgentElement(AgentLine line) => line.Kind switch
     {
         AgentLineKind.Person => Question(line.Text, TalkSize, line.Private),
+        AgentLineKind.Notice => Notice(line),
         AgentLineKind.Assistant => Readable(line.Text, TalkSize, "FgBrush", new Thickness(0, 14, 0, 0), line.Private),
         _ => Text(L10n.T(line.Text), _wide ? 15 : 13, "BodyDimBrush", margin: new Thickness(0, 6, 0, 0)),
     };
@@ -306,8 +369,9 @@ public partial class AssistantPanel
     private void RenderAgentState()
     {
         AiOffer.Visibility = _agentActive || _wide ? Visibility.Collapsed : Visibility.Visible;
-        QuestionBox.IsEnabled = SendButton.IsEnabled = !_agentActive || _nextMessage is not null;
+        UpdateComposer();
         _progressText = null;
+        _progressPercent = null;
         _progressBar = null;
         _clock = null;
         _clockTimer?.Stop();
@@ -323,13 +387,33 @@ public partial class AssistantPanel
             Conversation.Children.Add(ChoiceCard());
             return;
         }
+        StackPanel? progressBody = null;
         if (_agentWorking && _progress is { } progress)
         {
-            _progressText = Text(progress, TalkSize, "FgBrush", FontWeights.SemiBold, new Thickness(0, 16, 0, 8));
-            _progressBar = new ProgressBar { Maximum = 100, Height = 8, IsIndeterminate = _percent is null, Value = _percent ?? 0 };
+            var body = new StackPanel();
+            progressBody = body;
+            var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            _progressPercent = Text(_percent is { } value ? $"{value}%" : "", TalkSize, "FgBrush", FontWeights.SemiBold);
+            _progressPercent.Visibility = ShowPercent(progress, _percent) ? Visibility.Visible : Visibility.Collapsed;
+            _progressPercent.Margin = new Thickness(12, 0, 0, 0);
+            DockPanel.SetDock(_progressPercent, Dock.Right);
+            heading.Children.Add(_progressPercent);
+            _progressText = Text(progress, TalkSize, "FgBrush", FontWeights.SemiBold);
+            heading.Children.Add(_progressText);
+            body.Children.Add(heading);
+            _progressBar = new ProgressBar { Maximum = 100, Height = 6, IsIndeterminate = _percent is null, Value = _percent ?? 0 };
+            _progressBar.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush");
             AutomationProperties.SetName(_progressBar, progress);
-            Conversation.Children.Add(_progressText);
-            Conversation.Children.Add(_progressBar);
+            body.Children.Add(_progressBar);
+            var panel = new Border
+            {
+                Margin = new Thickness(0, 16, 0, 0),
+                Padding = new Thickness(12),
+                CornerRadius = new CornerRadius(10),
+                Child = body
+            };
+            panel.SetResourceReference(Border.BackgroundProperty, "SubtleBrush");
+            Conversation.Children.Add(panel);
         }
         var row = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
         if (_agentWorking && _progress is null)
@@ -343,8 +427,11 @@ public partial class AssistantPanel
             // Entre várias respostas nenhuma se destaca: o programa não sugere a escolha.
             row.Children.Add(TextButton(answer, primary: _answers.Count == 1, () => TakeMessage(answer)));
         if (_canStop) row.Children.Add(StopButton());
-        Conversation.Children.Add(row);
+        if (progressBody is not null) progressBody.Children.Add(row);
+        else Conversation.Children.Add(row);
     }
+
+    private static bool ShowPercent(string text, int? percent) => percent is not null && !text.Contains('%');
 
     private Button StopButton() =>
         AgentButton(_privateFrom is not null ? "watch.service.hide" : _waiting ? "agent.stop.waiting" : "agent.stop", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));

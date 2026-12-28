@@ -29,6 +29,7 @@ public partial class AssistantPanel
             if (turn.Line is { } line)
             {
                 if (line.Kind == AgentLineKind.Step) text.Append("  ").AppendLine(L10n.T(line.Text)).AppendLine();
+                else if (line.Kind == AgentLineKind.Notice) Say("assistant.title", L10n.T(line.Text));
                 else Say(line.Kind == AgentLineKind.Person ? "assistant.talk.you" : "assistant.title", line.Private ? L10n.T("assistant.talk.private") : line.Text);
                 continue;
             }

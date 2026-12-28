@@ -5,6 +5,8 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- O Assistente mostra melhor o progresso, dá mais espaço às confirmações e permite retomar a conversa após uma falha de ligação.
+
 - A instalar a Coruja, o assistente pergunta a morada de casa, para a Coruja ajudar a pessoa a voltar. A morada
   fica no programa e no telemóvel: a IA não a vê, e não vai na conversa copiada. Também se põe ou muda depois, pedindo ao assistente.
 - Ao pôr os contactos, escolhe-se quem pode saber por SMS onde a pessoa está.

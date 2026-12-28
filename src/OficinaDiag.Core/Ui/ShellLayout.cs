@@ -20,7 +20,9 @@ public static class ShellLayout
         >= 2300 => 480,
         >= 1700 => 420,
         >= AssistantDockedFrom => 344,
-        _ => Math.Min(384, Math.Max(280, width - 56)),
+        // Um pedido de confirmação precisa de espaço para ler a explicação
+        // e decidir mesmo na altura mínima. A margem mantém a página à vista.
+        _ => Math.Min(496, Math.Max(280, width - 56)),
     };
 
     /// <summary>Largura da lista de áreas, medida sobre o ecrã do diagnóstico sem o assistente.</summary>
