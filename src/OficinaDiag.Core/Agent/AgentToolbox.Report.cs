@@ -23,7 +23,12 @@ public sealed partial class AgentToolbox
     // Só o programa diz o resultado, e nunca diz que o telemóvel ficou limpo ou seguro.
     private static readonly Regex Verdict = new(
         @"\b(telem[oó]vel|aparelho|tel[eé]fono|m[oó]vil|phone|device|t[eé]l[eé]phone|appareil)\b[^.\n]{0,40}"
-        + @"\b(limpo|seguro|livre|limpio|libre|clean|safe|secure|propre|s[uû]r(?= *[.,;\n]| *$)|s[eé]curis[eé])\b",
+        + @"\b(limpo|seguro|livre|limpio|libre|clean|safe|secure|propre|s[uû]r(?= *[.,;\n]| *$)|s[eé]curis[eé])\b"
+        // A ordem inversa pede o verbo: «é mais seguro noutro telemóvel» e «chose to clean the phone» são legítimos.
+        + @"|(?:\b(?:ficou|fica|est[aá]|é|continua|parece|qued[oó]|queda|es|sigue|is|looks|est|reste|semble)|'s)\s+"
+        + @"(?:(?:j[aá]|agora|tudo|bem|totalmente|completamente|finalmente|ya|ahora|todo|now|all|completely|fully|maintenant|désormais|tout|bien|totalement|complètement)\s+){0,3}"
+        + @"(?:limpo|seguro|livre|limpio|libre|clean|safe|secure|propre|sûr|s[eé]curis[eé])\b[^.\n]{0,40}"
+        + @"\b(?:telem[oó]vel|aparelho|tel[eé]fono|m[oó]vil|phone|device|t[eé]l[eé]phone|appareil)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private readonly List<(string Key, string Text)> _deeds = [];

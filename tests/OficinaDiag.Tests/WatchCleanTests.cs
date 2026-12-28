@@ -23,7 +23,7 @@ public sealed class WatchCleanTests
     private readonly List<DeviceCommand> _writes = [];
     private readonly List<AgentApp> _asked = [];
     private string _verifier = "0";
-    private bool _refusesOff, _silent, _losesAfterRemoval, _connected = true, _yes = true, _readsAgain = true;
+    private bool _refusesOff, _silent, _losesAfterRemoval, _losesVerifier, _connected = true, _yes = true, _readsAgain = true;
     private WatchDecision _decision = WatchDecision.Clean;
     private WatchReportEnd _end = WatchReportEnd.Saved;
     private readonly List<WatchReportDraft> _drafts = [];
@@ -84,7 +84,7 @@ public sealed class WatchCleanTests
                 if (!_refusesOff) _disabled.Add(last);
                 return Say("");
             case "android.read-verifier-settings": return Say($"V1={_verifier}\nV2=1");
-            case "android.settings.put": _verifier = last; return Say("");
+            case "android.settings.put": _verifier = _losesVerifier ? "null" : last; return Say("");
             case "android.dumpsys.appops":
                 return Say("Current AppOps Service state:\n" + string.Join('\n',
                     _installers.Select(p => $"  Package {p}:\n    REQUEST_INSTALL_PACKAGES (allow):")));
@@ -237,6 +237,18 @@ public sealed class WatchCleanTests
     }
 
     [Fact]
+    public async Task VerificacaoLigadaMasPorConfirmar_NaoSeDizDesligada()
+    {
+        _losesVerifier = true;
+        await Run("pedir_decisao");
+        var closed = await Run("fechar_portas");
+        Assert.False(closed.Ok);
+        Assert.Contains("por fazer: pedi para ligar a verificação de aplicações mas não consegui confirmar", closed.Text);
+        Assert.DoesNotContain("continua desligada", closed.Text);
+        Assert.Contains(L10n.T("watch.report.verifier.unread"), (await Report()).Text);
+    }
+
+    [Fact]
     public async Task VerificarOutraVez_MantemAsMarcasEOSegredo()
     {
         await Clean("[app 1]");
@@ -379,12 +391,44 @@ public sealed class WatchCleanTests
     [InlineData("Agora o teu telemóvel já está seguro")]
     [InlineData("The phone is now clean.")]
     [InlineData("Le téléphone est sûr.")]
+    [InlineData("Ficou limpo o telemóvel.")]
+    [InlineData("Está agora totalmente seguro este aparelho")]
+    [InlineData("It's now safe to use the phone.")]
+    [InlineData("Il est propre, ce téléphone.")]
     [InlineData("")]
     public async Task AExplicacaoNaoPodeDizerQueFicouLimpo(string explanation)
     {
         Assert.False((await Report(explanation)).Result.Ok);
         Assert.Empty(_drafts);
-        Assert.True((await Report("Cette vérification porte sur le téléphone et sur les apps connues. A pessoa quis limpar o telemóvel.")).Result.Ok);
+    }
+
+    [Theory]
+    [InlineData("A pessoa quis limpar o telemóvel.")]
+    [InlineData("É mais seguro mudar as palavras-passe noutro telemóvel.")]
+    [InlineData("The person chose to clean the phone.")]
+    [InlineData("L'app est sur le téléphone. La vérification porte sur le téléphone et sur les apps connues.")]
+    public async Task AExplicacaoPodeContarOQueSePassou(string explanation) =>
+        Assert.True((await Report(explanation)).Result.Ok);
+
+    [Fact]
+    public async Task SemDecisao_ORelatorioDiloEmVezDeOCalar()
+    {
+        Assert.Contains(L10n.T("watch.report.undecided"), (await Report()).Text);
+        await Run("pedir_decisao");
+        Assert.DoesNotContain(L10n.T("watch.report.undecided"), (await Report()).Text);
+    }
+
+    [Fact]
+    public async Task AppRecusadaQueDepoisDesapareceu_SaiuSemDizerQuemATirou()
+    {
+        _yes = false;
+        await Clean("[app 1]");
+        _byPerson.Remove(Spy);
+        await Run("limpar_aplicacao", "[app 1]");
+        var text = (await Report()).Text;
+        Assert.Contains("Saiu do telemóvel: TheTruthSpy", text);
+        Assert.DoesNotContain("por decisão da pessoa", text);
+        Assert.Contains(L10n.T("watch.report.untouched"), text);
     }
 
     [Fact]

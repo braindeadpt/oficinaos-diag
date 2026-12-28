@@ -2046,6 +2046,7 @@
   "watch.report.keep": "Não guardes este relatório no telemóvel verificado nem numa conta partilhada. Quem vigia pode lê-lo.",
   "watch.report.before": "O que se encontrou em {0}",
   "watch.report.decision": "O que a pessoa decidiu",
+  "watch.report.undecided": "Ainda não foi registada nenhuma decisão.",
   "watch.report.done": "O que se fez no telemóvel",
   "watch.report.untouched": "Nada foi mudado no telemóvel.",
   "watch.report.after": "Nova verificação em {0}",

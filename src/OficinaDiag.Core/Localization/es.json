@@ -2046,6 +2046,7 @@
   "watch.report.keep": "No guardes este informe en el teléfono comprobado ni en una cuenta compartida. Quien vigila puede leerlo.",
   "watch.report.before": "Lo que se encontró el {0}",
   "watch.report.decision": "Lo que decidió la persona",
+  "watch.report.undecided": "Todavía no se ha registrado ninguna decisión.",
   "watch.report.done": "Lo que se hizo en el teléfono",
   "watch.report.untouched": "No se cambió nada en el teléfono.",
   "watch.report.after": "Nueva comprobación el {0}",

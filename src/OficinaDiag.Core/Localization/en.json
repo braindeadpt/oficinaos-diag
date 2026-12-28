@@ -2046,6 +2046,7 @@
   "watch.report.keep": "Do not keep this report on the phone that was checked or in a shared account. Whoever is watching could read it.",
   "watch.report.before": "What was found on {0}",
   "watch.report.decision": "What the person decided",
+  "watch.report.undecided": "No decision has been recorded yet.",
   "watch.report.done": "What was done on the phone",
   "watch.report.untouched": "Nothing was changed on the phone.",
   "watch.report.after": "New check on {0}",

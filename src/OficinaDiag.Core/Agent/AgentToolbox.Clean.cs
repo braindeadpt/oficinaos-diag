@@ -138,7 +138,8 @@ public sealed partial class AgentToolbox
                 var on = await VerifierAsync();
                 Note("verifier", L10n.T("watch.report.verifier." + (on switch { true => "on", false => "off", _ => "unread" })));
                 if (on == true) done.Add("a verificação de aplicações ficou ligada");
-                else left.Add("a verificação de aplicações continua desligada");
+                else left.Add(on is null ? "pedi para ligar a verificação de aplicações mas não consegui confirmar"
+                    : "a verificação de aplicações continua desligada");
                 break;
         }
 

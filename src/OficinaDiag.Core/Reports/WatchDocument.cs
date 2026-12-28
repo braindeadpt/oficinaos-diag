@@ -69,16 +69,15 @@ internal static class WatchDocument
         Heading(L10n.F("watch.report.before", When(facts.Before.At)));
         Reading(facts.Before);
 
-        if (facts.Decision is { } decision)
+        Heading(L10n.T("watch.report.decision"));
+        Line(L10n.T(facts.Decision switch
         {
-            Heading(L10n.T("watch.report.decision"));
-            Line(L10n.T(decision switch
-            {
-                WatchDecision.Clean => "watch.service.decide.clean",
-                WatchDecision.GetHelp => "watch.service.decide.help",
-                _ => "watch.service.decide.leave",
-            }));
-        }
+            WatchDecision.Clean => "watch.service.decide.clean",
+            WatchDecision.GetHelp => "watch.service.decide.help",
+            WatchDecision.Leave => "watch.service.decide.leave",
+            // Sem nada encontrado não há o que decidir, e a pessoa pode querer o relatório na mesma.
+            _ => "watch.report.undecided",
+        }));
 
         Heading(L10n.T("watch.report.done"));
         if (!facts.Changed) Line(L10n.T("watch.report.untouched"));
