@@ -19,9 +19,16 @@ public static class AgentIntent
         + @"(atualiza|atualize|atualizar|actualiza|actualice|actualizar|update|upgrade|mets|mettez|mettre|instala|instale|instalar|install|installe|installez|poe|mete|pon)\b",
         RegexOptions.Compiled);
     private static readonly Regex Coruja = new(@"\bcoruja\b", RegexOptions.Compiled);
+    // «Põe a morada na Coruja» mexe no que está dentro dela: é conversa, e não instalar outra vez.
+    private static readonly Regex Inside = new(@"\b(na|en|in|into|on|to|dans|sur|da|de|del|of)( (la|a|minha|mi|my|the))? coruja\b", RegexOptions.Compiled);
+    private static readonly Regex SaysInstall = new(@"\binstal\w*", RegexOptions.Compiled);
     private static readonly Regex Refusal = new(@"\b(nao|nunca|not|dont|ne|pas|no (la |lo |me |quier\w* )*(instal|pon|configur|prepar|actualiz)\w*|desinstal\w*|uninstall\w*|remov\w*|tira\w*)\b", RegexOptions.Compiled);
 
-    public static bool IsCorujaInstall(string text) => Asks(text, Install);
+    public static bool IsCorujaInstall(string text)
+    {
+        var words = Plain(text);
+        return Asks(text, Install) && (SaysInstall.IsMatch(words) || !Inside.IsMatch(words));
+    }
 
     /// <summary>«Atualiza a Coruja»: o programa faz sozinho, sem código nem IA.</summary>
     public static bool IsCorujaUpdate(string text) => Asks(text, Update);

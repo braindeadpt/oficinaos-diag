@@ -556,8 +556,9 @@ public partial class MainWindow
                 break;
             }
             AssistantScreen.AgentSaid(L10n.T(CorujaClaimErrorKey(claimed.ErrorCode)));
-            // Um código recusado, ou uma loja sem instalações, resolve-se aqui com outro código.
-            if (claimed.ErrorCode is not ("no_credits" or "voucher_invalid" or "voucher_expired"
+            OficinaDiag.Log.AppLog.Write($"coruja: reserva recusada {claimed.ErrorCode}");
+            // Um código recusado, ou uma loja sem instalações ou já desligada, resolve-se aqui com outro código.
+            if (claimed.ErrorCode is not ("no_credits" or "UNAUTHORIZED" or "voucher_invalid" or "voucher_expired"
                 or "voucher_used" or "voucher_limit" or "voucher_conflict")) return;
             voucher = await AskVoucherAsync("agent.voucher.another", ct);
         }
