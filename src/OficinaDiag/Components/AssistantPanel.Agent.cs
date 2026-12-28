@@ -16,7 +16,10 @@ public partial class AssistantPanel
     private enum AgentLineKind { Person, Assistant, Step }
 
     /// <summary>Uma linha da conversa. Os passos guardam a chave para seguirem a língua.</summary>
-    private sealed record AgentLine(AgentLineKind Kind, string Text);
+    /// <param name="Private">Vê-se no ecrã, mas não se copia nem se guarda.</param>
+    private sealed record AgentLine(AgentLineKind Kind, string Text, bool Private = false);
+
+    private bool _privateAnswer;
 
     private TaskCompletionSource<string>? _nextMessage;
     private TaskCompletionSource<bool>? _confirmation;
@@ -103,7 +106,7 @@ public partial class AssistantPanel
 
     public void PersonSaid(string text) => AddLine(new(AgentLineKind.Person, text));
 
-    public void AgentSaid(string text) => AddLine(new(AgentLineKind.Assistant, text));
+    public void AgentSaid(string text, bool isPrivate = false) => AddLine(new(AgentLineKind.Assistant, text, isPrivate));
 
     public void AgentStep(string labelKey)
     {
@@ -160,8 +163,10 @@ public partial class AssistantPanel
     }
 
     /// <summary>Espera pelo que a pessoa escrever, ou por um dos botões de <paramref name="answers"/>.</summary>
-    public async Task<string> NextMessageAsync(IReadOnlyList<string> answers, CancellationToken ct)
+    /// <param name="isPrivate">O que se escrever fica só no ecrã, fora da conversa que se copia.</param>
+    public async Task<string> NextMessageAsync(IReadOnlyList<string> answers, CancellationToken ct, bool isPrivate = false)
     {
+        _privateAnswer = isPrivate;
         var wait = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         _nextMessage = wait;
         _answers = answers;
@@ -175,13 +180,14 @@ public partial class AssistantPanel
         finally
         {
             if (ReferenceEquals(_nextMessage, wait)) _nextMessage = null;
+            _privateAnswer = false;
             _answers = [];
             if (_agentActive) SetAgentWorking(true);
         }
     }
 
     /// <summary>Confirmação do que não tem volta. O texto é do programa, nunca da IA.</summary>
-    public async Task<bool> ConfirmAsync(string text, CancellationToken ct)
+    public async Task<bool> ConfirmAsync(string text, CancellationToken ct, bool isPrivate = false)
     {
         var wait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _confirmation = wait;
@@ -194,7 +200,7 @@ public partial class AssistantPanel
                 var yes = await wait.Task;
                 // O aviso e a resposta ficam na conversa: sem eles, quem a copiasse não via o que foi autorizado.
                 _confirmation = null;
-                AgentSaid(text);
+                AgentSaid(text, isPrivate);
                 PersonSaid(L10n.T(yes ? "agent.confirm.yes" : "agent.confirm.no"));
                 return yes;
             }
@@ -264,7 +270,7 @@ public partial class AssistantPanel
     {
         if (_nextMessage is { } waiting)
         {
-            AddLine(new(AgentLineKind.Person, HideCode(text)));
+            AddLine(new(AgentLineKind.Person, HideCode(text), _privateAnswer && !_answers.Contains(text)));
             waiting.TrySetResult(text);
             return;
         }

@@ -5,6 +5,9 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- A instalar a Coruja, o assistente pergunta a morada de casa, para a Coruja ajudar a pessoa a voltar. A morada
+  fica no programa e no telemóvel: a IA não a vê, e não vai na conversa copiada.
+- Ao pôr os contactos, escolhe-se quem pode saber por SMS onde a pessoa está.
 - A instalar o sistema de um Samsung, a conversa diz o que se está a passar: a verificar os ficheiros, que
   parte se grava, a percentagem medida e quando já se pode tirar o cabo. Se encravar antes de começar a
   gravar, o programa para sozinho ao fim de um minuto e diz que o telemóvel não foi alterado. Se o

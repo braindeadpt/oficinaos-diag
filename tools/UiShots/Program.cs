@@ -5154,6 +5154,14 @@ internal static partial class Program
             Verificar("assistente: agente, o código da família chega ao programa e não fica no ecrã",
                 resposta is { IsCompletedSuccessfully: true } && resposta.Result.Contains("segredo")
                 && !Descendentes<TextBox>(conversa).Any(t => t.Text.Contains("segredo")));
+            var morada = assistente.NextMessageAsync(["Agora não"], CancellationToken.None, isPrivate: true);
+            Respirar();
+            caixa.Text = "Rua de Exemplo 1, Lisboa";
+            Clicar((Button)assistente.FindName("SendButton"));
+            Respirar();
+            Verificar("assistente: agente, a morada vê-se no ecrã e não vai na conversa copiada",
+                morada is { IsCompletedSuccessfully: true, Result: "Rua de Exemplo 1, Lisboa" } && Le("Rua de Exemplo 1, Lisboa")
+                && !assistente.Transcript().Contains("Exemplo") && assistente.Transcript().Contains(L10n.T("assistant.talk.private")));
             assistente.PersonSaid("a Ana é 900 000 001");
             Respirar();
             var texto = assistente.Transcript();

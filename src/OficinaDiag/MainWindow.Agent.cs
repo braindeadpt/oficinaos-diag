@@ -632,7 +632,9 @@ public partial class MainWindow
             ConfirmContacts = (contacts, urgent, token) => OnScreen(() => AssistantScreen.ConfirmAsync(
                 L10n.F("agent.confirm.contacts", string.Join('\n', contacts.Select(c =>
                     c.Relation.Length == 0 ? $"{c.Name}: {c.Phone}" : $"{c.Name} ({c.Relation}): {c.Phone}")))
+                + "\n" + LocationText(contacts, urgent)
                 + "\n" + (urgent is null ? L10n.T("agent.confirm.nourgent") : L10n.F("agent.confirm.urgent", urgent.Name)), token)),
+            AskHome = token => OnScreen(() => AskHomeAsync(token)),
             ConfirmApps = ConfirmAppsAsync,
             Removing = ShowRemoval,
             Diagnosis = DiagnosisForAgent,
@@ -795,7 +797,7 @@ public partial class MainWindow
 
     private void ShowOnScreen(AgentSession session)
     {
-        session.Said += AssistantScreen.AgentSaid;
+        session.Said += text => AssistantScreen.AgentSaid(text);
         session.Working += call => AssistantScreen.AgentStep("agent.tool." + call.Name);
         session.Retrying += code =>
         {
@@ -830,6 +832,54 @@ public partial class MainWindow
         AssistantScreen.AgentSaid(question);
         return true;
     });
+
+    /// <summary>Quem fica a poder saber onde a pessoa está. A Coruja avisa sempre quem a Urgência chama.</summary>
+    private static string LocationText(IReadOnlyList<AgentContact> contacts, AgentContact? urgent)
+    {
+        var names = contacts.Where(c => c.GetsLocation || c == urgent).Select(c => c.Name).ToList();
+        return names.Count == 0 ? L10n.T("agent.confirm.nolocation") : L10n.F("agent.confirm.location", string.Join(", ", names));
+    }
+
+    private async Task<AgentHome?> AskHomeAsync(CancellationToken ct)
+    {
+        var skip = L10n.T("agent.home.skip");
+        while (true)
+        {
+            AssistantScreen.AgentSaid(L10n.T("agent.home.ask"));
+            var address = (await AssistantScreen.NextMessageAsync([skip], ct, isPrivate: true)).Trim();
+            if (address == skip) return null;
+            if (!AgentHome.IsAddress(address))
+            {
+                AssistantScreen.AgentSaid(L10n.T("agent.home.short"));
+                continue;
+            }
+            if (await AssistantScreen.ConfirmAsync(L10n.T("agent.home.map"), ct)) OpenMap(address);
+
+            AssistantScreen.AgentSaid(L10n.T("agent.home.coords"));
+            var pasted = await AssistantScreen.NextMessageAsync([skip], ct, isPrivate: true);
+            while (pasted != skip && AgentHome.Coordinates(pasted) is null)
+            {
+                AssistantScreen.AgentSaid(L10n.T("agent.home.coords.bad"));
+                pasted = await AssistantScreen.NextMessageAsync([skip], ct, isPrivate: true);
+            }
+            if (AgentHome.Coordinates(pasted) is not { } place) return null;
+            if (await AssistantScreen.ConfirmAsync(L10n.F("agent.home.confirm", address), ct, isPrivate: true))
+                return new(address, place.Latitude, place.Longitude);
+        }
+    }
+
+    private void OpenMap(string address)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(address)) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            AssistantScreen.AgentSaid(L10n.T("agent.home.nomap"));
+        }
+    }
 
     private void ShowRemoval((int Number, int Total, string Name)? now) => Dispatcher.Invoke(() =>
         AssistantScreen.ShowProgress(now is { } app ? L10n.F("agent.apps.removing", app.Number, app.Total, app.Name) : null,
