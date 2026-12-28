@@ -49,6 +49,8 @@ public sealed partial class AgentToolbox
     {
         List<string> names = ["ver_espionagem", "ver_estado", "esperar", "concluir", "pedir_decisao", HushTool];
         if (AskPerson is not null) names.Add("pedir_a_pessoa");
+        // Não toca no telemóvel: também se faz com o cabo já tirado.
+        if (SaveReport is not null) names.Add("escrever_relatorio");
         if (!PhoneReady()) return names;
         names.AddRange(["ver_aplicacao", "ver_definicao"]);
         if (ConfirmClean is not null) names.AddRange(["limpar_aplicacao", "fechar_portas"]);
@@ -133,6 +135,7 @@ public sealed partial class AgentToolbox
         // Vale a última decisão: quem muda de ideias volta a fechar a limpeza.
         _mayClean = decision == WatchDecision.Clean;
         _answers.Clear();
+        _decision = decision;
         return new(true, decision switch
         {
             WatchDecision.Clean => "escolheu: limpar",

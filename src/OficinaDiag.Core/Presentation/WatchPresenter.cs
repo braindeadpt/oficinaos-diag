@@ -30,6 +30,12 @@ internal static class WatchPresenter
         new(glyph, L10n.T($"watch.{state}.title"), L10n.T($"watch.{state}.body"), apps ?? [], signals,
             L10n.T($"watch.{state}.advice").Split('\n', StringSplitOptions.RemoveEmptyEntries));
 
+    internal static string Line(WatchApp app)
+    {
+        var line = L10n.F(app.Kind == WatchAppKind.Spyware ? "watch.app.spyware" : "watch.app.control", app.Family, app.Package);
+        return app.BySigner ? L10n.F("watch.app.bysigner", line) : line;
+    }
+
     private static List<string> Signals(DeviceReport report)
     {
         var signals = new List<string>();

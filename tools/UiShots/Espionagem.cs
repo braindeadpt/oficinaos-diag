@@ -93,6 +93,15 @@ internal static partial class Program
                         [L10n.T("watch.service.clean.yes"), L10n.T("watch.service.clean.no")], default);
                     Respirar();
                 });
+            Passo("relatorio", 1280, (_, painel, _) =>
+            {
+                painel.BeginAgent();
+                painel.BeginPrivate();
+                _ = painel.ChooseAsync(L10n.F("watch.report.ask", $"Este telemóvel tinha a app {espia.Family} ({espia.Package}), "
+                        + "que mostra a outra pessoa as mensagens e a localização. A pessoa quis tirá-la e ela saiu."),
+                    [L10n.T("watch.report.save"), L10n.T("watch.report.facts"), L10n.T("watch.report.no")], default);
+                Respirar();
+            });
             // No ecrã estreito o «Fechar» do cabeçalho tem de fazer o mesmo que «Fechar já».
             foreach (var (botao, largura) in new[] { ("watch.service.hide", 1280), ("watch.service.alone.no", 1280), ("Fechar", 960) })
                 Passo(botao == "watch.service.hide" ? "fechado" : null, largura, (janela, painel, comecar) =>
