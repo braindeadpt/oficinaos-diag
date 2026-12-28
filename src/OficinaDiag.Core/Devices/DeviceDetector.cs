@@ -200,7 +200,7 @@ public sealed class DeviceDetector : IDisposable
         var startedAt = Environment.TickCount64;
         try
         {
-            var result = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
+            var result = _exec.ExecuteAsync(AdbCommands.ListLongDevices(), 5000)
                 .GetAwaiter().GetResult();
             if (result.StandardOutput is not null)
                 found.AddRange(ParseAdbDevices(result.StandardOutput));
@@ -223,7 +223,7 @@ public sealed class DeviceDetector : IDisposable
                 // Recuperação confirmada: reler já — devolver a lista vazia
                 // da leitura falhada emitia um «desligado do USB» falso por
                 // uma ronda inteira (e o Destacado derrubava estado da UI).
-                var retry = _exec.ExecuteAsync(AdbCommands.ListDevices(), 5000)
+                var retry = _exec.ExecuteAsync(AdbCommands.ListLongDevices(), 5000)
                     .GetAwaiter().GetResult();
                 if (retry.StandardOutput is not null)
                     found.AddRange(ParseAdbDevices(retry.StandardOutput));
@@ -263,14 +263,17 @@ public sealed class DeviceDetector : IDisposable
     internal static List<DetectedDevice> ParseAdbDevices(string output)
     {
         var found = new List<DetectedDevice>();
-        foreach (Match m in Regex.Matches(output, @"^([\w.:@-]+)\t(\w+)\r?$", RegexOptions.Multiline))
+        // A listagem longa alinha com espaços. Só aceitar estados conhecidos nesse
+        // formato, para o cabeçalho e as mensagens do servidor não virarem aparelhos.
+        const string line = @"^([\w.:@-]+)(?:\t(\w+)| +(device|unauthorized|offline|recovery|sideload|bootloader|rescue|authorizing))(?:[ \t]+([^\r\n]*))?\r?$";
+        foreach (Match m in Regex.Matches(output, line, RegexOptions.Multiline))
         {
             var id = m.Groups[1].Value;
-            var state = m.Groups[2].Value;
+            var state = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
             if (IsOfflineEmulator(id, state)) continue;
             found.Add(state switch
             {
-                "device" => new DetectedDevice(DeviceKind.Android, id, "Android"),
+                "device" => new DetectedDevice(DeviceKind.Android, id, AndroidLabel(m.Groups[4].Value, id)),
                 "unauthorized" => new DetectedDevice(DeviceKind.Android, id + "!",
                     "Android (autorizar no telefone)", "unauthorized"),
                 "recovery" => new DetectedDevice(DeviceKind.Android, id + "!",
@@ -282,6 +285,15 @@ public sealed class DeviceDetector : IDisposable
             });
         }
         return found;
+    }
+
+    // O modelo vem na mesma ronda USB. Nunca mostrar o serial ou a linha de transporte como nome.
+    private static string AndroidLabel(string fields, string id)
+    {
+        var code = Regex.Match(fields, @"(?:^|\s)model:([\w./+-]{2,64})(?=\s|$)").Groups[1].Value;
+        if (code.Length == 0 || code.Equals("unknown", StringComparison.OrdinalIgnoreCase)
+            || code.Contains(id, StringComparison.OrdinalIgnoreCase)) return "Android";
+        return ModelNameTable.Lookup(code) ?? code.Replace('_', ' ');
     }
 
     /// <summary>

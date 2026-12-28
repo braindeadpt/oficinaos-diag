@@ -6,10 +6,10 @@ namespace OficinaDiag.Tests;
 public sealed class DeviceCaptionTests
 {
     [Theory]
-    [InlineData("ABC12345", "•• 2345")]
-    [InlineData("ABC12345!", "•• 2345")]
-    [InlineData("00008110-001234567890ABCD", "•• ABCD")]
-    [InlineData("000011122233334444", "•• 4444")]
+    [InlineData("ABC12345", "…2345")]
+    [InlineData("ABC12345!", "…2345")]
+    [InlineData("00008110-001234567890ABCD", "…ABCD")]
+    [InlineData("000011122233334444", "…4444")]
     [InlineData(null, "")]
     [InlineData("", "")]
     [InlineData("1234", "")]
@@ -28,22 +28,22 @@ public sealed class DeviceCaptionTests
     [Fact]
     public void DistingueNomesIguaisQuandoOsSufixosDiferem()
     {
-        Assert.Equal("Android · •• 1234", DeviceCaption.Label("Android", "ABC1234!"));
-        Assert.Equal("Android · •• 5678", DeviceCaption.Label("Android", "XYZ5678"));
+        Assert.Equal("Android …1234", DeviceCaption.Label("Android", "ABC1234!"));
+        Assert.Equal("Android …5678", DeviceCaption.Label("Android", "XYZ5678"));
     }
 
     [Fact]
     public void MascaraIdJaPresenteSemDuplicar()
     {
-        Assert.Equal("Android (•• 1234)", DeviceCaption.Label("Android (ABC1234!)", "ABC1234!"));
-        Assert.Equal("Android · •• 1234", DeviceCaption.Label("Android · •• 1234", "ABC1234"));
+        Assert.Equal("Android (…1234)", DeviceCaption.Label("Android (ABC1234!)", "ABC1234!"));
+        Assert.Equal("Android …1234", DeviceCaption.Label("Android …1234", "ABC1234"));
     }
 
     [Fact]
     public void IdSemNomeUsaNomeLocalizado()
     {
         var label = DeviceCaption.Label("ABC1234!", "ABC1234!");
-        Assert.EndsWith(" · •• 1234", label);
+        Assert.EndsWith(" …1234", label);
         Assert.DoesNotContain("ABC1234", label);
     }
 

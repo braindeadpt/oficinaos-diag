@@ -25,7 +25,7 @@ public static class DeviceCaption
         if (!Regex.IsMatch(value, @"\A(?:[A-Za-z0-9]{5,64}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16})\z"))
             return string.Empty;
         if (value.All(c => c == value[0])) return string.Empty;
-        return "•• " + value[^4..];
+        return "…" + value[^4..];
     }
 
     public static string Label(string label, string? id)
@@ -43,6 +43,6 @@ public static class DeviceCaption
         }
         if (name.Length == 0) name = L10n.T("state.device.unknown");
         if (shortId.Length == 0 || name.Contains(shortId, StringComparison.OrdinalIgnoreCase)) return name;
-        return name + " · " + shortId;
+        return name + " " + shortId;
     }
 }

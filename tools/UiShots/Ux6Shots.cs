@@ -173,7 +173,7 @@ internal static partial class Program
                 var home = (HomeView)w.FindName("HomeScreen");
                 Verificar("ligação: o Início identifica o aparelho pronto e dispensa o guia",
                     ((TextBlock)home.FindName("TitleText")).Text == phone.Label
-                    && ((TextBlock)home.FindName("ConnectionText")).Text.Contains("•• 1729")
+                    && ((TextBlock)home.FindName("ConnectionText")).Text.Contains("…1729")
                     && !((FrameworkElement)home.FindName("StepsPanel")).IsVisible);
             });
             Principal("usb-autorizacao", () => new MainWindow(), w =>
@@ -195,7 +195,7 @@ internal static partial class Program
                 var text = ((TextBlock)w.FindName("SessionText")).Text;
                 var state = (StateView)w.FindName("StateScreen");
                 Verificar("ligação: dois aparelhos iguais são distinguíveis sem expor o identificador",
-                    text.Contains("•• 1729") && text.Contains("•• 4608") && !text.Contains("TESTDEVICE")
+                    text.Contains("…1729") && text.Contains("…4608") && !text.Contains("TESTDEVICE")
                     && !((Button)state.FindName("RescanButton")).IsEnabled
                     && ((Button)state.FindName("NextButton")).Tag is null);
             });
