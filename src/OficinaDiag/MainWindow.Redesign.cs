@@ -71,7 +71,13 @@ public partial class MainWindow : Window
                 return;
             }
             if (!LeaveInspection()) return;
-            if (tab == "estado") { ShowRedesign(); return; }
+            if (tab == "estado")
+            {
+                var fromBench = WorkbenchScreen.Visibility == Visibility.Visible;
+                ShowRedesign();
+                if (fromBench && _current is not null) MaybeQueueAutoScan(_current);
+                return;
+            }
             if (tab == "resolver") { ShowResolver(); return; }
             if (tab == "instalar") { ShowInstall(); return; }
             if (tab == "bancada") { _manualTools = false; ShowWorkbench(); return; }

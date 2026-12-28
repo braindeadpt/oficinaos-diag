@@ -6,7 +6,7 @@ namespace OficinaDiag.Tests;
 /// <summary>
 /// O menu de sessão (hambúrguer no cabeçalho, sempre visível) é o único
 /// caminho a partir do Início para as ferramentas de apoio. Se um botão deixar
-/// de aparecer no <c>SessionMenu_Click</c> — ou o cabeçalho deixar de abrir o
+/// de aparecer no <c>BuildSessionMenu</c> — ou o cabeçalho deixar de abrir o
 /// menu — a ferramenta fica órfã: existe no ecrã legado mas ninguém a encontra.
 /// Este teste é a guarda: falha antes disso acontecer.
 /// </summary>
@@ -19,18 +19,25 @@ public sealed class ToolPathTests
         ("MirrorButton", "espelho do ecrã"),
         ("AppsButton", "apps"),
         ("ServiceButton", "modelos de serviço"),
+        ("ChecklistButton", "inspeção"),
+        ("DeepButton", "análise profunda"),
+        ("BenchButton", "teste de potência"),
+        ("PerfButton", "teste de desempenho"),
+        ("MaintenanceButton", "manutenção"),
+        ("CompareButton", "comparação"),
+        ("AiButton", "relatório IA"),
         ("MaintenanceAiButton", "manutenção IA"),
         ("LogButton", "enviar log"),
         ("UpdateButton", "atualizar"),
     };
 
-    private static string CorpoDoMenu()
+    private static string CorpoDoMetodo(string assinatura)
     {
         var fonte = Repo.Read("src", "OficinaDiag", "MainWindow.Session.cs");
-        var inicio = fonte.IndexOf("private void SessionMenu_Click", StringComparison.Ordinal);
-        Assert.True(inicio >= 0, "SessionMenu_Click não encontrado — o menu de sessão desapareceu");
-        var fim = fonte.IndexOf("\n    private ", inicio + 30, StringComparison.Ordinal);
-        Assert.True(fim > inicio, "corpo do SessionMenu_Click não delimitado");
+        var inicio = fonte.IndexOf(assinatura, StringComparison.Ordinal);
+        Assert.True(inicio >= 0, $"{assinatura} não encontrado — o menu de sessão desapareceu");
+        var fim = fonte.IndexOf("\n    private ", inicio + assinatura.Length, StringComparison.Ordinal);
+        Assert.True(fim > inicio, $"corpo de {assinatura} não delimitado");
         // Comentários fora antes da procura: uma entrada comentada com "//"
         // não é caminho nenhum e a regex não a pode contar como presente.
         return Regex.Replace(fonte[inicio..fim], @"//[^\n]*", "");
@@ -39,7 +46,7 @@ public sealed class ToolPathTests
     [Fact]
     public void CadaFerramentaTemEntradaNoMenuDeSessao()
     {
-        var corpo = CorpoDoMenu();
+        var corpo = CorpoDoMetodo("private ContextMenu BuildSessionMenu");
         foreach (var (botao, ferramenta) in Obrigatorias)
         {
             Assert.True(
@@ -53,6 +60,9 @@ public sealed class ToolPathTests
     {
         var xaml = Repo.Read("src", "OficinaDiag", "MainWindow.xaml");
         Assert.Contains("MenuRequested=\"SessionMenu_Click\"", xaml);
+        var clique = CorpoDoMetodo("private void SessionMenu_Click");
+        Assert.Contains("BuildSessionMenu(", clique);
+        Assert.Contains("menu.IsOpen = true", clique);
     }
 
     [Fact]
