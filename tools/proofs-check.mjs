@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Compara as verificações **declaradas** no harness (`Verificar("…", …)` em
-// tools/UiShots/Program.cs) com as que **correram** de facto (linhas `[OK]` /
+// tools/UiShots) com as que **correram** de facto (linhas `[OK]` /
 // `[FALHA]` do run).
 //
 // Porque isto existe: esta série já apanhou três provas falsas — o checklist
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 // `new URL(...).pathname` no Windows dá `/D:/…` e o caminho saía `D:\D:\…`
 // (run 43899052215). `fileURLToPath` é o que sabe traduzir o esquema.
-const fonte = join(dirname(fileURLToPath(import.meta.url)), "UiShots", "Program.cs");
+const pasta = join(dirname(fileURLToPath(import.meta.url)), "UiShots");
 
 const args = process.argv.slice(2);
 const provas = args.find((a) => !a.startsWith("--")) ?? "out-store/ui-shots/provas.txt";
@@ -47,8 +47,6 @@ const condicionais = [
   // condicional, porque depende de a captura ter baseline.
   { trecho: "baseline {nome}:", porque: "só corre quando a captura tem baseline na pasta" },
 ];
-
-const texto = readFileSync(fonte, "utf8");
 
 const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -121,18 +119,22 @@ function lerMensagem(src, inicio) {
 
 /** Verificações declaradas no código, na ordem em que aparecem. */
 const declaradas = [];
-for (const m of texto.matchAll(/Verificar\(/g)) {
-  const lida = lerMensagem(texto, m.index + m[0].length);
-  if (lida === null) continue; // argumento que não é literal: não é declarada
-  const bruto = lida.texto
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, "\\")
-    .replace(/\\n/g, "\n");
-  declaradas.push({
-    texto: bruto,
-    reconhece: padraoDe(bruto, lida.interpolada),
-    linha: texto.slice(0, m.index).split("\n").length,
-  });
+for (const fonte of ["Program.cs", "AssistantProofs.cs"]) {
+  const texto = readFileSync(join(pasta, fonte), "utf8");
+  for (const m of texto.matchAll(/Verificar\(/g)) {
+    const lida = lerMensagem(texto, m.index + m[0].length);
+    if (lida === null) continue; // argumento que não é literal: não é declarada
+    const bruto = lida.texto
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\")
+      .replace(/\\n/g, "\n");
+    declaradas.push({
+      fonte,
+      texto: bruto,
+      reconhece: padraoDe(bruto, lida.interpolada),
+      linha: texto.slice(0, m.index).split("\n").length,
+    });
+  }
 }
 
 let registo;
@@ -171,7 +173,7 @@ if (faltam.length > 0) {
   erros++;
   console.error(`✗ ${faltam.length} verificação(ões) declarada(s) não apareceram no log:`);
   for (const f of faltam) {
-    console.error(`    Program.cs:${f.linha}  «${f.texto}»`);
+    console.error(`    ${f.fonte}:${f.linha}  «${f.texto}»`);
   }
 }
 

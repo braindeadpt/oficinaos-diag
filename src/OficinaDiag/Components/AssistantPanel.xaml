@@ -31,6 +31,8 @@
                         <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="19" FontWeight="Bold"
                                    Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="SubtitleText" FontSize="13" Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="TranscriptStatus" FontSize="13" Visibility="Collapsed" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource BodyDimBrush}"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

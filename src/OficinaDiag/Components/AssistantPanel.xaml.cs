@@ -193,6 +193,7 @@ public partial class AssistantPanel : UserControl
         System.Windows.Automation.AutomationProperties.SetName(CopyTalkButton, L10n.T("assistant.talk.copy"));
         System.Windows.Automation.AutomationProperties.SetName(SaveTalkButton, L10n.T("assistant.talk.save"));
         TranscriptActions.Visibility = _turns.Count > 0 && _privateFrom is null ? Visibility.Visible : Visibility.Collapsed;
+        TranscriptStatus.Visibility = Visibility.Collapsed;
 
         _allSelected = _spans = false;
         _from = null;

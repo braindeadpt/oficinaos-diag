@@ -322,8 +322,16 @@ public partial class AssistantPanel
 
     private void ScrollToEnd() => Dispatcher.InvokeAsync(() =>
     {
+        // Avisos longos (por exemplo, apagar o Samsung) leem-se desde o título.
+        if ((_confirmation is not null || _choice is not null) && Conversation.Children.Count > 0
+            && Conversation.Children[^1] is FrameworkElement card
+            && card.ActualHeight > ConversationScroll.ViewportHeight - 16)
+        {
+            var top = card.TranslatePoint(new Point(), ConversationColumn).Y;
+            ConversationScroll.ScrollToVerticalOffset(Math.Max(0, ConversationColumn.Margin.Top + top - 8));
+        }
         // A oferta vem depois da conversa. A última resposta tem de ficar à vista.
-        if (!_agentActive && Conversation.Children.Count > 0)
+        else if (!_agentActive && Conversation.Children.Count > 0)
             ConversationScroll.ScrollToVerticalOffset(Math.Max(0, ConversationColumn.Margin.Top
                 + Conversation.ActualHeight + 10 - ConversationScroll.ViewportHeight));
         else ConversationScroll.ScrollToEnd();
@@ -331,7 +339,7 @@ public partial class AssistantPanel
 
     private bool CanResume(AgentLine line) =>
         line.ResumeReportId is not null && line.ResumeReportId == _reportId && _report is not null
-        && _listening && !IsPrivate && (!_agentActive || _nextMessage is not null)
+        && !IsPrivate && (_agentActive ? _nextMessage is not null : _listening)
         && ReferenceEquals(_turns.LastOrDefault()?.Line, line);
 
     private Border Notice(AgentLine line)

@@ -32,6 +32,19 @@ internal static partial class Program
                     Respirar();
                 });
 
+        Capturar(() => ComRelatorio(new MainWindow(), RelatorioCompleto()),
+            System.IO.Path.Combine(destino, $"assistente-retoma-min-{tema}.png"), 700, 480,
+            fundoDoTema: false, areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 1920, 1080), ajustar: w =>
+            {
+                Respirar();
+                AbrirAssistente((MainWindow)w);
+                var painel = (AssistantPanel)w.FindName("AssistantScreen");
+                painel.Listening = true;
+                painel.PersonSaid("Como posso resolver o aquecimento?");
+                painel.AgentNotice("agent.err.network", canResume: true);
+                Respirar();
+            });
+
         Capturar(() =>
             {
                 var w = ComRelatorio(new MainWindow(), RelatorioCompleto());
@@ -39,7 +52,8 @@ internal static partial class Program
                 ((AppHeader)w.FindName("RedesignHeader")).CurrentProfile = UserProfile.Balcao;
                 return w;
             }, System.IO.Path.Combine(destino, $"assistente-conversa-bancada-1366-{tema}.png"), 1366, 768,
-            areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 1920, 1080), ajustar: w =>
+            // Tal como em bancada-conversa, o painel opaco cobre o fundo da janela.
+            fundoDoTema: false, areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, 1920, 1080), ajustar: w =>
             {
                 Respirar();
                 var painel = (AssistantPanel)w.FindName("AssistantScreen");
@@ -135,6 +149,19 @@ internal static partial class Program
             Verificar("assistente: no fim regressam as sugestões e a entrada vazia fica desativada",
                 !painel.AgentActive && Sugestao() && caixa.IsEnabled && !enviar.IsEnabled);
             Verificar("assistente: terminar não aceita a confirmação", confirmacao.IsCanceled);
+            painel.BeginAgent();
+            var apagar = painel.ConfirmAsync(L10n.F("agent.system.erase.ask", "Android 15"), CancellationToken.None);
+            Respirar();
+            var aviso = Descendentes<TextBlock>(conversa).First(t => t.Text == L10n.T("agent.confirm.title"));
+            Verificar("assistente: o aviso de apagar começa à vista e espera a decisão", Cabe(aviso) && !apagar.IsCompleted);
+            scroll.ScrollToEnd();
+            Respirar();
+            var nao = Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.confirm.no"));
+            Verificar("assistente: é possível chegar à recusa do aviso longo", Cabe(nao));
+            Clicar(nao);
+            Respirar();
+            Verificar("assistente: a recusa de apagar chega à operação", apagar.IsCompletedSuccessfully && !apagar.Result);
+            painel.EndAgent();
             Button? Retomar() => Descendentes<Button>(conversa).FirstOrDefault(b =>
                 b.Content as string == L10n.T("assistant.resume"));
             painel.Listening = true;
@@ -144,6 +171,17 @@ internal static partial class Program
             Verificar("assistente: a falha recuperável permite retomar à vista", retomar is not null && Cabe(retomar));
             painel.Listening = false;
             Verificar("assistente: a sessão terminada já não permite retomar", Retomar() is null);
+            painel.BeginAgent();
+            painel.AgentNotice("agent.err.busy", canResume: true);
+            var mensagem = painel.NextMessageAsync([], CancellationToken.None);
+            Respirar();
+            if (Retomar() is { } acao) Clicar(acao);
+            Respirar();
+            Verificar("assistente: na instalação retomar envia só uma mensagem e o botão desaparece",
+                mensagem.IsCompletedSuccessfully && mensagem.Result == L10n.T("assistant.resume.message") && Retomar() is null);
+            painel.EndAgent();
+            painel.AgentNotice("agent.err.network", canResume: true);
+            painel.Listening = false;
             painel.Listening = true;
             Verificar("assistente: uma sessão nova não reativa um aviso antigo", Retomar() is null);
             painel.AgentNotice("agent.err.busy", canResume: true);

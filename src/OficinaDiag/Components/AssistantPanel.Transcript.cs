@@ -185,7 +185,13 @@ public partial class AssistantPanel
 
     private void CopyTalk()
     {
-        if (ToClipboard(Transcript())) CopyTalkButton.Content = L10n.T("assistant.talk.copied");
+        if (ToClipboard(Transcript())) ShowTranscriptStatus("assistant.talk.copied");
+    }
+
+    private void ShowTranscriptStatus(string key)
+    {
+        TranscriptStatus.Text = L10n.T(key);
+        TranscriptStatus.Visibility = Visibility.Visible;
     }
 
     private bool ToClipboard(string text)
@@ -198,7 +204,7 @@ public partial class AssistantPanel
         catch (System.Runtime.InteropServices.COMException)
         {
             // Outro programa tem a área de transferência presa.
-            CopyTalkButton.Content = L10n.T("assistant.talk.failed");
+            ShowTranscriptStatus("assistant.talk.failed");
             return false;
         }
     }
@@ -214,11 +220,11 @@ public partial class AssistantPanel
         try
         {
             File.WriteAllText(dialog.FileName, Transcript(), Encoding.UTF8);
-            SaveTalkButton.Content = L10n.T("assistant.talk.saved");
+            ShowTranscriptStatus("assistant.talk.saved");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            SaveTalkButton.Content = L10n.T("assistant.talk.failed");
+            ShowTranscriptStatus("assistant.talk.failed");
         }
     }
 }
