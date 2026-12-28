@@ -612,8 +612,8 @@ public sealed class AndroidCollector
             var fresh = new DeviceReport { Platform = "android" };
             await CollectWatchAsync(fresh, serial);
             if (fresh.WatchApps is null) return false;
-            // Só se repete a auditoria que já tinha sido feita.
-            if (report.Results.ContainsKey("security.audit.verifier")) await CollectAppAuditAsync(fresh, serial);
+            // Só se repete a auditoria que já tinha sido feita, mesmo que tenha ficado a meio.
+            if (report.SnapshotResults().Keys.Any(k => k.StartsWith("security.audit.", StringComparison.Ordinal))) await CollectAppAuditAsync(fresh, serial);
             SpywareList.HideNames(fresh);
             (report.WatchApps, report.UnverifiedApps, report.ScreenReaders) = (fresh.WatchApps, fresh.UnverifiedApps, fresh.ScreenReaders);
             foreach (var (key, check) in fresh.SnapshotResults()) report.Set(key, check.Status, check.Value, check.Detail);

@@ -132,6 +132,7 @@ public sealed partial class AgentToolbox
         var decision = await AskDecision!(ct);
         // Vale a última decisão: quem muda de ideias volta a fechar a limpeza.
         _mayClean = decision == WatchDecision.Clean;
+        _answers.Clear();
         return new(true, decision switch
         {
             WatchDecision.Clean => "escolheu: limpar",

@@ -134,7 +134,11 @@ public sealed class WatchCleanTests
     {
         _yes = false;
         Assert.False((await Clean("[app 1]")).Ok);
-        (_yes, _silent) = (true, true);
+        _yes = true;
+        // A IA não pode insistir até ouvir um sim: só uma nova decisão volta a perguntar.
+        Assert.False((await Run("limpar_aplicacao", "[app 1]")).Ok);
+        Assert.Single(_asked);
+        _silent = true;
         Assert.Contains("nada foi mexido", (await Clean("[app 1]")).Text);
         _silent = false;
         _factory.Remove("android");
@@ -162,6 +166,9 @@ public sealed class WatchCleanTests
         _refusesOff = false;
         Assert.Contains("ficou desligada", (await Clean("[app 3]")).Text);
         Assert.False(_asked[0].Erases);
+        var (writes, asked) = (_writes.Count, _asked.Count);
+        Assert.Contains("já está desligada", (await Clean("[app 3]")).Text);
+        Assert.Equal((writes, asked), (_writes.Count, _asked.Count));
         Assert.DoesNotContain(_writes, w => w.Id == "android.uninstall");
         Assert.Contains("[app 3]: localização ou controlo parental, vendida às claras; de fábrica, já desligada", (await Run("ver_espionagem")).Text);
     }
@@ -270,7 +277,7 @@ public sealed class WatchCleanTests
                     : line.Contains("package_verifier_enable") ? "V1=1\nV2=1" : "", "", 0, false, false, true);
             });
             _report.Set("security.mdm", "pass", "sem gestão");
-            if (audited) _report.Set("security.audit.verifier", "warn", "desligada");
+            if (audited) _report.Set("security.audit.sideload", "info", "ficou a meio");
 
             Assert.False(await new AndroidCollector(exec).CheckWatchAgainAsync(_report, "SERIEDETESTE1", default));
             Assert.Equal(3, _report.WatchApps!.Count);

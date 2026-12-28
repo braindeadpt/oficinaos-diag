@@ -21,7 +21,8 @@ public sealed partial class AgentToolbox
     private const string NotChosen = "a pessoa ainda não escolheu limpar; usa primeiro pedir_decisao";
 
     private bool _mayClean;
-    private readonly HashSet<string> _agreed = new(StringComparer.Ordinal);
+    // A resposta da pessoa sobre cada aplicação. Vale até ela voltar a decidir o que quer fazer.
+    private readonly Dictionary<string, bool> _answers = new(StringComparer.Ordinal);
     private readonly HashSet<string> _off = new(StringComparer.Ordinal);
 
     private async Task<HashSet<string>?> InstalledAsync(CancellationToken ct, bool userOnly = false, bool disabledOnly = false)
@@ -49,14 +50,20 @@ public sealed partial class AgentToolbox
         var erases = byPerson.Contains(package);
         if (!erases && known is null) return Refuse(asked + " veio de fábrica e não está na lista; não se tira aqui");
 
-        // Um sim por aplicação: repetir depois de desligar a administração não volta a perguntar.
-        if (!_agreed.Contains(package))
+        if (!erases && await InstalledAsync(ct, disabledOnly: true) is { } already && already.Contains(package))
+        {
+            _off.Add(package);
+            return new(true, asked + " veio de fábrica e já está desligada");
+        }
+
+        // Pergunta-se uma vez: um sim serve para repetir depois de desligar a administração, e um não
+        // não se volta a pôr à prova.
+        if (!_answers.TryGetValue(package, out var agreed))
         {
             var name = known is null ? AppNames.Of(package) is { } common ? $"{common} ({package})" : package : ShownName(known);
-            if (ConfirmClean is null || !await ConfirmClean(new(name, package, erases), ct))
-                return Refuse("a pessoa não quis mexer em " + asked + "; não insistas");
-            _agreed.Add(package);
+            _answers[package] = agreed = ConfirmClean is not null && await ConfirmClean(new(name, package, erases), ct);
         }
+        if (!agreed) return Refuse("a pessoa não quis mexer em " + asked + "; não insistas. Se ela mudar de ideias, usa pedir_decisao");
 
         if (!erases)
         {
