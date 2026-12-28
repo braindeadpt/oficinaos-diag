@@ -210,6 +210,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
         }
         try
         {
+            KeepBefore();
             return WithoutWatchApps(await DispatchAsync(name, args, ct));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
@@ -249,6 +250,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
             case "limpar_aplicacao": return await CleanAppAsync(args, ct);
             case "fechar_portas": return await CloseDoorsAsync(ct);
             case "verificar_outra_vez": return await CheckAgainAsync(ct);
+            case "escrever_relatorio": return await WriteReportAsync(args, ct);
             case "ver_definicao":
                 return await RunAsync(AdbCommands.SettingsGet(Text(args, "grupo"), Text(args, "chave")), ct);
             case "relatar_problema": return TellTeam(args);

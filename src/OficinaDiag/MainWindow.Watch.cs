@@ -1,8 +1,11 @@
+using System.IO;
+using Microsoft.Win32;
 using OficinaDiag.Agent;
 using OficinaDiag.Cloud;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
 using OficinaDiag.Presentation;
+using OficinaDiag.Reports;
 
 namespace OficinaDiag;
 
@@ -82,6 +85,7 @@ public partial class MainWindow
                 if (read) ShowWatchResult();
                 return read;
             }),
+            SaveReport = (draft, token) => OnScreen(() => SaveWatchReportAsync(draft, token)),
         };
         var session = new AgentSession(tools, (messages, job, token) => _cloud.AgentTurnAsync(
             new AgentJobRequest("watch", null, ProfileName(), L10n.Current, tools.Names, shop), messages, job, token),
@@ -103,6 +107,35 @@ public partial class MainWindow
             if (said == close) return true;
             message = HidePhones(said);
         }
+    }
+
+    /// <summary>
+    /// Quem está ao computador lê a explicação da IA antes de guardar. O ficheiro não se abre sozinho nem
+    /// fica nos recentes do Windows: ficava à vista de quem usasse este computador a seguir.
+    /// </summary>
+    private async Task<WatchReportEnd> SaveWatchReportAsync(WatchReportDraft draft, CancellationToken ct)
+    {
+        var chosen = await AssistantScreen.ChooseAsync(L10n.F("watch.report.ask", draft.Explanation),
+            [L10n.T("watch.report.save"), L10n.T("watch.report.facts"), L10n.T("watch.report.no")], ct);
+        if (chosen > 1) return WatchReportEnd.NotWanted;
+        var dialog = new SaveFileDialog
+        {
+            Filter = L10n.T("watch.report.filter"),
+            FileName = $"{L10n.T("watch.report.file")}-{DateTime.Now:yyyyMMdd-HHmm}.html",
+            AddToRecent = false,
+        };
+        if (dialog.ShowDialog(this) != true) return WatchReportEnd.NotWanted;
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            File.WriteAllText(dialog.FileName, chosen == 0 ? draft.Html : draft.FactsHtml);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return WatchReportEnd.Failed;
+        }
+        AssistantScreen.AgentSaid(L10n.F("watch.report.saved", Path.GetFileName(dialog.FileName)));
+        return WatchReportEnd.Saved;
     }
 
     private async Task<WatchDecision> AskWatchDecisionAsync(CancellationToken ct)
