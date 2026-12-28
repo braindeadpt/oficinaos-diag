@@ -53,13 +53,7 @@
                             <WrapPanel x:Name="Actions" Margin="0,14,0,0">
                                 <Button x:Name="NextButton" Style="{DynamicResource TermStageButton}" Tag="ativo" MinHeight="44"
                                         Padding="18,9" FontSize="15" FontWeight="SemiBold" Click="Next_Click">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock x:Name="NextLabel" VerticalAlignment="Center"/>
-                                        <Path x:Name="NextArrow" VerticalAlignment="Center" Margin="9,0,0,0"
-                                              Visibility="Collapsed" Data="M1,7 H14 M8,1 L14,7 8,13"
-                                              Stroke="{Binding Foreground, ElementName=NextLabel}" StrokeThickness="1.7"
-                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                                    </StackPanel>
+                                    <TextBlock x:Name="NextLabel" VerticalAlignment="Center"/>
                                 </Button>
                                 <Button x:Name="RepairButton" Style="{DynamicResource TermButton}" MinHeight="44"
                                         Padding="16,9" Click="Repair_Click"/>

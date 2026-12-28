@@ -72,7 +72,6 @@ public partial class StateView : UserControl
             : profile == UserProfile.Particular ? ("export", "state.action.save")
             : ("delivery", "nav.prepareDelivery");
         NextLabel.Text = L10n.T(label);
-        NextArrow.Visibility = _next is "resolver" or "delivery" or "inspect" ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(NextButton, NextLabel.Text);
         Verdict.ShowAspectAction = editable && state.AspectGrade.Provisional && _next != "inspect" && profile != UserProfile.Particular;
         SaveButton.Visibility = profile == UserProfile.Particular ? Visibility.Collapsed : Visibility.Visible;
