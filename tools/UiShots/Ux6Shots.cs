@@ -194,7 +194,7 @@ internal static partial class Program
                 var home = (HomeView)w.FindName("HomeScreen");
                 Verificar("ligação: antes da autorização não oferece a leitura",
                     !((Button)home.FindName("ScanButton")).IsVisible
-                    && ((TextBlock)home.FindName("SubtitleText")).Text == L10n.T("phase2.unlock"));
+                    && ((TextBlock)home.FindName("SubtitleText")).Text == L10n.T("connection.unlock"));
             });
             Principal("usb-troca", () =>
             {
@@ -223,7 +223,7 @@ internal static partial class Program
                 Verificar("ligação: retirar o cabo fecha o consentimento sem o conceder",
                     consent.IsCompletedSuccessfully && !consent.Result);
                 Verificar("ligação: a interrupção explica como voltar a ligar",
-                    ((TextBlock)main.FindName("SessionText")).Text == L10n.T("phase2.reconnect")
+                    ((TextBlock)main.FindName("SessionText")).Text == L10n.T("connection.reconnect")
                     && ((FrameworkElement)main.FindName("SessionWarning")).Visibility == Visibility.Visible);
                 ChamarMainWindow(main, "AttachDevice", phone);
                 var home = (HomeView)main.FindName("HomeScreen");

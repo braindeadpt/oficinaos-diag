@@ -170,6 +170,9 @@
                                     <components:ToolRow x:Name="PerfRow">
                                         <Button x:Name="PerfButton" Style="{DynamicResource TermButton}" Click="Perf_Click" Margin="0" IsEnabled="False"/>
                                     </components:ToolRow>
+                                    <components:ToolRow x:Name="DeepRow">
+                                        <Button x:Name="DeepButton" Style="{DynamicResource TermButton}" Click="Deep_Click" Margin="0" IsEnabled="False"/>
+                                    </components:ToolRow>
                                     <StackPanel x:Name="CompareCard">
                                         <components:ToolRow x:Name="CompareRow">
                                             <Button x:Name="CompareButton" Style="{DynamicResource TermButton}" Click="Compare_Click" Margin="0" IsEnabled="False"/>

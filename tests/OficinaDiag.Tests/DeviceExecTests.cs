@@ -69,6 +69,8 @@ public sealed class DeviceExecTests
         yield return Case(AdbCommands.ReadMaintenanceSettings(), Targeted("shell", "settings get global window_animation_scale; settings get global transition_animation_scale; settings get global animator_duration_scale; settings get global low_power"));
         yield return Case(AdbCommands.LogcatCrash(), Targeted("logcat", "-d", "-b", "crash", "-t", "80"));
         yield return Case(AdbCommands.ReadDropboxCrashCounts(), Targeted("shell", "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; echo \"$d\" | grep -oE \"(data_app|system_app|system_server)_(native_crash|crash|anr|watchdog)|SYSTEM_TOMBSTONE \" | sort | uniq -c"));
+        yield return Case(AdbCommands.CountAnrFiles(), Targeted("shell", "ls /data/anr 2>/dev/null | grep -c \"^anr_\"; true"));
+        yield return Case(AdbCommands.CountKernelPanics(), Targeted("shell", "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; for t in $(echo \"$d\" | grep -oE \"SYSTEM_LAST_KMSG[A-Za-z0-9_]*\" | sort -u); do dumpsys -t 20 dropbox --print $t 2>/dev/null; done | grep \"Kernel panic - not syncing\" | grep -vc \"end Kernel panic\"; true"));
         yield return Case(AdbCommands.ReadTombstoneProcesses(), Targeted("shell", "dumpsys -t 20 dropbox --print SYSTEM_TOMBSTONE 2>/dev/null | grep -oE \">>> [^ ]+ <<<\" | sort | uniq -c"));
         yield return Case(AdbCommands.CountProcesses(), Targeted("shell", "ps -A 2>/dev/null | wc -l"));
         yield return Case(AdbCommands.ProbeBatteryLive(), Targeted("shell", "for f in current_now voltage_now temp status capacity; do cat /sys/class/power_supply/battery/$f 2>/dev/null || echo _; done"));

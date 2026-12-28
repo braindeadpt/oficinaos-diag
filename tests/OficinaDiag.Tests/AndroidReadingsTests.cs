@@ -186,7 +186,7 @@ public sealed class AndroidReadingsTests
         Task<DeviceReport> Read() => Scan(line =>
         {
             if (line.Contains("dumpsys nfc")) return Ok("State: off\n");
-            if (!line.Contains("dropbox")) return Ok("");
+            if (!line.Contains("dropbox") || line.Contains("KMSG")) return Ok("");
             if (line.Contains("tail -n 1")) return Ok("2026-12-25 04:27:52\n2026-12-25 04:32:45\n");
             if (!line.Contains("--print")) return Ok($"    {system} SYSTEM_TOMBSTONE \n");
             asked++;
@@ -222,6 +222,30 @@ public sealed class AndroidReadingsTests
         if (cycles is not null) Assert.Equal(cycles, read.Value);
     }
 
+    [Theory]
+    [InlineData("2\n", "warn", "2")]
+    [InlineData("0\n", null, null)]        // sem marca não prova que está bom
+    [InlineData(null, "skipped", "não lido")]
+    public async Task ParagensDoSistemaVemDaLeituraNormal(string? output, string? status, string? value)
+    {
+        var report = await Scan(line => !line.Contains("SYSTEM_LAST_KMSG") ? Ok("")
+            : output is null ? Failed("") : Ok(output));
+
+        var read = report.Results.GetValueOrDefault("logs.panics");
+        Assert.Equal(status, read?.Status);
+        Assert.Equal(value, read?.Value);
+    }
+
+    [Fact]
+    public async Task BloqueiosQueSairamDaListaContamPelosFicheiros()
+    {
+        // A10 real: 965 falhas do NFC empurraram os três bloqueios para fora da lista.
+        var report = await Scan(line => Ok(line.Contains("/data/anr") ? "3\n"
+            : line.Contains("dropbox") && !line.Contains("KMSG") ? "    965 SYSTEM_TOMBSTONE \n" : ""));
+
+        Assert.Equal(DeviceValueText.CrashCountsText(0, 3, 965), report.Results["logs.crashes"].Value);
+    }
+
     [Fact]
     public async Task BloqueiosDeSistemaNaoContamDuasVezes()
     {
@@ -243,6 +267,8 @@ public sealed class AndroidReadingsTests
             2026-12-21 09:00:00 system_app_crash (compressed text, 900 bytes)
             """;
         Assert.Equal((1, 1), Crashes(("bugreport-x.txt", text)));
+        // Samsung: o texto principal tem outro nome, dito em main_entry.txt.
+        Assert.Equal((1, 1), Crashes(("main_entry.txt", "dumpstate-x.txt\n"), ("dumpstate-x.txt", text)));
         // Com os ficheiros no zip, o texto repete as mesmas falhas.
         Assert.Equal((1, 0), Crashes(("bugreport-x.txt", text),
             ("FS/data/system/dropbox/system_server_crash@1766225472000.txt.gz", "")));

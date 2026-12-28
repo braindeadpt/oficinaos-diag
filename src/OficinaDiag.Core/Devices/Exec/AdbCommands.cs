@@ -141,6 +141,25 @@ public static class AdbCommands
             ("includeApkPath", includeApkPath ? "true" : null)));
     }
 
+    /// <summary>
+    /// A assinatura das apps que não vieram da Play Store, sem copiar os APK. Por app: «#pacote»,
+    /// «v2» e o bloco de assinatura, ou «v1» e o ficheiro de META-INF, em base64. «#fim» fecha a lista.
+    /// O bloco vem mesmo antes do índice do ZIP, cuja posição está nos últimos 6 bytes do ficheiro.
+    /// </summary>
+    public static DeviceCommand ReadSideloadedSigners() =>
+        Shell("android.sideloaded-signers", DeviceRisk.Leitura,
+            // Sem a lista não se escreve o «#fim»: uma falha do pm não pode parecer «nenhuma app».
+            "p=$(pm list packages -3 -f -i) || exit 1; "
+            + "echo \"$p\" | grep -v 'installer=com.android.vending' | while read -r l _; do "
+            + "case $l in package:*) ;; *) continue;; esac; l=${l#package:}; f=${l%=*}; echo \"#${l##*=}\"; "
+            + "s=$(stat -c %s \"$f\"); o=$(tail -c 6 \"$f\" | od -An -tu4 -N4); "
+            + "if [ \"$(tail -c $((s-o+16)) \"$f\" | head -c 16)\" = 'APK Sig Block 42' ]; then "
+            + "n=$(tail -c $((s-o+24)) \"$f\" | od -An -tu4 -N4); echo v2; "
+            // Um bloco real tem uns KB: um tamanho absurdo fica por verificar.
+            + "[ $n -gt 0 ] && [ $n -lt 1048576 ] && tail -c $((s-o+n+8)) \"$f\" | head -c $((n+8)) | base64; "
+            + "else echo v1; e=$(unzip -l \"$f\" | grep -oE 'META-INF/[^/]+[.](RSA|DSA|EC)$' | head -n 1); "
+            + "[ -n \"$e\" ] && unzip -p \"$f\" \"$e\" | base64; fi; done 2>/dev/null; echo '#fim'");
+
     /// <summary>SHA-256 do ficheiro principal de uma aplicação instalada.</summary>
     public static DeviceCommand PackageFileHash(string package)
     {
@@ -187,6 +206,19 @@ public static class AdbCommands
     public static DeviceCommand ReadDropboxCrashCounts() =>
         Shell("android.read-dropbox-crash-counts", DeviceRisk.Leitura,
             "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; echo \"$d\" | grep -oE \"(data_app|system_app|system_server)_(native_crash|crash|anr|watchdog)|SYSTEM_TOMBSTONE \" | sort | uniq -c");
+
+    /// <summary>Bloqueios guardados em ficheiro: ficam cá depois de a lista de falhas os deitar fora.</summary>
+    public static DeviceCommand CountAnrFiles() =>
+        Shell("android.count-anr-files", DeviceRisk.Leitura,
+            "ls /data/anr 2>/dev/null | grep -c \"^anr_\"; true");
+
+    /// <summary>
+    /// Paragens do kernel nos registos do arranque anterior que o Android guardou. Os Samsung
+    /// juntam a data ao nome. O kernel repete a frase na linha «end», que não conta.
+    /// </summary>
+    public static DeviceCommand CountKernelPanics() =>
+        Shell("android.count-kernel-panics", DeviceRisk.Leitura,
+            "d=$(dumpsys dropbox 2>/dev/null); case \"$d\" in ''|*'DUMP TIMEOUT'*) exit 1;; esac; for t in $(echo \"$d\" | grep -oE \"SYSTEM_LAST_KMSG[A-Za-z0-9_]*\" | sort -u); do dumpsys -t 20 dropbox --print $t 2>/dev/null; done | grep \"Kernel panic - not syncing\" | grep -vc \"end Kernel panic\"; true");
 
     /// <summary>Quantas falhas nativas guardadas pertencem a cada processo.</summary>
     public static DeviceCommand ReadTombstoneProcesses() =>

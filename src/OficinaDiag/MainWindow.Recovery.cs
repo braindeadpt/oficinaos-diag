@@ -20,10 +20,10 @@ public partial class MainWindow
         }
         if (_current?.State != "ready")
         {
-            show(L10n.T("phase2.reconnect"), null, null);
+            show(L10n.T("connection.reconnect"), null, null);
             return true;
         }
-        show(L10n.T("phase2.retry"), L10n.T("scan.retry"), () =>
+        show(L10n.T("connection.retry"), L10n.T("scan.retry"), () =>
         {
             if (_interruptedScanId is { } pending && DeviceIds.Same(pending, id)
                 && _current?.State == "ready" && DeviceIds.Same(_current.Id, id)

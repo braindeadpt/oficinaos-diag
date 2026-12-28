@@ -119,7 +119,7 @@ public partial class HomeView : UserControl
         var authorize = detected && _deviceState == "unauthorized";
         var guide = !detected || _showGuide;
         ConnectionLine.Visibility = detected && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
-        ConnectionHelp.Content = L10n.T(_showGuide ? "btn.close" : "phase2.help");
+        ConnectionHelp.Content = L10n.T(_showGuide ? "btn.close" : "connection.help");
         ConnectionHelp.Visibility = detected && !_operationRunning && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
         PlatformTabs.Visibility = StepsPanel.Visibility = TroubleButton.Visibility = NoPowerButton.Visibility =
             guide && _scanSnapshot is null ? Visibility.Visible : Visibility.Collapsed;
@@ -129,14 +129,14 @@ public partial class HomeView : UserControl
             var brush = ready ? "SuccessTextBrush" : "WarningTextBrush";
             ConnectionDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brush);
             ConnectionText.SetResourceReference(TextBlock.ForegroundProperty, brush);
-            var statusKey = ready ? (_operationRunning ? "phase2.active" : "phase2.ready")
-                : authorize ? "phase2.waiting" : "phase2.detected";
+            var statusKey = ready ? (_operationRunning ? "connection.active" : "connection.ready")
+                : authorize ? "connection.waiting" : "connection.detected";
             ConnectionText.Text = L10n.T(statusKey)
                 + (_suffix.Length == 0 ? "" : "   " + _suffix);
-            TitleText.Text = authorize ? L10n.T("phase2.allow") : _deviceLabel;
-            SubtitleText.Text = ready ? L10n.T(_technical ? "phase2.readyTech" : "phase2.readyHint")
-                : authorize ? L10n.T(_kind == DeviceKind.Ios ? "phase2.trust" : "phase2.unlock")
-                : L10n.T("phase2.unavailable");
+            TitleText.Text = authorize ? L10n.T("connection.allow") : _deviceLabel;
+            SubtitleText.Text = ready ? L10n.T(_technical ? "connection.readyTech" : "connection.readyHint")
+                : authorize ? L10n.T(_kind == DeviceKind.Ios ? "connection.trust" : "connection.unlock")
+                : L10n.T("connection.unavailable");
             return;
         }
         var seen = _deviceLabel is null && !_iphone ? SeenWithoutDebugging : null;
@@ -535,13 +535,13 @@ public partial class HomeView : UserControl
     {
         ScanTitleText.Text = L10n.F("ux6.reading", snapshot.DeviceName);
         ReadingProgress.IsIndeterminate = false;
-        ScanStepNumberText.Text = L10n.F("phase2.step", snapshot.CurrentStepNumber, snapshot.Steps.Count);
+        ScanStepNumberText.Text = L10n.F("connection.step", snapshot.CurrentStepNumber, snapshot.Steps.Count);
         ReadingProgress.Value = snapshot.ProgressBarValue;
         AutomationProperties.SetName(ReadingProgress, ScanTitleText.Text + " " + ScanStepNumberText.Text);
         ScanSubtitleText.Text = L10n.T("scan.reading.subtitle");
         ScanElapsedText.Text = L10n.F("scan.elapsed", ScanDuration(snapshot.Elapsed));
         ScanEstimateText.Text = snapshot.Remaining is { } remaining
-            ? L10n.F("phase2.remaining", ScanDuration(TimeSpan.FromSeconds(5 * Math.Ceiling(remaining.TotalSeconds / 5)))) : "";
+            ? L10n.F("connection.remaining", ScanDuration(TimeSpan.FromSeconds(5 * Math.Ceiling(remaining.TotalSeconds / 5)))) : "";
         ScanRetryButton.Content = L10n.T("scan.retry");
         ScanErrorSkipButton.Content = L10n.T("scan.skip");
         ScanSkipButton.Content = L10n.T("scan.skip");
@@ -551,7 +551,7 @@ public partial class HomeView : UserControl
         PaintSteps(snapshot);
         if ((snapshot.StillWorking || snapshot.ExceededEstimate) && snapshot.Error is null)
         {
-            ScanSubphaseText.Text = L10n.T(snapshot.ExceededEstimate ? "phase2.longer" : "ux6.still");
+            ScanSubphaseText.Text = L10n.T(snapshot.ExceededEstimate ? "connection.longer" : "ux6.still");
             ScanBytesText.Text = "";
         }
         else if (snapshot.SubphaseKey is { } subphase)

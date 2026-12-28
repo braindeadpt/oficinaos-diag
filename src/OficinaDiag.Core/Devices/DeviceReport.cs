@@ -77,6 +77,10 @@ public sealed class DeviceReport
     [JsonIgnore]
     public IReadOnlyList<WatchApp>? WatchApps { get; set; }
 
+    /// <summary>Apps de fora da Play Store cuja assinatura não se conseguiu ler. <c>null</c> = nem a lista delas se leu. Fora do JSON pelo mesmo motivo.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string>? UnverifiedApps { get; set; }
+
     /// <summary>Apps que podem ler o ecrã (acessibilidade), sem as de sistema nem as de <see cref="WatchApps"/>. <c>null</c> = não lido. Fora do JSON pelo mesmo motivo.</summary>
     [JsonIgnore]
     public IReadOnlyList<string>? ScreenReaders { get; set; }

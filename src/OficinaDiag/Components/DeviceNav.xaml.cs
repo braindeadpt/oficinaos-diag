@@ -49,7 +49,7 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         DeviceStatusText.SetResourceReference(TextBlock.ForegroundProperty, live ? "SuccessTextBrush" : "BodyDimBrush");
         DeviceSuffix.Text = suffix;
         DeviceSuffix.Visibility = suffix.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        AutomationProperties.SetName(IdentityPanel, L10n.T(report && !live ? "phase2.report" : "phase2.active"));
+        AutomationProperties.SetName(IdentityPanel, L10n.T(report && !live ? "connection.report" : "connection.active"));
     }
 
     private Geometry? _phoneIcon;

@@ -159,7 +159,21 @@ internal static class ApkSigningBlockReader
             if (blockStart < 0) return null;
 
             var block = ReadExact(stream, blockStart, (int)totalSize);
-            if (BinaryPrimitives.ReadUInt64LittleEndian(block.AsSpan(0, 8)) != size) return null;
+            return FirstSignerCertificate(block);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EndOfStreamException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>O mesmo a partir do bloco já lido, do tamanho inicial até à marca final. Null se não o for.</summary>
+    internal static byte[]? FirstSignerCertificate(byte[] block)
+    {
+        try
+        {
+            if (block.Length < 32 || !block.AsSpan(block.Length - 16).SequenceEqual(Magic)
+                || BinaryPrimitives.ReadUInt64LittleEndian(block.AsSpan(0, 8)) != (ulong)block.Length - 8) return null;
             var entriesEnd = block.Length - 24;
             var pos = 8;
             while (pos + 12 <= entriesEnd)
@@ -177,7 +191,7 @@ internal static class ApkSigningBlockReader
             }
             return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EndOfStreamException or ArgumentException)
+        catch (ArgumentException)
         {
             return null;
         }

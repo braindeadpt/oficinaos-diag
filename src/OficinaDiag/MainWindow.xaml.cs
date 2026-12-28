@@ -276,7 +276,7 @@ public partial class MainWindow : Window
         foreach (var (row, button, key) in new[]
         {
             (MaintenanceRow, MaintenanceButton, "maintenance"), (BenchRow, BenchButton, "power"),
-            (PerfRow, PerfButton, "perf"), (CompareRow, CompareButton, "compare"),
+            (PerfRow, PerfButton, "perf"), (DeepRow, DeepButton, "deep"), (CompareRow, CompareButton, "compare"),
             (TestRow, TestButton, "test"), (MirrorRow, MirrorButton, "mirror"), (AppsRow, AppsButton, "apps"),
             (ChecklistRow, ChecklistButton, "inspection"), (ServiceRow, ServiceButton, "service"),
             (LogRow, LogButton, "log"),

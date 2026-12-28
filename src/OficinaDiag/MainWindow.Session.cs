@@ -38,7 +38,7 @@ public partial class MainWindow
         var source = _report is null ? _current?.Id : _reportDeviceId ?? _report.Device.Serial;
         RedesignNav.SetIdentity(DeviceCaption.ShortId(source), _report is not null, live);
         if (_report is null) RedesignNav.DeviceName = _current?.Label ?? "";
-        AutomationProperties.SetName(DeviceSelector, L10n.T("phase2.active"));
+        AutomationProperties.SetName(DeviceSelector, L10n.T("connection.active"));
         SessionWarning.Visibility = SessionHeading.Visibility = Visibility.Collapsed;
         SessionBar.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
         SessionCommand.Tag = null;
@@ -78,7 +78,7 @@ public partial class MainWindow
         {
             Prioritize();
             var status = waiting.State == "unauthorized"
-                ? L10n.T(waiting.Kind == DeviceKind.Ios ? "phase2.trust" : "phase2.unlock") : StatusFor(waiting);
+                ? L10n.T(waiting.Kind == DeviceKind.Ios ? "connection.trust" : "connection.unlock") : StatusFor(waiting);
             if (waiting.State == "unauthorized" && HomeScreen.IsVisible && _report is null && reply.Length == 0)
                 SessionBar.Visibility = Visibility.Collapsed;
             else Show((_report is null ? "" : L10n.T("ux.saved") + ". ") + status + reply);
@@ -99,14 +99,14 @@ public partial class MainWindow
         {
             var active = DeviceCaption.Label(_current.Label, _current.Id);
             var previous = DeviceCaption.Label(DeviceNames.Full(_report.Device), _reportDeviceId);
-            var message = _reportDeviceId is not null ? L10n.F("phase2.other", active, previous)
-                : L10n.F("phase2.linked", active);
-            Prioritize(L10n.T(_reportDeviceId is null ? "phase2.saved" : "phase2.changed"));
+            var message = _reportDeviceId is not null ? L10n.F("connection.other", active, previous)
+                : L10n.F("connection.linked", active);
+            Prioritize(L10n.T(_reportDeviceId is null ? "connection.saved" : "connection.changed"));
             if (_reportDeviceId is not null && _current is { } plugged && CurrentReading(plugged.Id) is not null)
                 Show(message + reply, L10n.T("ux.reading.open"),
                     () => { if (LeaveInspection() && _current == plugged) SwitchToDevice(plugged); });
             else
-                Show(message + reply, L10n.T("phase2.scan"), StartReading);
+                Show(message + reply, L10n.T("connection.scan"), StartReading);
             return;
         }
         // Uma novidade vê-se primeiro; fechada, volta a espera pelos testes.
@@ -337,6 +337,7 @@ public partial class MainWindow
             var target = _report is null || CanUseDevice;
             Tool(BenchButton, target);
             Tool(PerfButton, target);
+            Tool(DeepButton, target);
             Tool(MirrorButton, target);
             Tool(AppsButton, target);
             Tool(MaintenanceButton, target);

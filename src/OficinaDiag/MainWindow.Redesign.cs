@@ -606,7 +606,7 @@ public partial class MainWindow : Window
             return L10n.T("state.device.disconnected");
         if (_report is not null && _reportDeviceId is null) return L10n.T("ux.saved");
         if (_current is { State: not "ready" } waiting)
-            return L10n.T(waiting.State == "unauthorized" ? "phase2.waiting" : "phase2.detected");
+            return L10n.T(waiting.State == "unauthorized" ? "connection.waiting" : "connection.detected");
         if (_current is null || _deviceConnectedSince is not { } since) return "";
         var minutes = Math.Max(0, (int)(DateTimeOffset.Now - since).TotalMinutes);
         return minutes == 0 ? L10n.T("state.connected.now") : L10n.F("state.connected.min", minutes);
@@ -645,7 +645,7 @@ public partial class MainWindow : Window
     {
         if (_current is null)
         {
-            NotifyUser(L10n.T("phase2.replug"));
+            NotifyUser(L10n.T("connection.replug"));
             return;
         }
         if (_current.State != "ready")
@@ -665,7 +665,7 @@ public partial class MainWindow : Window
     {
         // O Início promete — e a maqueta depende — que ligar o cabo chega.
         // Uma tentativa por ligação física evita ciclar scans se o técnico
-        // recusar o consentimento do bugreport ou se a recolha falhar.
+        // cancelar ou se a recolha falhar.
         if (!_autoScanAoLigar || WorkbenchScreen.Visibility == Visibility.Visible || HasInteractive || EntradaEmCurso) return;
         if (device.State != "ready" || _busy || _scanConsentOpen) return;
         // Um relatório aberto ou uma recuperação pendente exige uma escolha explícita.

@@ -589,6 +589,17 @@ public sealed class AndroidCollector
 
         // Aqui e não na auditoria de apps, que só corre com a loja ligada à conta.
         r.WatchApps = SpywareList.Find(await AdbAsync(serial, AdbCommands.ListPackages(userZero: false), 15000));
+        if (r.WatchApps is not null)
+        {
+            // Uns 0,2 s por app. Uma resposta cortada ainda serve para acusar, nunca para ilibar.
+            var (signers, complete) = InstalledSigners.Parse(
+                await AdbAsync(serial, AdbCommands.ReadSideloadedSigners(), 30000, allowPartial: true));
+            r.WatchApps = SpywareList.AddBySigner(r.WatchApps, signers);
+            r.UnverifiedApps = complete
+                ? signers.Where(s => s.Certificates.Count == 0 && r.WatchApps.All(w => w.Package != s.Package))
+                    .Select(s => s.Package).ToList()
+                : null;
+        }
         r.ScreenReaders = await ScreenReadersAsync(r, serial);
 
         // IMEI — service call funciona no shell de muitos dispositivos;
@@ -1112,7 +1123,7 @@ public sealed class AndroidCollector
         var appCrashes = crashBuf?.Split('\n')
             .Count(l => l.Contains("FATAL EXCEPTION")) ?? 0;
 
-        if (crashBuf is not null && crashBuf.Length > 0 && !SpywareList.Mentions(crashBuf))
+        if (crashBuf is not null && crashBuf.Length > 0 && !SpywareList.Mentions(crashBuf, r.WatchApps))
             r.LogsText = crashBuf.Length > 14_000 ? crashBuf[^14_000..] : crashBuf;
 
         // Gravação incremental: o logcat já foi lido — se o orçamento expirar
@@ -1134,7 +1145,10 @@ public sealed class AndroidCollector
         int Count(string kind) => dropLines
             .Where(l => l.Contains(kind, StringComparison.Ordinal))
             .Sum(l => int.TryParse(l.Trim().Split(' ')[0], out var n) ? n : 0);
-        var anrs = Count("anr");
+        // A lista guarda um número fixo de falhas: um componente a cair sem parar empurra
+        // os bloqueios para fora. Vale a contagem maior das duas.
+        var anrs = Math.Max(Count("anr"),
+            int.TryParse((await AdbAsync(serial, AdbCommands.CountAnrFiles(), 8000))?.Trim(), out var files) ? files : 0);
         // SYSTEM_TOMBSTONE é qualquer processo nativo que caiu, apps incluídas, e
         // muitas vezes a única marca de um componente avariado: num A10 real, o
         // NFC caiu centenas de vezes e só ficou aqui. As que já vêm com o nome da
@@ -1152,6 +1166,15 @@ public sealed class AndroidCollector
             sysCrashes > 3
                 ? RepeatedSystemCrashes
                 : "crashes de apps = software, informativo — não é defeito de hardware");
+
+        // Um telemóvel que para de repente só deixa marca no registo do arranque
+        // anterior. Zero não prova nada (pode não haver registo), por isso não se diz bom.
+        var panics = await AdbAsync(serial, AdbCommands.CountKernelPanics(), 20000);
+        if (!int.TryParse(panics?.Trim(), out var stops))
+            r.Set("logs.panics", "skipped", "não lido", "o registo do arranque anterior não foi lido neste aparelho");
+        else if (stops > 0)
+            r.Set("logs.panics", "warn", stops.ToString(),
+                "o sistema parou de repente; indício de hardware, não prova");
 
         // Só o conteúdo das falhas diz que parte do telemóvel está a cair. Demora
         // alguns segundos: pergunta-se apenas quando há falhas repetidas.
