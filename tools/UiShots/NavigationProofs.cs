@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using OficinaDiag;
 using OficinaDiag.Components;
+using OficinaDiag.Devices;
 using OficinaDiag.Profiles;
 
 namespace UiShots;
@@ -86,6 +87,21 @@ internal static partial class Program
                         .All(b => GrupoTem("nav.tools", b)));
                 if (tecnico)
                 {
+                    // Abrir o painel e voltar sem iniciar medições nem comandos USB.
+                    var phone = new DetectedDevice(DeviceKind.Android, "NAVTEST1729", "Android");
+                    Definir(janela, "_reportDeviceId", phone.Id);
+                    ChamarMainWindow(janela, "AttachDevice", phone);
+                    Clicar((Button)janela.FindName("BenchButton"));
+                    Verificar("navegação: SCAN+ bloqueia a mudança de secção enquanto está aberto",
+                        janela.HasInteractive && !nav.IsEnabled);
+                    Clicar((Button)janela.FindName("InteractiveBackButton"));
+                    Respirar();
+                    Verificar("navegação: sair do SCAN+ devolve a navegação à página de origem",
+                        !janela.HasInteractive && nav.IsEnabled
+                        && janela.FindName("DeliveryScreen") is FrameworkElement { IsVisible: true }
+                        && Clicar((Button)nav.FindName("EstadoButton"))
+                        && janela.FindName("StateScreen") is FrameworkElement { IsVisible: true });
+                    ChamarMainWindow(janela, "DetachDevice", phone);
                     // Uma escolha feita no menu antigo não pode terminar o trabalho seguinte.
                     var outro = RelatorioAtual();
                     Definir(janela, "_report", outro);

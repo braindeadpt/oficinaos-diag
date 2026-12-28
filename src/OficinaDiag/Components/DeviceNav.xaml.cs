@@ -80,8 +80,10 @@ public partial class DeviceNav : System.Windows.Controls.UserControl
         // da presença da Bancada e das leituras no lado direito.
         var bench = BancadaButton.Visibility == Visibility.Visible;
         var small = ActualWidth < 820;
-        var icons = ActualWidth >= (bench ? 900 : 820);
-        DeviceReadingText.Visibility = ActualWidth >= (bench ? 1120 : 1020) ? Visibility.Visible : Visibility.Collapsed;
+        var readings = ActualWidth >= 1000 && !string.IsNullOrEmpty(DeviceReading);
+        var icons = ActualWidth >= (bench ? 900 : 820)
+            && (!readings || ActualWidth >= (bench ? 1120 : 1020));
+        DeviceReadingText.Visibility = ActualWidth >= 1000 ? Visibility.Visible : Visibility.Collapsed;
         IdentityPanel.MaxWidth = small ? 174 : 272;
         IdentityIcon.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         var inset = small ? 7 : ActualWidth < 960 ? 10 : 12;
