@@ -167,7 +167,8 @@ internal static partial class Program
         Clicar((Button)nav.FindName("BancadaButton"));
         Respirar();
         // O mesmo que guardar as Definições com a Bancada aberta.
-        ChamarMainWindow(janela, "UpdateRedesignReport");
+        typeof(MainWindow).GetMethod("UpdateRedesignReport", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(janela, null);
         ChamarMainWindow(janela, "RestoreTab", "bancada");
         Respirar();
         // Simular o aparelho que chegou na Bancada sem iniciar telemetria.
