@@ -168,7 +168,7 @@ public partial class MainWindow
         if (_devices.Count > 1)
         {
             Show(L10n.F("ux.devices", _devices.Count, _current is null ? "" : DeviceCaption.Label(_current.Label, _current.Id)), L10n.T("ux.switch"),
-                () => SessionMenu_Click(SessionCommand, new RoutedEventArgs()));
+                () => OpenDeviceMenu(SessionCommand));
             return;
         }
         SessionBar.Visibility = Visibility.Collapsed;
@@ -250,11 +250,12 @@ public partial class MainWindow
 
     private void RestoreTab(string tab)
     {
-        if (_report is null || _zoneChecklistOpen || _scanReadingActive) return;
-        if (tab == "resolver") ShowResolver();
-        else if (tab == "instalar") ShowInstall();
-        else if (tab == "entregar") ShowDelivery();
+        if (_zoneChecklistOpen || _scanReadingActive) return;
+        if (tab == "instalar") ShowInstall();
         else if (tab == "bancada" && _profile == UserProfile.Tecnico) ShowWorkbench();
+        else if (_report is not null && tab == "resolver") ShowResolver();
+        else if (_report is not null && tab == "entregar") ShowDelivery();
+        else if (tab == "bancada") ShowRedesign();
     }
 
     private void CloseCustomerView()
@@ -309,93 +310,160 @@ public partial class MainWindow
         SyncReportButtons();
     }
 
-    private void SessionMenu_Click(object sender, RoutedEventArgs e)
+    private ContextMenu CreateSessionMenu(UIElement owner) => new()
     {
-        var menu = new ContextMenu { PlacementTarget = (UIElement)sender, Placement = PlacementMode.Bottom,
-            MaxHeight = Math.Max(240, ActualHeight - 80), FontSize = 14 };
+        PlacementTarget = owner, Placement = PlacementMode.Bottom,
+        MaxHeight = Math.Max(240, ActualHeight - 80), FontSize = 14
+    };
+
+    private void AddDeviceItems(ItemCollection items)
+    {
+        var currentId = _current?.Id;
+        var report = _report;
+        bool CanSwitch(DetectedDevice device) => !_busy && !_sendBusy && !_aiBusy
+            && currentId == _current?.Id && ReferenceEquals(report, _report) && _devices.Contains(device);
+        foreach (var device in _devices)
+        {
+            var selected = DeviceIds.Same(_current?.Id, device.Id);
+            var item = new MenuItem
+            {
+                Header = DeviceCaption.Label(device.Label, device.Id), Padding = new Thickness(12, 8, 18, 8),
+                IsCheckable = true, IsChecked = selected,
+                IsEnabled = !selected || (!MatchesReport && (_report is not null || CurrentReading(device.Id) is not null))
+            };
+            item.Click += (_, _) =>
+            {
+                if (CanSwitch(device) && LeaveInspection() && CanSwitch(device))
+                    SwitchToDevice(device);
+            };
+            items.Add(item);
+        }
+    }
+
+    private void OpenDeviceMenu(UIElement owner)
+    {
+        var menu = CreateSessionMenu(owner);
+        AddDeviceItems(menu.Items);
+        menu.IsOpen = true;
+    }
+
+    private ContextMenu BuildSessionMenu(UIElement owner)
+    {
+        var menu = CreateSessionMenu(owner);
+        ItemCollection items = menu.Items;
+        var report = _report;
+        var deviceId = _current?.Id;
+        var profile = _profile;
+        bool SameContext() => ReferenceEquals(report, _report) && deviceId == _current?.Id && profile == _profile;
+        bool LeaveInContext() => SameContext() && LeaveInspection() && SameContext() && !_busy;
         void Add(string label, Action run, bool enabled = true)
         {
             var item = new MenuItem { Header = label, IsEnabled = enabled, Padding = new Thickness(12, 8, 18, 8) };
-            item.Click += (_, _) => { if (!_busy) run(); };
-            menu.Items.Add(item);
+            item.Click += (_, _) => { if (!_busy && SameContext()) run(); };
+            items.Add(item);
+        }
+        void Group(string key, Action populate)
+        {
+            var group = new MenuItem { Header = L10n.T(key), Padding = new Thickness(12, 8, 18, 8) };
+            items.Add(group);
+            var parent = items;
+            items = group.Items;
+            populate();
+            items = parent;
         }
         void Tool(Button button, bool allowed)
         {
             var label = (button.Parent is ToolRow row ? row.Header : button.Content)?.ToString() ?? "";
             Add(label, () =>
             {
-                if (!button.IsEnabled || !LeaveInspection()) return;
+                if (!button.IsEnabled || !LeaveInContext() || !button.IsEnabled) return;
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             }, allowed && button.IsEnabled);
         }
 
-        foreach (var device in _devices)
+        if (_devices.Count > 1 || (_devices.Count == 1 && (!DeviceIds.Same(_current?.Id, _devices[0].Id)
+            || (!MatchesReport && (_report is not null || CurrentReading(_devices[0].Id) is not null)))))
         {
-            Add(DeviceCaption.Label(device.Label, device.Id), () =>
-            {
-                if (_devices.Contains(device) && LeaveInspection())
-                {
-                    SwitchToDevice(device);
-                }
-            }, _current?.Id != device.Id
-                || (!MatchesReport && (_report is not null || CurrentReading(device.Id) is not null)));
+            Group("nav.devices", () => AddDeviceItems(items));
+            items.Add(new Separator());
         }
-        if (_devices.Count > 0) menu.Items.Add(new Separator());
         Add(L10n.T(_report is null || !MatchesReport ? "btn.scan" : "ux.rescan"),
             _report is null || !MatchesReport ? StartReading : RescanFromState, _current?.State == "ready");
-        Add(L10n.T("ux.prepare"), () => { if (LeaveInspection()) ShowInstall(); });
+        Add(L10n.T("ux.prepare"), () =>
+        {
+            if (InstallScreen.Visibility != Visibility.Visible && LeaveInContext()) ShowInstall();
+        });
         Add(L10n.T("ux.history"), () => ShowHistory(false));
+        if (_profile == UserProfile.Tecnico)
+            Add(L10n.T("ux.workbench"), () =>
+            {
+                if (WorkbenchScreen.Visibility != Visibility.Visible && LeaveInContext()) ShowWorkbench();
+            }, (_report is null || CanUseDevice) && !AssistantScreen.AgentActive && !_scanReadingActive);
         if (_report is not null)
         {
-            Add(L10n.T("ux.tests"), () => { if (CanUseDevice && LeaveInspection()) Test_Click(TestButton, e); }, CanUseDevice);
-            Add(L10n.T("chk.title"), () => { if (!_zoneChecklistOpen) ShowZoneChecklist(); }, MatchesReport || _current is null);
-            Add(L10n.T("ux.compare"), () =>
+            items.Add(new Separator());
+            Group("nav.reportActions", () =>
             {
-                if (_report is null || !LeaveInspection()) return;
-                // A inspeção e os testes ainda podem alterar o relatório em memória.
-                var initial = new DeviceReport { CollectedAt = _report.CollectedAt,
-                    Platform = _report.Platform, Device = new DeviceIdentity { Serial = _report.Device.Serial } };
-                foreach (var (key, result) in _report.SnapshotResults())
-                    initial.Set(key, result.Status, result.Value, result.Detail);
-                _reference = initial;
-                NotifyUser(L10n.T("ux.reference"));
-            }, MatchesReport && _report.Device.Serial is { Length: > 0 });
-            Add(L10n.T("ux.export"), () => Export_Click(this, e));
-            if (_customerView is not null) Add(L10n.T("ux.customer.close"), CloseCustomerView);
+                Add(L10n.T("ux.tests"), () =>
+                {
+                    if (LeaveInContext() && CanUseDevice) Test_Click(TestButton, new RoutedEventArgs());
+                }, CanUseDevice);
+                Add(L10n.T("chk.title"), () => { if (!_zoneChecklistOpen) ShowZoneChecklist(); }, MatchesReport || _current is null);
+                Add(L10n.T("ux.compare"), () =>
+                {
+                    if (!LeaveInContext() || _report is null || !MatchesReport) return;
+                    var initial = new DeviceReport { CollectedAt = _report.CollectedAt,
+                        Platform = _report.Platform, Device = new DeviceIdentity { Serial = _report.Device.Serial } };
+                    foreach (var (key, result) in _report.SnapshotResults())
+                        initial.Set(key, result.Status, result.Value, result.Detail);
+                    _reference = initial;
+                    NotifyUser(L10n.T("ux.reference"));
+                }, MatchesReport && _report.Device.Serial is { Length: > 0 });
+                Add(L10n.T("ux.export"), () => Export_Click(this, new RoutedEventArgs()));
+                if (_customerView is not null) Add(L10n.T("ux.customer.close"), CloseCustomerView);
+            });
         }
         if (_profile != UserProfile.Particular)
         {
-            menu.Items.Add(new Separator());
-            Tool(ServiceButton, _report is null || MatchesReport || _current is null);
-            Tool(ChecklistButton, _report is null || MatchesReport || _current is null);
+            if (_report is null) items.Add(new Separator());
+            Group("nav.shopActions", () =>
+            {
+                Tool(ServiceButton, _report is null || MatchesReport || _current is null);
+                Tool(ChecklistButton, _report is null || MatchesReport || _current is null);
+            });
         }
         if (_profile == UserProfile.Tecnico)
         {
-            menu.Items.Add(new Separator());
-            var target = _report is null || CanUseDevice;
-            Tool(BenchButton, target);
-            Tool(PerfButton, target);
-            Tool(DeepButton, target);
-            Tool(MirrorButton, target);
-            Tool(AppsButton, target);
-            Tool(MaintenanceButton, target);
-            Tool(CompareButton, _report is not null);
-            Tool(AiButton, _report is not null);
-            Tool(MaintenanceAiButton, _report is not null);
-            Tool(LogButton, true);
-            Add(L10n.T("ux.workbench"), () =>
+            Group("nav.tools", () =>
             {
-                if (LeaveInspection()) ShowWorkbench();
-            }, target);
+                var target = _report is null || CanUseDevice;
+                Tool(BenchButton, target);
+                Tool(PerfButton, target);
+                Tool(DeepButton, target);
+                Tool(MirrorButton, target);
+                Tool(AppsButton, target);
+                Tool(MaintenanceButton, target);
+                items.Add(new Separator());
+                Tool(CompareButton, _report is not null);
+                Tool(AiButton, _report is not null);
+                Tool(MaintenanceAiButton, _report is not null);
+                Tool(LogButton, true);
+            });
         }
         if (UpdateButton.Visibility == Visibility.Visible) Tool(UpdateButton, true);
-        menu.Items.Add(new Separator());
+        items.Add(new Separator());
         Add(L10n.T("feedback.title"), OpenFeedback);
         if (_report is not null)
         {
-            menu.Items.Add(new Separator());
+            items.Add(new Separator());
             Add(L10n.T("ux.end"), EndSession, !_sendBusy && !_aiBusy);
         }
+        return menu;
+    }
+
+    private void SessionMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = BuildSessionMenu((UIElement)sender);
         menu.IsOpen = true;
     }
 

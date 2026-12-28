@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private UserProfile _profile = UserProfile.Balcao;
     private DeviceStatePresentation? _statePresentation;
     private bool _zoneChecklistOpen;
+    private string? _workbenchReturnTab;
+    private WeakReference<DeviceReport>? _workbenchReturnReport;
     // A entrada na app (primeira utilização ou consentimento do modo técnico)
     // é um momento modal: ligar o cabo aqui não pode abrir o prompt do
     // bugreport por baixo/à frente dela. O scan automático espera e arranca
@@ -47,19 +49,28 @@ public partial class MainWindow : Window
         {
             if (_busy) return;
             var tab = RedesignNav.CurrentTab;
+            var report = _report;
+            var device = _current?.Id;
             // O perfil gravado nas Definições é aplicado no próprio
             // OpenSettings — vale para todos os caminhos que abrem o diálogo.
             OpenSettingsThen(() =>
             {
                 UpdateHomeFooter();
-                RestoreTab(tab);
+                if (ReferenceEquals(report, _report) && DeviceIds.Same(device, _current?.Id))
+                    RestoreTab(tab);
             });
         };
         RedesignHeader.ProfileRequested += (_, profile) => { if (!_busy && !_technicianConsentOpen) ApplyProfile(profile); };
         RedesignHeader.ShowClientRequested += (_, _) => ShowCustomerMode();
         RedesignNav.TabRequested += (_, tab) =>
         {
-            if (_busy || !LeaveInspection()) return;
+            if (_busy) return;
+            if (tab == RedesignNav.CurrentTab && !(tab == "estado" && _zoneChecklistOpen))
+            {
+                if (tab == "estado") StateScreen.ShowArea(null);
+                return;
+            }
+            if (!LeaveInspection()) return;
             if (tab == "estado") { ShowRedesign(); return; }
             if (tab == "resolver") { ShowResolver(); return; }
             if (tab == "instalar") { ShowInstall(); return; }
@@ -90,7 +101,7 @@ public partial class MainWindow : Window
             else if (next == "resolver") ShowResolver();
             else if (next == "inspect") ShowZoneChecklist();
             else if (next == "rescan") StartReading();
-            else if (next == "client") ShowCustomerMode();
+            else if (next == "delivery") ShowDelivery();
             else Client_Click(this, new RoutedEventArgs());
         };
         StateScreen.RepairRequested += (_, _) => Send_Click(this, new RoutedEventArgs());
@@ -280,6 +291,7 @@ public partial class MainWindow : Window
     /// <summary>Separador Instalar (ecrã 4) — Coruja e TV Bela.</summary>
     private void ShowInstall()
     {
+        RedesignNav.SetReportAvailable(_report is not null);
         _zoneChecklistOpen = false;
         StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
@@ -353,12 +365,15 @@ public partial class MainWindow : Window
     private void ShowZoneChecklist()
     {
         if (_busy) return;
+        // SetReport repõe os campos a partir do relatório e perderia o rascunho.
+        if (_zoneChecklistOpen) { ChecklistScreen.Focus(); return; }
         if (_current is not null && _report is not null && !MatchesReport)
         {
             UpdateSessionBar();
             return;
         }
         if (!EnsureChecklistReport() || _report is null) return;
+        RedesignNav.SetReportAvailable(true);
         _zoneChecklistOpen = true;
         StopTelemetry();
         HomeScreen.Visibility = Visibility.Collapsed;
@@ -501,6 +516,12 @@ public partial class MainWindow : Window
     {
         // A bancada mexe no mesmo telemóvel em que o agente está a trabalhar.
         if (AssistantScreen.AgentActive || _scanReadingActive) return;
+        if (WorkbenchScreen.Visibility != Visibility.Visible)
+        {
+            _workbenchReturnReport = _report is null ? null : new(_report);
+            _workbenchReturnTab = RedesignNav.CurrentTab;
+        }
+        RedesignNav.SetReportAvailable(_report is not null);
         _zoneChecklistOpen = false;
         HomeScreen.Visibility = Visibility.Collapsed;
         StateScreen.Visibility = Visibility.Collapsed;
@@ -530,15 +551,24 @@ public partial class MainWindow : Window
 
     private void WorkbenchBack_Click(object sender, RoutedEventArgs e)
     {
-        ShowRedesign();
+        var sameReport = _workbenchReturnReport is null ? _report is null
+            : _workbenchReturnReport.TryGetTarget(out var previous) && ReferenceEquals(previous, _report);
+        var tab = sameReport ? _workbenchReturnTab : null;
+        _workbenchReturnTab = null;
+        _workbenchReturnReport = null;
+        if (tab == "instalar") ShowInstall();
+        else if (_report is not null && tab == "resolver") ShowResolver();
+        else if (_report is not null && tab == "entregar") ShowDelivery();
+        else ShowRedesign();
         // Um aparelho ligado enquanto a bancada estava aberta não teve o
         // diagnóstico automático agendado — reavalia-se ao regressar.
-        if (_current is not null) MaybeQueueAutoScan(_current);
+        if (_current is not null && HomeScreen.Visibility == Visibility.Visible) MaybeQueueAutoScan(_current);
     }
 
     /// <summary>Mostra Início até haver relatório; depois mostra o Estado do relatório atual.</summary>
     private void UpdateRedesignReport()
     {
+        RedesignNav.SetReportAvailable(_report is not null);
         UpdateSessionBar();
         HomeScreen.SetTechnician(_profile == UserProfile.Tecnico);
         RedesignNav.SetPersonal(_profile == UserProfile.Particular);
@@ -557,6 +587,7 @@ public partial class MainWindow : Window
             DeliveryScreen.Visibility = Visibility.Collapsed;
             InstallScreen.Visibility = Visibility.Collapsed;
             WorkbenchScreen.Visibility = Visibility.Collapsed;
+            RedesignNav.CurrentTab = "estado";
             RedesignNav.Visibility = Visibility.Collapsed;
             return;
         }

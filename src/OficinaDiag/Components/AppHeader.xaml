@@ -13,8 +13,11 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Grid.ColumnSpan="2">
                 <Button x:Name="MenuButton" Style="{DynamicResource TermButton}" Padding="11,8" Margin="0,0,12,0"
                         Click="Menu_Click">
-                    <Path Data="M0,1 H17 M0,7 H17 M0,13 H11" Stroke="{DynamicResource FgBrush}"
-                          StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M0,1 H17 M0,7 H17 M0,13 H11" Stroke="{DynamicResource FgBrush}"
+                              VerticalAlignment="Center" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        <TextBlock x:Name="MenuLabel" VerticalAlignment="Center" Margin="9,0,0,0"/>
+                    </StackPanel>
                 </Button>
                 <Grid x:Name="BrandIcon" Width="30" Height="30">
                     <Border CornerRadius="8" Background="{DynamicResource AccentActionBrush}"/>

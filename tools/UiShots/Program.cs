@@ -772,6 +772,7 @@ internal static partial class Program
         ProvarLigacaoDoRedesenho();
         Marcar("bancada técnica acessível no redesenho");
         ProvarBancadaTecnica();
+        ProvarNavegacao();
         ProvarDiagnosticoEAssistente();
         Marcar("consentimento único na corrida do scan");
         ProvarConsentimentoUnicoDeScan();

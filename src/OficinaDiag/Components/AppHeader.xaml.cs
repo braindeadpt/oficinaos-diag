@@ -30,6 +30,7 @@ public partial class AppHeader : System.Windows.Controls.UserControl
         {
             TitleText.Visibility = ActualWidth < 960 ? Visibility.Collapsed : Visibility.Visible;
             BrandIcon.Visibility = ActualWidth < 790 ? Visibility.Collapsed : Visibility.Visible;
+            MenuLabel.Visibility = ActualWidth < 790 ? Visibility.Collapsed : Visibility.Visible;
             UpdateProfileControl();
         };
         Loaded += (_, _) =>
@@ -117,6 +118,7 @@ public partial class AppHeader : System.Windows.Controls.UserControl
         ShowClientButton.SetResourceReference(Control.BorderBrushProperty, "AccentTextBrush");
         SettingsButton.ToolTip = L10n.T("btn.settings");
         MenuButton.ToolTip = L10n.T("ux.menu");
+        MenuLabel.Text = L10n.T("nav.menu");
         AutomationProperties.SetName(MenuButton, L10n.T("ux.menu"));
         ParticularButton.Content = L10n.T("profile.particular");
         AutomationProperties.SetName(ParticularButton, L10n.T("profile.particular"));
