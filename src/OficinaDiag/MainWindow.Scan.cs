@@ -60,19 +60,22 @@ public partial class MainWindow : Window
         // O pedido da Bancada é desta leitura: se ela não acabar, volta para a
         // caixa. Não passa para a seguinte, que pode ser de outro telemóvel.
         var question = _askAfterReading;
+        var questionOwner = _current?.Id;
+        var questionGeneration = _questionSessionGeneration;
         _askAfterReading = null;
         try
         {
             await ReadPhoneAsync(() =>
             {
-                if (question is null) return;
+                if (question is null || questionGeneration != _questionSessionGeneration
+                    || !DeviceIds.Same(questionOwner, _current?.Id) || !MatchesReport) return;
                 AskAssistant(question);
                 question = null;
             });
         }
         finally
         {
-            if (question is not null && WorkbenchQuestion.Text.Length == 0) WorkbenchQuestion.Text = question;
+            if (question is not null) RestoreQuestion(question, questionOwner, questionGeneration);
         }
     }
 

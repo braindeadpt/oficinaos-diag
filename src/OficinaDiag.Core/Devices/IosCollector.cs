@@ -714,7 +714,7 @@ public sealed class IosCollector
             .Select(f => (Path: f, Kind: KindOf(f))).Where(f => f.Kind != CrashLog.Other)
             .OrderByDescending(f => f.Kind == CrashLog.Panic)
             .ThenByDescending(f => LogDate.Match(Path.GetFileName(f.Path)).Value, StringComparer.Ordinal)
-            .Take(60).ToList();
+            .ToList();
         // Uma cópia interrompida só prova o que trouxe, nunca que não há falhas.
         if (!complete && files.Count == 0) return;
         var partial = complete ? "" : "; a cópia parou a meio, a lista pode estar incompleta";
@@ -724,13 +724,15 @@ public sealed class IosCollector
             return;
         }
 
-        var panics = new List<string>();
+        // A amostra limita apenas a leitura do conteúdo. A contagem vem de todos os registos reconhecidos.
+        var panics = files.Count(f => f.Kind == CrashLog.Panic);
+        var jetsam = files.Count(f => f.Kind == CrashLog.Memory);
+        var crashes = files.Count(f => f.Kind == CrashLog.App);
+        string? latestPanic = null;
         // Marcador à parte: um thermalmonitord é o MESMO panic, não um segundo.
         var thermalPanic = false;
-        var jetsam = 0;
-        var crashes = 0;
         var sb = new System.Text.StringBuilder();
-        foreach (var (f, kind) in files)
+        foreach (var (f, kind) in files.Take(60))
         {
             var name = Path.GetFileName(f);
             string text;
@@ -747,26 +749,24 @@ public sealed class IosCollector
                 var ps = Regex
                     .Match(text, "panicString\"?\\s*[:=]\\s*\"?([^\"\\n]+)")
                     .Groups[1].Value.Trim();
-                panics.Add($"{name}: {(ps.Length > 0 ? ps : "panicString não extraído")}");
+                latestPanic ??= $"{name}: {(ps.Length > 0 ? ps : "panicString não extraído")}";
                 // thermalmonitord sem check-ins = flex de carga/sensor
                 // térmico solto: sinaliza-se à parte, sem contar como panic extra.
                 if (IsThermalPanic(text)) thermalPanic = true;
             }
-            else if (kind == CrashLog.Memory) jetsam++;
-            else crashes++;
 
-            if (sb.Length < 14_000)
+            if (text.Length > 0 && sb.Length < 14_000)
                 sb.AppendLine($"--- {name} ---\n{(text.Length > 600 ? text[..600] : text)}");
         }
         r.LogsText = sb.Length > 0 ? sb.ToString() : null;
 
-        if (complete || panics.Count > 0)
-            r.Set("logs.panics", panics.Count == 0 ? "pass" : "warn",
-                panics.Count.ToString(),
-                panics.Count == 0
+        if (complete || panics > 0)
+            r.Set("logs.panics", panics == 0 ? "pass" : "warn",
+                panics.ToString(),
+                panics == 0
                     ? "sem kernel panics"
-                    : $"kernel panic recente — possível falha de hardware: {panics[0]}"
-                        + (panics.Count > 1 ? $" (+{panics.Count - 1})" : "") + partial);
+                    : $"kernel panic recente — possível falha de hardware: {latestPanic ?? "panicString não extraído"}"
+                        + (panics > 1 ? $" (+{panics - 1})" : "") + partial);
         // Padrão de bancada Apple: sai salientado à parte, porque aponta
         // para peça (flex/sensor) e não para software.
         if (thermalPanic)
