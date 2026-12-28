@@ -301,13 +301,13 @@ public partial class MainWindow
     private async Task<Firmware.SamsungDownloadOutcome> DownloadSystemAsync(
         string model, string region, string version, CancellationToken ct)
     {
-        void Show(string? text) => Dispatcher.Invoke(() => AssistantScreen.ShowProgress(text));
+        void Show(string? text, int? percent = null) => Dispatcher.Invoke(() => AssistantScreen.ShowProgress(text, percent));
         try
         {
             return await new Firmware.SamsungDownload(AppContext.BaseDirectory).RunAsync(model, region, version,
                 (size, token) => OnScreen(() => AssistantScreen.ConfirmAsync(
                     L10n.F("agent.system.ask", version.Split('/')[0], (size / 1e9).ToString("0.0")), token)),
-                percent => Show(percent is { } done ? L10n.F("agent.system.progress", done) : L10n.T("agent.system.checking")), ct);
+                percent => Show(percent is { } done ? L10n.F("agent.system.progress", done) : L10n.T("agent.system.checking"), percent), ct);
         }
         finally { Show(null); }
     }
@@ -316,6 +316,8 @@ public partial class MainWindow
     private async Task<Firmware.SamsungInstallOutcome> InstallSystemAsync(
         Firmware.SamsungInstall install, Firmware.SamsungTarget? target, CancellationToken ct)
     {
+        var said = new HashSet<string>(StringComparer.Ordinal);
+        void Say(string key) { if (said.Add(key)) AssistantScreen.AgentStep(key); }
         try
         {
             var outcome = await install.RunAsync(target,
@@ -324,16 +326,37 @@ public partial class MainWindow
                         && await AssistantScreen.ConfirmAsync(L10n.F("agent.system.erase.sure", wanted.Model), token)
                     : await AssistantScreen.ConfirmAsync(L10n.F("agent.system.install.ask", wanted.Build), token)),
                 (wanted, token) => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.F("agent.system.install.same", wanted.Model), token)),
-                (step, minutes) => Dispatcher.Invoke(() =>
+                now => Dispatcher.Invoke(() =>
                 {
-                    AssistantScreen.CanStop = step != Firmware.SamsungInstallStep.Installing;
-                    AssistantScreen.ShowProgress(step switch
+                    AssistantScreen.CanStop = now.Step is Firmware.SamsungInstallStep.EnteringDownloadMode or Firmware.SamsungInstallStep.Starting;
+                    AssistantScreen.Waiting = now.Step == Firmware.SamsungInstallStep.Starting;
+                    // O que já passou fica escrito na conversa; a linha de baixo diz onde vai agora.
+                    if (now.Step == Firmware.SamsungInstallStep.Checking) Say("agent.system.step.check");
+                    // As partes pequenas gravam-se em menos de um segundo: não se salta nenhuma.
+                    for (var part = 1; part <= now.Part; part++) Say("agent.system.step.part" + part);
+                    if (now.Step == Firmware.SamsungInstallStep.Starting) Say("agent.system.step.sent.keep");
+                    if (now.NeedsPermission) Say("agent.system.step.permission");
+                    // Já devia ter respondido: pode ter arrancado com a depuração USB desligada, e isso daqui não se vê.
+                    else if (now is { Step: Firmware.SamsungInstallStep.Starting, Minutes: >= 3 }) Say("agent.system.step.debug");
+                    AssistantScreen.ShowProgress(now.Step switch
                     {
                         Firmware.SamsungInstallStep.EnteringDownloadMode => L10n.T("agent.system.install.mode"),
-                        Firmware.SamsungInstallStep.Installing => L10n.F("agent.system.install.progress", minutes),
-                        _ => L10n.F("agent.system.install.starting", minutes),
-                    });
+                        Firmware.SamsungInstallStep.Checking => now.Percent is { } read
+                            ? L10n.F("agent.system.install.checking", read) : L10n.T("agent.system.checking"),
+                        Firmware.SamsungInstallStep.Installing => now.Percent is { } done
+                            ? L10n.F("agent.system.install.percent", done) : L10n.F("agent.system.install.progress", now.Minutes),
+                        _ when now.NeedsPermission => L10n.T("agent.system.install.permission"),
+                        _ => L10n.F("agent.system.install.starting", now.Minutes, Firmware.SamsungInstall.StartMinutes),
+                    }, now.Percent);
                 }), ct);
+            // O que acabou de acontecer diz-se logo, sem esperar pela resposta da IA.
+            Dispatcher.Invoke(() =>
+            {
+                if (outcome == Firmware.SamsungInstallOutcome.Erased) Say("agent.system.step.sent.erase");
+                else if (outcome == Firmware.SamsungInstallOutcome.Interrupted) Say("agent.system.step.broken");
+                else if (outcome == Firmware.SamsungInstallOutcome.NotStarted) Say("agent.system.step.notstarted");
+                else if (outcome == Firmware.SamsungInstallOutcome.NotConfirmed) Say("agent.system.step.noanswer");
+            });
             OficinaDiag.Log.AppLog.Write($"sistema: instalação {outcome}");
             // Recusar, bateria fraca ou o telemóvel errado resolvem-se com a pessoa.
             if (outcome is not (Firmware.SamsungInstallOutcome.Installed or Firmware.SamsungInstallOutcome.Erased
@@ -348,11 +371,17 @@ public partial class MainWindow
             Dispatcher.Invoke(() => AssistantScreen.AgentSaid(L10n.T("agent.system.install.stopped")));
             throw;
         }
+        catch (OperationCanceledException) when (AssistantScreen.Waiting)
+        {
+            Dispatcher.Invoke(() => AssistantScreen.AgentSaid(L10n.T("agent.system.install.unwatched")));
+            throw;
+        }
         finally
         {
             Dispatcher.Invoke(() =>
             {
                 AssistantScreen.CanStop = true;
+                AssistantScreen.Waiting = false;
                 AssistantScreen.ShowProgress(null);
             });
         }
@@ -472,7 +501,8 @@ public partial class MainWindow
             WorkbenchAsk.IsEnabled = ManualToolsButton.IsEnabled = WorkbenchBackButton.IsEnabled = true;
             _agentStop = null;
             _busy = false;
-            SelectDevice(_current, announce: false);
+            // Se o telemóvel deste trabalho não voltou, outro que esteja ligado já pode ocupar o lugar.
+            SelectDevice(_current ?? NextDevice(), announce: false);
             SyncReportButtons();
             SyncToolReasons();
             LayoutAssistant();

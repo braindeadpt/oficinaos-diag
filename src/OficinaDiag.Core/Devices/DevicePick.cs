@@ -23,6 +23,14 @@ public static class DevicePick
     /// para a UI poder instruir o operador. Com titular, só um candidato
     /// `ready` toma o lugar, e só de um titular não-`ready`.
     /// </summary>
-    public static bool ShouldTakeBench(DetectedDevice? current, DetectedDevice candidate) =>
-        current is null || (candidate.State == "ready" && current.State != "ready");
+    /// <param name="held">
+    /// O telemóvel em que o assistente está a trabalhar. Desaparece da lista enquanto reinicia ou recebe o
+    /// sistema: nessa altura nenhum outro lhe fica com o lugar (visto com um iPhone ligado ao lado).
+    /// </param>
+    public static bool ShouldTakeBench(DetectedDevice? current, DetectedDevice candidate, string? held = null)
+    {
+        // No modo de instalação o número é outro, por isso esse não se compara.
+        if (held is not null && !DeviceIds.Same(held, candidate.Id) && candidate.Mode != DeviceMode.SamsungOdin) return false;
+        return current is null || (candidate.State == "ready" && current.State != "ready");
+    }
 }

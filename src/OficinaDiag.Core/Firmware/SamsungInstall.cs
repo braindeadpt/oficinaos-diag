@@ -42,8 +42,6 @@ public enum SamsungInstallOutcome
     Missing,
 }
 
-public enum SamsungInstallStep { EnteringDownloadMode, Installing, Starting }
-
 /// <param name="Version">A versão completa, tal como veio da lista oficial.</param>
 /// <param name="Erase">Apagar tudo o que está no telemóvel, em vez de manter os dados.</param>
 public sealed record SamsungTarget(string Model, string Region, string Version, bool Erase = false)
@@ -61,6 +59,8 @@ public sealed class SamsungInstall
 {
     internal const int MinBattery = 50;
     private const int InstallMs = 60 * 60 * 1000;
+    /// <summary>Quanto se espera, no máximo, que o telemóvel arranque e responda.</summary>
+    public const int StartMinutes = 15;
 
     private readonly string _exe;
     private readonly SamsungDownload _download;
@@ -74,10 +74,13 @@ public sealed class SamsungInstall
         _exe = Path.Combine(baseDir, PackagePaths.SamsungToolRelativePath);
         _download = new SamsungDownload(baseDir, root);
         _phone = phone;
-        Run = (arguments, ms) => ToolProcess.RunDetailed(_exe, arguments, ms, CancellationToken.None, Encoding.UTF8, closeInput: true);
+        Run = (arguments, ms, pulse) =>
+            ToolProcess.RunDetailed(_exe, arguments, ms, CancellationToken.None, Encoding.UTF8, closeInput: true, pulse: pulse);
     }
 
-    internal Func<IReadOnlyList<string>, int, ToolProcessResult> Run { get; init; }
+    internal Func<IReadOnlyList<string>, int, Func<ToolPulse, bool>?, ToolProcessResult> Run { get; init; }
+
+    internal Func<long> Clock { get; init; } = () => Environment.TickCount64;
 
     /// <summary>Quantos Samsung estão agora no modo de instalação.</summary>
     internal Func<int> InDownloadMode { get; init; } = () =>
@@ -106,10 +109,9 @@ public sealed class SamsungInstall
     /// <param name="confirmSame">
     /// Numa continuação em que o telemóvel não diz o modelo, pergunta se é mesmo este: entretanto pode ter-se ligado outro.
     /// </param>
-    /// <param name="progress">O passo e há quantos minutos dura.</param>
     public async Task<SamsungInstallOutcome> RunAsync(SamsungTarget? target,
         Func<SamsungTarget, CancellationToken, Task<bool>> confirm,
-        Func<SamsungTarget, CancellationToken, Task<bool>> confirmSame, Action<SamsungInstallStep, int> progress, CancellationToken ct)
+        Func<SamsungTarget, CancellationToken, Task<bool>> confirmSame, Action<SamsungInstallProgress> progress, CancellationToken ct)
     {
         var resuming = target is null;
         if ((target ?? _pending?.Target) is not { } wanted
@@ -132,10 +134,11 @@ public sealed class SamsungInstall
         var before = await CountAsync();
         if (!resuming && before != 0) return SamsungInstallOutcome.OtherPhone;
         ct.ThrowIfCancellationRequested();
+        _now = new(SamsungInstallStep.Checking);
         _pending = (wanted, known);
         if (before == 0)
         {
-            progress(SamsungInstallStep.EnteringDownloadMode, 0);
+            progress(new(SamsungInstallStep.EnteringDownloadMode));
             await _phone(AdbCommands.RebootToDownloadMode(), 20_000, ct);
             for (var tries = 0; tries < 45 && await CountAsync() == 0; tries++) await Wait(TimeSpan.FromSeconds(2), ct);
             // O nome muda nos primeiros segundos, enquanto o Windows carrega o controlador.
@@ -159,17 +162,28 @@ public sealed class SamsungInstall
         if (known.Length == 0) _pending = (wanted, detected);
 
         ct.ThrowIfCancellationRequested();
-        progress(SamsungInstallStep.Installing, 0);
-        var work = Task.Run(() => Run(Arguments(files, wanted.Erase), InstallMs), CancellationToken.None);
+        progress(new(SamsungInstallStep.Checking));
+        string[] sent = [files[0], files[1], files[2], files[wanted.Erase ? 4 : 3]];
+        var work = Task.Run(() =>
+        {
+            var meter = new SamsungInstallMeter([.. sent.Select(f => new FileInfo(f).Length)],
+                SamsungInstallMeter.ImageBytes(sent), Clock);
+            return Run(Arguments(files, wanted.Erase), InstallMs, pulse =>
+            {
+                var goOn = meter.Read(pulse);
+                Volatile.Write(ref _now, meter.Now);
+                return goOn;
+            });
+        }, CancellationToken.None);
         // Daqui para a frente o Parar já não conta: cortar a escrita é o que estraga o telemóvel.
-        await TickAsync(work, SamsungInstallStep.Installing, progress);
+        await TickAsync(work, progress);
         var run = await work;
         if (run.ExitCode != 0)
         {
             AppLog.Write("sistema: a instalação falhou: " + run.Stderr.Replace(Path.GetDirectoryName(files[0])!, "", StringComparison.OrdinalIgnoreCase).Trim());
             if (run.Stderr.Contains("FAIL! Auth", StringComparison.Ordinal)) return SamsungInstallOutcome.Refused;
             // Sem saber até onde foi, conta como interrompida.
-            return run.Completed && run.Stdout?.Contains("Beginning session", StringComparison.Ordinal) == false
+            return run.Completed && !SamsungInstallMeter.HasSession(run.Stdout)
                 ? SamsungInstallOutcome.NotStarted : SamsungInstallOutcome.Interrupted;
         }
 
@@ -191,7 +205,7 @@ public sealed class SamsungInstall
 
     private (string Model, string Unit) DownloadModeIdentity()
     {
-        var read = Run(["detect", "--json"], 20_000);
+        var read = Run(["detect", "--json"], 20_000, null);
         if (read.ExitCode != 0) return ("", "");
         try
         {
@@ -207,27 +221,39 @@ public sealed class SamsungInstall
         return Bare(read) == Bare(wanted);
     }
 
-    private async Task TickAsync(Task work, SamsungInstallStep step, Action<SamsungInstallStep, int> progress)
+    // Onde vai a instalação, escrito por quem vigia a ferramenta e lido por quem o mostra.
+    private SamsungInstallProgress _now = new(SamsungInstallStep.Checking);
+
+    private async Task TickAsync(Task work, Action<SamsungInstallProgress> progress)
     {
-        for (var seconds = 0; await Task.WhenAny(work, Wait(TimeSpan.FromSeconds(5), CancellationToken.None)) != work;)
+        SamsungInstallProgress? shown = null;
+        for (var seconds = 0; await Task.WhenAny(work, Wait(TimeSpan.FromSeconds(1), CancellationToken.None)) != work;)
         {
-            seconds += 5;
             SamsungDownload.StayAwake();
-            if (seconds % 60 == 0) progress(step, seconds / 60);
+            var now = Volatile.Read(ref _now) with { Minutes = ++seconds / 60 };
+            if (now != shown) progress(shown = now);
         }
     }
 
-    /// <summary>O primeiro arranque depois de instalar é demorado: dá-se-lhe um quarto de hora.</summary>
+    /// <summary>
+    /// O primeiro arranque depois de instalar é demorado. O limite é de relógio e não de tentativas: um telemóvel
+    /// que não responde gasta segundos em cada uma, e a espera passava muito do que se prometeu.
+    /// </summary>
     private async Task<SamsungInstallOutcome> ReadVersionAsync(
-        SamsungTarget wanted, Action<SamsungInstallStep, int> progress, CancellationToken ct)
+        SamsungTarget wanted, Action<SamsungInstallProgress> progress, CancellationToken ct)
     {
         async Task<string> Prop(string name) =>
             await _phone(AdbCommands.GetProp(name), 8_000, ct) is { ExitOk: true } read ? read.Output?.Trim() ?? "" : "";
-        for (var tries = 0; tries < 180; tries++)
+        var blocked = false;
+        var start = Clock();
+        for (int minutes = 0, said = -1; minutes < StartMinutes; minutes = (int)((Clock() - start) / 60_000))
         {
-            if (tries % 12 == 0) progress(SamsungInstallStep.Starting, tries / 12);
             SamsungDownload.StayAwake();
-            if (await Prop("sys.boot_completed") == "1" && await Prop("ro.build.PDA") is { Length: > 0 } build)
+            var boot = await _phone(AdbCommands.GetProp("sys.boot_completed"), 8_000, ct);
+            var refused = !boot.ExitOk && boot.StandardError.Contains("unauthorized", StringComparison.OrdinalIgnoreCase);
+            if (minutes != said || refused != blocked)
+                progress(new(SamsungInstallStep.Starting, said = minutes, NeedsPermission: blocked = refused));
+            if (boot.ExitOk && boot.Output?.Trim() == "1" && await Prop("ro.build.PDA") is { Length: > 0 } build)
                 return build == wanted.Build ? SamsungInstallOutcome.Installed : SamsungInstallOutcome.OtherVersion;
             await Wait(TimeSpan.FromSeconds(5), ct);
         }

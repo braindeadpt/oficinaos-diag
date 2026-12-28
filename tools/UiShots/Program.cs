@@ -5161,6 +5161,29 @@ internal static partial class Program
                 ((FrameworkElement)assistente.FindName("TranscriptActions")).IsVisible
                 && texto.Contains("A Coruja já está instalada. Falta ativá-la.") && texto.Contains(L10n.T("agent.tool.ver_estado"))
                 && texto.Contains(L10n.T("assistant.talk.phone")) && !texto.Contains("900 000 001") && !texto.Contains("segredo"));
+            Verificar("assistente: agente, o que se autorizou também se copia",
+                texto.Contains(L10n.T("agent.confirm.owner")) && texto.Contains(L10n.T("agent.confirm.no")));
+            assistente.SetAgentWorking(true);
+            assistente.ShowProgress(L10n.F("agent.system.install.percent", 43), 43);
+            Respirar();
+            ProgressBar Barra() => Descendentes<ProgressBar>(conversa).Single();
+            Verificar("assistente: agente, o progresso mostra a percentagem e a barra",
+                Descendentes<TextBlock>(conversa).Any(t => t.Text.Contains("43")) && Barra() is { Value: 43, IsIndeterminate: false });
+            assistente.ShowProgress(L10n.T("agent.system.checking"));
+            Respirar();
+            Verificar("assistente: agente, sem percentagem medida não se inventa uma", Barra().IsIndeterminate);
+            assistente.CanStop = false;
+            Respirar();
+            Verificar("assistente: agente, enquanto se grava no telemóvel não há botão para parar",
+                !Descendentes<Button>(conversa).Any(b => b.Content as string == L10n.T("agent.stop")));
+            assistente.CanStop = assistente.Waiting = true;
+            Respirar();
+            Verificar("assistente: agente, à espera que o telemóvel arranque pode deixar-se de esperar",
+                Descendentes<Button>(conversa).Any(b => b.IsVisible && b.Content as string == L10n.T("agent.stop.waiting")));
+            assistente.Waiting = false;
+            assistente.ShowProgress(null);
+            Respirar();
+            Verificar("assistente: agente, acabado o passo a barra sai", !Descendentes<ProgressBar>(conversa).Any());
             var parou = false;
             assistente.StopRequested += (_, _) => parou = true;
             Clicar(Descendentes<Button>(conversa).First(b => b.Content as string == L10n.T("agent.stop")));

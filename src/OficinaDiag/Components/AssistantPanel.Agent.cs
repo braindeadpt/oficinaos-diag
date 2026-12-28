@@ -25,7 +25,9 @@ public partial class AssistantPanel
     private IReadOnlyList<string> _answers = [];
 
     private string? _progress;
+    private int? _percent;
     private TextBlock? _progressText;
+    private ProgressBar? _progressBar;
 
     private bool _onPhone;
     private bool _canStop = true;
@@ -35,6 +37,15 @@ public partial class AssistantPanel
     {
         get => _canStop;
         set { if (_canStop != value) { _canStop = value; Render(); } }
+    }
+
+    private bool _waiting;
+
+    /// <summary>Só se espera pelo telemóvel: o botão diz isso, para se ver que parar aqui não estraga nada.</summary>
+    public bool Waiting
+    {
+        get => _waiting;
+        set { if (_waiting != value) { _waiting = value; Render(); ScrollToEnd(); } }
     }
 
     /// <summary>A pessoa escreveu. A janela decide se instala, atualiza ou conversa.</summary>
@@ -67,6 +78,7 @@ public partial class AssistantPanel
         _answers = [];
         _progress = null;
         _canStop = true;
+        _waiting = false;
         _nextMessage?.TrySetCanceled();
         _confirmation?.TrySetCanceled();
         _choice?.TrySetCanceled();
@@ -97,11 +109,22 @@ public partial class AssistantPanel
     }
 
     /// <summary>Quanto falta num passo demorado, ou null no fim. Só muda esta linha: refazer a conversa apagava o texto selecionado.</summary>
-    public void ShowProgress(string? text)
+    /// <param name="percent">Medida, ou null para uma barra sem fim à vista.</param>
+    public void ShowProgress(string? text, int? percent = null)
     {
-        _progress = text;
-        if (text is not null && _progressText is { } line) line.Text = text;
-        else Render();
+        (_progress, _percent) = (text, percent);
+        if (text is not null && _progressText is { } line && _progressBar is { } bar)
+        {
+            line.Text = text;
+            bar.IsIndeterminate = percent is null;
+            bar.Value = percent ?? 0;
+            AutomationProperties.SetName(bar, text);
+        }
+        else
+        {
+            Render();
+            ScrollToEnd();
+        }
     }
 
     /// <summary>Espera pelo que a pessoa escrever, ou por um dos botões de <paramref name="answers"/>.</summary>
@@ -135,7 +158,14 @@ public partial class AssistantPanel
         try
         {
             using (ct.Register(() => wait.TrySetCanceled(ct)))
-                return await wait.Task;
+            {
+                var yes = await wait.Task;
+                // O aviso e a resposta ficam na conversa: sem eles, quem a copiasse não via o que foi autorizado.
+                _confirmation = null;
+                AgentSaid(text);
+                PersonSaid(L10n.T(yes ? "agent.confirm.yes" : "agent.confirm.no"));
+                return yes;
+            }
         }
         finally
         {
@@ -238,6 +268,7 @@ public partial class AssistantPanel
         AiOffer.Visibility = _agentActive || _wide ? Visibility.Collapsed : Visibility.Visible;
         QuestionBox.IsEnabled = SendButton.IsEnabled = !_agentActive || _nextMessage is not null;
         _progressText = null;
+        _progressBar = null;
         if (!_agentActive) return;
 
         if (_confirmation is not null)
@@ -250,15 +281,22 @@ public partial class AssistantPanel
             Conversation.Children.Add(ChoiceCard());
             return;
         }
-        var row = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
-        if (_agentWorking)
+        if (_agentWorking && _progress is { } progress)
         {
-            var working = Text(_progress ?? L10n.T(_onPhone ? "agent.working" : "agent.thinking"), 14, "BodyDimBrush", margin: new Thickness(0, 0, 14, 0));
+            _progressText = Text(progress, TalkSize, "FgBrush", FontWeights.SemiBold, new Thickness(0, 16, 0, 8));
+            _progressBar = new ProgressBar { Maximum = 100, Height = 8, IsIndeterminate = _percent is null, Value = _percent ?? 0 };
+            AutomationProperties.SetName(_progressBar, progress);
+            Conversation.Children.Add(_progressText);
+            Conversation.Children.Add(_progressBar);
+        }
+        var row = new WrapPanel { Margin = new Thickness(0, 14, 0, 0) };
+        if (_agentWorking && _progress is null)
+        {
+            var working = Text(L10n.T(_onPhone ? "agent.working" : "agent.thinking"), 14, "BodyDimBrush", margin: new Thickness(0, 0, 14, 0));
             working.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(working);
-            if (_progress is not null) _progressText = working;
         }
-        else foreach (var answer in _answers)
+        else if (!_agentWorking) foreach (var answer in _answers)
             // Entre várias respostas nenhuma se destaca: o programa não sugere a escolha.
             row.Children.Add(TextButton(answer, primary: _answers.Count == 1, () => TakeMessage(answer)));
         if (_canStop) row.Children.Add(StopButton());
@@ -266,7 +304,7 @@ public partial class AssistantPanel
     }
 
     private Button StopButton() =>
-        AgentButton(_privateFrom is null ? "agent.stop" : "watch.service.hide", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));
+        AgentButton(_privateFrom is not null ? "watch.service.hide" : _waiting ? "agent.stop.waiting" : "agent.stop", primary: false, () => StopRequested?.Invoke(this, EventArgs.Empty));
 
     private Border ChoiceCard()
     {

@@ -21,6 +21,19 @@ public sealed class DevicePickTests
         new(DeviceKind.Android, "emulator-5556!", "Android (offline)", "offline");
 
     [Fact]
+    public void ComOAssistenteATrabalhar_SoOTelemovelDele_OuOModoDeInstalacao_FicaComOLugar()
+    {
+        const string held = "R00TEST0001";
+        var iphone = new DetectedDevice(DeviceKind.Ios, "00008020-TESTE", "iPhone/iPad", "ready");
+        var odin = new DetectedDevice(DeviceKind.Android, @"USB\VID_04E8&PID_685D\1", "Android", "odin");
+        Assert.False(DevicePick.ShouldTakeBench(null, iphone, held));
+        Assert.False(DevicePick.ShouldTakeBench(odin, iphone, held));
+        Assert.True(DevicePick.ShouldTakeBench(null, odin, held));
+        Assert.True(DevicePick.ShouldTakeBench(null, Real("unauthorized"), held));
+        Assert.True(DevicePick.ShouldTakeBench(null, iphone));
+    }
+
+    [Fact]
     public void BancadaVazia_AceitaQualquerEstado()
     {
         // Mesmo um aparelho por autorizar entra — a UI precisa dele para

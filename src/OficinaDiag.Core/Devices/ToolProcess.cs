@@ -17,6 +17,10 @@ internal sealed record ToolProcessResult(
     internal bool Completed => Started && !TimedOut && !Cancelled && ExitCode is not null;
 }
 
+/// <summary>Como vai uma ferramenta que ainda está a correr: o que já escreveu e quanto já leu.</summary>
+/// <param name="BytesRead">Negativo quando o sistema não o diz.</param>
+internal readonly record struct ToolPulse(string Output, long BytesRead);
+
 /// <summary>
 /// Executa ferramentas externas com timeout e cancelamento, matando a árvore
 /// de processos: um <c>idevicediagnostics</c> órfão segura o relay e o scan
@@ -41,10 +45,12 @@ internal static class ToolProcess
     /// processo sair — os testes alargam-no para sincronizar o cancelamento com
     /// a janela de drenagem sem depender do agendador de uma máquina carregada.
     /// <paramref name="closeInput"/> fecha a entrada: uma ferramenta que faça uma pergunta
-    /// recebe o fim da entrada em vez de ficar à espera numa consola que ninguém vê.</summary>
+    /// recebe o fim da entrada em vez de ficar à espera numa consola que ninguém vê.
+    /// <paramref name="pulse"/> é chamado uma vez por segundo enquanto a ferramenta corre;
+    /// se devolver falso, ela é parada e o resultado traz o que já tinha escrito.</summary>
     internal static ToolProcessResult RunDetailed(string exe, IReadOnlyList<string> arguments, int timeoutMs,
         CancellationToken ct = default, Encoding? outputEncoding = null, int drainGraceMs = 2000,
-        bool closeInput = false)
+        bool closeInput = false, Func<ToolPulse, bool>? pulse = null)
     {
         try
         {
@@ -81,7 +87,8 @@ internal static class ToolProcess
             // Threads próprias, não o threadpool: ler um pipe bloqueia a thread, e
             // num PC de 4 núcleos uma recolha longa esgotava-as. A leitura ficava
             // em fila mais do que a folga e uma resposta pronta passava por timeout.
-            var stdout = ReadOnOwnThread(p.StandardOutput);
+            var written = new StringBuilder();
+            var stdout = pulse is null ? ReadOnOwnThread(p.StandardOutput) : ReadOnOwnThread(p.StandardOutput, written);
             var stderr = ReadOnOwnThread(p.StandardError);
 
             var timeoutFired = 0;
@@ -130,7 +137,23 @@ internal static class ToolProcess
                 ? int.MaxValue
                 : Math.Max(1, timeoutMs) + killGraceMs;
             var startedAt = Environment.TickCount64;
-            if (!p.WaitForExit(hardWaitMs))
+            bool Exited()
+            {
+                if (pulse is null) return p.WaitForExit(hardWaitMs);
+                while (true)
+                {
+                    var left = hardWaitMs - (Environment.TickCount64 - startedAt);
+                    if (left <= 0) return false;
+                    if (p.WaitForExit((int)Math.Min(1000, left))) return true;
+                    string output;
+                    lock (written) output = written.ToString();
+                    var goOn = true;
+                    // Mostrar o progresso nunca pode largar a meio uma ferramenta que está a escrever.
+                    try { goOn = pulse(new ToolPulse(output, BytesRead(p))); } catch { }
+                    if (!goOn) KillTree();
+                }
+            }
+            if (!Exited())
             {
                 Interlocked.Exchange(ref timeoutFired, 1);
                 KillTree();
@@ -277,6 +300,37 @@ internal static class ToolProcess
     private static Task<string> ReadOnOwnThread(StreamReader reader) =>
         Task.Factory.StartNew(reader.ReadToEnd, CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static Task<string> ReadOnOwnThread(StreamReader reader, StringBuilder written) =>
+        Task.Factory.StartNew(() =>
+        {
+            var buffer = new char[1024];
+            int count;
+            while ((count = reader.Read(buffer, 0, buffer.Length)) > 0)
+                lock (written) written.Append(buffer, 0, count);
+            lock (written) return written.ToString();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static long BytesRead(Process process)
+    {
+        try
+        {
+            return OperatingSystem.IsWindows() && GetProcessIoCounters(process.Handle, out var counters)
+                ? (long)counters.ReadTransferCount : -1;
+        }
+        catch (InvalidOperationException) { return -1; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount;
+        public ulong ReadTransferCount, WriteTransferCount, OtherTransferCount;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessIoCounters(IntPtr process, out IoCounters counters);
 
     private static string SafeResult(Task<string> read)
     {

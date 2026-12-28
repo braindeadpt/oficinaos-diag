@@ -60,6 +60,33 @@ public class ToolProcessTests
     }
 
     [Fact]
+    public void Vigiada_VeOQueJaEscreveu_EParaQuandoSeManda()
+    {
+        var (exe, args) = OperatingSystem.IsWindows()
+            ? ("cmd.exe", new[] { "/c", "echo inicio& ping -n 60 127.0.0.1 >nul" })
+            : ("/bin/sh", new[] { "-c", "echo inicio; sleep 60" });
+
+        var result = ToolProcess.RunDetailed(exe, args, 30_000, pulse: p => !p.Output.Contains("inicio"));
+
+        Assert.True(result.Completed);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal("inicio", result.Stdout?.Trim());
+    }
+
+    [Fact]
+    public void Vigiada_UmErroAMostrarOProgresso_NaoLargaAFerramenta()
+    {
+        var (exe, args) = OperatingSystem.IsWindows()
+            ? ("cmd.exe", new[] { "/c", "ping -n 3 127.0.0.1 >nul& echo fim" })
+            : ("/bin/sh", new[] { "-c", "sleep 2; echo fim" });
+
+        var result = ToolProcess.RunDetailed(exe, args, 30_000, pulse: _ => throw new InvalidOperationException());
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("fim", result.Stdout?.Trim());
+    }
+
+    [Fact]
     public async Task ThreadpoolOcupado_NaoAtrasaALeituraDaResposta()
     {
         // No A10 real, com a recolha longa em curso, o adb respondia em 100 ms

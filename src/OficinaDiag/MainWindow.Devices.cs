@@ -90,8 +90,8 @@ public partial class MainWindow : Window
         // telemóvel real que aparece a seguir, senão o operador fica a olhar
         // para um «Android (offline)» que não é o aparelho dele e o scan
         // automático nunca arranca. A regra vive no DevicePick.
-        if (_current is null || _current.Id == d.Id) SelectDevice(d, announce: false);
-        else if (DevicePick.ShouldTakeBench(_current, d)) SelectDevice(d, announce: true);
+        if (_current?.Id == d.Id) SelectDevice(d, announce: false);
+        else if (DevicePick.ShouldTakeBench(_current, d, HeldDevice)) SelectDevice(d, announce: _current is not null);
         UpdateSessionBar();
     }
 
@@ -113,9 +113,16 @@ public partial class MainWindow : Window
         // Só o aparelho ativo manda no estado.
         if (_current?.Id != d.Id) { UpdateSessionBar(); return; }
         // Fica outro ligado? Passa-se para ele em vez de deixar a bancada morta.
-        var next = _devices.FirstOrDefault(x => x.State == "ready") ?? _devices.FirstOrDefault();
-        if (next is not null) SelectDevice(next, announce: true);
-        else SelectDevice(null, announce: false);
+        var next = NextDevice();
+        SelectDevice(next, announce: next is not null);
+    }
+
+    private string? HeldDevice => _agentStop is null ? null : _reportDeviceId;
+
+    private Devices.DetectedDevice? NextDevice()
+    {
+        var free = _devices.Where(x => DevicePick.ShouldTakeBench(null, x, HeldDevice)).ToList();
+        return free.FirstOrDefault(x => x.State == "ready") ?? free.FirstOrDefault();
     }
 
     private void DeviceSelector_Changed(object sender, SelectionChangedEventArgs e)
