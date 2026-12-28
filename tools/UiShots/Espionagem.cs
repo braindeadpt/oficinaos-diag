@@ -82,16 +82,23 @@ internal static partial class Program
                     L10n.T("watch.service.decide.help"), L10n.T("watch.service.decide.clean")], default);
                 Respirar();
                 Verificar($"espionagem-escolhas-{tema}: nenhuma escolha se destaca",
-                    Descendentes<Button>(painel).Where(b => b.IsVisible).All(b => !Equals(b.Tag, "ativo")));
+                    Descendentes<Button>((DependencyObject)painel.FindName("Conversation")).Where(b => b.IsVisible).All(b => !Equals(b.Tag, "ativo")));
             });
-            foreach (var botao in new[] { "watch.service.hide", "watch.service.alone.no" })
-                Passo(botao == "watch.service.hide" ? "fechado" : null, 1280, (janela, painel, comecar) =>
+            // No ecrã estreito o «Fechar» do cabeçalho tem de fazer o mesmo que «Fechar já».
+            foreach (var (botao, largura) in new[] { ("watch.service.hide", 1280), ("watch.service.alone.no", 1280), ("Fechar", 960) })
+                Passo(botao == "watch.service.hide" ? "fechado" : null, largura, (janela, painel, comecar) =>
                 {
                     painel.PersonSaid("Conversa de antes");
                     comecar();
                     Verificar($"espionagem-{tema}: a conversa privada não se copia nem se guarda",
                         !((FrameworkElement)painel.FindName("TranscriptActions")).IsVisible);
-                    Carregar(painel, botao);
+                    if (botao == "Fechar")
+                    {
+                        Clicar((Button)painel.FindName("CloseButton"));
+                        Respirar();
+                        Respirar();
+                    }
+                    else Carregar(painel, botao);
                     var estado = (StateView)janela.FindName("StateScreen");
                     var conversa = painel.Transcript();
                     Verificar($"espionagem-{tema}: {botao} apaga tudo e não diz porquê",
@@ -128,7 +135,7 @@ internal static partial class Program
                 ((OficinaDiag.Cloud.DiagConfig)typeof(MainWindow).GetField("_config", System.Reflection.BindingFlags.NonPublic
                     | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).SetShopToken("prova", "diag");
                 return w;
-            }, ficheiro, largura, 800, areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, largura, 800), ajustar: w =>
+            }, ficheiro, largura, 800, fundoDoTema: largura > 1000, areaEcra: new OficinaDiag.Ui.AreaEcra(0, 0, largura, 800), ajustar: w =>
             {
                 var estado = (StateView)w.FindName("StateScreen");
                 estado.IsHitTestVisible = false;

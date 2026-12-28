@@ -173,6 +173,8 @@ public partial class AssistantPanel
     // Onde começa a conversa privada: o que está para trás volta a aparecer quando ela acaba.
     private int? _privateFrom;
 
+    public bool IsPrivate => _privateFrom is not null;
+
     /// <summary>Daqui até <see cref="EndPrivate"/>, a conversa não se copia nem se guarda, e no fim apaga-se.</summary>
     public void BeginPrivate()
     {

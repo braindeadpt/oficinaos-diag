@@ -116,6 +116,8 @@ public partial class MainWindow
     private void CloseAssistant()
     {
         if (!_assistantOpen) return;
+        // Numa conversa privada, esconder o painel deixava à vista a página que está por trás.
+        if (AssistantScreen.IsPrivate) _agentStop?.Cancel();
         _assistantOpen = false;
         LayoutAssistant();
         RedesignHeader.FocusAssistantButton();
