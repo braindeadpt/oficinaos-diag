@@ -1,0 +1,30 @@
+<Window x:Class="OficinaDiag.Views.FeedbackDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="540" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}"
+        FontFamily="{DynamicResource UiFont}" FontSize="13">
+    <DockPanel Margin="24,22">
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,18,0,0" HorizontalAlignment="Right">
+            <Button x:Name="CloseButton" Style="{DynamicResource TermButton}" Padding="18,9" Margin="0,0,10,0" IsCancel="True"/>
+            <Button x:Name="SendButton" Style="{DynamicResource TermStageButton}" Tag="ativo" Padding="18,9" Margin="0"
+                    FontWeight="Bold" IsEnabled="False" Click="Send_Click"/>
+        </WrapPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="24" FontWeight="Bold"
+                           Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="BodyText" Margin="0,8,0,14" FontSize="14" LineHeight="21"
+                           Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="ProblemLabel" Margin="0,0,0,5" FontWeight="SemiBold" Foreground="{DynamicResource FgBrush}"/>
+                <TextBox x:Name="ProblemBox" Height="130" MaxLength="4000" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14"
+                         Padding="8" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                         TextChanged="ProblemBox_TextChanged"/>
+                <TextBlock x:Name="ResultText" Margin="0,10,0,0" FontSize="14" LineHeight="21" Visibility="Collapsed"
+                           Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

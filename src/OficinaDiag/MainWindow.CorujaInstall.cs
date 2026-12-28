@@ -429,6 +429,11 @@ public partial class MainWindow
                     InstallScreen.HideFlow();
                 }
             }
+            if (window.ViewModel.EndErrorDetail is { } failure)
+            {
+                var failed = window.ViewModel.StepRows.FirstOrDefault(row => row.Status == RecipeStepRunStatus.Failed);
+                ReportProblem("install", "Instalação: " + (failed?.LabelKey ?? "falha inesperada"), failure, "coruja");
+            }
             if (gate.Completed && window.FamilyConnectionSucceeded && targetStillValid())
                 InstallScreen.SetFamilyLinked(true);
             if (!targetStillValid() && !gate.Claimed && !gate.Completed)
@@ -452,6 +457,9 @@ public partial class MainWindow
     {
         if (_corujaOwnerClosePending) return false;
         InstallScreen.HideInstallResult();
+        // Contas, códigos e falta de rede resolvem-se com a pessoa. Um ficheiro nosso que não passa é connosco.
+        if (messageKey.StartsWith("install.catalog", StringComparison.Ordinal) || messageKey == "coruja.err.claim")
+            ReportProblem("install", "Instalação: " + messageKey, technicalDetail, "coruja");
         var context = $"coruja install — diag {DiagVersionText()} — {target.Label}";
         var dialog = new InstallErrorDialog(
             L10n.T(messageKey), technicalDetail, allowRetry,

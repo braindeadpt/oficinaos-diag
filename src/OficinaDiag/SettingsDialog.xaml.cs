@@ -50,6 +50,7 @@ public partial class SettingsDialog : Window
             .OfType<ComboBoxItem>()
             .FirstOrDefault(i => i.Tag?.ToString() == config.HistoryRetentionDays.ToString())
             ?? RetentionBox.Items[1];
+        ReportsBox.IsChecked = config.ReportProblems == true;
         CancelBtn.IsCancel = true;
         ClearHistoryBtn.Visibility = history is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -110,6 +111,8 @@ public partial class SettingsDialog : Window
                 "90" => L10n.T("set.hist.90"),
                 _ => L10n.T("set.hist.never"),
             };
+        ReportsBox.Content = L10n.T("set.reports");
+        ReportsHint.Text = L10n.T("set.reports.hint");
         ClearHistoryBtn.Content = L10n.Btn("set.hist.clear");
         SaveBtn.Content = L10n.Btn("btn.save");
         CancelBtn.Content = L10n.Btn("btn.cancel");
@@ -241,6 +244,7 @@ public partial class SettingsDialog : Window
             _ => ThemeManager.System,
         };
         _config.HistoryRetentionDays = SelectedRetention();
+        _config.ReportProblems = ReportsBox.IsChecked == true;
         _config.AttendantName = string.IsNullOrWhiteSpace(AttendantBox.Text) ? null : AttendantBox.Text.Trim();
         _config.Profile = ProfileStore.ToStorage(
             ProfileTecnico.IsChecked == true ? UserProfile.Tecnico

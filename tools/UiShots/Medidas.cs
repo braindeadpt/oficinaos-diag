@@ -54,7 +54,7 @@ internal static partial class Program
         string lingua, string? imagens = null)
     {
         L10n.Set(lingua);
-        var cfg = new DiagConfig { Profile = perfil };
+        var cfg = new DiagConfig { Profile = perfil, ReportProblems = false };
         TechnicianConsent.Accept(cfg);
         var caixa = WindowFit.TamanhoInicial(new AreaEcra(0, 0, largura, altura));
         var janela = AbrirPalco(ComRelatorio(new MainWindow(), RelatorioCompleto()));
