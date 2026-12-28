@@ -5,6 +5,8 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Versão nova do Diag: o Início avisa em todos os perfis, com «Atualizar» e «Mais tarde», e o programa volta
+  a ver de 6 em 6 horas. Nunca se fecha a meio de uma leitura, de um teste ou de uma instalação.
 - «Verificar espionagem», no diagnóstico de um Android: o programa procura apps espiãs conhecidas, sem
   internet, e diz o que fazer a seguir e quem pode ajudar. O resultado fica só neste ecrã, nunca vai em
   relatórios nem para a Cloud. As apps de localização e controlo parental aparecem à parte.

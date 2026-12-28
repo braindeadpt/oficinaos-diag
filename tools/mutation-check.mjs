@@ -224,6 +224,14 @@ const mutantes = [
     prova: "atualização: o aviso de reinício é o do L10n",
   },
   {
+    nome: "a atualização fecha o programa a meio de um trabalho",
+    ficheiro: "src/OficinaDiag/MainWindow.Update.cs",
+    de: "    private bool WorkInProgress => _busy || _sendBusy",
+    para: "    private bool WorkInProgress => _sendBusy",
+    guarda: "uishots",
+    prova: "atualização: a meio de um trabalho não descarrega nem fecha",
+  },
+  {
     nome: "a falha repetida não desliga o botão",
     ficheiro: "src/OficinaDiag/MainWindow.xaml.cs",
     de: "        if (FindName(acao) is UIElement alvo) alvo.IsEnabled = false;",

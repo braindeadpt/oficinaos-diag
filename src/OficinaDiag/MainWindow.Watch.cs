@@ -62,7 +62,7 @@ public partial class MainWindow
                 Labels("watch.service.consent.yes", "watch.service.consent.no"), ct) != 0) return true;
 
         var serial = (_reportDeviceId ?? "").TrimEnd('!');
-        var exec = new DeviceExec(_adbPath);
+        var exec = new DeviceExec(_adbPath, new PrivateAuditSink(AuditLog.Default));
         AgentToolbox tools = null!;
         tools = new AgentToolbox((command, ms, undo, token) => exec.ExecuteAsync(serial, command, ms, token, undo))
         {
@@ -73,6 +73,15 @@ public partial class MainWindow
             AskPerson = (text, answers, token) =>
                 AskPersonAsync(tools.ShowNames(text), answers.Select(tools.ShowNames).ToList(), token),
             AskDecision = token => OnScreen(() => AskWatchDecisionAsync(token)),
+            ConfirmClean = (app, token) => OnScreen(async () => await AssistantScreen.ChooseAsync(
+                L10n.F(app.Erases ? "watch.service.clean.erase" : "watch.service.clean.off", app.Name),
+                Labels("watch.service.clean.yes", "watch.service.clean.no"), token) == 0),
+            CheckAgain = token => OnScreen(async () =>
+            {
+                var read = await Task.Run(() => new AndroidCollector(_adbPath).CheckWatchAgainAsync(_report!, serial, token), token);
+                if (read) ShowWatchResult();
+                return read;
+            }),
         };
         var session = new AgentSession(tools, (messages, job, token) => _cloud.AgentTurnAsync(
             new AgentJobRequest("watch", null, ProfileName(), L10n.Current, tools.Names, shop), messages, job, token),

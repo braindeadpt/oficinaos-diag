@@ -229,7 +229,11 @@ public partial class MainWindow : Window
         // Uma atualização que falhou a meio é dita no arranque seguinte — o
         // log do updater vive em %TEMP% e ninguém o vai lá ler.
         if (Cloud.UpdateChecker.ConsumeUpdateFailure(AppContext.BaseDirectory) is { } falhaDaAtualizacao)
+        {
             Log(L10n.F("log.update.failed", falhaDaAtualizacao));
+            _updateStep = UpdateStep.Failed;
+            ReportProblem("install", "Atualização do Diag: não ficou instalada", falhaDaAtualizacao);
+        }
         // Token guardado antes dos scopes foi apagado no Load() — pede ao
         // utilizador para emparelhar outra vez com o código da loja.
         if (_config.LegacyTokenWiped)
@@ -248,8 +252,7 @@ public partial class MainWindow : Window
             DetachDevice(d);
         });
         ScanButton.IsEnabled = true; // permite tentar mesmo sem evento
-        // MSIX/Store não tem auto-update: nem vale a pena bater no GitHub.
-        if (!Cloud.UpdateChecker.IsPackagedApp()) _ = CheckForUpdateAsync();
+        StartUpdateChecks();
         // Quem já usava o Diag responde agora; quem entra em técnico, depois do aviso desse modo.
         if (_profile != Profiles.UserProfile.Tecnico || Profiles.TechnicianConsent.IsAccepted(_config)) _ = AskAboutReportsAsync();
     }
@@ -305,8 +308,7 @@ public partial class MainWindow : Window
         // Tema novo = brushes novas: as linhas da lista foram pintadas com as
         // cores do tema anterior e precisam de ser reconstruídas.
         RefreshResults();
-        if (_update is not null)
-            UpdateButton.Content = L10n.F("btn.update", _update.Tag);
+        SyncUpdateNotice();
     }
 
     private static string ResultStatusLabel(string status) => status switch
@@ -486,6 +488,7 @@ public partial class MainWindow : Window
         }
         // Sem estas saídas o MainWindow ficava refletido em L10n/ThemeManager
         // e continuava a ser notificado depois de fechado.
+        _updateTimer.Stop();
         ClearReverseBlocking(); // fechar a app não deixa o túnel adb montado
         StopBusyOnClose();
         L10n.Changed -= ApplyStrings;
