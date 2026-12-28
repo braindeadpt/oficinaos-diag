@@ -256,6 +256,7 @@ public partial class MainWindow
                 await OnScreen(() => Task.FromResult(IphoneReady)) ? await new IosCollector().ReadLiveAsync(serial, part, token) : null,
             ConfirmChanges = token => OnScreen(() => AssistantScreen.ConfirmAsync(L10n.T("agent.confirm.changes"), token)),
             ConfirmApps = ConfirmAppsAsync,
+            Removing = ShowRemoval,
             Diagnosis = DiagnosisForAgent,
             ReportProblem = AgentProblemReport("conversa"),
             WatchApps = () => _report?.WatchApps,
@@ -633,6 +634,7 @@ public partial class MainWindow
                     c.Relation.Length == 0 ? $"{c.Name}: {c.Phone}" : $"{c.Name} ({c.Relation}): {c.Phone}")))
                 + "\n" + (urgent is null ? L10n.T("agent.confirm.nourgent") : L10n.F("agent.confirm.urgent", urgent.Name)), token)),
             ConfirmApps = ConfirmAppsAsync,
+            Removing = ShowRemoval,
             Diagnosis = DiagnosisForAgent,
             ReportProblem = AgentProblemReport("instalação da Coruja"),
             WatchApps = () => _report?.WatchApps,
@@ -795,6 +797,11 @@ public partial class MainWindow
     {
         session.Said += AssistantScreen.AgentSaid;
         session.Working += call => AssistantScreen.AgentStep("agent.tool." + call.Name);
+        session.Retrying += code =>
+        {
+            OficinaDiag.Log.AppLog.Write("agente: a IA falhou (" + code + "), nova tentativa");
+            AssistantScreen.AgentStep("agent.step.retry");
+        };
         // Só o nome do passo e o resultado: o que se disse na conversa não vai para o registo.
         session.Worked += LogStep;
         _agentSteps.Clear();
@@ -823,6 +830,10 @@ public partial class MainWindow
         AssistantScreen.AgentSaid(question);
         return true;
     });
+
+    private void ShowRemoval((int Number, int Total, string Name)? now) => Dispatcher.Invoke(() =>
+        AssistantScreen.ShowProgress(now is { } app ? L10n.F("agent.apps.removing", app.Number, app.Total, app.Name) : null,
+            now is { } step ? (step.Number - 1) * 100 / step.Total : null));
 
     private Task<string> AskPersonAsync(string text, IReadOnlyList<string> answers, CancellationToken ct) => OnScreen(() =>
     {

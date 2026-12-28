@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using OficinaDiag.Presentation;
 
 namespace OficinaDiag.Components;
@@ -28,6 +29,11 @@ public partial class AssistantPanel
     private int? _percent;
     private TextBlock? _progressText;
     private ProgressBar? _progressBar;
+
+    // Há quanto tempo dura este passo. Sem isto, um passo demorado parece um programa parado.
+    private long _stepStart;
+    private TextBlock? _clock;
+    private DispatcherTimer? _clockTimer;
 
     private bool _onPhone;
     private bool _canStop = true;
@@ -99,11 +105,37 @@ public partial class AssistantPanel
 
     public void AgentSaid(string text) => AddLine(new(AgentLineKind.Assistant, text));
 
-    public void AgentStep(string labelKey) => AddLine(new(AgentLineKind.Step, labelKey));
+    public void AgentStep(string labelKey)
+    {
+        _stepStart = Environment.TickCount64;
+        AddLine(new(AgentLineKind.Step, labelKey));
+    }
+
+    private TextBlock Clock()
+    {
+        _clock = Text("", 14, "BodyDimBrush", margin: new Thickness(0, 0, 14, 0));
+        _clock.VerticalAlignment = VerticalAlignment.Center;
+        if (_clockTimer is null)
+        {
+            _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _clockTimer.Tick += (_, _) => TickClock();
+        }
+        _clockTimer.Start();
+        TickClock();
+        return _clock;
+    }
+
+    private void TickClock()
+    {
+        var seconds = (Environment.TickCount64 - _stepStart) / 1000;
+        // Um passo rápido não precisa de relógio.
+        if (_clock is not null) _clock.Text = seconds < 5 ? "" : $"{seconds / 60}:{seconds % 60:00}";
+    }
 
     public void SetAgentWorking(bool working)
     {
         _agentWorking = working;
+        _stepStart = Environment.TickCount64;
         Render();
         ScrollToEnd();
     }
@@ -269,6 +301,8 @@ public partial class AssistantPanel
         QuestionBox.IsEnabled = SendButton.IsEnabled = !_agentActive || _nextMessage is not null;
         _progressText = null;
         _progressBar = null;
+        _clock = null;
+        _clockTimer?.Stop();
         if (!_agentActive) return;
 
         if (_confirmation is not null)
@@ -296,7 +330,8 @@ public partial class AssistantPanel
             working.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(working);
         }
-        else if (!_agentWorking) foreach (var answer in _answers)
+        if (_agentWorking) row.Children.Add(Clock());
+        else foreach (var answer in _answers)
             // Entre várias respostas nenhuma se destaca: o programa não sugere a escolha.
             row.Children.Add(TextButton(answer, primary: _answers.Count == 1, () => TakeMessage(answer)));
         if (_canStop) row.Children.Add(StopButton());

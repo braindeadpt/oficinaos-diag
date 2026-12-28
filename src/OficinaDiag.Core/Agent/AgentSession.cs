@@ -29,6 +29,8 @@ public sealed class AgentSession(
     private static readonly HashSet<string> Transient = new(StringComparer.Ordinal)
     {
         "AI_BUSY", "AI_BAD_RESPONSE", "network",
+        // Quando é o caminho até ao servidor a responder, o código dele perde-se.
+        "http_502", "http_503", "http_504",
     };
 
     private readonly List<JsonObject> _messages = [];
@@ -57,6 +59,12 @@ public sealed class AgentSession(
 
     /// <summary>Código da última falha do servidor.</summary>
     public string? LastError { get; private set; }
+
+    /// <summary>O servidor falhou de passagem e vai-se tentar outra vez. Leva o código da falha.</summary>
+    public event Action<string>? Retrying;
+
+    // Uma falha de passagem dura mais do que uns segundos: visto a meio de uma instalação.
+    internal const int MaxAttempts = 5;
 
     public Func<int, CancellationToken, Task> RetryDelay { get; init; } =
         (attempt, ct) => Task.Delay(TimeSpan.FromSeconds(3 * attempt), ct);
@@ -101,7 +109,8 @@ public sealed class AgentSession(
                 _job = null;
                 continue;
             }
-            if (turn.Ok || attempt == 3 || !Transient.Contains(turn.ErrorCode ?? "")) return turn;
+            if (turn.Ok || attempt == MaxAttempts || !Transient.Contains(turn.ErrorCode ?? "")) return turn;
+            Retrying?.Invoke(turn.ErrorCode!);
             await RetryDelay(attempt, ct);
         }
     }

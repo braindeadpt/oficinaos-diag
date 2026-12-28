@@ -86,6 +86,9 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
     /// <summary>Mostra a lista de aplicações a tirar e pede o sim, uma só vez.</summary>
     public Func<IReadOnlyList<AgentApp>, CancellationToken, Task<bool>>? ConfirmApps { get; init; }
 
+    /// <summary>Qual das aplicações está a ser tirada, a contar de 1, e quantas são. Null quando acaba.</summary>
+    public Action<(int Number, int Total, string Name)?>? Removing { get; init; }
+
     /// <summary>
     /// Numa conversa ninguém pediu ainda para mexer no telemóvel: a primeira
     /// mudança pede o sim, uma só vez. Null quando o próprio pedido já o deu.
@@ -614,17 +617,22 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
         if (!await ConfirmApps!(apps, ct)) return Refuse("a pessoa não quis tirar estas aplicações; pergunta quais ficam ou segue em frente");
 
         Dictionary<string, string> reasons = [];
-        foreach (var app in apps)
+        try
         {
-            AgentToolResult done;
-            if (app.Erases)
+            foreach (var (i, app) in apps.Index())
             {
-                var gone = await execute(AdbCommands.Uninstall(app.Package, keepData: false), 60000, null, ct);
-                done = gone.ExitOk ? Success(gone) : Failure(gone);
+                Removing?.Invoke((i + 1, apps.Count, app.Name));
+                AgentToolResult done;
+                if (app.Erases)
+                {
+                    var gone = await execute(AdbCommands.Uninstall(app.Package, keepData: false), 60000, null, ct);
+                    done = gone.ExitOk ? Success(gone) : Failure(gone);
+                }
+                else done = await ChangeAsync("app/" + app.Package, AdbCommands.DisableUser(app.Package), AdbCommands.Enable(app.Package), ct);
+                reasons[app.Package] = done.Text;
             }
-            else done = await ChangeAsync("app/" + app.Package, AdbCommands.DisableUser(app.Package), AdbCommands.Enable(app.Package), ct);
-            reasons[app.Package] = done.Text;
         }
+        finally { Removing?.Invoke(null); }
         // Conta o que se lê no fim, e não o que cada comando respondeu.
         if (await ReadAppsAsync(ct) is not { } after)
             return new(false, "falhou: pedi para as tirar mas não consegui confirmar; lê as aplicações outra vez");
