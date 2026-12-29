@@ -4,11 +4,9 @@ Complete guide to submitting the app as **free** on the Microsoft Store.
 Store-distributed, the app installs with one click, updates itself and
 **doesn't trigger SmartScreen** (Microsoft signs the package).
 
-> Status: **published**. Live listing at
-> <https://apps.microsoft.com/detail/9P2BM91SFKFM> (publisher: individual
-> Partner Center account). This guide stays as reference for **submitting
-> new versions** — each release = new `tools\build-store.ps1` + new
-> submission (review ~24–72h), starting at step 3.
+> Status: **being withdrawn** (decided 2026-12-29). The Store build stayed at
+> 0.1.9, so the program is now distributed only as the portable ZIP on GitHub
+> Releases. This guide stays as reference in case the app returns to the Store.
 
 ---
 
