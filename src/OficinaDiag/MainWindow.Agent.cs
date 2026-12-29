@@ -420,7 +420,7 @@ public partial class MainWindow
 
     private void AnswerWithoutAi(string reasonKey, string text)
     {
-        AssistantScreen.AgentSaid(L10n.T(reasonKey));
+        AssistantScreen.AgentNotice(reasonKey);
         AssistantScreen.AnswerLocally(text);
     }
 
@@ -451,7 +451,7 @@ public partial class MainWindow
         if (end != AgentEnd.ServerFailed) return;
         var error = AgentErrorKey(talk.Session.LastError);
         var expired = error == "agent.err.expired";
-        AssistantScreen.AgentSaid(L10n.T(!expired ? error : talk.Install ? "agent.talk.expired" : "agent.talk.restart"));
+        AssistantScreen.AgentNotice(!expired ? error : talk.Install ? "agent.talk.expired" : "agent.talk.restart", canResume: !expired);
         if (expired) CloseTalk();
     }
 
@@ -679,7 +679,11 @@ public partial class MainWindow
                 var end = await session.RunAsync(text, ct);
                 ReportAgentEnd(session, end);
                 if (end == AgentEnd.Finished) break;
-                if (end == AgentEnd.ServerFailed) AssistantScreen.AgentSaid(L10n.T(AgentErrorKey(session.LastError)));
+                if (end == AgentEnd.ServerFailed)
+                {
+                    var error = AgentErrorKey(session.LastError);
+                    AssistantScreen.AgentNotice(error, canResume: error != "agent.err.expired");
+                }
                 if (end == AgentEnd.TooLong) AssistantScreen.AgentSaid(L10n.T("agent.toolong"));
                 text = await AssistantScreen.NextMessageAsync([], ct);
             }
