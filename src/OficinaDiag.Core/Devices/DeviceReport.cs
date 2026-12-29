@@ -45,6 +45,11 @@ public sealed class DeviceReport
     [JsonIgnore]
     internal string? ManualRevision { get; set; }
 
+    // O USB identifica o iPhone por UDID, mas o relatório mostra a série Apple.
+    // A ligação pertence à leitura concluída, não ao aparelho selecionado depois.
+    [JsonIgnore]
+    internal string? IosConnectionId { get; set; }
+
     public static DeviceReport CreateManual(string platform, string? serial) => new()
     {
         Platform = platform,

@@ -64,15 +64,32 @@ public static class DeliveryPlanner
         };
     }
 
+    internal static DeviceReport? PreviousReportFor(DeviceReport current, DeviceReport? reference,
+        IEnumerable<DeviceReport> history)
+    {
+        // A standalone cleanup has measurements in Maintenance, not in the
+        // diagnostic checks. It must not hide an earlier measured diagnosis.
+        bool Eligible(DeviceReport? candidate) => candidate is not null
+            && IsPreviousForSameDevice(current, candidate)
+            && candidate.Results.Values.Any(check => Severity(check.Status) is not null);
+        return Eligible(reference) ? reference : history.Where(Eligible).MaxBy(r => r.CollectedAt);
+    }
+
     // A model name alone cannot identify a handset. Never present another
     // device's readings as evidence of a repair, or compare a scan to itself.
     public static bool IsPreviousForSameDevice(DeviceReport current, DeviceReport? previous)
     {
         if (previous is null || previous.CollectedAt >= current.CollectedAt) return false;
         var serial = DeviceIds.Canonical(current.Device.Serial?.Trim());
-        if (string.IsNullOrEmpty(serial) ||
-            !string.Equals(serial, DeviceIds.Canonical(previous.Device.Serial?.Trim()), StringComparison.OrdinalIgnoreCase))
-            return false;
+        if (string.IsNullOrEmpty(serial)) return false;
+        var earlier = DeviceIds.Canonical(previous.Device.Serial?.Trim());
+        if (!string.Equals(serial, earlier, StringComparison.OrdinalIgnoreCase))
+        {
+            // An inspection made before the first iOS scan only has the UDID.
+            return current.Platform == "ios" && previous.Platform == "ios"
+                && current.IosConnectionId is { } udid && IosCollector.IsValidUdid(udid)
+                && string.Equals(udid, earlier, StringComparison.OrdinalIgnoreCase);
+        }
         return string.Equals(current.Platform, "unknown", StringComparison.OrdinalIgnoreCase)
             || string.Equals(previous.Platform, "unknown", StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(current.Platform) || string.IsNullOrWhiteSpace(previous.Platform)

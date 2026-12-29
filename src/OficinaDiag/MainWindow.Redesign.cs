@@ -458,11 +458,8 @@ public partial class MainWindow : Window
     /// <summary>Resolve o scan anterior mais recente do mesmo número de série para comparação Antes vs Agora.</summary>
     private DeviceReport? PreviousReportFor(DeviceReport current)
     {
-        if (current.Device.Serial is not { Length: > 0 } serial) return null;
-        return DeliveryPlanner.IsPreviousForSameDevice(current, _reference)
-            ? _reference
-            : _history.ForSerial(serial)
-                .LastOrDefault(p => DeliveryPlanner.IsPreviousForSameDevice(current, p));
+        if (string.IsNullOrWhiteSpace(current.Device.Serial)) return null;
+        return DeliveryPlanner.PreviousReportFor(current, _reference, _history.All());
     }
 
     /// <summary>Registo local e auditável da entrega — não finge fechar a ficha da loja.</summary>

@@ -228,6 +228,49 @@ public sealed class DeliveryPlannerTests
     }
 
     [Fact]
+    public void LimpezaSemTestesNaoEscondeOAnteriorMesmoSeMarcadaComoReferencia()
+    {
+        var before = Report();
+        before.Set("battery.temp", "warn", "41 °C");
+        var cleanup = Report();
+        cleanup.Maintenance = new OficinaDiag.Maintenance.MaintenanceReport();
+        cleanup.Set("service.delivery", "info", "ontem");
+        var now = Report();
+        now.Set("battery.temp", "pass", "33 °C");
+        var previous = DeliveryPlanner.PreviousReportFor(now, cleanup, [cleanup, now, before]);
+        Assert.Same(before, previous);
+        var plan = DeliveryPlanner.Build(now, previous);
+        Assert.True(plan.HasVerifiedImprovement);
+        Assert.Null(DeliveryPlanner.PreviousReportFor(now, null, [cleanup]));
+    }
+
+    [Fact]
+    public void InspecaoPorUdidComparaComASerieAppleApenasNoMesmoIphone()
+    {
+        const string udid = "00008110-001234560123401E";
+        var inspection = Report();
+        inspection.Platform = "ios";
+        inspection.Device.Serial = udid;
+        inspection.Set("checklist.screen_visual", "fail", "rachado");
+        var now = Report();
+        now.Platform = "ios";
+        now.Device.Serial = "APPLE123456";
+        now.IosConnectionId = udid;
+        now.PreserveManualFrom(inspection);
+        var previous = DeliveryPlanner.PreviousReportFor(now, null, [inspection]);
+        Assert.Same(inspection, previous);
+        var plan = DeliveryPlanner.Build(now, previous);
+        Assert.Equal(DeliveryVerdict.RetestNeeded, Assert.Single(plan.Rows, r => r.TestKey == "checklist.screen_visual").Verdict);
+        Assert.Equal("APPLE123456", now.Device.Serial);
+        Assert.DoesNotContain(udid, System.Text.Json.JsonSerializer.Serialize(now));
+        now.IosConnectionId = "00008110-001234560123401F";
+        Assert.Null(DeliveryPlanner.PreviousReportFor(now, inspection, [inspection]));
+        now.IosConnectionId = udid;
+        inspection.Platform = "android";
+        Assert.False(DeliveryPlanner.Build(now, inspection).HasPrevious);
+    }
+
+    [Fact]
     public void AutorizacaoUsbMantemIdentidadeDoAparelho()
     {
         var before = Report();

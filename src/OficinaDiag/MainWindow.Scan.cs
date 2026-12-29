@@ -258,6 +258,7 @@ public partial class MainWindow : Window
             KeepReading();
             _readings.Remove(DeviceIds.Canonical(scannedId) ?? scannedId); // a que fica aberta é a nova
             _report = fresh;
+            if (fresh.Platform == "ios") fresh.IosConnectionId = DeviceIds.Canonical(scannedId);
             _reportDeviceId = scannedId;
             ForgetCoruja(scannedId); // manda a leitura nova
             // O parecer de IA era do relatório anterior — só se invalida
