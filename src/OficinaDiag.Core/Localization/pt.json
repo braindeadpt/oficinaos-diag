@@ -1862,6 +1862,8 @@
   "agent.confirm.changes": "Posso mexer neste telemóvel para tentar resolver? Mudo definições que se podem repor, fecho aplicações e limpo ficheiros temporários. Antes de tirar uma aplicação pergunto outra vez.",
   "agent.thinking": "A pensar na resposta",
   "agent.apps.removing": "A tirar a aplicação {0} de {1}: {2}",
+  "agent.map.downloading": "A descarregar o mapa das ruas para o computador",
+  "agent.map.copying": "A copiar o mapa das ruas para o telemóvel",
   "agent.local.network": "Não há ligação ao nosso servidor. Sem a IA, respondo só com as medições deste computador.",
   "agent.local.limit": "As conversas com IA de hoje já foram todas usadas. Amanhã há mais. Até lá respondo com as medições deste computador.",
   "agent.local.crowded": "Hoje já houve muitas conversas grátis e a IA só volta amanhã. Até lá respondo com as medições deste computador.",

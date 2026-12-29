@@ -5,6 +5,9 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+- Ao pôr a morada, o programa leva pelo cabo o mapa das ruas à volta de casa, e a Coruja 3.5.2 passa a dizer o
+  caminho a pé sem internet. O mapa descarrega-se uma vez para o computador e serve para os telemóveis seguintes
+  da mesma zona, em qualquer país. Mapa: © colaboradores do OpenStreetMap.
 - A limpeza antes da Coruja já não desliga o Google Maps, que o botão «LEVAR-ME A CASA» usa. Ao pôr a morada, o programa
   volta a ligá-lo se estiver desligado, e avisa se não estiver instalado.
 - Em Reparar e Entregar, as ações ficam à vista enquanto lês. O relatório distingue melhorias parciais de resultados confirmados e mostra a leitura atual mesmo sem comparação.

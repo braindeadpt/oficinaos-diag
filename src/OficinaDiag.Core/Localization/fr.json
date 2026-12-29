@@ -1862,6 +1862,8 @@
   "agent.confirm.changes": "Puis-je intervenir sur ce téléphone pour essayer de résoudre le problème ? Je change des réglages qui peuvent être rétablis, je ferme des applications et je supprime des fichiers temporaires. Avant de retirer une application, je demande à nouveau.",
   "agent.thinking": "Je réfléchis à la réponse",
   "agent.apps.removing": "Suppression de l’application {0} sur {1} : {2}",
+  "agent.map.downloading": "Téléchargement du plan des rues sur l’ordinateur",
+  "agent.map.copying": "Copie du plan des rues sur le téléphone",
   "agent.local.network": "Pas de connexion à notre serveur. Sans l'IA, je réponds seulement avec les mesures de cet ordinateur.",
   "agent.local.limit": "Les conversations avec l'IA du jour ont toutes été utilisées. Il y en aura d'autres demain. D'ici là, je réponds avec les mesures de cet ordinateur.",
   "agent.local.crowded": "Il y a eu beaucoup de conversations gratuites aujourd'hui et l'IA revient demain. D'ici là, je réponds avec les mesures de cet ordinateur.",

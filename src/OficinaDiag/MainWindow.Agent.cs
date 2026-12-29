@@ -259,6 +259,8 @@ public partial class MainWindow
             AskHome = iphone ? null : token => OnScreen(() => AskHomeAsync(token)),
             ConfirmApps = ConfirmAppsAsync,
             Removing = ShowRemoval,
+            GetMaps = GetWalkMapsAsync,
+            CopyingMaps = on => ShowMapProgress(on ? "agent.map.copying" : null),
             Diagnosis = DiagnosisForAgent,
             ReportProblem = AgentProblemReport("conversa"),
             WatchApps = () => _report?.WatchApps,
@@ -640,6 +642,8 @@ public partial class MainWindow
             AskHome = token => OnScreen(() => AskHomeAsync(token)),
             ConfirmApps = ConfirmAppsAsync,
             Removing = ShowRemoval,
+            GetMaps = GetWalkMapsAsync,
+            CopyingMaps = on => ShowMapProgress(on ? "agent.map.copying" : null),
             Diagnosis = DiagnosisForAgent,
             ReportProblem = AgentProblemReport("instalação da Coruja"),
             WatchApps = () => _report?.WatchApps,
@@ -924,6 +928,24 @@ public partial class MainWindow
     private void ShowRemoval((int Number, int Total, string Name)? now) => Dispatcher.Invoke(() =>
         AssistantScreen.ShowProgress(now is { } app ? L10n.F("agent.apps.removing", app.Number, app.Total, app.Name) : null,
             now is { } step ? (step.Number - 1) * 100 / step.Total : null));
+
+    private async Task<IReadOnlyList<WalkMap>> GetWalkMapsAsync(AgentHome home, CancellationToken ct)
+    {
+        try
+        {
+            return await new WalkMapStore().GetAsync(home.Latitude, home.Longitude,
+                percent => ShowMapProgress("agent.map.downloading", percent), ct);
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or System.IO.IOException)
+        {
+            OficinaDiag.Log.AppLog.Write("agente: mapa não descarregou (" + ex.GetType().Name + ")");
+            throw;
+        }
+        finally { ShowMapProgress(null); }
+    }
+
+    private void ShowMapProgress(string? key, int? percent = null) => Dispatcher.Invoke(() =>
+        AssistantScreen.ShowProgress(key is null ? null : L10n.T(key), percent));
 
     private Task<string> AskPersonAsync(string text, IReadOnlyList<string> answers, CancellationToken ct) => OnScreen(() =>
     {
