@@ -21,8 +21,11 @@ public static class AndroidProtectedPackages
 
     public const string GoogleVoice = "com.google.android.tts";
 
-    // Sem estas o telemóvel deixa de telefonar, de abrir páginas, de falar ou de
-    // ouvir. O gestor de aplicações deixa-as à pessoa; o agente nunca as tira.
+    /// <summary>A Coruja abre-o em «LEVAR-ME A CASA».</summary>
+    public const string GoogleMaps = "com.google.android.apps.maps";
+
+    // Sem estas o telemóvel deixa de telefonar, de abrir páginas, de falar, de
+    // ouvir ou de ensinar o caminho para casa. O gestor de aplicações deixa-as à pessoa; o agente nunca as tira.
     private static readonly HashSet<string> NeededPackages = new(StringComparer.OrdinalIgnoreCase)
     {
         GoogleVoice, "com.samsung.SMT", "com.google.android.googlequicksearchbox",
@@ -30,7 +33,7 @@ public static class AndroidProtectedPackages
         "com.android.dialer", "com.google.android.dialer", "com.samsung.android.dialer",
         "com.android.contacts", "com.google.android.contacts", "com.samsung.android.app.contacts",
         "com.android.mms", "com.google.android.apps.messaging", "com.samsung.android.messaging",
-        "com.android.stk",
+        "com.android.stk", GoogleMaps,
     };
 
     public static bool IsNeeded(string packageName) =>
