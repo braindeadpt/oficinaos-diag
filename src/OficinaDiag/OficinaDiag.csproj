@@ -18,7 +18,7 @@
          versão ao updater e uma abaixo do último release transforma a
          "actualização" numa reposição de features (incidente #62). A
          guarda tools/version-check.mjs falha o CI se ficar para trás. -->
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <Description>USB phone diagnostics — free local scan, Pro reports via oficinaos-cloud</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
