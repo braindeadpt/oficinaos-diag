@@ -19,6 +19,7 @@ public sealed partial class DeliveryView : UserControl
     private DeliveryPlan _plan = new(false, null, DateTimeOffset.Now, []);
     private bool _hasReport;
     private bool _personal;
+    private bool _compact;
     private DeviceReport? _report;
     private DeviceStatePresentation? _state;
     public event EventHandler? DiagnosisRequested;
@@ -77,7 +78,7 @@ public sealed partial class DeliveryView : UserControl
         RowsPanel.Children.Clear();
         _improved.Clear();
         ResultGlyph.Visibility = Visibility.Collapsed;
-        ReadingCard.Visibility = ActionBar.Visibility = SidebarCard.Visibility =
+        ReadingCard.Visibility = ActionBar.Visibility =
             _hasReport ? Visibility.Visible : Visibility.Collapsed;
         BeforeAfterTitle.Text = L10n.T(_plan.HasPrevious ? "delivery.beforeafter" : "delivery.current");
         ComparisonHeader.Visibility = _plan.HasPrevious && _plan.Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -321,11 +322,16 @@ public sealed partial class DeliveryView : UserControl
     {
         if (ActionsPanel is null) return;
         ActionsPanel.Children.Clear();
-        AddSection(L10n.T(_personal ? "ux.personal.share" : "delivery.customer"));
+        QuickActions.Children.Clear();
+        QuickActions.Visibility = _hasReport && _compact ? Visibility.Visible : Visibility.Collapsed;
+        SidebarCard.Visibility = _hasReport && !(_compact && _personal) ? Visibility.Visible : Visibility.Collapsed;
+        if (!_compact) AddSection(L10n.T(_personal ? "ux.personal.share" : "delivery.customer"));
         AddAction(L10n.T("delivery.report.title"), L10n.T("delivery.report.desc"),
-            L10n.T("delivery.report.action"), (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty), primary: _personal);
+            L10n.T("delivery.report.action"), (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty),
+            primary: _personal, quick: _compact);
         AddAction(L10n.T("delivery.qr.title"), L10n.T(_personal ? "ux.personal.qr" : "delivery.qr.desc"),
-            L10n.T("delivery.qr.action"), (_, _) => QrRequested?.Invoke(this, EventArgs.Empty), separator: false);
+            L10n.T("delivery.qr.action"), (_, _) => QrRequested?.Invoke(this, EventArgs.Empty),
+            separator: false, quick: _compact);
         if (_personal) return;
         AddSection(L10n.T("delivery.shop"));
         AddAction(L10n.T("delivery.label.title"), L10n.T("delivery.label.desc"),
@@ -353,8 +359,26 @@ public sealed partial class DeliveryView : UserControl
     }
 
     private void AddAction(string title, string description, string buttonText,
-        RoutedEventHandler click, bool separator = true, bool primary = false)
+        RoutedEventHandler click, bool separator = true, bool primary = false, bool quick = false)
     {
+        var button = new Button
+        {
+            Content = buttonText,
+            Style = (Style)FindResource(primary ? "TermStageButton" : "TermButton"),
+            Tag = primary ? "ativo" : null,
+            IsEnabled = _hasReport,
+            Margin = new Thickness(quick ? 8 : 14, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(button, $"{buttonText}, {title}");
+        AutomationProperties.SetHelpText(button, description);
+        button.Click += click;
+        if (quick)
+        {
+            button.ToolTip = description;
+            QuickActions.Children.Add(button);
+            return;
+        }
         var grid = new Grid
         {
             Margin = new Thickness(0, 0, 0, separator ? 12 : 0),
@@ -381,18 +405,6 @@ public sealed partial class DeliveryView : UserControl
         };
         about.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
         text.Children.Add(about);
-        var button = new Button
-        {
-            Content = buttonText,
-            Style = (Style)FindResource(primary ? "TermStageButton" : "TermButton"),
-            Tag = primary ? "ativo" : null,
-            IsEnabled = _hasReport,
-            Margin = new Thickness(14, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        AutomationProperties.SetName(button, $"{buttonText}, {title}");
-        AutomationProperties.SetHelpText(button, description);
-        button.Click += click;
         Grid.SetColumn(button, 1);
         grid.Children.Add(text);
         grid.Children.Add(button);
@@ -403,11 +415,14 @@ public sealed partial class DeliveryView : UserControl
     private void LayoutRoot_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var compact = LayoutRoot.ActualWidth < 860;
+        if (_compact == compact) return;
+        _compact = compact;
         GapColumn.Width = new GridLength(compact ? 0 : 18);
         SidebarColumn.Width = new GridLength(compact ? 0 : 316);
         Grid.SetColumn(SidebarCard, compact ? 0 : 2);
         Grid.SetRow(SidebarCard, compact ? 1 : 0);
         SidebarCard.Margin = compact ? new Thickness(0, 16, 0, 8) : new Thickness(0);
+        BuildSidebar();
     }
 
     private void Deliver_Click(object sender, RoutedEventArgs e)

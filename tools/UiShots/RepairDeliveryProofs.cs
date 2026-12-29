@@ -72,7 +72,17 @@ internal static partial class Program
                 entregar.LabelRequested += (_, _) => pedidos.Add("etiqueta");
                 entregar.InsuranceRequested += (_, _) => pedidos.Add("seguro");
                 var painel = (StackPanel)entregar.FindName("ActionsPanel");
-                var botoes = Descendentes<Button>(painel).ToList();
+                var atalhos = (StackPanel)entregar.FindName("QuickActions");
+                var scroll = (ScrollViewer)entregar.FindName("PageScroll");
+                var partilha = Descendentes<Button>(atalhos).ToList();
+                Verificar($"entregar {perfil}: exportar e QR cabem sem deslocar a 700x480",
+                    partilha.Count == 2 && partilha.All(b =>
+                    {
+                        var rect = b.TransformToAncestor(scroll).TransformBounds(new Rect(b.RenderSize));
+                        return b.IsVisible && b.ActualWidth > 0 && rect.Left >= -1 && rect.Top >= -1
+                            && rect.Right <= scroll.ViewportWidth + 1 && rect.Bottom <= scroll.ViewportHeight + 1;
+                    }));
+                var botoes = partilha.Concat(Descendentes<Button>(painel)).ToList();
                 bool Acionar(string texto) => botoes.FirstOrDefault(b => Equals(b.Content, texto)) is { } b && Clicar(b);
                 Verificar($"entregar {perfil}: ações do perfil",
                     botoes.Count == (pessoal ? 2 : 4)
@@ -95,6 +105,11 @@ internal static partial class Program
                 var avancou = pessoal ? !entregarBotao.IsVisible : Clicar(entregarBotao);
                 Verificar($"entregar {perfil}: entrega concluída avança quando disponível",
                     avancou && pedidos.SequenceEqual(pessoal ? Array.Empty<string>() : new[] { "seguinte" }));
+                janela.Width = 1100;
+                Respirar();
+                Verificar($"entregar {perfil}: ao alargar, ações na lateral sem duplicados",
+                    !atalhos.IsVisible && atalhos.Children.Count == 0 && painel.IsVisible
+                    && Descendentes<Button>(painel).Count() == (pessoal ? 2 : 4));
             }
             finally { Fechar(janela); }
         }

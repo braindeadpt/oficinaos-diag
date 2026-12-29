@@ -21,10 +21,13 @@
 
                 <StackPanel x:Name="ReadingPanel">
                     <DockPanel>
+                        <StackPanel x:Name="QuickActions" DockPanel.Dock="Right" Orientation="Horizontal"
+                                    VerticalAlignment="Center" Visibility="Collapsed"/>
                         <components:StatusGlyph x:Name="ResultGlyph" Width="22" Height="22" Margin="0,0,10,0"
                                                 Visibility="Collapsed" VerticalAlignment="Center"/>
                         <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
-                                   FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
+                                   FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"
+                                   VerticalAlignment="Center"/>
                     </DockPanel>
                     <TextBlock x:Name="SubtitleText" Margin="0,4,0,0" FontSize="14"
                                Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
