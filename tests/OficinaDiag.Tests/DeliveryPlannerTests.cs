@@ -245,6 +245,25 @@ public sealed class DeliveryPlannerTests
     }
 
     [Fact]
+    public void TesteDeToqueMaisRecenteTemOMesmoPesoQueALeituraDaBateria()
+    {
+        var battery = Report();
+        battery.Set("battery.capacity", "pass", "94%");
+        var touch = Report();
+        touch.Set("test.touch", "fail", "sem resposta");
+        var now = Report();
+        now.Set("battery.capacity", "pass", "94%");
+        now.Set("test.touch", "pass", "ok");
+        var previous = DeliveryPlanner.PreviousReportFor(now, null, [touch, battery]);
+        var plan = DeliveryPlanner.Build(now, previous);
+        Assert.Equal(touch.CollectedAt, plan.PreviousAt);
+        Assert.Equal(DeliveryVerdict.Verified, Assert.Single(plan.Rows, r => r.TestKey == "test.touch").Verdict);
+        Assert.Equal(DeliveryVerdict.NoComparison, Assert.Single(plan.Rows, r => r.TestKey == "battery.capacity").Verdict);
+        touch.Set("test.touch", "pass", "ok");
+        Assert.Same(touch, DeliveryPlanner.PreviousReportFor(now, null, [battery, touch]));
+    }
+
+    [Fact]
     public void InspecaoIntermediaNaoSubstituiDiagnosticoComBateriaComparavel()
     {
         const string udid = "00008110-001234560123401E";

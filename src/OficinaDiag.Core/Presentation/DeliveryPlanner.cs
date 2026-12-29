@@ -75,16 +75,17 @@ public static class DeliveryPlanner
             && candidate.Results.Values.Any(check => Severity(check.Status) is not null);
         if (Eligible(reference)) return reference;
 
-        // Keep one date for the entire table. Prefer a diagnosis with matching
-        // measurements over a later inspection that only recorded appearance.
+        // Use the most recent comparable functional test, independently of
+        // whether it passed or failed. A visual inspection alone is a fallback.
         bool Shared(DeviceReport prior, string key) =>
             prior.Results.TryGetValue(key, out var before) && Severity(before.Status) is not null
             && current.Results.TryGetValue(key, out var now) && Severity(now.Status) is not null
             && !current.WasCarriedOver(key);
         int Rank(DeviceReport prior)
         {
-            if (Battery.Any(k => Shared(prior, k)) || Temperature.Any(k => Shared(prior, k))) return 2;
-            return Screen.Any(k => Shared(prior, k)) ? 1 : 0;
+            if (Battery.Any(k => Shared(prior, k)) || Temperature.Any(k => Shared(prior, k))
+                || Screen.Any(k => k != "checklist.screen_visual" && Shared(prior, k))) return 2;
+            return Shared(prior, "checklist.screen_visual") ? 1 : 0;
         }
         return history.Where(Eligible).MaxBy(r => (Rank(r), r.CollectedAt));
     }
