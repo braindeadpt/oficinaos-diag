@@ -12,6 +12,9 @@ public sealed record DeliveryPlan(bool HasPrevious, DateTimeOffset? PreviousAt,
     bool Delivered = false, string? DeliveredAt = null)
 {
     public bool HasVerifiedImprovement => Rows.Any(r => r.Verdict == DeliveryVerdict.Verified);
+    public bool HasCurrentIssues { get; init; }
+    public bool RequiresReview => HasCurrentIssues || Rows.Any(r => r.Verdict is
+        DeliveryVerdict.Worsened or DeliveryVerdict.Persistent or DeliveryVerdict.RetestNeeded or DeliveryVerdict.Improved);
 }
 
 public static class DeliveryPlanner
@@ -50,7 +53,12 @@ public static class DeliveryPlanner
                 L10n.F("delivery.tests.coverage", oldTests.Tested, oldTests.Total, oldTests.Approved),
                 L10n.F("delivery.tests.coverage", newTests.Tested, newTests.Total, newTests.Approved), false));
         }
-        return new(true, previous.CollectedAt, current.CollectedAt, rows, deliveredAt is not null, deliveredAt);
+        // A new fault may have no previous reading or be outside the comparison
+        // table. It must still take precedence over a successful repair.
+        return new(true, previous.CollectedAt, current.CollectedAt, rows, deliveredAt is not null, deliveredAt)
+        {
+            HasCurrentIssues = newTests.Items.Any(item => item.Status is "warn" or "fail"),
+        };
     }
 
     // A model name alone cannot identify a handset. Never present another

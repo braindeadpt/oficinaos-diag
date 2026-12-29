@@ -83,8 +83,7 @@ public sealed partial class DeliveryView : UserControl
         BeforeAfterTitle.Text = L10n.T(_plan.HasPrevious ? "delivery.beforeafter" : "delivery.current");
         ComparisonHeader.Visibility = _plan.HasPrevious && _plan.Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         bool Has(DeliveryVerdict verdict) => _plan.Rows.Any(r => r.Verdict == verdict);
-        var attention = Has(DeliveryVerdict.Worsened) || Has(DeliveryVerdict.Persistent)
-            || Has(DeliveryVerdict.RetestNeeded) || Has(DeliveryVerdict.Improved);
+        var attention = _plan.RequiresReview;
         _state = _report is null ? null : DeviceStatePresenter.Build(_report);
         ShowRepairedPhone();
         if (!_hasReport)
@@ -98,6 +97,7 @@ public sealed partial class DeliveryView : UserControl
                 : Has(DeliveryVerdict.Persistent) ? "ux.persistent"
                 : Has(DeliveryVerdict.RetestNeeded) ? "ux.retest"
                 : Has(DeliveryVerdict.Improved) ? "delivery.partial"
+                : _plan.HasCurrentIssues ? "ux.persistent"
                 : _plan.HasVerifiedImprovement ? "delivery.title.improved" : "delivery.title.compare");
             if (attention || _plan.HasVerifiedImprovement)
             {
@@ -164,7 +164,7 @@ public sealed partial class DeliveryView : UserControl
     /// <summary>O telemóvel com os vistos só aparece quando nada piorou nem ficou por confirmar.</summary>
     private void ShowRepairedPhone()
     {
-        RepairedPhone.DeviceFamily = _report?.Platform.Equals("ios", StringComparison.OrdinalIgnoreCase) == true
+        RepairedPhone.DeviceFamily = string.Equals(_report?.Platform, "ios", StringComparison.OrdinalIgnoreCase)
             ? "iphone" : "holepunch";
         if (_state is not null) RepairedPhone.ShowProgress(_state.Tested, _state.Total);
         if (!_plan.HasPrevious && _state is not null)
@@ -176,8 +176,7 @@ public sealed partial class DeliveryView : UserControl
         }
         RepairedPhonePanel.Width = 110;
         var zones = new List<PhoneMapMarker>();
-        if (!_plan.Rows.Any(r => r.Verdict is DeliveryVerdict.Worsened or DeliveryVerdict.Persistent
-            or DeliveryVerdict.RetestNeeded or DeliveryVerdict.Improved))
+        if (!_plan.RequiresReview)
             foreach (var row in _plan.Rows.Where(r => r.Verdict == DeliveryVerdict.Verified && r.TestKey is not null))
                 if (ZoneMap.ForTest(row.TestKey!) is { } zone && zones.All(z => z.Zone != zone))
                     zones.Add(new PhoneMapMarker(zone, zones.Count + 1, L10n.T(row.LabelKey)) { Repaired = true });

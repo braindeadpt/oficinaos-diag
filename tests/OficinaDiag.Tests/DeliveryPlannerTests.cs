@@ -55,6 +55,21 @@ public sealed class DeliveryPlannerTests
     }
 
     [Fact]
+    public void FalhaNovaForaDaTabelaNaoDeixaAEntregaTodaVerde()
+    {
+        var before = Report();
+        before.Set("test.touch", "fail", "sem resposta");
+        var now = Report();
+        now.Set("test.touch", "pass", "ok");
+        Assert.False(DeliveryPlanner.Build(now, before).RequiresReview);
+
+        now.Set("test.camera_back", "fail", "sem imagem");
+        var plan = DeliveryPlanner.Build(now, before);
+        Assert.True(plan.HasVerifiedImprovement);
+        Assert.True(plan.RequiresReview);
+    }
+
+    [Fact]
     public void BateriaComMaisCiclosESaudeMelhoraNaComparacao()
     {
         var before = Report();
