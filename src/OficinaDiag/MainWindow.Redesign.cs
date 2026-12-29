@@ -135,6 +135,10 @@ public partial class MainWindow : Window
             if (ShowTechnicianConsent()) ApplyProfile(UserProfile.Tecnico, consentGiven: true);
         };
         DeliveryScreen.NextDeviceRequested += (_, _) => EndSession();
+        DeliveryScreen.DiagnosisRequested += (_, _) =>
+        {
+            if (!_busy && LeaveInspection()) ReturnToOverview();
+        };
         DeliveryScreen.DeliverRequested += (_, _) => MarkDelivered();
         DeliveryScreen.QrRequested += (_, _) => ShowReportQr();
         DeliveryScreen.ExportRequested += (_, _) => Client_Click(this, new RoutedEventArgs());
@@ -415,7 +419,7 @@ public partial class MainWindow : Window
         var canApply = CanUseDevice && _current?.Kind == DeviceKind.Android;
         ResolverScreen.SetContext(_statePresentation, _report);
         ResolverScreen.SetPlan(ResolutionPlanner.Build(_report),
-            _profile == UserProfile.Tecnico, canApply, _report is not null);
+            _profile == UserProfile.Tecnico, canApply, _report is not null, _profile == UserProfile.Particular);
         RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
@@ -441,7 +445,7 @@ public partial class MainWindow : Window
         var previous = _report is null ? null : PreviousReportFor(_report);
         DeliveryScreen.SetPlan(_report is null
             ? new DeliveryPlan(false, null, DateTimeOffset.Now, [])
-            : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular);
+            : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular, _report);
         DeliveryScreen.PlayRepaired();
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
@@ -454,12 +458,10 @@ public partial class MainWindow : Window
     private DeviceReport? PreviousReportFor(DeviceReport current)
     {
         if (current.Device.Serial is not { Length: > 0 } serial) return null;
-        return _reference is not null && _reference.Device.Serial == serial
-            && _reference.CollectedAt < current.CollectedAt
+        return DeliveryPlanner.IsPreviousForSameDevice(current, _reference)
             ? _reference
             : _history.ForSerial(serial)
-                .Where(p => p.CollectedAt < current.CollectedAt)
-                .LastOrDefault();
+                .LastOrDefault(p => DeliveryPlanner.IsPreviousForSameDevice(current, p));
     }
 
     /// <summary>Registo local e auditável da entrega — não finge fechar a ficha da loja.</summary>
@@ -468,9 +470,9 @@ public partial class MainWindow : Window
         if (_report is null) return;
         var now = DateTimeOffset.Now.LocalDateTime.ToString("dd-MM-yyyy HH:mm",
             CultureInfo.InvariantCulture);
-        if (_report.Results.TryGetValue("service.delivery", out var existing))
+        if (DeliveryPlanner.DeliveryDate(_report) is { } existing)
         {
-            Log(L10n.F("delivery.already", existing.Value ?? now));
+            Log(L10n.F("delivery.already", existing));
             return;
         }
         _report.Set("service.delivery", "info", now, "Aparelho entregue ao cliente");

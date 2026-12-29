@@ -87,7 +87,7 @@ public static class ResolutionPlanner
     private static readonly ResolverActionPlan ClearCaches = new(
         ResolverAction.ClearSelectedCaches,
         "resolver.action.clearcache.title", "resolver.action.clearcache.summary",
-        TechnicianOnly: true);
+        TechnicianOnly: true, Reversible: false);
 
     private static readonly ResolverActionPlan DisableNfc = new(
         ResolverAction.DisableNfc,
@@ -132,7 +132,7 @@ public static class ResolutionPlanner
                     "storage",
                     "resolver.storage.title",
                     "resolver.storage.summary",
-                    [Trim, CloseApps]));
+                    [Trim, CloseApps, Animations]));
             }
             if (Bad("perf.battery", "power.resistance"))
             {
@@ -145,10 +145,9 @@ public static class ResolutionPlanner
             if (software.Count > 0)
             {
                 ResolverActionPlan[] caches = CanClearSelectedCaches(report) ? [ClearCaches] : [];
-                ResolverActionPlan[] extra = software[0].Key == "storage" ? [Animations, ..caches] : caches;
                 software[0] = software[0] with
                 {
-                    Actions = [..software[0].Actions, ..extra],
+                    Actions = [..software[0].Actions, ..caches],
                 };
             }
         }

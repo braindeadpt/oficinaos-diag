@@ -11,7 +11,7 @@ public sealed record DeliveryPlan(bool HasPrevious, DateTimeOffset? PreviousAt,
     DateTimeOffset CurrentAt, IReadOnlyList<DeliveryRow> Rows,
     bool Delivered = false, string? DeliveredAt = null)
 {
-    public bool HasVerifiedImprovement => Rows.Any(r => r.Improved);
+    public bool HasVerifiedImprovement => Rows.Any(r => r.Verdict == DeliveryVerdict.Verified);
 }
 
 public static class DeliveryPlanner
@@ -23,11 +23,15 @@ public static class DeliveryPlanner
         "pass" => 0, "warn" => 1, "fail" => 2, _ => null
     };
 
+    public static string? DeliveryDate(DeviceReport report) =>
+        report.Results.TryGetValue("service.delivery", out var delivery) && delivery.Status == "info"
+            && !string.IsNullOrWhiteSpace(delivery.Value) ? delivery.Value : null;
+
     public static DeliveryPlan Build(DeviceReport current, DeviceReport? previous)
     {
-        current.Results.TryGetValue("service.delivery", out var delivery);
-        if (previous is null)
-            return new(false, null, current.CollectedAt, [], delivery is not null, delivery?.Value);
+        var deliveredAt = DeliveryDate(current);
+        if (previous is null || !IsPreviousForSameDevice(current, previous))
+            return new(false, null, current.CollectedAt, [], deliveredAt is not null, deliveredAt);
 
         var rows = new List<DeliveryRow>();
         AddMetric(rows, previous, current, "delivery.row.screen",
@@ -46,8 +50,22 @@ public static class DeliveryPlanner
                 L10n.F("delivery.tests.coverage", oldTests.Tested, oldTests.Total, oldTests.Approved),
                 L10n.F("delivery.tests.coverage", newTests.Tested, newTests.Total, newTests.Approved), false));
         }
-        return new(true, previous.CollectedAt, current.CollectedAt, rows,
-            delivery is not null, delivery?.Value);
+        return new(true, previous.CollectedAt, current.CollectedAt, rows, deliveredAt is not null, deliveredAt);
+    }
+
+    // A model name alone cannot identify a handset. Never present another
+    // device's readings as evidence of a repair, or compare a scan to itself.
+    public static bool IsPreviousForSameDevice(DeviceReport current, DeviceReport? previous)
+    {
+        if (previous is null || previous.CollectedAt >= current.CollectedAt) return false;
+        var serial = DeviceIds.Canonical(current.Device.Serial?.Trim());
+        if (string.IsNullOrEmpty(serial) ||
+            !string.Equals(serial, DeviceIds.Canonical(previous.Device.Serial?.Trim()), StringComparison.OrdinalIgnoreCase))
+            return false;
+        return string.Equals(current.Platform, "unknown", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(previous.Platform, "unknown", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(current.Platform) || string.IsNullOrWhiteSpace(previous.Platform)
+            || string.Equals(current.Platform, previous.Platform, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void AddMetric(List<DeliveryRow> rows, DeviceReport before, DeviceReport now,
@@ -82,5 +100,6 @@ public static class DeliveryPlanner
         check is null
             ? L10n.T("delivery.noReading")
             : check.Status == "unavailable" ? L10n.T("status.unavailable")
-            : DeviceValueText.Simple(key, check.Value) ?? L10n.T($"status.{check.Status}");
+            : string.IsNullOrWhiteSpace(check.Value) ? L10n.T($"status.{check.Status}")
+                : DeviceValueText.Simple(key, check.Value) ?? L10n.T($"status.{check.Status}");
 }

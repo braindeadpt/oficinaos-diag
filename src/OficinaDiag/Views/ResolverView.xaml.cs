@@ -23,6 +23,7 @@ public sealed partial class ResolverView : UserControl
     private readonly List<ActionRow> _actions = [];
     private ResolutionPlan _plan = ResolutionPlan.Empty;
     private bool _technician;
+    private bool _personal;
     private bool _canApply;
     private bool _hasScan;
     private DeviceStatePresentation? _state;
@@ -31,8 +32,12 @@ public sealed partial class ResolverView : UserControl
 
     public void SetContext(DeviceStatePresentation? state, DeviceReport? report)
     {
-        if (_report?.CollectedAt != report?.CollectedAt || _report?.Device.Serial != report?.Device.Serial)
+        if (_report?.CollectedAt != report?.CollectedAt || _report?.Device.Serial != report?.Device.Serial
+            || _report?.Platform != report?.Platform)
+        {
             _selection.Clear();
+            PageScroll.ScrollToTop();
+        }
         _state = state;
         _report = report;
     }
@@ -62,10 +67,12 @@ public sealed partial class ResolverView : UserControl
         Unloaded += (_, _) => L10n.Changed -= ApplyStaticTexts;
     }
 
-    public void SetPlan(ResolutionPlan plan, bool technician, bool canApply, bool hasScan)
+    public void SetPlan(ResolutionPlan plan, bool technician, bool canApply, bool hasScan, bool personal = false)
     {
         _plan = plan;
+        if (_technician != technician) _selection.Remove(ResolverAction.ClearSelectedCaches);
         _technician = technician;
+        _personal = personal;
         _canApply = canApply;
         _hasScan = hasScan;
         Build();
@@ -78,7 +85,7 @@ public sealed partial class ResolverView : UserControl
         TechnicianLink.Content = L10n.T("resolver.technician.link");
         FooterText.Text = L10n.T("resolver.footer");
         HistoryLink.Content = L10n.T("resolver.history");
-        AutomationProperties.SetName(ApplyButton, L10n.T("resolver.apply.many"));
+        ReviewButton.Content = L10n.T("resolver.review");
         AutomationProperties.SetName(TechnicianLink, L10n.T("resolver.technician.link"));
         AutomationProperties.SetName(HistoryLink, L10n.T("resolver.history"));
         Build();
@@ -88,9 +95,9 @@ public sealed partial class ResolverView : UserControl
     {
         bool narrow = e.NewSize.Width < 790;
         Grid.SetColumnSpan(FindingsPanel, narrow || ActionCards.Children.Count == 0 ? 3 : 1);
-        Grid.SetColumn(OptionsPanel, narrow ? 0 : 2);
-        Grid.SetColumnSpan(OptionsPanel, narrow ? 3 : 1);
-        Grid.SetRow(OptionsPanel, narrow ? 1 : 0);
+        Grid.SetColumn(ActionCards, narrow ? 0 : 2);
+        Grid.SetColumnSpan(ActionCards, narrow ? 3 : 1);
+        Grid.SetRow(ActionCards, narrow ? 1 : 0);
     }
 
     private void Build()
@@ -142,8 +149,11 @@ public sealed partial class ResolverView : UserControl
         if (_hasScan && _plan.Maintenance.Count > 0) ActionCards.Children.Add(MaintenanceCard());
 
         Grid.SetColumnSpan(FindingsPanel, ResolutionColumns.ActualWidth < 790 || ActionCards.Children.Count == 0 ? 3 : 1);
+        DescText.Visibility = _actions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         LockedCard.Visibility = !_technician && _plan.HasTechnicianOnlySuggestion
             ? Visibility.Visible : Visibility.Collapsed;
+        Footer.Visibility = _hasScan ? Visibility.Visible : Visibility.Collapsed;
+        FooterText.Visibility = _personal ? Visibility.Collapsed : Visibility.Visible;
         UpdateApplyState();
     }
 
@@ -248,16 +258,29 @@ public sealed partial class ResolverView : UserControl
             Margin = new Thickness(0, 8, 0, 0),
             Foreground = (Brush)FindResource("DimBrush"),
         });
+        var saved = _report?.Results.ContainsKey(ResolutionPlanner.QuoteKey(finding.Key)) == true;
         var budget = new Button
         {
-            Content = L10n.T(_report?.Results.ContainsKey(ResolutionPlanner.QuoteKey(finding.Key)) == true
-                ? "resolver.budget.remove" : "resolver.hardware.budget"),
+            Content = L10n.T(saved ? "resolver.budget.remove" : "resolver.hardware.budget"),
             Style = (Style)FindResource("TermButton"),
             Margin = new Thickness(0, 10, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         budget.Click += (_, _) => BudgetRequested?.Invoke(this, finding.Key);
-        panel.Children.Add(budget);
+        AutomationProperties.SetName(budget, $"{budget.Content} · {L10n.T(finding.TitleKey)}");
+        var line = new WrapPanel();
+        if (saved)
+        {
+            line.Children.Add(new StatusGlyph { Status = "pass", Margin = new Thickness(0, 10, 6, 0) });
+            line.Children.Add(new TextBlock
+            {
+                Text = L10n.T("resolver.quote.saved"), FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("SuccessTextBrush"), VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 10, 12, 0),
+            });
+        }
+        line.Children.Add(budget);
+        panel.Children.Add(line);
         return card;
     }
 
@@ -331,17 +354,17 @@ public sealed partial class ResolverView : UserControl
             BorderThickness = new Thickness(0, 1, 0, 0),
             BorderBrush = (Brush)FindResource("LineBrush"),
         };
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
         var box = new CheckBox
         {
-            IsChecked = _selection.GetValueOrDefault(action.Action, findings is not null && !action.TechnicianOnly),
+            IsChecked = _selection.GetValueOrDefault(action.Action, findings is not null && !action.TechnicianOnly
+                && action.Action != ResolverAction.DisableAnimations),
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 0, 0, 2),
         };
         AutomationProperties.SetName(box, L10n.T(action.TitleKey));
+        var safety = L10n.T(action.TechnicianOnly ? "resolver.notreversible"
+            : action.Reversible ? "resolver.reversible" : "resolver.safe");
+        AutomationProperties.SetHelpText(box, $"{L10n.T(action.SummaryKey)} {safety}");
         var text = new StackPanel();
         text.Children.Add(new TextBlock
         {
@@ -353,29 +376,30 @@ public sealed partial class ResolverView : UserControl
         });
         text.Children.Add(new TextBlock
         {
-            Text = L10n.T(action.SummaryKey)
-                + (findings is null ? "" : Environment.NewLine + L10n.F("resolver.action.for", findings)),
+            Text = L10n.T(action.SummaryKey),
+            Margin = new Thickness(0, 3, 0, 4),
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)FindResource("DimBrush"),
+            Foreground = (Brush)FindResource("BodyDimBrush"),
         });
+        var detail = new WrapPanel();
+        detail.Children.Add(new TextBlock
+        {
+            Text = safety, FontSize = 13, FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)FindResource(action.TechnicianOnly ? "WarningTextBrush" : "SuccessTextBrush"),
+        });
+        if (findings is not null)
+            detail.Children.Add(new TextBlock
+            {
+                Text = L10n.F("resolver.action.for", findings), FontSize = 13,
+                TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("DimBrush"),
+            });
+        text.Children.Add(detail);
         box.Content = text;
         box.Checked += (_, _) => { _selection[action.Action] = true; UpdateApplyState(); };
         box.Unchecked += (_, _) => { _selection[action.Action] = false; UpdateApplyState(); };
-        grid.Children.Add(box);
-
-        var reversible = new TextBlock
-        {
-            Text = L10n.T(action.TechnicianOnly ? "resolver.notreversible"
-                : action.Reversible ? "resolver.reversible" : "resolver.safe"),
-            FontSize = 13,
-            Margin = new Thickness(16, 2, 0, 0),
-            VerticalAlignment = VerticalAlignment.Top,
-            Foreground = (Brush)FindResource(action.TechnicianOnly ? "WarnBrush" : "SuccessTextBrush"),
-        };
-        Grid.SetColumn(reversible, 1);
-        grid.Children.Add(reversible);
-        border.Child = grid;
+        border.Child = box;
         _actions.Add(new ActionRow { Action = action.Action, Box = box });
         return border;
     }
@@ -384,18 +408,29 @@ public sealed partial class ResolverView : UserControl
     {
         if (ApplyCard is null) return;
         var count = _actions.Count(a => a.Box.IsChecked == true);
-        ApplyCard.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ApplyButton.Content = count == 1
+        ApplyCard.Visibility = _actions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApplyButton.Content = count == 0 ? L10n.T("btn.apply") : count == 1
             ? L10n.T("resolver.apply.one")
             : L10n.F("resolver.apply.many", count);
-        ApplyButton.IsEnabled = _canApply;
-        ApplyButton.ToolTip = _canApply ? null : L10n.T("ux.blocked");
-        RemeasureText.Text = L10n.T(_canApply ? "resolver.remeasure" : "ux.blocked");
+        ApplyButton.IsEnabled = _hasScan && _canApply && count > 0;
+        RemeasureText.Text = L10n.T(count == 0 ? "resolver.select" : _canApply ? "resolver.remeasure" : "ux.blocked");
+        ApplyButton.ToolTip = ApplyButton.IsEnabled ? null : RemeasureText.Text;
+        ToolTipService.SetShowOnDisabled(ApplyButton, true);
         AutomationProperties.SetName(ApplyButton, ApplyButton.Content.ToString());
+        AutomationProperties.SetHelpText(ApplyButton, RemeasureText.Text);
+    }
+
+    private void Review_Click(object sender, RoutedEventArgs e)
+    {
+        if (_actions.Count == 0) return;
+        _actions[0].Box.Focus();
+        var top = ActionCards.TranslatePoint(new Point(), PageContent).Y;
+        PageScroll.ScrollToVerticalOffset(Math.Max(0, top));
     }
 
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
+        if (!_canApply || !_hasScan) return;
         var selected = _actions.Where(a => a.Box.IsChecked == true)
             .Select(a => a.Action).Distinct().ToList();
         if (selected.Count > 0) ApplyRequested?.Invoke(this, selected);

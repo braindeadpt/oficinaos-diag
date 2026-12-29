@@ -119,7 +119,7 @@ function lerMensagem(src, inicio) {
 
 /** Verificações declaradas no código, na ordem em que aparecem. */
 const declaradas = [];
-for (const fonte of ["Program.cs", "AssistantProofs.cs"]) {
+for (const fonte of ["Program.cs", "AssistantProofs.cs", "RepairDeliveryProofs.cs"]) {
   const texto = readFileSync(join(pasta, fonte), "utf8");
   for (const m of texto.matchAll(/Verificar\(/g)) {
     const lida = lerMensagem(texto, m.index + m[0].length);

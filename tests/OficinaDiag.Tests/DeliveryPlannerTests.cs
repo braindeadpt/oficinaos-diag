@@ -7,10 +7,17 @@ namespace OficinaDiag.Tests;
 /// <summary>Comparação antes/agora do separador Entregar DG-UX3.</summary>
 public sealed class DeliveryPlannerTests
 {
+    private static long _tick;
+    private static DeviceReport Report() => new()
+    {
+        CollectedAt = DateTimeOffset.UnixEpoch.AddTicks(System.Threading.Interlocked.Increment(ref _tick)),
+        Device = new DeviceIdentity { Serial = "test-device" }
+    };
+
     [Fact]
     public void SemScanAnteriorTemEntregaveisMasSemComparacao()
     {
-        var current = new DeviceReport();
+        var current = Report();
 
         var plan = DeliveryPlanner.Build(current, null);
 
@@ -22,7 +29,7 @@ public sealed class DeliveryPlannerTests
     [Fact]
     public void EntregaRegistadaApareceMesmoSemScanAnterior()
     {
-        var current = new DeviceReport();
+        var current = Report();
         current.Set("service.delivery", "info", "01-02-2026 15:30", "Aparelho entregue ao cliente");
 
         var plan = DeliveryPlanner.Build(current, null);
@@ -34,9 +41,9 @@ public sealed class DeliveryPlannerTests
     [Fact]
     public void ReparacaoDoEcraApareceComoMelhoriaConfirmada()
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("checklist.screen_visual", "fail", "vidro rachado");
-        var now = new DeviceReport();
+        var now = Report();
         now.Set("checklist.screen_visual", "pass", "sem danos");
 
         var plan = DeliveryPlanner.Build(now, before);
@@ -50,9 +57,9 @@ public sealed class DeliveryPlannerTests
     [Fact]
     public void BateriaComMaisCiclosESaudeMelhoraNaComparacao()
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("battery.capacity", "fail", "68%");
-        var now = new DeviceReport();
+        var now = Report();
         now.Set("battery.capacity", "pass", "100%");
 
         var plan = DeliveryPlanner.Build(now, before);
@@ -66,9 +73,9 @@ public sealed class DeliveryPlannerTests
     [Fact]
     public void TemperaturaMaisBaixaEMelhoria()
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("battery.temp", "warn", "43.5 °C");
-        var now = new DeviceReport();
+        var now = Report();
         now.Set("battery.temp", "pass", "31.2 °C");
 
         var plan = DeliveryPlanner.Build(now, before);
@@ -80,9 +87,9 @@ public sealed class DeliveryPlannerTests
     [Fact]
     public void TestesPassamAContarPassadosNoScanAtual()
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("test.touch", "fail", "falhou");
-        var now = new DeviceReport();
+        var now = Report();
         now.Set("test.touch", "pass", "ok");
         now.Set("test.screen", "pass", "ok");
         now.Set("speaker", "pass", "som ok");
@@ -101,21 +108,23 @@ public sealed class DeliveryPlannerTests
     [InlineData("warn", DeliveryVerdict.Improved)]
     public void ComparaOMesmoTeste(string status, DeliveryVerdict expected)
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("test.touch", "fail", "falha");
-        var now = new DeviceReport();
+        var now = Report();
         now.Set("test.touch", status, status);
-        var row = Assert.Single(DeliveryPlanner.Build(now, before).Rows, r => r.TestKey == "test.touch");
+        var plan = DeliveryPlanner.Build(now, before);
+        var row = Assert.Single(plan.Rows, r => r.TestKey == "test.touch");
         Assert.Equal(expected, row.Verdict);
+        Assert.Equal(expected == DeliveryVerdict.Verified, plan.HasVerifiedImprovement);
         Assert.Equal(status is "pass" or "warn", row.Improved);
     }
 
     [Fact]
     public void OutroTesteAprovadoNaoConfirmaToque()
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("test.touch", "fail", "falha");
-        var now = new DeviceReport();
+        var now = Report();
         now.Set("test.screen", "pass", "imagem");
         var plan = DeliveryPlanner.Build(now, before);
         Assert.False(plan.HasVerifiedImprovement);
@@ -126,9 +135,9 @@ public sealed class DeliveryPlannerTests
     [Fact]
     public void AgravamentoNaoContaComoMelhoria()
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("test.touch", "warn", "aviso");
-        var now = new DeviceReport();
+        var now = Report();
         now.Set("test.touch", "fail", "falha");
         var row = Assert.Single(DeliveryPlanner.Build(now, before).Rows, r => r.TestKey == "test.touch");
         Assert.Equal(DeliveryVerdict.Worsened, row.Verdict);
@@ -138,9 +147,9 @@ public sealed class DeliveryPlannerTests
     [Fact]
     public void TesteManualTransportadoPrecisaDeNovaMedicao()
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("test.touch", "fail", "falha");
-        var now = new DeviceReport();
+        var now = Report();
         now.PreserveManualFrom(before);
         var row = Assert.Single(DeliveryPlanner.Build(now, before).Rows, r => r.TestKey == "test.touch");
         Assert.Equal(DeliveryVerdict.RetestNeeded, row.Verdict);
@@ -150,9 +159,9 @@ public sealed class DeliveryPlannerTests
     [Fact]
     public void ComparacaoTraduzEstadosDeBateriaESemLeituraNaoUsaTravessao()
     {
-        var before = new DeviceReport();
+        var before = Report();
         before.Set("battery.health", "warn", "overheat");
-        var now = new DeviceReport();
+        var now = Report();
         now.Set("battery.health", "pass", "good");
 
         var row = Assert.Single(DeliveryPlanner.Build(now, before).Rows, r => r.TestKey == "battery.health");
@@ -160,10 +169,76 @@ public sealed class DeliveryPlannerTests
         Assert.Equal("Sobreaquecida", row.Before);
         Assert.Equal("Boa", row.Now);
 
-        var semAgora = new DeviceReport();
+        var semAgora = Report();
         var rowSemLeitura = Assert.Single(DeliveryPlanner.Build(semAgora, before).Rows,
             r => r.TestKey == "battery.health");
         Assert.Equal(L10n.T("delivery.noReading"), rowSemLeitura.Now);
         Assert.DoesNotContain("—", rowSemLeitura.Now);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("other-device")]
+    public void SemSerialCorrespondenteNaoConfirmaReparacao(string? serial)
+    {
+        var before = Report();
+        before.Device.Serial = serial;
+        before.Set("test.touch", "fail", "falha");
+        var now = Report();
+        now.Set("test.touch", "pass", "ok");
+
+        var plan = DeliveryPlanner.Build(now, before);
+
+        Assert.False(plan.HasPrevious);
+        Assert.False(plan.HasVerifiedImprovement);
+        Assert.Empty(plan.Rows);
+    }
+
+    [Fact]
+    public void AutorizacaoUsbMantemIdentidadeDoAparelho()
+    {
+        var before = Report();
+        before.Device.Serial += "!";
+        Assert.True(DeliveryPlanner.Build(Report(), before).HasPrevious);
+    }
+
+    [Fact]
+    public void ScanIgualOuPosteriorNaoServeDeAntes()
+    {
+        var before = Report();
+        var now = Report();
+        before.CollectedAt = now.CollectedAt;
+        Assert.False(DeliveryPlanner.Build(now, before).HasPrevious);
+        before.CollectedAt = now.CollectedAt.AddDays(1);
+        Assert.False(DeliveryPlanner.Build(now, before).HasPrevious);
+    }
+
+    [Fact]
+    public void PlataformasDiferentesNaoComparamMasHistoricoSemPlataformaComparaPorSerial()
+    {
+        var before = Report();
+        var now = Report();
+        before.Platform = "ios";
+        now.Platform = "android";
+        now.Device.Serial = "TEST-DEVICE";
+        Assert.False(DeliveryPlanner.Build(now, before).HasPrevious);
+        before.Platform = "unknown";
+        Assert.True(DeliveryPlanner.Build(now, before).HasPrevious);
+    }
+
+    [Theory]
+    [InlineData("fail", "01-02-2026 15:30")]
+    [InlineData("skipped", "01-02-2026 15:30")]
+    [InlineData("info", null)]
+    [InlineData("info", " ")]
+    public void EventoIncompletoNaoMarcaEntregue(string status, string? value)
+    {
+        var now = Report();
+        now.Set("service.delivery", status, value);
+        var plan = DeliveryPlanner.Build(now, null);
+        Assert.False(plan.Delivered);
+        Assert.Null(plan.DeliveredAt);
     }
 }

@@ -206,8 +206,26 @@ public sealed class ResolutionPlannerTests
         var groups = ResolutionPlanner.ActionGroups(ResolutionPlanner.Build(report), false);
         var close = Assert.Single(groups, g => g.Action.Action == ResolverAction.CloseBackgroundApps);
         Assert.Equal(2, close.Findings.Count);
-        Assert.Equal(3, groups.Count);
-        Assert.Equal(3, groups.Select(g => g.Action.Action).Distinct().Count());
+        Assert.Equal(4, groups.Count);
+        Assert.Equal(4, groups.Select(g => g.Action.Action).Distinct().Count());
+    }
+
+    [Fact]
+    public void ArmazenamentoMantemAsSuasAcoesMesmoComCalor()
+    {
+        var report = new DeviceReport { Platform = "android", Device = { OsVersion = "14" } };
+        report.Set("perf.thermal", "warn", "aquecimento");
+        report.Set("storage", "warn", "97% usado");
+
+        var plan = ResolutionPlanner.Build(report);
+        var storage = Assert.Single(plan.Software, f => f.Key == "storage");
+        Assert.Contains(storage.Actions, a => a.Action == ResolverAction.DisableAnimations);
+        var cache = Assert.Single(ResolutionPlanner.ActionGroups(plan, true),
+            g => g.Action.Action == ResolverAction.ClearSelectedCaches);
+        Assert.True(cache.Action.TechnicianOnly);
+        Assert.False(cache.Action.Reversible);
+        Assert.DoesNotContain(ResolutionPlanner.ActionGroups(plan, false),
+            g => g.Action.Action == ResolverAction.ClearSelectedCaches);
     }
 
     [Fact]
