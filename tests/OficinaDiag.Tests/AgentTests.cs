@@ -853,8 +853,12 @@ public sealed class AgentTests
         Assert.Contains("a morada ficou posta", first.Text);
         Assert.Contains("rm -rf", phone.Commands[^1]);
         copied = true;
-        Assert.True((await Run(box, "por_morada")).Ok);
+        var second = await Run(box, "por_morada");
+        Assert.True(second.Ok, second.Text);
+        Assert.Contains("já tinha dado", second.Text);
         Assert.Equal(1, asked);
+        await Run(box, "por_morada");
+        Assert.Equal(2, asked);
     }
 
     private static AgentToolbox MapBox(Phone phone, Action asked) => new(phone.Execute)

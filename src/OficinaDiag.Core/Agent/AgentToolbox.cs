@@ -613,7 +613,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
         var installed = await execute(AdbCommands.DumpsysPackage(CorujaCleanup.CorujaPackage), 15000, null, ct);
         if (CorujaUpdate.VersionCode(installed) is not { } version) return Refuse("a Coruja não está instalada, ou não se conseguiu ler a versão dela");
         if (version < FirstCorujaWithHome) return Refuse("esta versão da Coruja ainda não guarda a morada: é preciso atualizá-la primeiro");
-        if (_homeWithoutMap is { } waiting) return await PutMapsAsync(waiting, ct);
+        if (version >= FirstCorujaWithMaps && _homeWithoutMap is { } waiting) return await PutMapsAsync(waiting, ct, retry: true);
         if (await AskHome!(ct) is not { } home)
             return Refuse("a pessoa não quis pôr a morada agora; segue em frente e diz no fim que fica por pôr");
         var config = new JsonObject
@@ -638,7 +638,7 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
     /// Leva pelo cabo o mapa das ruas à volta de casa. A Coruja só troca os que tem depois de
     /// receber e verificar todos.
     /// </summary>
-    private async Task<AgentToolResult> PutMapsAsync(AgentHome home, CancellationToken ct)
+    private async Task<AgentToolResult> PutMapsAsync(AgentHome home, CancellationToken ct, bool retry = false)
     {
         _homeWithoutMap = home;
         AgentToolResult Missing(string why) => new(false, "a morada ficou posta e confirmada, mas o mapa das ruas não: " + why
@@ -684,7 +684,8 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
         }
         _homeWithoutMap = null;
         return new(true, "feito e confirmado pela Coruja: a morada e o mapa das ruas à volta ficaram no telemóvel. "
-            + "LEVAR-ME A CASA diz o caminho a pé, passo a passo, sem internet");
+            + "LEVAR-ME A CASA diz o caminho a pé, passo a passo, sem internet"
+            + (retry ? ". A morada é a que a pessoa já tinha dado; se ela a queria mudar, usa por_morada outra vez" : ""));
     }
 
     /// <summary>Sem o Google Maps ligado, LEVAR-ME A CASA não abre nada. As limpezas antigas desligavam-no.</summary>
