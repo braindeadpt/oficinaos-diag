@@ -42,6 +42,9 @@ public sealed class DeviceReport
     [JsonIgnore]
     internal bool PendingManualHistory { get; set; }
 
+    [JsonIgnore]
+    internal string? ManualRevision { get; set; }
+
     public static DeviceReport CreateManual(string platform, string? serial) => new()
     {
         Platform = platform,

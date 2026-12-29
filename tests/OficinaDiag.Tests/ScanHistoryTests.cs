@@ -58,6 +58,30 @@ public sealed class ScanHistoryTests : IDisposable
     }
 
     [Fact]
+    public void InspecaoAntigaNaoApagaNotasNemMedicoesMaisRecentes()
+    {
+        var report = DeviceReport.CreateManual("android", null);
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(report));
+        var stale = Assert.Single(_h.All());
+        report.ChecklistNotes["screen"] = "risco";
+        report.Set("test.touch", "fail", "zona morta");
+        report.Notes = "orçamento pedido";
+        report.PhotoPaths.Add("screen.jpg");
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(report));
+        stale.Notes = "outra nota";
+        Assert.Equal(HistorySaveResult.Conflict, _h.SaveManualReport(stale));
+        Assert.Equal("outra nota", stale.Notes);
+        var saved = Assert.Single(_h.All());
+        Assert.Equal("risco", saved.ChecklistNotes["screen"]);
+        Assert.Equal("zona morta", saved.Results["test.touch"].Value);
+        Assert.Equal("orçamento pedido", saved.Notes);
+        Assert.Equal("screen.jpg", Assert.Single(saved.PhotoPaths));
+        saved.ChecklistNotes.Clear();
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(saved));
+        Assert.Empty(Assert.Single(_h.All()).ChecklistNotes);
+    }
+
+    [Fact]
     public void InspecaoSemUsbGravaUmaVezEAceitaOrcamentoEEntrega()
     {
         var report = DeviceReport.CreateManual("android", null);

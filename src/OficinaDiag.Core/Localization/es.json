@@ -499,6 +499,7 @@
   "resolver.quote.unsaved": "No se pudo guardar el cambio en el presupuesto. Vuelve a intentarlo.",
   "history.scan.missing": "Este informe no está en el historial de este PC. Guarda una nueva inspección o lectura antes de volver a intentarlo.",
   "history.manual.unsaved": "Los cambios solo están en el informe abierto. Exporta una copia antes de salir.",
+  "history.manual.conflict": "Otra ventana modificó esta lectura. Tus cambios siguen en el informe abierto. Exporta una copia antes de volver a abrir el historial.",
   "delivery.tests.count": "{0} de {1}",
   "delivery.primary": "Registrar entrega en este PC",
   "delivery.delivered.button": "Entregado",

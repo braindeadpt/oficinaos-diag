@@ -499,6 +499,7 @@
   "resolver.quote.unsaved": "Impossible d’enregistrer la modification du devis. Réessayez.",
   "history.scan.missing": "Ce rapport ne figure pas dans l’historique de ce PC. Enregistrez une nouvelle inspection ou un nouveau diagnostic avant de réessayer.",
   "history.manual.unsaved": "Les modifications figurent uniquement dans le rapport ouvert. Exportez une copie avant de quitter.",
+  "history.manual.conflict": "Une autre fenêtre a modifié ce diagnostic. Vos modifications restent dans le rapport ouvert. Exportez une copie avant de rouvrir l’historique.",
   "delivery.tests.count": "{0} sur {1}",
   "delivery.primary": "Enregistrer la remise sur ce PC",
   "delivery.delivered.button": "Remis",

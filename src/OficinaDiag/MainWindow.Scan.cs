@@ -393,8 +393,9 @@ public partial class MainWindow : Window
     {
         if (_report is null) return false;
         ApplyGrade();
-        if (_history.SaveManualReport(_report) == HistorySaveResult.Saved) return true;
-        NotifyUser(L10n.T("history.manual.unsaved"));
+        var result = _history.SaveManualReport(_report);
+        if (result == HistorySaveResult.Saved) return true;
+        NotifyUser(L10n.T(result == HistorySaveResult.Conflict ? "history.manual.conflict" : "history.manual.unsaved"));
         return false;
     }
 

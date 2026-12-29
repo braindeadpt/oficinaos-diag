@@ -499,6 +499,7 @@
   "resolver.quote.unsaved": "Não foi possível guardar a alteração ao orçamento. Tenta outra vez.",
   "history.scan.missing": "Este relatório não está no histórico deste PC. Guarda uma nova inspeção ou leitura antes de repetir a ação.",
   "history.manual.unsaved": "As alterações ficaram apenas no relatório aberto. Exporta uma cópia antes de sair.",
+  "history.manual.conflict": "Outra janela alterou esta leitura. As tuas alterações ficaram no relatório aberto. Exporta uma cópia antes de reabrir o histórico.",
   "delivery.tests.count": "{0} de {1}",
   "delivery.primary": "Registar entrega neste PC",
   "delivery.delivered.button": "Entregue",
