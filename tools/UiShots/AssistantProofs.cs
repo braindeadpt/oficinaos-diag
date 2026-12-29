@@ -154,16 +154,21 @@ internal static partial class Program
             }
             var limpas = mensagens.Select(Foto).ToList();
             // O texto marcado pinta o fundo: muda muito mais do que um cursor a piscar.
-            bool Pintada(int i) => Foto(mensagens[i]).Chunk(4).Zip(limpas[i].Chunk(4)).Count(p => !p.First.SequenceEqual(p.Second))
-                > mensagens[i].Text.Length * 20;
+            int Cor(int i) => Foto(mensagens[i]).Chunk(4).Zip(limpas[i].Chunk(4)).Count(p => !p.First.SequenceEqual(p.Second));
+            bool Pintada(int i) => Cor(i) > mensagens[i].Text.Length * 20;
             string Estado() => string.Join(" | ", mensagens.Select((m, i) => $"«{m.SelectedText}» {(Pintada(i) ? "pintada" : "sem cor")}"));
 
+            // Sem a janela à frente, o rato e as teclas iam para outra: a falha fica com a razão à vista.
+            Verificar("assistente: a janela da prova do rato está à frente", janela.IsActive);
             Rato(mensagens[0], 9);
             Botao(premir);
             Rato(mensagens[0], 14);
             Rato(mensagens[1], 4);
+            var parte = Cor(1);
             Rato(mensagens[2], 8);
             Botao(largar);
+            Console.WriteLine($"  alargar: {parte} -> {Cor(1)} pontos");
+            Verificar("assistente: a cor acompanha o rato quando a seleção de uma mensagem cresce", parte > 0 && Cor(1) > parte * 3);
             Console.WriteLine($"  arrastar: {Estado()}");
             Verificar("assistente: com o rato do Windows, arrastar marca as três mensagens",
                 mensagens.Count == 3 && mensagens[0].SelectedText == "mensagem da pessoa"
