@@ -245,6 +245,34 @@ public sealed class DeliveryPlannerTests
     }
 
     [Fact]
+    public void InspecaoIntermediaNaoSubstituiDiagnosticoComBateriaComparavel()
+    {
+        const string udid = "00008110-001234560123401E";
+        var diagnosis = Report();
+        diagnosis.Platform = "ios";
+        diagnosis.Device.Serial = "APPLE123456";
+        diagnosis.Set("battery.capacity", "fail", "68%");
+        var inspection = Report();
+        inspection.Platform = "ios";
+        inspection.Device.Serial = udid;
+        inspection.Set("checklist.screen_visual", "pass", "ok");
+        var now = Report();
+        now.Platform = "ios";
+        now.Device.Serial = diagnosis.Device.Serial;
+        now.IosConnectionId = udid;
+        now.Set("battery.capacity", "pass", "100%");
+        now.Set("checklist.screen_visual", "pass", "ok");
+        var previous = DeliveryPlanner.PreviousReportFor(now, null, [inspection, diagnosis]);
+        var plan = DeliveryPlanner.Build(now, previous);
+        Assert.Equal(diagnosis.CollectedAt, plan.PreviousAt);
+        var row = Assert.Single(plan.Rows, r => r.TestKey == "battery.capacity");
+        Assert.Equal(DeliveryVerdict.Verified, row.Verdict);
+        Assert.Contains("68%", row.Before);
+        Assert.Contains("100%", row.Now);
+        Assert.Same(inspection, DeliveryPlanner.PreviousReportFor(now, inspection, [diagnosis]));
+    }
+
+    [Fact]
     public void InspecaoPorUdidComparaComASerieAppleApenasNoMesmoIphone()
     {
         const string udid = "00008110-001234560123401E";

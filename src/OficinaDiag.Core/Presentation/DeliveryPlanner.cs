@@ -19,6 +19,10 @@ public sealed record DeliveryPlan(bool HasPrevious, DateTimeOffset? PreviousAt,
 
 public static class DeliveryPlanner
 {
+    private static readonly string[] Screen = ["test.touch", "test.screen", "test.edges", "checklist.screen_visual"];
+    private static readonly string[] Temperature = ["perf.thermal", "power.thermal", "battery.temperature", "battery.temp"];
+    private static readonly string[] Battery = ["battery.capacity", "battery.health"];
+
     // Only completed verdicts can establish a change. Informational and
     // unavailable results cannot prove a repair.
     private static int? Severity(string status) => status.ToLowerInvariant() switch
@@ -43,12 +47,9 @@ public static class DeliveryPlanner
             };
 
         var rows = new List<DeliveryRow>();
-        AddMetric(rows, previous, current, "delivery.row.screen",
-            "test.touch", "test.screen", "test.edges", "checklist.screen_visual");
-        AddMetric(rows, previous, current, "delivery.row.temperature",
-            "perf.thermal", "power.thermal", "battery.temperature", "battery.temp");
-        AddMetric(rows, previous, current, "delivery.row.battery",
-            "battery.capacity", "battery.health");
+        AddMetric(rows, previous, current, "delivery.row.screen", Screen);
+        AddMetric(rows, previous, current, "delivery.row.temperature", Temperature);
+        AddMetric(rows, previous, current, "delivery.row.battery", Battery);
         var oldTests = DeviceStatePresenter.Build(previous);
         if (oldTests.Total > 0 || newTests.Total > 0)
         {
@@ -72,7 +73,20 @@ public static class DeliveryPlanner
         bool Eligible(DeviceReport? candidate) => candidate is not null
             && IsPreviousForSameDevice(current, candidate)
             && candidate.Results.Values.Any(check => Severity(check.Status) is not null);
-        return Eligible(reference) ? reference : history.Where(Eligible).MaxBy(r => r.CollectedAt);
+        if (Eligible(reference)) return reference;
+
+        // Keep one date for the entire table. Prefer a diagnosis with matching
+        // measurements over a later inspection that only recorded appearance.
+        bool Shared(DeviceReport prior, string key) =>
+            prior.Results.TryGetValue(key, out var before) && Severity(before.Status) is not null
+            && current.Results.TryGetValue(key, out var now) && Severity(now.Status) is not null
+            && !current.WasCarriedOver(key);
+        int Rank(DeviceReport prior)
+        {
+            if (Battery.Any(k => Shared(prior, k)) || Temperature.Any(k => Shared(prior, k))) return 2;
+            return Screen.Any(k => Shared(prior, k)) ? 1 : 0;
+        }
+        return history.Where(Eligible).MaxBy(r => (Rank(r), r.CollectedAt));
     }
 
     // A model name alone cannot identify a handset. Never present another
