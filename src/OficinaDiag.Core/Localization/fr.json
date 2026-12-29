@@ -497,6 +497,7 @@
   "delivery.row.tests": "Tests",
   "delivery.save.failed": "La remise n’a pas pu être enregistrée dans l’historique de ce PC. Réessayez ou enregistrez le rapport avant de quitter.",
   "resolver.quote.unsaved": "Impossible d’enregistrer la modification du devis. Réessayez.",
+  "history.scan.missing": "Enregistrement impossible. Ce diagnostic ne figure pas dans l’historique de ce PC. Faites un nouveau diagnostic et répétez l’action.",
   "delivery.tests.count": "{0} sur {1}",
   "delivery.primary": "Enregistrer la remise sur ce PC",
   "delivery.delivered.button": "Remis",

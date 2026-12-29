@@ -497,6 +497,7 @@
   "delivery.row.tests": "Testes",
   "delivery.save.failed": "Não consegui guardar a entrega no histórico deste PC. Volta a tentar ou guarda o relatório antes de sair.",
   "resolver.quote.unsaved": "Não foi possível guardar a alteração ao orçamento. Tenta outra vez.",
+  "history.scan.missing": "Não foi possível guardar. Esta leitura não está no histórico deste PC. Faz uma nova leitura e repete a ação.",
   "delivery.tests.count": "{0} de {1}",
   "delivery.primary": "Registar entrega neste PC",
   "delivery.delivered.button": "Entregue",

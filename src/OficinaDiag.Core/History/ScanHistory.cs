@@ -8,6 +8,8 @@ using OficinaDiag.Security;
 
 namespace OficinaDiag.History;
 
+public enum HistorySaveResult { Failed, MissingScan, Saved }
+
 /// <summary>Local JSON-lines history of past scans — offline, no account.</summary>
 public sealed class ScanHistory
 {
@@ -120,28 +122,28 @@ public sealed class ScanHistory
     /// scan é único); tmp+rename como no Add — crash a meio não trunca.
     /// Devolve true se uma entrada foi atualizada.
     /// </summary>
-    public bool Update(DeviceReport report) => Rewrite(report, null);
+    public bool Update(DeviceReport report) => Rewrite(report, null) == HistorySaveResult.Saved;
 
     /// <summary>
     /// Só assinala a entrega no ecrã depois de gravar. Uma segunda janela pode
     /// ter registado a mesma entrega ou alterado o diagnóstico entretanto.
     /// </summary>
-    public bool TryMarkDelivered(DeviceReport report, string date)
+    public HistorySaveResult MarkDelivered(DeviceReport report, string date)
     {
-        if (string.IsNullOrWhiteSpace(date)) return false;
+        if (string.IsNullOrWhiteSpace(date)) return HistorySaveResult.Failed;
         const string key = "service.delivery";
         const string detail = "Aparelho entregue ao cliente";
-        if (!TryUpdateService(report, saved =>
+        var result = UpdateService(report, saved =>
         {
             date = DeliveryPlanner.DeliveryDate(saved) ?? date;
             saved.Set(key, "info", date, detail);
-        })) return false;
-        report.Set(key, "info", date, detail);
-        return true;
+        });
+        if (result == HistorySaveResult.Saved) report.Set(key, "info", date, detail);
+        return result;
     }
 
     /// <summary>A nota de orçamento não pode apagar uma entrega gravada noutra janela.</summary>
-    public bool TrySaveQuoteItem(DeviceReport report, string hardwareKey, string? title, string? detail = null)
+    public HistorySaveResult SaveQuoteItem(DeviceReport report, string hardwareKey, string? title, string? detail = null)
     {
         var key = ResolutionPlanner.QuoteKey(hardwareKey);
         void Apply(DeviceReport target)
@@ -149,27 +151,29 @@ public sealed class ScanHistory
             if (title is null) target.Remove(key);
             else target.Set(key, "info", title, detail);
         }
-        if (!TryUpdateService(report, Apply)) return false;
-        Apply(report);
-        return true;
+        var result = UpdateService(report, Apply);
+        if (result == HistorySaveResult.Saved) Apply(report);
+        return result;
     }
 
-    private bool TryUpdateService(DeviceReport report, Action<DeviceReport> amendSaved)
+    private HistorySaveResult UpdateService(DeviceReport report, Action<DeviceReport> amendSaved)
     {
         try { return Rewrite(report, amendSaved); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {
-            return false;
+            return HistorySaveResult.Failed;
         }
     }
 
-    private bool Rewrite(DeviceReport report, Action<DeviceReport>? amendSaved)
+    private HistorySaveResult Rewrite(DeviceReport report, Action<DeviceReport>? amendSaved)
     {
-        if (!TryLock(TimeSpan.FromSeconds(5))) return false;
+        if (!TryLock(TimeSpan.FromSeconds(5))) return HistorySaveResult.Failed;
         try
         {
-            if (!File.Exists(_file)) return false;
-            var lines = File.ReadAllLines(_file);
+            string[] lines;
+            try { lines = File.ReadAllLines(_file); }
+            catch (FileNotFoundException) { return HistorySaveResult.MissingScan; }
+            catch (DirectoryNotFoundException) { return HistorySaveResult.MissingScan; }
             var found = false;
             for (var i = 0; i < lines.Length; i++)
             {
@@ -189,11 +193,11 @@ public sealed class ScanHistory
                 found = true;
                 break; // uma entrada por scan — o timestamp é único
             }
-            if (!found) return false;
+            if (!found) return HistorySaveResult.MissingScan;
             var tmp = _file + ".tmp";
             File.WriteAllLines(tmp, lines);
             File.Move(tmp, _file, overwrite: true);
-            return true;
+            return HistorySaveResult.Saved;
         }
         finally { _writeLock.ReleaseMutex(); }
     }

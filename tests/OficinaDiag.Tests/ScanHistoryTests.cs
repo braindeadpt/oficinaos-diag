@@ -36,9 +36,21 @@ public sealed class ScanHistoryTests : IDisposable
         _h.Add(saved);
         var other = Rep("BBB");
         other.CollectedAt = saved.CollectedAt;
-        Assert.False(_h.TryMarkDelivered(other, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.MarkDelivered(other, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveQuoteItem(other, "screen", "vidro"));
+        Assert.False(other.Results.ContainsKey("service.quote.screen"));
         Assert.False(other.Results.ContainsKey("service.delivery"));
         Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.delivery"));
+    }
+
+    [Fact]
+    public void HistoricoAusenteNaoERecriadoParaGuardarUmaNotaOuEntrega()
+    {
+        var scan = Rep("AAA");
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveQuoteItem(scan, "screen", "vidro"));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.MarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.False(File.Exists(_file));
+        Assert.Empty(scan.Results);
     }
 
     [Fact]
@@ -49,8 +61,8 @@ public sealed class ScanHistoryTests : IDisposable
         var otherWindow = Assert.Single(_h.All());
         scan.Set("service.quote.screen", "info", "vidro");
         Assert.True(_h.Update(scan));
-        Assert.True(_h.TryMarkDelivered(otherWindow, "01-01-2026 10:00"));
-        Assert.True(_h.TryMarkDelivered(scan, "01-01-2026 11:00"));
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(otherWindow, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(scan, "01-01-2026 11:00"));
         var saved = Assert.Single(_h.All());
         Assert.Equal("vidro", saved.Results["service.quote.screen"].Value);
         Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
@@ -63,10 +75,10 @@ public sealed class ScanHistoryTests : IDisposable
         var scan = Rep("AAA");
         _h.Add(scan);
         var old = Assert.Single(_h.All());
-        Assert.True(_h.TryMarkDelivered(scan, "01-01-2026 10:00"));
-        Assert.True(_h.TrySaveQuoteItem(old, "screen", "vidro"));
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(old, "screen", "vidro"));
         Assert.Equal("vidro", Assert.Single(_h.All()).Results["service.quote.screen"].Value);
-        Assert.True(_h.TrySaveQuoteItem(old, "screen", null));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(old, "screen", null));
         var saved = Assert.Single(_h.All());
         Assert.False(saved.Results.ContainsKey("service.quote.screen"));
         Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
@@ -79,16 +91,16 @@ public sealed class ScanHistoryTests : IDisposable
         _h.Add(scan);
         var block = _file + ".tmp";
         Directory.CreateDirectory(block);
-        Assert.False(_h.TrySaveQuoteItem(scan, "screen", "vidro"));
+        Assert.Equal(HistorySaveResult.Failed, _h.SaveQuoteItem(scan, "screen", "vidro"));
         Assert.False(scan.Results.ContainsKey("service.quote.screen"));
         Directory.Delete(block);
-        Assert.True(_h.TrySaveQuoteItem(scan, "screen", "vidro", "rachado"));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(scan, "screen", "vidro", "rachado"));
         Directory.CreateDirectory(block);
-        Assert.False(_h.TrySaveQuoteItem(scan, "screen", null));
+        Assert.Equal(HistorySaveResult.Failed, _h.SaveQuoteItem(scan, "screen", null));
         Assert.Equal("rachado", scan.Results["service.quote.screen"].Detail);
         Assert.Equal("vidro", Assert.Single(_h.All()).Results["service.quote.screen"].Value);
         Directory.Delete(block);
-        Assert.True(_h.TrySaveQuoteItem(scan, "screen", null));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(scan, "screen", null));
         Assert.False(scan.Results.ContainsKey("service.quote.screen"));
         Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.quote.screen"));
     }
@@ -99,7 +111,7 @@ public sealed class ScanHistoryTests : IDisposable
         var scan = Rep("AAA");
         _h.Add(scan);
         Directory.CreateDirectory(_file + ".tmp");
-        Assert.False(_h.TryMarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.Failed, _h.MarkDelivered(scan, "01-01-2026 10:00"));
         Assert.False(scan.Results.ContainsKey("service.delivery"));
         Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.delivery"));
     }

@@ -497,6 +497,7 @@
   "delivery.row.tests": "Tests",
   "delivery.save.failed": "Could not save this handover to the history on this PC. Try again or save the report before leaving.",
   "resolver.quote.unsaved": "Couldn’t save the change to the quote. Try again.",
+  "history.scan.missing": "Couldn’t save. This scan isn’t in this PC’s history. Run a new scan and repeat the action.",
   "delivery.tests.count": "{0} of {1}",
   "delivery.primary": "Record handover on this PC",
   "delivery.delivered.button": "Delivered",

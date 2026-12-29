@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using OficinaDiag.Components;
 using OficinaDiag.Devices;
+using OficinaDiag.History;
 using OficinaDiag.Presentation;
 using OficinaDiag.Install;
 using OficinaDiag.Profiles;
@@ -475,9 +476,10 @@ public partial class MainWindow : Window
             Log(L10n.F("delivery.already", existing));
             return;
         }
-        if (!_history.TryMarkDelivered(_report, now))
+        var result = _history.MarkDelivered(_report, now);
+        if (result != HistorySaveResult.Saved)
         {
-            NotifyUser(L10n.T("delivery.save.failed"));
+            NotifyUser(L10n.T(result == HistorySaveResult.MissingScan ? "history.scan.missing" : "delivery.save.failed"));
             return;
         }
         SyncReportButtons();
@@ -497,11 +499,15 @@ public partial class MainWindow : Window
         // A nota fica apenas neste diagnóstico.
         var quoteKey = ResolutionPlanner.QuoteKey(hardwareKey);
         var removed = _report.Results.ContainsKey(quoteKey);
-        var saved = _history.TrySaveQuoteItem(_report, hardwareKey,
+        var result = _history.SaveQuoteItem(_report, hardwareKey,
             removed ? null : L10n.T(titleKey), removed ? null : L10n.T($"resolver.evidence.{hardwareKey}"));
+        if (result != HistorySaveResult.Saved)
+        {
+            NotifyUser(L10n.T(result == HistorySaveResult.MissingScan ? "history.scan.missing" : "resolver.quote.unsaved"));
+            return;
+        }
         SyncReportButtons();
-        NotifyUser(saved ? L10n.F(removed ? "ux.removed" : "resolver.hardware.added", L10n.T(titleKey))
-            : L10n.T("resolver.quote.unsaved"));
+        NotifyUser(L10n.F(removed ? "ux.removed" : "resolver.hardware.added", L10n.T(titleKey)));
         ShowResolver();
     }
 
