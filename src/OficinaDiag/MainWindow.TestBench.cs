@@ -41,11 +41,7 @@ public partial class MainWindow : Window
             {
                 // Sem relatório aberto, criar um para o aparelho selecionado —
                 // como na bancada: o resultado tem sempre onde aterrar.
-                _report = new DeviceReport
-                {
-                    Platform = _current.Kind == DeviceKind.Android ? "android" : "ios",
-                    Device = { Serial = _current.Id },
-                };
+                _report = DeviceReport.CreateManual(_current.Kind == DeviceKind.Android ? "android" : "ios", _current.Id);
                 _reportDeviceId = _current.Id;
             }
             var target = _current;
@@ -94,7 +90,7 @@ public partial class MainWindow : Window
                     }
                     TestResultMapper.Apply(_report, data);
                     NotifyUser(L10n.T("log.test.received"));
-                    ApplyGrade();
+                    SaveManualResults();
                     // O teste pode correr antes do primeiro scan — os botões
                     // do relatório têm de acordar como no scan/bancada, senão
                     // as medições ficavam invisíveis para exportar/enviar.
@@ -249,18 +245,14 @@ public partial class MainWindow : Window
             }
             if (_report is null)
             {
-                _report = new DeviceReport
-                {
-                    Platform = d.Kind == DeviceKind.Android ? "android" : "ios",
-                    Device = { Serial = d.Id },
-                };
+                _report = DeviceReport.CreateManual(d.Kind == DeviceKind.Android ? "android" : "ios", d.Id);
                 _reportDeviceId = d.Id;
             }
             res.UsbDrops = drops.Count;
             res.ApplyTo(_report);
-            ApplyGrade();
+            var saved = SaveManualResults();
             SyncReportButtons();
-            NotifyUser(L10n.F("log.bench.saved", res.ChargeValue, res.SampleCount));
+            if (saved) NotifyUser(L10n.F("log.bench.saved", res.ChargeValue, res.SampleCount));
         };
         OpenInteractive(bench);
     }

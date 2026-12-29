@@ -1,5 +1,6 @@
 using OficinaDiag.Devices;
 using OficinaDiag.History;
+using OficinaDiag.Maintenance;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -27,6 +28,69 @@ public sealed class ScanHistoryTests : IDisposable
         r.Device.Serial = serial;
         if (capacity is not null) r.Set("battery.capacity", "info", capacity);
         return r;
+    }
+
+    [Fact]
+    public void ManutencaoAntesDeEntregarFicaNoHistoricoSemOutraLeitura()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        var other = Assert.Single(_h.All());
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(other, "screen", "vidro"));
+        scan.Maintenance = MaintenanceReport.Build(
+            new MaintenanceSnapshot { StorageFreeBytes = 100 },
+            new MaintenanceSnapshot { StorageFreeBytes = 800 },
+            [new MaintenanceActionResult { Key = "trim-caches", LabelPt = "Limpeza", Status = "ok" }]);
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveMaintenance(scan));
+        Assert.NotNull(Assert.Single(_h.All()).Maintenance);
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(other, "port", "porta"));
+        other.Set("checklist.screen_visual", "pass", "ok");
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(other));
+        var saved = Assert.Single(new ScanHistory(_file).All());
+        Assert.Equal("ok", saved.Results["checklist.screen_visual"].Value);
+        Assert.Equal(100L, saved.Maintenance!.Before!.StorageFreeBytes);
+        Assert.Equal(800L, saved.Maintenance.After!.StorageFreeBytes);
+        Assert.Equal("trim-caches", Assert.Single(saved.Maintenance.Actions).Key);
+        Assert.Equal("vidro", saved.Results["service.quote.screen"].Value);
+        Assert.Equal("porta", saved.Results["service.quote.port"].Value);
+        Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
+    }
+
+    [Fact]
+    public void InspecaoSemUsbGravaUmaVezEAceitaOrcamentoEEntrega()
+    {
+        var report = DeviceReport.CreateManual("android", null);
+        Assert.Empty(_h.All());
+        report.Set("checklist.screen_visual", "fail", "rachado");
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(report));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(report));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(report, "screen", "vidro"));
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(report, "01-01-2026 10:00"));
+        var saved = Assert.Single(_h.All());
+        Assert.Null(saved.Device.Serial);
+        Assert.Equal("rachado", saved.Results["checklist.screen_visual"].Value);
+        Assert.Equal("vidro", saved.Results["service.quote.screen"].Value);
+        Assert.True(saved.Results.ContainsKey("service.delivery"));
+        File.Delete(_file);
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveManualReport(report));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveManualReport(saved));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveQuoteItem(report, "screen", null));
+        Assert.False(File.Exists(_file));
+    }
+
+    [Fact]
+    public void LimpezaSemScanSoCriaEntradaQuandoHaMedicoesESemRecriarAposApagar()
+    {
+        var report = DeviceReport.CreateManual("android", "AAA");
+        Assert.Equal(HistorySaveResult.Failed, _h.SaveMaintenance(report));
+        Assert.Empty(_h.All());
+        report.Maintenance = new MaintenanceReport { Before = new MaintenanceSnapshot { BatteryLevelPct = 72 } };
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveMaintenance(report));
+        Assert.Equal(72, Assert.Single(_h.All()).Maintenance!.Before!.BatteryLevelPct);
+        File.Delete(_file);
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveMaintenance(report));
+        Assert.False(File.Exists(_file));
     }
 
     [Fact]

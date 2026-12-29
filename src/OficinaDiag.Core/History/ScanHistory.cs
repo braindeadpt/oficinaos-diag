@@ -103,14 +103,43 @@ public sealed class ScanHistory
     public void Add(DeviceReport report)
     {
         if (!TryLock(TimeSpan.FromSeconds(5))) return; // outra instância presa — não bloqueia
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.AppendAllText(_file, Encode(report) + Environment.NewLine);
-            PruneExpired();
-            Prune();
-        }
+        try { AppendLocked(report); }
         finally { _writeLock.ReleaseMutex(); }
+    }
+
+    private void AppendLocked(DeviceReport report)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+        File.AppendAllText(_file, Encode(report) + Environment.NewLine);
+        report.PendingManualHistory = false;
+        PruneExpired();
+        Prune();
+    }
+
+    /// <summary>O primeiro trabalho manual confirmado pode existir sem scan USB.</summary>
+    public HistorySaveResult SaveManualReport(DeviceReport report) =>
+        UpdateService(report, saved =>
+        {
+            // Uma inspeção posterior não pode desfazer a manutenção, a entrega
+            // ou as alterações do orçamento já gravadas noutra janela.
+            static bool Separate(string key) => key.Equals("service.delivery", StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith("service.quote.", StringComparison.OrdinalIgnoreCase);
+            foreach (var key in saved.Results.Keys.Where(k => !Separate(k)).ToList()) saved.Remove(key);
+            foreach (var (key, check) in report.SnapshotResults())
+                if (!Separate(key)) saved.Set(key, check.Status, check.Value, check.Detail);
+            saved.ChecklistNotes.Clear();
+            foreach (var (key, note) in report.ChecklistNotes) saved.ChecklistNotes[key] = note;
+            saved.Purpose = report.Purpose;
+            saved.Notes = report.Notes;
+            saved.PhotoPaths.Clear();
+            saved.PhotoPaths.AddRange(report.PhotoPaths);
+        }, allowFirstSave: true);
+
+    /// <summary>Uma manutenção não deve substituir notas ou entregas de outra janela.</summary>
+    public HistorySaveResult SaveMaintenance(DeviceReport report)
+    {
+        if (report.Maintenance is not { } maintenance) return HistorySaveResult.Failed;
+        return UpdateService(report, saved => saved.Maintenance = maintenance, allowFirstSave: true);
     }
 
     /// <summary>
@@ -156,20 +185,25 @@ public sealed class ScanHistory
         return result;
     }
 
-    private HistorySaveResult UpdateService(DeviceReport report, Action<DeviceReport> amendSaved)
+    private HistorySaveResult UpdateService(DeviceReport report, Action<DeviceReport> amendSaved, bool allowFirstSave = false)
     {
-        try { return Rewrite(report, amendSaved); }
+        try { return Rewrite(report, amendSaved, allowFirstSave); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {
             return HistorySaveResult.Failed;
         }
     }
 
-    private HistorySaveResult Rewrite(DeviceReport report, Action<DeviceReport>? amendSaved)
+    private HistorySaveResult Rewrite(DeviceReport report, Action<DeviceReport>? amendSaved, bool allowFirstSave = false)
     {
         if (!TryLock(TimeSpan.FromSeconds(5))) return HistorySaveResult.Failed;
         try
         {
+            if (allowFirstSave && report.PendingManualHistory)
+            {
+                AppendLocked(report);
+                return HistorySaveResult.Saved;
+            }
             string[] lines;
             try { lines = File.ReadAllLines(_file); }
             catch (FileNotFoundException) { return HistorySaveResult.MissingScan; }

@@ -112,9 +112,9 @@ public partial class MainWindow : Window
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
         {
-            ApplyGrade();
+            var saved = SaveManualResults();
             SyncReportButtons();
-            Log(L10n.T("log.checklist.saved"));
+            if (saved) Log(L10n.T("log.checklist.saved"));
             HideZoneChecklist();
         };
         ResolverScreen.ApplyRequested += (_, actions) =>
