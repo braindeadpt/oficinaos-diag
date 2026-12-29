@@ -496,7 +496,7 @@
   "delivery.row.battery": "Battery",
   "delivery.row.tests": "Tests",
   "delivery.save.failed": "Could not save this handover to the history on this PC. Try again or save the report before leaving.",
-  "resolver.quote.unsaved": "The quote change is only in the open report. Save a copy before leaving.",
+  "resolver.quote.unsaved": "Couldn’t save the change to the quote. Try again.",
   "delivery.tests.count": "{0} of {1}",
   "delivery.primary": "Record handover on this PC",
   "delivery.delivered.button": "Delivered",
@@ -2122,5 +2122,5 @@
   "delivery.subtitle.single": "Reading from {0:dd-MM-yyyy, HH:mm}. There is no other reading for this device to compare yet.",
   "delivery.title.personal": "Your report",
   "delivery.open": "Open the diagnosis to review tests or take another reading.",
-  "delivery.review": "Before handing it over, review the results still awaiting confirmation."
+  "delivery.review": "Review the diagnosis before handover."
 }

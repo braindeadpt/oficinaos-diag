@@ -26,6 +26,22 @@ public sealed class DeliveryPlannerTests
         Assert.Empty(plan.Rows);
     }
 
+    [Theory]
+    [InlineData("warn")]
+    [InlineData("fail")]
+    public void ProblemasAtuaisExigemRevisaoMesmoSemReferenciaValida(string status)
+    {
+        var other = Report();
+        other.Device.Serial = "other-device";
+        var current = Report();
+        current.Set("test.touch", status, "zona sem resposta");
+        Assert.True(DeliveryPlanner.Build(current, null).RequiresReview);
+        var plan = DeliveryPlanner.Build(current, other);
+        Assert.False(plan.HasPrevious);
+        Assert.True(plan.RequiresReview);
+        Assert.Empty(plan.Rows);
+    }
+
     [Fact]
     public void EntregaRegistadaApareceMesmoSemScanAnterior()
     {

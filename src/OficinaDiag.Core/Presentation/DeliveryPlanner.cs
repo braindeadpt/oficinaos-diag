@@ -33,8 +33,14 @@ public static class DeliveryPlanner
     public static DeliveryPlan Build(DeviceReport current, DeviceReport? previous)
     {
         var deliveredAt = DeliveryDate(current);
+        // A new fault may have no previous reading or be outside the comparison table.
+        var newTests = DeviceStatePresenter.Build(current);
+        var hasIssues = newTests.Items.Any(item => item.Status is "warn" or "fail");
         if (previous is null || !IsPreviousForSameDevice(current, previous))
-            return new(false, null, current.CollectedAt, [], deliveredAt is not null, deliveredAt);
+            return new(false, null, current.CollectedAt, [], deliveredAt is not null, deliveredAt)
+            {
+                HasCurrentIssues = hasIssues,
+            };
 
         var rows = new List<DeliveryRow>();
         AddMetric(rows, previous, current, "delivery.row.screen",
@@ -44,7 +50,6 @@ public static class DeliveryPlanner
         AddMetric(rows, previous, current, "delivery.row.battery",
             "battery.capacity", "battery.health");
         var oldTests = DeviceStatePresenter.Build(previous);
-        var newTests = DeviceStatePresenter.Build(current);
         if (oldTests.Total > 0 || newTests.Total > 0)
         {
             // Counts describe coverage only. Compare individual test evidence
@@ -53,11 +58,9 @@ public static class DeliveryPlanner
                 L10n.F("delivery.tests.coverage", oldTests.Tested, oldTests.Total, oldTests.Approved),
                 L10n.F("delivery.tests.coverage", newTests.Tested, newTests.Total, newTests.Approved), false));
         }
-        // A new fault may have no previous reading or be outside the comparison
-        // table. It must still take precedence over a successful repair.
         return new(true, previous.CollectedAt, current.CollectedAt, rows, deliveredAt is not null, deliveredAt)
         {
-            HasCurrentIssues = newTests.Items.Any(item => item.Status is "warn" or "fail"),
+            HasCurrentIssues = hasIssues,
         };
     }
 

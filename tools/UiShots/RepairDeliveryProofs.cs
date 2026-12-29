@@ -41,6 +41,11 @@ internal static partial class Program
                 Respirar();
                 Verificar($"reparar {perfil}: sem seleção não aplica",
                     aplicar.IsVisible && !aplicar.IsEnabled && eventos.Count == 0);
+                reparar.SetPlan(plano, tecnico, true, true, pessoal);
+                Respirar();
+                caixas = Descendentes<CheckBox>(reparar).ToList();
+                Verificar($"reparar {perfil}: reconstruir mantém os passos desmarcados",
+                    caixas.Count > 0 && caixas.All(c => c.IsChecked == false) && !aplicar.IsEnabled);
                 if (caixas.Count > 0) caixas[0].IsChecked = true;
                 Respirar();
                 var bounds = aplicar.TransformToAncestor(reparar).TransformBounds(new Rect(aplicar.RenderSize));
@@ -72,6 +77,9 @@ internal static partial class Program
                 entregar.LabelRequested += (_, _) => pedidos.Add("etiqueta");
                 entregar.InsuranceRequested += (_, _) => pedidos.Add("seguro");
                 var painel = (StackPanel)entregar.FindName("ActionsPanel");
+                Verificar($"entregar {perfil}: primeira leitura com falha assinalada",
+                    ((StatusGlyph)entregar.FindName("ResultGlyph")).IsVisible
+                    && (pessoal || ((TextBlock)entregar.FindName("DeliverHint")).Text.Contains(L10n.T("delivery.review"))));
                 var atalhos = (StackPanel)entregar.FindName("QuickActions");
                 var scroll = (ScrollViewer)entregar.FindName("PageScroll");
                 var partilha = Descendentes<Button>(atalhos).ToList();

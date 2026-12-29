@@ -111,6 +111,11 @@ public sealed partial class DeliveryView : UserControl
         {
             TitleText.Text = L10n.T(_personal ? "delivery.title.personal" : "delivery.title.pending");
             SubtitleText.Text = L10n.F("delivery.subtitle.single", _plan.CurrentAt.LocalDateTime);
+            if (attention)
+            {
+                ResultGlyph.Status = "warn";
+                ResultGlyph.Visibility = Visibility.Visible;
+            }
         }
 
         if (!_plan.HasPrevious && _state is { } state)

@@ -497,9 +497,8 @@ public partial class MainWindow : Window
         // A nota fica apenas neste diagnóstico.
         var quoteKey = ResolutionPlanner.QuoteKey(hardwareKey);
         var removed = _report.Results.ContainsKey(quoteKey);
-        if (removed) _report.Remove(quoteKey);
-        else _report.Set(quoteKey, "info", L10n.T(titleKey), L10n.T($"resolver.evidence.{hardwareKey}"));
-        var saved = _history.TrySaveQuoteItem(_report, hardwareKey);
+        var saved = _history.TrySaveQuoteItem(_report, hardwareKey,
+            removed ? null : L10n.T(titleKey), removed ? null : L10n.T($"resolver.evidence.{hardwareKey}"));
         SyncReportButtons();
         NotifyUser(saved ? L10n.F(removed ? "ux.removed" : "resolver.hardware.added", L10n.T(titleKey))
             : L10n.T("resolver.quote.unsaved"));

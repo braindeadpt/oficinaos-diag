@@ -141,14 +141,17 @@ public sealed class ScanHistory
     }
 
     /// <summary>A nota de orçamento não pode apagar uma entrega gravada noutra janela.</summary>
-    public bool TrySaveQuoteItem(DeviceReport report, string hardwareKey)
+    public bool TrySaveQuoteItem(DeviceReport report, string hardwareKey, string? title, string? detail = null)
     {
         var key = ResolutionPlanner.QuoteKey(hardwareKey);
-        return TryUpdateService(report, saved =>
+        void Apply(DeviceReport target)
         {
-            if (report.Results.TryGetValue(key, out var item)) saved.Set(key, item.Status, item.Value, item.Detail);
-            else saved.Remove(key);
-        });
+            if (title is null) target.Remove(key);
+            else target.Set(key, "info", title, detail);
+        }
+        if (!TryUpdateService(report, Apply)) return false;
+        Apply(report);
+        return true;
     }
 
     private bool TryUpdateService(DeviceReport report, Action<DeviceReport> amendSaved)

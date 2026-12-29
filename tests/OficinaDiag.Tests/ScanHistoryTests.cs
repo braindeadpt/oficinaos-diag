@@ -64,14 +64,33 @@ public sealed class ScanHistoryTests : IDisposable
         _h.Add(scan);
         var old = Assert.Single(_h.All());
         Assert.True(_h.TryMarkDelivered(scan, "01-01-2026 10:00"));
-        old.Set("service.quote.screen", "info", "vidro");
-        Assert.True(_h.TrySaveQuoteItem(old, "screen"));
+        Assert.True(_h.TrySaveQuoteItem(old, "screen", "vidro"));
         Assert.Equal("vidro", Assert.Single(_h.All()).Results["service.quote.screen"].Value);
-        old.Remove("service.quote.screen");
-        Assert.True(_h.TrySaveQuoteItem(old, "screen"));
+        Assert.True(_h.TrySaveQuoteItem(old, "screen", null));
         var saved = Assert.Single(_h.All());
         Assert.False(saved.Results.ContainsKey("service.quote.screen"));
         Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
+    }
+
+    [Fact]
+    public void FalhaAoGravarOrcamentoMantemAOperacaoParaNovaTentativa()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        var block = _file + ".tmp";
+        Directory.CreateDirectory(block);
+        Assert.False(_h.TrySaveQuoteItem(scan, "screen", "vidro"));
+        Assert.False(scan.Results.ContainsKey("service.quote.screen"));
+        Directory.Delete(block);
+        Assert.True(_h.TrySaveQuoteItem(scan, "screen", "vidro", "rachado"));
+        Directory.CreateDirectory(block);
+        Assert.False(_h.TrySaveQuoteItem(scan, "screen", null));
+        Assert.Equal("rachado", scan.Results["service.quote.screen"].Detail);
+        Assert.Equal("vidro", Assert.Single(_h.All()).Results["service.quote.screen"].Value);
+        Directory.Delete(block);
+        Assert.True(_h.TrySaveQuoteItem(scan, "screen", null));
+        Assert.False(scan.Results.ContainsKey("service.quote.screen"));
+        Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.quote.screen"));
     }
 
     [Fact]

@@ -496,7 +496,7 @@
   "delivery.row.battery": "Batería",
   "delivery.row.tests": "Pruebas",
   "delivery.save.failed": "No se pudo guardar la entrega en el historial de este PC. Vuelve a intentarlo o guarda el informe antes de salir.",
-  "resolver.quote.unsaved": "El cambio del presupuesto solo está en el informe abierto. Guarda una copia antes de salir.",
+  "resolver.quote.unsaved": "No se pudo guardar el cambio en el presupuesto. Vuelve a intentarlo.",
   "delivery.tests.count": "{0} de {1}",
   "delivery.primary": "Registrar entrega en este PC",
   "delivery.delivered.button": "Entregado",
@@ -2122,5 +2122,5 @@
   "delivery.subtitle.single": "Lectura del {0:dd-MM-yyyy, HH:mm}. Aún no hay otra lectura de este dispositivo para comparar.",
   "delivery.title.personal": "Tu informe",
   "delivery.open": "Abre el diagnóstico para revisar las pruebas o repetir la lectura.",
-  "delivery.review": "Antes de entregarlo, revisa los resultados pendientes de confirmar."
+  "delivery.review": "Revisa el diagnóstico antes de la entrega."
 }
