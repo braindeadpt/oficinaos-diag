@@ -8,8 +8,6 @@ Windows USB diagnostics for Android and iPhone/iPad — with **Personal**, **Sho
 
 ## Download
 
-- **Microsoft Store (recommended — no SmartScreen warning, automatic updates):**  
-  [Get OficinaOS Diag on the Microsoft Store](https://apps.microsoft.com/detail/9P2BM91SFKFM)
 - **Portable ZIP (GitHub Releases, self-updating with offline ECDSA signature verification):**  
   Download `oficinaos-diag-v<version>-win-x64.zip` from the [latest release](https://github.com/braindeadpt/oficinaos-diag/releases/latest).
 
@@ -116,9 +114,7 @@ the exe has no code signature, so SmartScreen has no reputation for it.
 Click **"More info" → "Run anyway"** (it only asks once per file). It's not
 malware — just a home-grown program without a certificate.
 
-Two ways to end the warning: [Microsoft Store](https://apps.microsoft.com/detail/9P2BM91SFKFM)
-(free, Microsoft signature — pipeline ready in [`docs/microsoft-store.md`](docs/microsoft-store.md))
-or code-signing the exe (~€100–500/year or Azure Trusted Signing ~$10/month).
+Code-signing the exe (~€100–500/year or Azure Trusted Signing ~$10/month) would end the warning.
 
 ## Debug log
 
