@@ -1860,6 +1860,8 @@
   "agent.confirm.changes": "¿Puedo tocar este móvil para intentar resolverlo? Cambio ajustes que se pueden reponer, cierro aplicaciones y limpio archivos temporales. Antes de quitar una aplicación pregunto otra vez.",
   "agent.thinking": "Pensando la respuesta",
   "agent.apps.removing": "Quitando la aplicación {0} de {1}: {2}",
+  "agent.map.downloading": "Descargando el mapa de las calles al ordenador",
+  "agent.map.copying": "Copiando el mapa de las calles al móvil",
   "agent.local.network": "No hay conexión con nuestro servidor. Sin la IA, respondo solo con las mediciones de este ordenador.",
   "agent.local.limit": "Las conversaciones con IA de hoy ya se han usado todas. Mañana hay más. Hasta entonces respondo con las mediciones de este ordenador.",
   "agent.local.crowded": "Hoy ya ha habido muchas conversaciones gratis y la IA vuelve mañana. Hasta entonces respondo con las mediciones de este ordenador.",

@@ -824,6 +824,46 @@ public sealed class AgentTests
         Assert.Equal(installed ? 1 : 0, phone.Commands.Count(c => c.EndsWith("pm enable --user 0 " + maps, StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task Morada_LevaOMapaPeloCabo_ELimpaOTelemovel()
+    {
+        var phone = new Phone { Reply = c => c.Contains("dumpsys package") ? Out("versionCode=14 minSdk=28")
+            : c.Contains("--es dir") ? Out("result=1, data=\"applied: -1 contacts, -1 reminders, 0 album photos, 1 maps\"")
+            : c.Contains("SET_LOCAL_CONFIG") ? Out("data=\"applied: -1 contacts\"") : Out("") };
+        var box = MapBox(phone, () => { });
+        var result = await Run(box, "por_morada");
+        Assert.True(result.Ok, result.Text);
+        Assert.DoesNotContain("Exemplo", result.Text);
+        Assert.Contains(phone.Commands, c => c.StartsWith("push ", StringComparison.Ordinal) && c.EndsWith("/W10_N35.rd5", StringComparison.Ordinal));
+        Assert.Contains("rm -rf", phone.Commands[^1]);
+        Assert.DoesNotContain(phone.Commands, c => c.Contains("list packages")); // já não precisa do Google Maps
+    }
+
+    [Fact]
+    public async Task Morada_SemOMapaConfirmado_DizO_ENaoVoltaAPerguntarAMorada()
+    {
+        var asked = 0;
+        var copied = false;
+        var phone = new Phone { Reply = c => c.Contains("dumpsys package") ? Out("versionCode=14 minSdk=28")
+            : c.Contains("--es dir") ? Out(copied ? "data=\"applied: x, 1 maps\"" : "result=0, data=\"rejected: no space for the map\"")
+            : c.Contains("SET_LOCAL_CONFIG") ? Out("data=\"applied: -1 contacts\"") : Out("") };
+        var box = MapBox(phone, () => asked++);
+        var first = await Run(box, "por_morada");
+        Assert.False(first.Ok);
+        Assert.Contains("a morada ficou posta", first.Text);
+        Assert.Contains("rm -rf", phone.Commands[^1]);
+        copied = true;
+        Assert.True((await Run(box, "por_morada")).Ok);
+        Assert.Equal(1, asked);
+    }
+
+    private static AgentToolbox MapBox(Phone phone, Action asked) => new(phone.Execute)
+    {
+        AskHome = _ => { asked(); return Task.FromResult<AgentHome?>(new AgentHome("Rua de Exemplo 1, Lisboa", 38.7, -9.1)); },
+        GetMaps = (_, _) => Task.FromResult<IReadOnlyList<OficinaDiag.Install.WalkMap>>(
+            [new("W10_N35.rd5", Path.Combine(Path.GetTempPath(), "W10_N35.rd5"), new string('a', 64))]),
+    };
+
     [Theory]
     [InlineData("versionCode=8 minSdk=28")] // 3.4.1: responde «applied» e deita a morada fora
     [InlineData("")]

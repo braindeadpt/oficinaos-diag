@@ -123,6 +123,12 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
     /// </summary>
     public Func<CancellationToken, Task<AgentHome?>>? AskHome { get; init; }
 
+    /// <summary>Os mapas das ruas à volta de uma casa, já no computador. As coordenadas não saem do programa.</summary>
+    public Func<AgentHome, CancellationToken, Task<IReadOnlyList<WalkMap>>>? GetMaps { get; init; }
+
+    /// <summary>Verdade enquanto os mapas passam para o telemóvel; falso quando acaba.</summary>
+    public Action<bool>? CopyingMaps { get; init; }
+
     /// <summary>Mostra a lista de aplicações a tirar e pede o sim, uma só vez.</summary>
     public Func<IReadOnlyList<AgentApp>, CancellationToken, Task<bool>>? ConfirmApps { get; init; }
 
@@ -596,11 +602,18 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
     /// <summary>A primeira versão da Coruja que guarda a morada (3.4.2). As anteriores ignoram-na e respondem na mesma que sim.</summary>
     private const int FirstCorujaWithHome = 9;
 
+    /// <summary>A primeira versão da Coruja que calcula ela o caminho, com o mapa no telemóvel (3.5.2).</summary>
+    private const int FirstCorujaWithMaps = 14;
+
+    // A morada ficou posta e o mapa não: outra tentativa não volta a perguntá-la.
+    private AgentHome? _homeWithoutMap;
+
     private async Task<AgentToolResult> SetHomeAsync(CancellationToken ct)
     {
         var installed = await execute(AdbCommands.DumpsysPackage(CorujaCleanup.CorujaPackage), 15000, null, ct);
         if (CorujaUpdate.VersionCode(installed) is not { } version) return Refuse("a Coruja não está instalada, ou não se conseguiu ler a versão dela");
         if (version < FirstCorujaWithHome) return Refuse("esta versão da Coruja ainda não guarda a morada: é preciso atualizá-la primeiro");
+        if (_homeWithoutMap is { } waiting) return await PutMapsAsync(waiting, ct);
         if (await AskHome!(ct) is not { } home)
             return Refuse("a pessoa não quis pôr a morada agora; segue em frente e diz no fim que fica por pôr");
         var config = new JsonObject
@@ -615,9 +628,63 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
         // A resposta do comando repete o que se mandou: não segue para a IA, porque traz a morada.
         if (!sent.ExitOk || !(sent.Output ?? "").Contains("\"applied: ", StringComparison.Ordinal))
             return new(false, "falhou: a Coruja não confirmou a morada");
+        if (version >= FirstCorujaWithMaps && GetMaps is not null) return await PutMapsAsync(home, ct);
         const string done = "feito e confirmado pela Coruja: a morada ficou posta";
         return new(true, await MapsReadyAsync(ct) ? done + ", e o Google Maps, que LEVAR-ME A CASA usa, está ligado"
             : done + ". Mas não se confirmou que o Google Maps está instalado e ligado, e sem ele o botão LEVAR-ME A CASA não abre o caminho: diz isso à pessoa");
+    }
+
+    /// <summary>
+    /// Leva pelo cabo o mapa das ruas à volta de casa. A Coruja só troca os que tem depois de
+    /// receber e verificar todos.
+    /// </summary>
+    private async Task<AgentToolResult> PutMapsAsync(AgentHome home, CancellationToken ct)
+    {
+        _homeWithoutMap = home;
+        AgentToolResult Missing(string why) => new(false, "a morada ficou posta e confirmada, mas o mapa das ruas não: " + why
+            + ". Sem ele, LEVAR-ME A CASA só mostra a seta. Podes tentar outra vez com por_morada, que já não pergunta a morada");
+        IReadOnlyList<WalkMap> maps;
+        try { maps = await GetMaps!(home, ct); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException)
+        {
+            return Missing("não se conseguiu descarregar para o computador");
+        }
+
+        const string remote = "/data/local/tmp/coruja-maps";
+        var local = Path.Combine(Path.GetTempPath(), "coruja-maps-" + Guid.NewGuid().ToString("N") + ".json");
+        CopyingMaps?.Invoke(true);
+        try
+        {
+            var list = new JsonArray([.. maps.Select(m => new JsonObject { ["file"] = m.Name, ["sha256"] = m.Sha256 })]);
+            await File.WriteAllTextAsync(local, new JsonObject { ["maps"] = list }.ToJsonString(), ct);
+            await execute(AdbCommands.RemoveRemoteTmpPath(remote), 20000, null, ct);
+            if (!(await execute(AdbCommands.MakeRemoteTmpPath(remote), 10000, null, ct)).ExitOk) return Missing("o telemóvel não o aceitou");
+            await execute(AdbCommands.ChangeRemoteTmpMode(remote, "755"), 10000, null, ct);
+            foreach (var (from, name) in maps.Select(m => (m.LocalPath, m.Name)).Append((local, "config.json")))
+            {
+                if (!(await execute(AdbCommands.Push(from, remote + "/" + name), 600_000, null, ct)).ExitOk)
+                    return Missing("a cópia pelo cabo falhou, ou o telemóvel não tem espaço");
+                await execute(AdbCommands.ChangeRemoteTmpMode(remote + "/" + name, "644"), 10000, null, ct);
+            }
+            var sent = await execute(AdbCommands.Broadcast("org.abueloos.os.SET_LOCAL_CONFIG",
+                CorujaCleanup.CorujaPackage + "/org.abueloos.os.LocalConfigReceiver", [BroadcastExtra.String("dir", remote)]), 120_000, null, ct);
+            if (!sent.ExitOk || !(sent.Output ?? "").Contains($", {maps.Count} maps\"", StringComparison.Ordinal))
+                return Missing("a Coruja não confirmou que o guardou");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Missing("não se conseguiu preparar a cópia");
+        }
+        finally
+        {
+            CopyingMaps?.Invoke(false);
+            // Mesmo com a conversa cancelada: são dezenas de megabytes que não podem ficar no telemóvel.
+            await execute(AdbCommands.RemoveRemoteTmpPath(remote), 20000, null, CancellationToken.None);
+            try { File.Delete(local); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        _homeWithoutMap = null;
+        return new(true, "feito e confirmado pela Coruja: a morada e o mapa das ruas à volta ficaram no telemóvel. "
+            + "LEVAR-ME A CASA diz o caminho a pé, passo a passo, sem internet");
     }
 
     /// <summary>Sem o Google Maps ligado, LEVAR-ME A CASA não abre nada. As limpezas antigas desligavam-no.</summary>
