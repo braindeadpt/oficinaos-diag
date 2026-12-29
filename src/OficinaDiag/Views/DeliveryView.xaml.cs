@@ -1,5 +1,6 @@
 using OficinaDiag.Devices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using OficinaDiag.Zones;
@@ -18,6 +19,10 @@ public sealed partial class DeliveryView : UserControl
     private DeliveryPlan _plan = new(false, null, DateTimeOffset.Now, []);
     private bool _hasReport;
     private bool _personal;
+    private bool _compact;
+    private DeviceReport? _report;
+    private DeviceStatePresentation? _state;
+    public event EventHandler? DiagnosisRequested;
     public event EventHandler? NextDeviceRequested;
 
     public event EventHandler? DeliverRequested;
@@ -29,8 +34,14 @@ public sealed partial class DeliveryView : UserControl
     public DeliveryView()
     {
         InitializeComponent();
-        BuildSidebar();
         ApplyStaticTexts();
+        SizeChanged += (_, _) =>
+        {
+            var low = Ui.ShellLayout.Low(ActualHeight);
+            LayoutRoot.Margin = new Thickness(22, low ? 6 : 14, 22, low ? 6 : 14);
+            TitleText.FontSize = low ? 25 : 30;
+            ReadingCard.Margin = new Thickness(0, low ? 8 : 12, 0, 0);
+        };
         Loaded += (_, _) =>
         {
             L10n.Changed -= ApplyStaticTexts;
@@ -39,25 +50,24 @@ public sealed partial class DeliveryView : UserControl
         Unloaded += (_, _) => L10n.Changed -= ApplyStaticTexts;
     }
 
-    public void SetPlan(DeliveryPlan plan, bool hasReport, bool personal = false)
+    public void SetPlan(DeliveryPlan plan, bool hasReport, bool personal = false, DeviceReport? report = null)
     {
-        if (_personal != personal)
-        {
-            _personal = personal;
-            BuildSidebar();
-        }
+        if (_plan.CurrentAt != plan.CurrentAt || _report?.Device.Serial != report?.Device.Serial
+            || _personal != personal || _plan.Delivered != plan.Delivered)
+            PageScroll.ScrollToTop();
+        _report = hasReport ? report : null;
+        _personal = personal;
         _plan = plan;
         _hasReport = hasReport;
+        BuildSidebar();
         Build();
     }
 
     private void ApplyStaticTexts()
     {
-        BeforeAfterTitle.Text = L10n.T("delivery.beforeafter");
+        DiagnosisButton.Content = L10n.T("delivery.diagnosis");
         BeforeHeader.Text = L10n.T("delivery.before");
         NowHeader.Text = L10n.T("delivery.now");
-        DeliverButton.Content = L10n.T("delivery.primary");
-        DeliverHint.Text = L10n.T("delivery.primary.hint");
         BuildSidebar();
         Build();
     }
@@ -67,6 +77,14 @@ public sealed partial class DeliveryView : UserControl
         if (RowsPanel is null) return;
         RowsPanel.Children.Clear();
         _improved.Clear();
+        ResultGlyph.Visibility = Visibility.Collapsed;
+        ReadingCard.Visibility = ActionBar.Visibility =
+            _hasReport ? Visibility.Visible : Visibility.Collapsed;
+        BeforeAfterTitle.Text = L10n.T(_plan.HasPrevious ? "delivery.beforeafter" : "delivery.current");
+        ComparisonHeader.Visibility = _plan.HasPrevious && _plan.Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool Has(DeliveryVerdict verdict) => _plan.Rows.Any(r => r.Verdict == verdict);
+        var attention = _plan.RequiresReview;
+        _state = _report is null ? null : DeviceStatePresenter.Build(_report);
         ShowRepairedPhone();
         if (!_hasReport)
         {
@@ -75,25 +93,51 @@ public sealed partial class DeliveryView : UserControl
         }
         else if (_plan.HasPrevious)
         {
-            bool Has(DeliveryVerdict verdict) => _plan.Rows.Any(r => r.Verdict == verdict);
             TitleText.Text = L10n.T(Has(DeliveryVerdict.Worsened) ? "ux.worse"
                 : Has(DeliveryVerdict.Persistent) ? "ux.persistent"
                 : Has(DeliveryVerdict.RetestNeeded) ? "ux.retest"
+                : Has(DeliveryVerdict.Improved) ? "delivery.partial"
+                : _plan.HasCurrentIssues ? "ux.persistent"
                 : _plan.HasVerifiedImprovement ? "delivery.title.improved" : "delivery.title.compare");
+            if (attention || _plan.HasVerifiedImprovement)
+            {
+                ResultGlyph.Status = Has(DeliveryVerdict.Worsened) ? "fail" : attention ? "warn" : "pass";
+                ResultGlyph.Visibility = Visibility.Visible;
+            }
             SubtitleText.Text = L10n.F("delivery.subtitle.compare",
                 _plan.CurrentAt.LocalDateTime, _plan.PreviousAt?.LocalDateTime ?? _plan.CurrentAt.LocalDateTime);
         }
         else
         {
-            TitleText.Text = L10n.T("delivery.title.pending");
-            SubtitleText.Text = L10n.T("delivery.subtitle.noprev");
+            TitleText.Text = L10n.T(_personal ? "delivery.title.personal" : "delivery.title.pending");
+            SubtitleText.Text = L10n.F("delivery.subtitle.single", _plan.CurrentAt.LocalDateTime);
+            if (attention)
+            {
+                ResultGlyph.Status = "warn";
+                ResultGlyph.Visibility = Visibility.Visible;
+            }
         }
 
-        if (_plan.Rows.Count == 0)
+        if (!_plan.HasPrevious && _state is { } state)
         {
             RowsPanel.Children.Add(new TextBlock
             {
-                Text = L10n.T("delivery.norows"),
+                Text = state.Headline, FontSize = 17, FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(16, 0, 16, 4),
+                Foreground = (Brush)FindResource("FgBrush"),
+            });
+            RowsPanel.Children.Add(new TextBlock
+            {
+                Text = state.Subtitle, FontSize = 14, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16, 0, 16, 12), Foreground = (Brush)FindResource("BodyDimBrush"),
+            });
+        }
+        else if (_plan.Rows.Count == 0)
+        {
+            RowsPanel.Children.Add(new TextBlock
+            {
+                Text = L10n.T(_plan.HasPrevious ? "delivery.norows" : "delivery.open"),
+                TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(16, 8, 16, 16),
                 FontSize = 13,
                 Foreground = (Brush)FindResource("DimBrush"),
@@ -105,14 +149,17 @@ public sealed partial class DeliveryView : UserControl
                 RowsPanel.Children.Add(ComparisonRow(row));
         }
 
-        DeliverButton.Visibility = DeliverHint.Visibility = _personal ? Visibility.Collapsed : Visibility.Visible;
+        DeliverButton.Visibility = _personal ? Visibility.Collapsed : Visibility.Visible;
         DeliverButton.IsEnabled = _hasReport;
         DeliverButton.Content = _plan.Delivered
             ? L10n.T("ux.next.device")
             : L10n.T("delivery.primary");
-        DeliverHint.Text = _plan.Delivered
+        DeliverHint.Text = _personal ? L10n.T("delivery.open") : _plan.Delivered
             ? L10n.F("delivery.delivered.hint", _plan.DeliveredAt ?? L10n.T("common.nodata"))
             : L10n.T("delivery.primary.hint");
+        if (attention && !_personal && !_plan.Delivered)
+            DeliverHint.Text = L10n.T("delivery.review") + " " + DeliverHint.Text;
+        AutomationProperties.SetHelpText(DeliverButton, DeliverHint.Text);
     }
 
     // Painel «agora» de cada linha confirmada, e o valor que lá estava antes.
@@ -122,8 +169,19 @@ public sealed partial class DeliveryView : UserControl
     /// <summary>O telemóvel com os vistos só aparece quando nada piorou nem ficou por confirmar.</summary>
     private void ShowRepairedPhone()
     {
+        RepairedPhone.DeviceFamily = string.Equals(_report?.Platform, "ios", StringComparison.OrdinalIgnoreCase)
+            ? "iphone" : "holepunch";
+        if (_state is not null) RepairedPhone.ShowProgress(_state.Tested, _state.Total);
+        if (!_plan.HasPrevious && _state is not null)
+        {
+            RepairedPhone.Markers = _state.Markers.Select(m => new PhoneMapMarker(m.Zone, m.Number, m.Label, m.X, m.Y)).ToList();
+            RepairedPhonePanel.Width = 78;
+            RepairedPhonePanel.Visibility = Visibility.Visible;
+            return;
+        }
+        RepairedPhonePanel.Width = 110;
         var zones = new List<PhoneMapMarker>();
-        if (!_plan.Rows.Any(r => r.Verdict is DeliveryVerdict.Worsened or DeliveryVerdict.Persistent or DeliveryVerdict.RetestNeeded))
+        if (!_plan.RequiresReview)
             foreach (var row in _plan.Rows.Where(r => r.Verdict == DeliveryVerdict.Verified && r.TestKey is not null))
                 if (ZoneMap.ForTest(row.TestKey!) is { } zone && zones.All(z => z.Zone != zone))
                     zones.Add(new PhoneMapMarker(zone, zones.Count + 1, L10n.T(row.LabelKey)) { Repaired = true });
@@ -187,7 +245,7 @@ public sealed partial class DeliveryView : UserControl
         {
             Margin = new Thickness(16, 8, 16, 8),
         };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(136) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var label = new TextBlock
@@ -204,7 +262,8 @@ public sealed partial class DeliveryView : UserControl
                 "battery.capacity" => L10n.T("delivery.metric.batterycapacity"),
                 _ => L10n.T(row.LabelKey),
             },
-            FontSize = 13.5,
+            Margin = new Thickness(0, 0, 10, 0),
+            FontSize = 14,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("FgBrush"),
@@ -213,7 +272,8 @@ public sealed partial class DeliveryView : UserControl
         var before = new TextBlock
         {
             Text = DeviceValueText.Sentence(DeviceValueText.ForScreen(row.Before) ?? ""),
-            FontSize = 13.5,
+            Margin = new Thickness(0, 0, 10, 0),
+            FontSize = 14,
             TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)FindResource("DimBrush"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -222,21 +282,32 @@ public sealed partial class DeliveryView : UserControl
         nowPanel.Children.Add(new TextBlock
         {
             Text = DeviceValueText.Sentence(DeviceValueText.ForScreen(row.Now) ?? ""),
-            FontSize = 13.5,
+            FontSize = 14,
             TextWrapping = TextWrapping.Wrap,
             FontWeight = row.Improved ? FontWeights.SemiBold : FontWeights.Normal,
-            Foreground = (Brush)FindResource(row.Improved ? "FgBrush" : "DimBrush"),
+            Foreground = (Brush)FindResource("FgBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         });
         if (row.Verdict != DeliveryVerdict.Unchanged)
-            nowPanel.Children.Add(new TextBlock
+        {
+            var (signal, brush) = row.Verdict switch
+            {
+                DeliveryVerdict.Verified => ("pass", "SuccessTextBrush"),
+                DeliveryVerdict.Worsened => ("fail", "FailBrush"),
+                DeliveryVerdict.NoComparison => ("skipped", "DimBrush"),
+                _ => ("warn", "WarningTextBrush"),
+            };
+            var verdict = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
+            verdict.Children.Add(new StatusGlyph { Status = signal, Width = 13, Height = 13, Margin = new Thickness(0, 0, 5, 0) });
+            verdict.Children.Add(new TextBlock
             {
                 Text = L10n.T("delivery.verdict." + row.Verdict.ToString().ToLowerInvariant()),
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 13,
-                Foreground = (Brush)FindResource(row.Verdict == DeliveryVerdict.Verified
-                    ? "SuccessTextBrush" : "DimBrush"),
+                Foreground = (Brush)FindResource(brush),
             });
+            nowPanel.Children.Add(verdict);
+        }
         if (row.Verdict == DeliveryVerdict.Verified) _improved.Add((nowPanel, before.Text));
         Grid.SetColumn(before, 1);
         Grid.SetColumn(nowPanel, 2);
@@ -255,11 +326,16 @@ public sealed partial class DeliveryView : UserControl
     {
         if (ActionsPanel is null) return;
         ActionsPanel.Children.Clear();
-        AddSection(L10n.T(_personal ? "ux.personal.share" : "delivery.customer"));
+        QuickActions.Children.Clear();
+        QuickActions.Visibility = _hasReport && _compact ? Visibility.Visible : Visibility.Collapsed;
+        SidebarCard.Visibility = _hasReport && !(_compact && _personal) ? Visibility.Visible : Visibility.Collapsed;
+        if (!_compact) AddSection(L10n.T(_personal ? "ux.personal.share" : "delivery.customer"));
         AddAction(L10n.T("delivery.report.title"), L10n.T("delivery.report.desc"),
-            L10n.T("delivery.report.action"), (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty));
+            L10n.T("delivery.report.action"), (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty),
+            primary: _personal, quick: _compact);
         AddAction(L10n.T("delivery.qr.title"), L10n.T(_personal ? "ux.personal.qr" : "delivery.qr.desc"),
-            L10n.T("delivery.qr.action"), (_, _) => QrRequested?.Invoke(this, EventArgs.Empty), separator: false);
+            L10n.T("delivery.qr.action"), (_, _) => QrRequested?.Invoke(this, EventArgs.Empty),
+            separator: false, quick: _compact);
         if (_personal) return;
         AddSection(L10n.T("delivery.shop"));
         AddAction(L10n.T("delivery.label.title"), L10n.T("delivery.label.desc"),
@@ -272,17 +348,41 @@ public sealed partial class DeliveryView : UserControl
 
     private void AddSection(string title)
     {
+        if (ActionsPanel.Children.Count > 0)
+        {
+            var rule = new Border { Height = 1, Margin = new Thickness(0, 14, 0, 0) };
+            rule.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+            ActionsPanel.Children.Add(rule);
+        }
         ActionsPanel.Children.Add(new TextBlock
         {
             Text = title,
             Style = (Style)FindResource("DiagSectionTitle"),
-            Margin = new Thickness(0, ActionsPanel.Children.Count == 0 ? 0 : 16, 0, 8),
+            Margin = new Thickness(0, ActionsPanel.Children.Count == 0 ? 0 : 10, 0, 8),
         });
     }
 
     private void AddAction(string title, string description, string buttonText,
-        RoutedEventHandler click, bool separator = true)
+        RoutedEventHandler click, bool separator = true, bool primary = false, bool quick = false)
     {
+        var button = new Button
+        {
+            Content = buttonText,
+            Style = (Style)FindResource(primary ? "TermStageButton" : "TermButton"),
+            Tag = primary ? "ativo" : null,
+            IsEnabled = _hasReport,
+            Margin = new Thickness(quick ? 8 : 14, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(button, $"{buttonText}, {title}");
+        AutomationProperties.SetHelpText(button, description);
+        button.Click += click;
+        if (quick)
+        {
+            button.ToolTip = description;
+            QuickActions.Children.Add(button);
+            return;
+        }
         var grid = new Grid
         {
             Margin = new Thickness(0, 0, 0, separator ? 12 : 0),
@@ -309,14 +409,6 @@ public sealed partial class DeliveryView : UserControl
         };
         about.SetResourceReference(TextBlock.ForegroundProperty, "DimBrush");
         text.Children.Add(about);
-        var button = new Button
-        {
-            Content = buttonText,
-            Style = (Style)FindResource("TermButton"),
-            Margin = new Thickness(14, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        button.Click += click;
         Grid.SetColumn(button, 1);
         grid.Children.Add(text);
         grid.Children.Add(button);
@@ -327,17 +419,23 @@ public sealed partial class DeliveryView : UserControl
     private void LayoutRoot_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var compact = LayoutRoot.ActualWidth < 860;
+        if (_compact == compact) return;
+        _compact = compact;
         GapColumn.Width = new GridLength(compact ? 0 : 18);
         SidebarColumn.Width = new GridLength(compact ? 0 : 316);
         Grid.SetColumn(SidebarCard, compact ? 0 : 2);
         Grid.SetRow(SidebarCard, compact ? 1 : 0);
         SidebarCard.Margin = compact ? new Thickness(0, 16, 0, 8) : new Thickness(0);
+        BuildSidebar();
     }
 
     private void Deliver_Click(object sender, RoutedEventArgs e)
     {
+        if (!_hasReport || _personal) return;
         if (_plan.Delivered) NextDeviceRequested?.Invoke(this, EventArgs.Empty);
         else DeliverRequested?.Invoke(this, EventArgs.Empty);
     }
+
+    private void Diagnosis_Click(object sender, RoutedEventArgs e) => DiagnosisRequested?.Invoke(this, EventArgs.Empty);
 
 }

@@ -1,5 +1,6 @@
 using OficinaDiag.Devices;
 using OficinaDiag.History;
+using OficinaDiag.Maintenance;
 using Xunit;
 
 namespace OficinaDiag.Tests;
@@ -27,6 +28,180 @@ public sealed class ScanHistoryTests : IDisposable
         r.Device.Serial = serial;
         if (capacity is not null) r.Set("battery.capacity", "info", capacity);
         return r;
+    }
+
+    [Fact]
+    public void ManutencaoAntesDeEntregarFicaNoHistoricoSemOutraLeitura()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        var other = Assert.Single(_h.All());
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(other, "screen", "vidro"));
+        scan.Maintenance = MaintenanceReport.Build(
+            new MaintenanceSnapshot { StorageFreeBytes = 100 },
+            new MaintenanceSnapshot { StorageFreeBytes = 800 },
+            [new MaintenanceActionResult { Key = "trim-caches", LabelPt = "Limpeza", Status = "ok" }]);
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveMaintenance(scan));
+        Assert.NotNull(Assert.Single(_h.All()).Maintenance);
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(other, "port", "porta"));
+        other.Set("checklist.screen_visual", "pass", "ok");
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(other));
+        var saved = Assert.Single(new ScanHistory(_file).All());
+        Assert.Equal("ok", saved.Results["checklist.screen_visual"].Value);
+        Assert.Equal(100L, saved.Maintenance!.Before!.StorageFreeBytes);
+        Assert.Equal(800L, saved.Maintenance.After!.StorageFreeBytes);
+        Assert.Equal("trim-caches", Assert.Single(saved.Maintenance.Actions).Key);
+        Assert.Equal("vidro", saved.Results["service.quote.screen"].Value);
+        Assert.Equal("porta", saved.Results["service.quote.port"].Value);
+        Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
+    }
+
+    [Fact]
+    public void InspecaoAntigaNaoApagaNotasNemMedicoesMaisRecentes()
+    {
+        var report = DeviceReport.CreateManual("android", null);
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(report));
+        var stale = Assert.Single(_h.All());
+        report.ChecklistNotes["screen"] = "risco";
+        report.Set("test.touch", "fail", "zona morta");
+        report.Notes = "orçamento pedido";
+        report.PhotoPaths.Add("screen.jpg");
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(report));
+        stale.Notes = "outra nota";
+        Assert.Equal(HistorySaveResult.Conflict, _h.SaveManualReport(stale));
+        Assert.Equal("outra nota", stale.Notes);
+        var saved = Assert.Single(_h.All());
+        Assert.Equal("risco", saved.ChecklistNotes["screen"]);
+        Assert.Equal("zona morta", saved.Results["test.touch"].Value);
+        Assert.Equal("orçamento pedido", saved.Notes);
+        Assert.Equal("screen.jpg", Assert.Single(saved.PhotoPaths));
+        saved.ChecklistNotes.Clear();
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(saved));
+        Assert.Empty(Assert.Single(_h.All()).ChecklistNotes);
+    }
+
+    [Fact]
+    public void InspecaoSemUsbGravaUmaVezEAceitaOrcamentoEEntrega()
+    {
+        var report = DeviceReport.CreateManual("android", null);
+        Assert.Empty(_h.All());
+        report.Set("checklist.screen_visual", "fail", "rachado");
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(report));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveManualReport(report));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(report, "screen", "vidro"));
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(report, "01-01-2026 10:00"));
+        var saved = Assert.Single(_h.All());
+        Assert.Null(saved.Device.Serial);
+        Assert.Equal("rachado", saved.Results["checklist.screen_visual"].Value);
+        Assert.Equal("vidro", saved.Results["service.quote.screen"].Value);
+        Assert.True(saved.Results.ContainsKey("service.delivery"));
+        File.Delete(_file);
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveManualReport(report));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveManualReport(saved));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveQuoteItem(report, "screen", null));
+        Assert.False(File.Exists(_file));
+    }
+
+    [Fact]
+    public void LimpezaSemScanSoCriaEntradaQuandoHaMedicoesESemRecriarAposApagar()
+    {
+        var report = DeviceReport.CreateManual("android", "AAA");
+        Assert.Equal(HistorySaveResult.Failed, _h.SaveMaintenance(report));
+        Assert.Empty(_h.All());
+        report.Maintenance = new MaintenanceReport { Before = new MaintenanceSnapshot { BatteryLevelPct = 72 } };
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveMaintenance(report));
+        Assert.Equal(72, Assert.Single(_h.All()).Maintenance!.Before!.BatteryLevelPct);
+        File.Delete(_file);
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveMaintenance(report));
+        Assert.False(File.Exists(_file));
+    }
+
+    [Fact]
+    public void EntregaSemEntradaNoHistoricoNaoAvancaNemAlteraOutroAparelho()
+    {
+        var saved = Rep("AAA");
+        _h.Add(saved);
+        var other = Rep("BBB");
+        other.CollectedAt = saved.CollectedAt;
+        Assert.Equal(HistorySaveResult.MissingScan, _h.MarkDelivered(other, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveQuoteItem(other, "screen", "vidro"));
+        Assert.False(other.Results.ContainsKey("service.quote.screen"));
+        Assert.False(other.Results.ContainsKey("service.delivery"));
+        Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.delivery"));
+    }
+
+    [Fact]
+    public void HistoricoAusenteNaoERecriadoParaGuardarUmaNotaOuEntrega()
+    {
+        var scan = Rep("AAA");
+        Assert.Equal(HistorySaveResult.MissingScan, _h.SaveQuoteItem(scan, "screen", "vidro"));
+        Assert.Equal(HistorySaveResult.MissingScan, _h.MarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.False(File.Exists(_file));
+        Assert.Empty(scan.Results);
+    }
+
+    [Fact]
+    public void EntregaPreservaADataOriginalEAsNotasMaisRecentes()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        var otherWindow = Assert.Single(_h.All());
+        scan.Set("service.quote.screen", "info", "vidro");
+        Assert.True(_h.Update(scan));
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(otherWindow, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(scan, "01-01-2026 11:00"));
+        var saved = Assert.Single(_h.All());
+        Assert.Equal("vidro", saved.Results["service.quote.screen"].Value);
+        Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
+        Assert.Equal(saved.Results["service.delivery"].Value, scan.Results["service.delivery"].Value);
+    }
+
+    [Fact]
+    public void AlterarOrcamentoNaoApagaEntregaGravadaNoutraJanela()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        var old = Assert.Single(_h.All());
+        Assert.Equal(HistorySaveResult.Saved, _h.MarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(old, "screen", "vidro"));
+        Assert.Equal("vidro", Assert.Single(_h.All()).Results["service.quote.screen"].Value);
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(old, "screen", null));
+        var saved = Assert.Single(_h.All());
+        Assert.False(saved.Results.ContainsKey("service.quote.screen"));
+        Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
+    }
+
+    [Fact]
+    public void FalhaAoGravarOrcamentoMantemAOperacaoParaNovaTentativa()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        var block = _file + ".tmp";
+        Directory.CreateDirectory(block);
+        Assert.Equal(HistorySaveResult.Failed, _h.SaveQuoteItem(scan, "screen", "vidro"));
+        Assert.False(scan.Results.ContainsKey("service.quote.screen"));
+        Directory.Delete(block);
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(scan, "screen", "vidro", "rachado"));
+        Directory.CreateDirectory(block);
+        Assert.Equal(HistorySaveResult.Failed, _h.SaveQuoteItem(scan, "screen", null));
+        Assert.Equal("rachado", scan.Results["service.quote.screen"].Detail);
+        Assert.Equal("vidro", Assert.Single(_h.All()).Results["service.quote.screen"].Value);
+        Directory.Delete(block);
+        Assert.Equal(HistorySaveResult.Saved, _h.SaveQuoteItem(scan, "screen", null));
+        Assert.False(scan.Results.ContainsKey("service.quote.screen"));
+        Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.quote.screen"));
+    }
+
+    [Fact]
+    public void EscritaBloqueadaNaoDeixaEntregaNaMemoria()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        Directory.CreateDirectory(_file + ".tmp");
+        Assert.Equal(HistorySaveResult.Failed, _h.MarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.False(scan.Results.ContainsKey("service.delivery"));
+        Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.delivery"));
     }
 
     [Fact]

@@ -2,67 +2,86 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:components="clr-namespace:OficinaDiag.Components">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid x:Name="LayoutRoot" MaxWidth="1160" Margin="22,14" SizeChanged="LayoutRoot_SizeChanged">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="MainColumn" Width="*"/>
-                <ColumnDefinition x:Name="GapColumn" Width="28"/>
-                <ColumnDefinition x:Name="SidebarColumn" Width="330"/>
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid x:Name="LayoutRoot" MaxWidth="1160" Margin="22,14" SizeChanged="LayoutRoot_SizeChanged" VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="MainColumn" Width="*"/>
+                    <ColumnDefinition x:Name="GapColumn" Width="18"/>
+                    <ColumnDefinition x:Name="SidebarColumn" Width="316"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-            <StackPanel>
-                <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
-                           FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"/>
-                <TextBlock x:Name="SubtitleText" Margin="0,4,0,0" FontSize="14"
-                           Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
+                <StackPanel x:Name="ReadingPanel">
+                    <DockPanel>
+                        <StackPanel x:Name="QuickActions" DockPanel.Dock="Right" Orientation="Horizontal"
+                                    VerticalAlignment="Center" Visibility="Collapsed"/>
+                        <components:StatusGlyph x:Name="ResultGlyph" Width="22" Height="22" Margin="0,0,10,0"
+                                                Visibility="Collapsed" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TitleText" FontFamily="{DynamicResource TitleFont}" FontSize="30"
+                                   FontWeight="Bold" Foreground="{DynamicResource FgBrush}" TextWrapping="Wrap"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="SubtitleText" Margin="0,4,0,0" FontSize="14"
+                               Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
 
-                <Border Margin="0,12,0,0" CornerRadius="8" Padding="0"
+                    <Border x:Name="ReadingCard" Margin="0,12,0,0" CornerRadius="10"
+                            Background="{DynamicResource PanelBrush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                        <Grid x:Name="TableLayout" SizeChanged="TableLayout_SizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Viewbox x:Name="RepairedPhonePanel" Grid.Column="1" Width="110" Margin="4,12,16,12" VerticalAlignment="Center"
+                                 Stretch="Uniform" Visibility="Collapsed">
+                            <components:PhoneMap x:Name="RepairedPhone" ShowLegend="False"/>
+                        </Viewbox>
+                        <StackPanel>
+                            <TextBlock x:Name="BeforeAfterTitle" Style="{DynamicResource DiagSectionTitle}" Margin="16,12,16,8"/>
+                            <Grid x:Name="ComparisonHeader" Margin="16,0,16,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="136"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="1" x:Name="BeforeHeader" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource DimBrush}"/>
+                                <TextBlock Grid.Column="2" x:Name="NowHeader" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource FgBrush}"/>
+                            </Grid>
+                            <StackPanel x:Name="RowsPanel"/>
+                        </StackPanel>
+                        </Grid>
+                    </Border>
+
+                </StackPanel>
+
+                <Border x:Name="SidebarCard" Grid.Column="2" Padding="16" CornerRadius="8" VerticalAlignment="Top"
                         Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
-                    <Grid x:Name="TableLayout" SizeChanged="TableLayout_SizeChanged">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Viewbox x:Name="RepairedPhonePanel" Grid.Column="1" Width="126" Margin="8,16,20,16" VerticalAlignment="Center"
-                             Stretch="Uniform" Visibility="Collapsed">
-                        <components:PhoneMap x:Name="RepairedPhone" ShowLegend="False"/>
-                    </Viewbox>
-                    <StackPanel>
-                        <TextBlock x:Name="BeforeAfterTitle" Style="{DynamicResource DiagSectionTitle}" Margin="16,16,16,8"/>
-                        <Grid Margin="16,0,16,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="150"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="1" x:Name="BeforeHeader" FontSize="13"
-                                       Foreground="{DynamicResource DimBrush}"/>
-                            <TextBlock Grid.Column="2" x:Name="NowHeader" FontSize="13"
-                                       Foreground="{DynamicResource DimBrush}"/>
-                        </Grid>
-                        <StackPanel x:Name="RowsPanel"/>
-                    </StackPanel>
-                    </Grid>
+                    <StackPanel x:Name="ActionsPanel"/>
                 </Border>
-
-                <StackPanel Margin="0,12,0,4">
-                    <Button x:Name="DeliverButton" HorizontalAlignment="Left" Style="{DynamicResource TermStageButton}" Tag="ativo"
-                            Padding="22,10" FontWeight="Bold" Click="Deliver_Click"/>
-                    <TextBlock x:Name="DeliverHint" Margin="0,4,0,0"
-                               FontSize="13" Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap"/>
-                </StackPanel>
-            </StackPanel>
-
-            <Border x:Name="SidebarCard" Grid.Column="2" Padding="16" CornerRadius="8" VerticalAlignment="Top"
-                    Background="{DynamicResource PanelBrush}"
-                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
-                <StackPanel x:Name="ActionsPanel"/>
-            </Border>
-        </Grid>
-    </ScrollViewer>
+            </Grid>
+        </ScrollViewer>
+        <Border x:Name="ActionBar" Grid.Row="1" Padding="22,10" Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+            <DockPanel MaxWidth="1160">
+                <Button x:Name="DeliverButton" DockPanel.Dock="Right" Style="{DynamicResource TermStageButton}"
+                        Tag="ativo" Margin="14,0,0,0" Padding="18,10" FontWeight="Bold"
+                        VerticalAlignment="Center" Click="Deliver_Click"/>
+                <Button x:Name="DiagnosisButton" DockPanel.Dock="Left" Style="{DynamicResource TermButton}"
+                        Margin="0,0,16,0" VerticalAlignment="Center" Click="Diagnosis_Click"/>
+                <TextBlock x:Name="DeliverHint" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                           FontSize="14" Foreground="{DynamicResource BodyDimBrush}" TextWrapping="Wrap"/>
+            </DockPanel>
+        </Border>
+    </Grid>
 </UserControl>

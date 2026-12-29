@@ -37,6 +37,26 @@ public sealed class DeviceIdentity
 /// </summary>
 public sealed class DeviceReport
 {
+    // Só um relatório começado nesta sessão pode criar a primeira entrada.
+    // A autorização não viaja com o JSON nem sobrevive à primeira gravação.
+    [JsonIgnore]
+    internal bool PendingManualHistory { get; set; }
+
+    [JsonIgnore]
+    internal string? ManualRevision { get; set; }
+
+    // O USB identifica o iPhone por UDID, mas o relatório mostra a série Apple.
+    // A ligação pertence à leitura concluída, não ao aparelho selecionado depois.
+    [JsonIgnore]
+    internal string? IosConnectionId { get; set; }
+
+    public static DeviceReport CreateManual(string platform, string? serial) => new()
+    {
+        Platform = platform,
+        Device = { Serial = serial },
+        PendingManualHistory = true,
+    };
+
     public string Tool { get; set; } = "oficinaos-diag";
     public string ToolVersion { get; set; } =
         // O Core tem a sua própria versão: quem manda é a da app publicada

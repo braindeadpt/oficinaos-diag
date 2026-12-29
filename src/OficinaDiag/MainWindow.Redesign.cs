@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using OficinaDiag.Components;
 using OficinaDiag.Devices;
+using OficinaDiag.History;
 using OficinaDiag.Presentation;
 using OficinaDiag.Install;
 using OficinaDiag.Profiles;
@@ -111,9 +112,9 @@ public partial class MainWindow : Window
         StateScreen.ChecklistRequested += (_, _) => ShowZoneChecklist();
         ChecklistScreen.Saved += (_, _) =>
         {
-            ApplyGrade();
+            var saved = SaveManualResults();
             SyncReportButtons();
-            Log(L10n.T("log.checklist.saved"));
+            if (saved) Log(L10n.T("log.checklist.saved"));
             HideZoneChecklist();
         };
         ResolverScreen.ApplyRequested += (_, actions) =>
@@ -135,6 +136,10 @@ public partial class MainWindow : Window
             if (ShowTechnicianConsent()) ApplyProfile(UserProfile.Tecnico, consentGiven: true);
         };
         DeliveryScreen.NextDeviceRequested += (_, _) => EndSession();
+        DeliveryScreen.DiagnosisRequested += (_, _) =>
+        {
+            if (!_busy && LeaveInspection()) ReturnToOverview();
+        };
         DeliveryScreen.DeliverRequested += (_, _) => MarkDelivered();
         DeliveryScreen.QrRequested += (_, _) => ShowReportQr();
         DeliveryScreen.ExportRequested += (_, _) => Client_Click(this, new RoutedEventArgs());
@@ -415,7 +420,7 @@ public partial class MainWindow : Window
         var canApply = CanUseDevice && _current?.Kind == DeviceKind.Android;
         ResolverScreen.SetContext(_statePresentation, _report);
         ResolverScreen.SetPlan(ResolutionPlanner.Build(_report),
-            _profile == UserProfile.Tecnico, canApply, _report is not null);
+            _profile == UserProfile.Tecnico, canApply, _report is not null, _profile == UserProfile.Particular);
         RedesignNav.SetTechnician(_profile == UserProfile.Tecnico);
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
@@ -441,7 +446,7 @@ public partial class MainWindow : Window
         var previous = _report is null ? null : PreviousReportFor(_report);
         DeliveryScreen.SetPlan(_report is null
             ? new DeliveryPlan(false, null, DateTimeOffset.Now, [])
-            : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular);
+            : DeliveryPlanner.Build(_report, previous), _report is not null, _profile == UserProfile.Particular, _report);
         DeliveryScreen.PlayRepaired();
         if (_report is not null)
             RedesignNav.DeviceName = DeviceStatePresenter.Build(_report).DeviceName;
@@ -453,13 +458,8 @@ public partial class MainWindow : Window
     /// <summary>Resolve o scan anterior mais recente do mesmo número de série para comparação Antes vs Agora.</summary>
     private DeviceReport? PreviousReportFor(DeviceReport current)
     {
-        if (current.Device.Serial is not { Length: > 0 } serial) return null;
-        return _reference is not null && _reference.Device.Serial == serial
-            && _reference.CollectedAt < current.CollectedAt
-            ? _reference
-            : _history.ForSerial(serial)
-                .Where(p => p.CollectedAt < current.CollectedAt)
-                .LastOrDefault();
+        if (string.IsNullOrWhiteSpace(current.Device.Serial)) return null;
+        return DeliveryPlanner.PreviousReportFor(current, _reference, _history.All());
     }
 
     /// <summary>Registo local e auditável da entrega — não finge fechar a ficha da loja.</summary>
@@ -468,15 +468,19 @@ public partial class MainWindow : Window
         if (_report is null) return;
         var now = DateTimeOffset.Now.LocalDateTime.ToString("dd-MM-yyyy HH:mm",
             CultureInfo.InvariantCulture);
-        if (_report.Results.TryGetValue("service.delivery", out var existing))
+        if (DeliveryPlanner.DeliveryDate(_report) is { } existing)
         {
-            Log(L10n.F("delivery.already", existing.Value ?? now));
+            Log(L10n.F("delivery.already", existing));
             return;
         }
-        _report.Set("service.delivery", "info", now, "Aparelho entregue ao cliente");
-        _history.Update(_report);
+        var result = _history.MarkDelivered(_report, now);
+        if (result != HistorySaveResult.Saved)
+        {
+            NotifyUser(L10n.T(result == HistorySaveResult.MissingScan ? "history.scan.missing" : "delivery.save.failed"));
+            return;
+        }
         SyncReportButtons();
-        Log(L10n.F("delivery.marked", now));
+        Log(L10n.F("delivery.marked", DeliveryPlanner.DeliveryDate(_report) ?? now));
         ShowDelivery();
     }
 
@@ -490,10 +494,15 @@ public partial class MainWindow : Window
         if (_report is null) return;
         var titleKey = $"resolver.hardware.{hardwareKey}.title";
         // A nota fica apenas neste diagnóstico.
-        var removed = _report.Results.Remove(ResolutionPlanner.QuoteKey(hardwareKey));
-        if (!removed) _report.Set(ResolutionPlanner.QuoteKey(hardwareKey), "info",
-            L10n.T(titleKey), L10n.T($"resolver.evidence.{hardwareKey}"));
-        _history.Update(_report);
+        var quoteKey = ResolutionPlanner.QuoteKey(hardwareKey);
+        var removed = _report.Results.ContainsKey(quoteKey);
+        var result = _history.SaveQuoteItem(_report, hardwareKey,
+            removed ? null : L10n.T(titleKey), removed ? null : L10n.T($"resolver.evidence.{hardwareKey}"));
+        if (result != HistorySaveResult.Saved)
+        {
+            NotifyUser(L10n.T(result == HistorySaveResult.MissingScan ? "history.scan.missing" : "resolver.quote.unsaved"));
+            return;
+        }
         SyncReportButtons();
         NotifyUser(L10n.F(removed ? "ux.removed" : "resolver.hardware.added", L10n.T(titleKey)));
         ShowResolver();

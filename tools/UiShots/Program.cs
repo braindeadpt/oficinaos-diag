@@ -467,6 +467,7 @@ internal static partial class Program
                     });
             OficinaDiag.Cloud.ChristmasOffer.Override = false;
             CapturarProvasAssistente(destino, tema);
+            CapturarRepararEntregar(destino, tema, areaPrincipal, relatorio);
             // DG-UX3: os três ecrãs novos dentro da janela real, não como
             // controlos soltos — assim a captura inclui header/nav/estado.
             Capturar(() => ComRelatorio(ComHistorico(historicoDgux3), relatorio),
@@ -775,6 +776,7 @@ internal static partial class Program
         Marcar("bancada técnica acessível no redesenho");
         ProvarBancadaTecnica();
         ProvarNavegacao();
+        ProvarRepararEEntregar();
         ProvarDiagnosticoEAssistente();
         ProvarProgressoAssistente();
         ProvarSelecaoComRato();

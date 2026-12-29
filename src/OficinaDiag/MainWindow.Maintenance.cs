@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using OficinaDiag.Devices;
 using OficinaDiag.Devices.Exec;
+using OficinaDiag.History;
 using OficinaDiag.Maintenance;
 using OficinaDiag.Recipes;
 
@@ -35,11 +36,7 @@ public partial class MainWindow : Window
         // Limpeza sem scan é válida — o relatório mínimo é o mesmo do checklist.
         if (_report is null)
         {
-            _report = new DeviceReport
-            {
-                Platform = "android",
-                Device = { Serial = _current.Id.TrimEnd('!') },
-            };
+            _report = DeviceReport.CreateManual("android", _current.Id.TrimEnd('!'));
             _reportDeviceId = _current.Id;
         }
         else if (!DeviceIds.Same(_reportDeviceId, _current.Id))
@@ -94,7 +91,8 @@ public partial class MainWindow : Window
             // as mesmas medições que o caminho antigo gravava.
             _report.Maintenance = MaintenanceRecipeReport.Build(
                 recipe, journal, result.RunId, result.Steps, _report.Maintenance);
-            NotifyUser(L10n.T("maint.saved"));
+            var saved = _history.SaveMaintenance(_report);
+            NotifyUser(L10n.T(saved == HistorySaveResult.Saved ? "maint.saved" : "history.manual.unsaved"));
             return true;
         }
         finally

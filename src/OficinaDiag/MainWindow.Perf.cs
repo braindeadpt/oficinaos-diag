@@ -195,17 +195,13 @@ public partial class MainWindow : Window
             }
             if (_report is null)
             {
-                _report = new DeviceReport
-                {
-                    Platform = d.Kind == DeviceKind.Android ? "android" : "ios",
-                    Device = { Serial = d.Id },
-                };
+                _report = DeviceReport.CreateManual(d.Kind == DeviceKind.Android ? "android" : "ios", d.Id);
                 _reportDeviceId = d.Id;
             }
             res.ApplyTo(_report);
-            ApplyGrade();
+            var saved = SaveManualResults();
             SyncReportButtons();
-            NotifyUser(L10n.F("log.perf.saved", res.SampleCount, res.DurationSec));
+            if (saved) NotifyUser(L10n.F("log.perf.saved", res.SampleCount, res.DurationSec));
         };
         OpenInteractive(win);
     }

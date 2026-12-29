@@ -3,9 +3,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
 using OficinaDiag.Security;
 
 namespace OficinaDiag.History;
+
+public enum HistorySaveResult { Failed, MissingScan, Saved, Conflict }
 
 /// <summary>Local JSON-lines history of past scans — offline, no account.</summary>
 public sealed class ScanHistory
@@ -100,14 +103,55 @@ public sealed class ScanHistory
     public void Add(DeviceReport report)
     {
         if (!TryLock(TimeSpan.FromSeconds(5))) return; // outra instância presa — não bloqueia
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.AppendAllText(_file, Encode(report) + Environment.NewLine);
-            PruneExpired();
-            Prune();
-        }
+        try { AppendLocked(report); }
         finally { _writeLock.ReleaseMutex(); }
+    }
+
+    private void AppendLocked(DeviceReport report)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+        File.AppendAllText(_file, Encode(report) + Environment.NewLine);
+        report.PendingManualHistory = false;
+        report.ManualRevision = ManualRevision(report);
+        PruneExpired();
+        Prune();
+    }
+
+    private static bool Separate(string key) => key.Equals("service.delivery", StringComparison.OrdinalIgnoreCase)
+        || key.StartsWith("service.quote.", StringComparison.OrdinalIgnoreCase);
+
+    // Só compara os campos escritos pela inspeção. Orçamento, entrega e
+    // manutenção podem mudar em paralelo e têm gravações próprias.
+    private static string ManualRevision(DeviceReport report) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Results = report.SnapshotResults().Where(p => !Separate(p.Key)).OrderBy(p => p.Key, StringComparer.Ordinal),
+            NotesByZone = report.ChecklistNotes.OrderBy(p => p.Key, StringComparer.Ordinal),
+            report.Notes, report.Purpose, report.PhotoPaths,
+        }, Opts)));
+
+    /// <summary>O primeiro trabalho manual confirmado pode existir sem scan USB.</summary>
+    public HistorySaveResult SaveManualReport(DeviceReport report) =>
+        UpdateService(report, saved =>
+        {
+            // Uma inspeção posterior não pode desfazer a manutenção, a entrega
+            // ou as alterações do orçamento já gravadas noutra janela.
+            foreach (var key in saved.Results.Keys.Where(k => !Separate(k)).ToList()) saved.Remove(key);
+            foreach (var (key, check) in report.SnapshotResults())
+                if (!Separate(key)) saved.Set(key, check.Status, check.Value, check.Detail);
+            saved.ChecklistNotes.Clear();
+            foreach (var (key, note) in report.ChecklistNotes) saved.ChecklistNotes[key] = note;
+            saved.Purpose = report.Purpose;
+            saved.Notes = report.Notes;
+            saved.PhotoPaths.Clear();
+            saved.PhotoPaths.AddRange(report.PhotoPaths);
+        }, allowFirstSave: true, checkRevision: true);
+
+    /// <summary>Uma manutenção não deve substituir notas ou entregas de outra janela.</summary>
+    public HistorySaveResult SaveMaintenance(DeviceReport report)
+    {
+        if (report.Maintenance is not { } maintenance) return HistorySaveResult.Failed;
+        return UpdateService(report, saved => saved.Maintenance = maintenance, allowFirstSave: true);
     }
 
     /// <summary>
@@ -119,14 +163,67 @@ public sealed class ScanHistory
     /// scan é único); tmp+rename como no Add — crash a meio não trunca.
     /// Devolve true se uma entrada foi atualizada.
     /// </summary>
-    public bool Update(DeviceReport report)
+    public bool Update(DeviceReport report) => Rewrite(report, null) == HistorySaveResult.Saved;
+
+    /// <summary>
+    /// Só assinala a entrega no ecrã depois de gravar. Uma segunda janela pode
+    /// ter registado a mesma entrega ou alterado o diagnóstico entretanto.
+    /// </summary>
+    public HistorySaveResult MarkDelivered(DeviceReport report, string date)
     {
-        if (!TryLock(TimeSpan.FromSeconds(5))) return false;
+        if (string.IsNullOrWhiteSpace(date)) return HistorySaveResult.Failed;
+        const string key = "service.delivery";
+        const string detail = "Aparelho entregue ao cliente";
+        var result = UpdateService(report, saved =>
+        {
+            date = DeliveryPlanner.DeliveryDate(saved) ?? date;
+            saved.Set(key, "info", date, detail);
+        });
+        if (result == HistorySaveResult.Saved) report.Set(key, "info", date, detail);
+        return result;
+    }
+
+    /// <summary>A nota de orçamento não pode apagar uma entrega gravada noutra janela.</summary>
+    public HistorySaveResult SaveQuoteItem(DeviceReport report, string hardwareKey, string? title, string? detail = null)
+    {
+        var key = ResolutionPlanner.QuoteKey(hardwareKey);
+        void Apply(DeviceReport target)
+        {
+            if (title is null) target.Remove(key);
+            else target.Set(key, "info", title, detail);
+        }
+        var result = UpdateService(report, Apply);
+        if (result == HistorySaveResult.Saved) Apply(report);
+        return result;
+    }
+
+    private HistorySaveResult UpdateService(DeviceReport report, Action<DeviceReport> amendSaved,
+        bool allowFirstSave = false, bool checkRevision = false)
+    {
+        try { return Rewrite(report, amendSaved, allowFirstSave, checkRevision); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            return HistorySaveResult.Failed;
+        }
+    }
+
+    private HistorySaveResult Rewrite(DeviceReport report, Action<DeviceReport>? amendSaved,
+        bool allowFirstSave = false, bool checkRevision = false)
+    {
+        if (!TryLock(TimeSpan.FromSeconds(5))) return HistorySaveResult.Failed;
         try
         {
-            if (!File.Exists(_file)) return false;
-            var lines = File.ReadAllLines(_file);
+            if (allowFirstSave && report.PendingManualHistory)
+            {
+                AppendLocked(report);
+                return HistorySaveResult.Saved;
+            }
+            string[] lines;
+            try { lines = File.ReadAllLines(_file); }
+            catch (FileNotFoundException) { return HistorySaveResult.MissingScan; }
+            catch (DirectoryNotFoundException) { return HistorySaveResult.MissingScan; }
             var found = false;
+            string? nextRevision = null;
             for (var i = 0; i < lines.Length; i++)
             {
                 if (string.IsNullOrWhiteSpace(lines[i])) continue;
@@ -136,15 +233,21 @@ public sealed class ScanHistory
                 if (r is null || r.CollectedAt != report.CollectedAt) continue;
                 if (!string.Equals(r.Device.Serial, report.Device.Serial,
                         StringComparison.OrdinalIgnoreCase)) continue;
-                lines[i] = Encode(report);
+                if (checkRevision && report.ManualRevision != ManualRevision(r))
+                    return HistorySaveResult.Conflict;
+                var updated = amendSaved is null ? report : r;
+                amendSaved?.Invoke(updated);
+                lines[i] = Encode(updated);
+                if (checkRevision || amendSaved is null) nextRevision = ManualRevision(updated);
                 found = true;
                 break; // uma entrada por scan — o timestamp é único
             }
-            if (!found) return false;
+            if (!found) return HistorySaveResult.MissingScan;
             var tmp = _file + ".tmp";
             File.WriteAllLines(tmp, lines);
             File.Move(tmp, _file, overwrite: true);
-            return true;
+            if (nextRevision is not null) report.ManualRevision = nextRevision;
+            return HistorySaveResult.Saved;
         }
         finally { _writeLock.ReleaseMutex(); }
     }
@@ -233,7 +336,11 @@ public sealed class ScanHistory
                 try
                 {
                     var r = Decode(line);
-                    if (r is not null) list.Add(r);
+                    if (r is not null)
+                    {
+                        r.ManualRevision = ManualRevision(r);
+                        list.Add(r);
+                    }
                 }
                 catch { /* linha corrompida — ignora */ }
             }

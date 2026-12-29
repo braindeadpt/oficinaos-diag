@@ -3,6 +3,7 @@ using System.Windows.Media;
 using OficinaDiag.Devices;
 using OficinaDiag.Grading;
 using OficinaDiag.Health;
+using OficinaDiag.History;
 using OficinaDiag.Presentation;
 using OficinaDiag.Profiles;
 using OficinaDiag.Views;
@@ -257,6 +258,7 @@ public partial class MainWindow : Window
             KeepReading();
             _readings.Remove(DeviceIds.Canonical(scannedId) ?? scannedId); // a que fica aberta é a nova
             _report = fresh;
+            if (fresh.Platform == "ios") fresh.IosConnectionId = DeviceIds.Canonical(scannedId);
             _reportDeviceId = scannedId;
             ForgetCoruja(scannedId); // manda a leitura nova
             // O parecer de IA era do relatório anterior — só se invalida
@@ -285,7 +287,7 @@ public partial class MainWindow : Window
             {
                 var detail = scanMeta?.Detail ?? scanMeta?.Value ?? L10n.T("status.fail");
                 _notice = L10n.F("log.err", detail);
-                ApplyGrade(persistHistory: false);
+                ApplyGrade();
                 Log(_notice);
                 ReportProblem("scan", $"Leitura {_report.Platform}: {detail}", detail);
             }
@@ -294,7 +296,7 @@ public partial class MainWindow : Window
                 var elapsedMinutes = Math.Max(1,
                     (int)Math.Ceiling((DateTimeOffset.UtcNow - scanStartedAt).TotalMinutes));
                 _notice = L10n.F("scan.completed.notice", elapsedMinutes);
-                var grade = ApplyGrade(persistHistory: false);
+                var grade = ApplyGrade();
                 // histórico guarda o scan já com grau — o antes/depois mostra-o na lista
                 _history.Add(_report);
                 if (scanMeta?.Status == "warn")
@@ -372,18 +374,14 @@ public partial class MainWindow : Window
     /// Recomputa o grau A–D sempre que o relatório ganha dados (scan, SCAN+,
     /// teste no ecrã, checklist) — o veredicto vai para o log e para o HTML.
     /// </summary>
-    private GradeResult? ApplyGrade(bool persistHistory = true)
+    private GradeResult? ApplyGrade()
     {
         if (_report is null) return null;
         var g = Grader.Apply(_report);
         // Health score 0–100 — derivado como o grau: recalcula-se sempre que
         // o relatório ganha dados (scan, teste no ecrã, bancada, checklist).
         var h = HealthScore.Apply(_report);
-        // Dados manuais gravam-se depois do scan: sincroniza a entrada de
-        // histórico (o antes/depois não pode perder o perfil do "antes") e
-        // invalida o parecer de IA — foi escrito para os checks de então e
-        // não pode viajar no envio à loja como se fosse actual.
-        if (persistHistory) _history.Update(_report);
+        // O parecer anterior refere-se aos resultados antigos.
         _lastAiReport = null;
         RefreshResults();
         Log(L10n.F("log.grade", g.Grade, g.Verdict));
@@ -392,15 +390,25 @@ public partial class MainWindow : Window
         return g;
     }
 
+    private bool SaveManualResults()
+    {
+        if (_report is null) return false;
+        ApplyGrade();
+        var result = _history.SaveManualReport(_report);
+        if (result == HistorySaveResult.Saved) return true;
+        NotifyUser(L10n.T(result == HistorySaveResult.Conflict ? "history.manual.conflict" : "history.manual.unsaved"));
+        return false;
+    }
+
     /// <summary>Checklist físico — o que o USB não vê; entra no relatório e no grau.</summary>
     private void Checklist_Click(object sender, RoutedEventArgs e)
     {
         if (!EnsureChecklistReport() || _report is null) return;
         var dlg = new ChecklistDialog(_report) { Owner = this };
         if (dlg.ShowDialog() != true) return;
-        ApplyGrade();
+        var saved = SaveManualResults();
         SyncReportButtons();
-        NotifyUser(L10n.T("log.checklist.saved"));
+        if (saved) NotifyUser(L10n.T("log.checklist.saved"));
     }
 
     /// <summary>
@@ -412,11 +420,8 @@ public partial class MainWindow : Window
     {
         if (_report is null)
         {
-            _report = new DeviceReport
-            {
-                Platform = _current?.Kind == DeviceKind.Ios ? "ios" : "android",
-                Device = { Serial = _current?.Id?.TrimEnd('!') },
-            };
+            _report = DeviceReport.CreateManual(_current?.Kind == DeviceKind.Ios ? "ios" : "android",
+                _current?.Id?.TrimEnd('!'));
             _reportDeviceId = _current?.Id;
             return true;
         }

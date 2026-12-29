@@ -17,11 +17,8 @@ public partial class MainWindow : Window
         // Checklist de serviço sem scan é válido — telemóvel que não fala por USB.
         if (_report is null)
         {
-            _report = new DeviceReport
-            {
-                Platform = _current?.Kind == DeviceKind.Ios ? "ios" : "android",
-                Device = { Serial = _current?.Id?.TrimEnd('!') },
-            };
+            _report = DeviceReport.CreateManual(_current?.Kind == DeviceKind.Ios ? "ios" : "android",
+                _current?.Id?.TrimEnd('!'));
             _reportDeviceId = _current?.Id;
         }
         else if (_current is not null && _reportDeviceId is not null
@@ -56,14 +53,14 @@ public partial class MainWindow : Window
             {
                 if (ServiceTemplates.ApplyMaintenance(_report))
                     NotifyUser(L10n.T("log.svc.superseded"));
-                // ApplyGrade sincroniza o histórico e a lista de resultados —
+                // Sincroniza o histórico e a lista de resultados —
                 // os tpl.* removidos e o Maintenance novo têm de lá chegar.
-                ApplyGrade();
+                SaveManualResults();
             }
             return;
         }
-        ApplyGrade();
+        var saved = SaveManualResults();
         SyncReportButtons();
-        NotifyUser(L10n.T("log.svc.saved"));
+        if (saved) NotifyUser(L10n.T("log.svc.saved"));
     }
 }
