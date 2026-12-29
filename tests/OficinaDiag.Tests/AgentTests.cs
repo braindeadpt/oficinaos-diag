@@ -425,7 +425,7 @@ public sealed class AgentTests
 
         public AppsPhone() => Phone.Reply = c =>
         {
-            string[] all = [.. new[] { Game, "com.exemplo.jogo", "com.exemplo.nova", "com.samsung.android.dialer", "com.whatsapp", "com.exemplo.sms", "com.exemplo.camera", "com.exemplo.ouvido" }.Where(p => !Gone.Contains(p))];
+            string[] all = [.. new[] { Game, "com.exemplo.jogo", "com.exemplo.nova", "com.samsung.android.dialer", "com.whatsapp", "com.google.android.apps.maps", "com.exemplo.sms", "com.exemplo.camera", "com.exemplo.ouvido" }.Where(p => !Gone.Contains(p))];
             string List(IEnumerable<string> names) => string.Join('\n', names.Select(n => "package:" + n));
             var last = c[(c.LastIndexOf(' ') + 1)..];
             if (c.Contains("disable-user")) { if (!Stuck) Off.Add(last); return Out(""); }
@@ -493,6 +493,7 @@ public sealed class AgentTests
     [InlineData("com.exemplo.ouvido")]         // reconhece o que se diz
     [InlineData("com.exemplo.nova")]           // o ecrã inicial em uso
     [InlineData("com.android.systemui")]
+    [InlineData("com.google.android.apps.maps")] // a Coruja abre-o em «LEVAR-ME A CASA»
     [InlineData("com.exemplo.inexistente")]
     public async Task TirarAplicacoes_OQueFazFaltaTravaAListaToda(string package)
     {
@@ -798,6 +799,29 @@ public sealed class AgentTests
         var result = await Run(box, "por_morada");
         Assert.False(result.Ok);
         Assert.DoesNotContain("Exemplo", result.Text);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]    // a limpeza tinha-o desligado: volta a ligar-se
+    [InlineData(true, false, false)]  // o telemóvel não o deixou ligar
+    [InlineData(false, true, false)]  // não está instalado
+    public async Task Morada_DeixaOMapsLigado_OuDizQueOCaminhoNaoAbre(bool installed, bool enables, bool ready)
+    {
+        const string maps = "com.google.android.apps.maps";
+        var off = installed;
+        var phone = new Phone();
+        phone.Reply = c =>
+        {
+            if (c.Contains("dumpsys package")) return Out("versionCode=13 minSdk=28");
+            if (c.Contains("list packages")) return Out((c.Contains(" -d") ? off : installed) ? "package:" + maps : "package:com.exemplo.app");
+            if (c.Contains("pm enable")) { if (enables) off = false; return Out(""); }
+            return Out("data=\"applied: -1 contacts\"");
+        };
+        var box = new AgentToolbox(phone.Execute) { AskHome = _ => Task.FromResult<AgentHome?>(new AgentHome("Rua de Exemplo 1, Lisboa", 38.7, -9.1)) };
+        var result = await Run(box, "por_morada");
+        Assert.True(result.Ok, result.Text);
+        Assert.Equal(!ready, result.Text.Contains("não abre o caminho"));
+        Assert.Equal(installed ? 1 : 0, phone.Commands.Count(c => c.EndsWith("pm enable --user 0 " + maps, StringComparison.Ordinal)));
     }
 
     [Theory]

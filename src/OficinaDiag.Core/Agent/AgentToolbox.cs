@@ -613,9 +613,23 @@ public sealed partial class AgentToolbox(AgentExecutor execute)
         var sent = await execute(AdbCommands.BroadcastCorujaConfig(
             CorujaCleanup.CorujaPackage + "/org.abueloos.os.LocalConfigReceiver", config), 20000, null, ct);
         // A resposta do comando repete o que se mandou: não segue para a IA, porque traz a morada.
-        return sent.ExitOk && (sent.Output ?? "").Contains("\"applied: ", StringComparison.Ordinal)
-            ? new(true, "feito e confirmado pela Coruja: a morada ficou posta")
-            : new(false, "falhou: a Coruja não confirmou a morada");
+        if (!sent.ExitOk || !(sent.Output ?? "").Contains("\"applied: ", StringComparison.Ordinal))
+            return new(false, "falhou: a Coruja não confirmou a morada");
+        const string done = "feito e confirmado pela Coruja: a morada ficou posta";
+        return new(true, await MapsReadyAsync(ct) ? done + ", e o Google Maps, que LEVAR-ME A CASA usa, está ligado"
+            : done + ". Mas não se confirmou que o Google Maps está instalado e ligado, e sem ele o botão LEVAR-ME A CASA não abre o caminho: diz isso à pessoa");
+    }
+
+    /// <summary>Sem o Google Maps ligado, LEVAR-ME A CASA não abre nada. As limpezas antigas desligavam-no.</summary>
+    private async Task<bool> MapsReadyAsync(CancellationToken ct)
+    {
+        const string maps = AndroidProtectedPackages.GoogleMaps;
+        async Task<bool?> Listed(bool disabledOnly) =>
+            await execute(AdbCommands.ListPackages(disabledOnly: disabledOnly), 15000, null, ct) is { ExitOk: true } read
+                ? CorujaCleanup.ParsePackageNames(read.Output ?? "").Contains(maps) : null;
+        if (await Listed(disabledOnly: false) != true) return false;
+        if (await Listed(disabledOnly: true) == true) await execute(AdbCommands.Enable(maps), 15000, null, ct);
+        return await Listed(disabledOnly: true) == false;
     }
 
     private sealed record AppList(IReadOnlyDictionary<string, bool> Removable, IReadOnlySet<string> Needed, IReadOnlySet<string> On);
