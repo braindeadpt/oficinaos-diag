@@ -475,10 +475,13 @@ public partial class MainWindow : Window
             Log(L10n.F("delivery.already", existing));
             return;
         }
-        _report.Set("service.delivery", "info", now, "Aparelho entregue ao cliente");
-        _history.Update(_report);
+        if (!_history.TryMarkDelivered(_report, now))
+        {
+            NotifyUser(L10n.T("delivery.save.failed"));
+            return;
+        }
         SyncReportButtons();
-        Log(L10n.F("delivery.marked", now));
+        Log(L10n.F("delivery.marked", DeliveryPlanner.DeliveryDate(_report) ?? now));
         ShowDelivery();
     }
 
@@ -492,12 +495,14 @@ public partial class MainWindow : Window
         if (_report is null) return;
         var titleKey = $"resolver.hardware.{hardwareKey}.title";
         // A nota fica apenas neste diagnóstico.
-        var removed = _report.Results.Remove(ResolutionPlanner.QuoteKey(hardwareKey));
-        if (!removed) _report.Set(ResolutionPlanner.QuoteKey(hardwareKey), "info",
-            L10n.T(titleKey), L10n.T($"resolver.evidence.{hardwareKey}"));
-        _history.Update(_report);
+        var quoteKey = ResolutionPlanner.QuoteKey(hardwareKey);
+        var removed = _report.Results.ContainsKey(quoteKey);
+        if (removed) _report.Remove(quoteKey);
+        else _report.Set(quoteKey, "info", L10n.T(titleKey), L10n.T($"resolver.evidence.{hardwareKey}"));
+        var saved = _history.TrySaveQuoteItem(_report, hardwareKey);
         SyncReportButtons();
-        NotifyUser(L10n.F(removed ? "ux.removed" : "resolver.hardware.added", L10n.T(titleKey)));
+        NotifyUser(saved ? L10n.F(removed ? "ux.removed" : "resolver.hardware.added", L10n.T(titleKey))
+            : L10n.T("resolver.quote.unsaved"));
         ShowResolver();
     }
 

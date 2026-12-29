@@ -495,6 +495,8 @@
   "delivery.row.temperature": "Température",
   "delivery.row.battery": "Batterie",
   "delivery.row.tests": "Tests",
+  "delivery.save.failed": "La remise n’a pas pu être enregistrée dans l’historique de ce PC. Réessayez ou enregistrez le rapport avant de quitter.",
+  "resolver.quote.unsaved": "Le devis a été modifié uniquement dans le rapport ouvert. Enregistrez une copie avant de quitter.",
   "delivery.tests.count": "{0} sur {1}",
   "delivery.primary": "Enregistrer la remise sur ce PC",
   "delivery.delivered.button": "Remis",

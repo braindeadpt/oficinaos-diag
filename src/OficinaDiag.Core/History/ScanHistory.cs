@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using OficinaDiag.Devices;
+using OficinaDiag.Presentation;
 using OficinaDiag.Security;
 
 namespace OficinaDiag.History;
@@ -119,7 +120,47 @@ public sealed class ScanHistory
     /// scan é único); tmp+rename como no Add — crash a meio não trunca.
     /// Devolve true se uma entrada foi atualizada.
     /// </summary>
-    public bool Update(DeviceReport report)
+    public bool Update(DeviceReport report) => Rewrite(report, null);
+
+    /// <summary>
+    /// Só assinala a entrega no ecrã depois de gravar. Uma segunda janela pode
+    /// ter registado a mesma entrega ou alterado o diagnóstico entretanto.
+    /// </summary>
+    public bool TryMarkDelivered(DeviceReport report, string date)
+    {
+        if (string.IsNullOrWhiteSpace(date)) return false;
+        const string key = "service.delivery";
+        const string detail = "Aparelho entregue ao cliente";
+        if (!TryUpdateService(report, saved =>
+        {
+            date = DeliveryPlanner.DeliveryDate(saved) ?? date;
+            saved.Set(key, "info", date, detail);
+        })) return false;
+        report.Set(key, "info", date, detail);
+        return true;
+    }
+
+    /// <summary>A nota de orçamento não pode apagar uma entrega gravada noutra janela.</summary>
+    public bool TrySaveQuoteItem(DeviceReport report, string hardwareKey)
+    {
+        var key = ResolutionPlanner.QuoteKey(hardwareKey);
+        return TryUpdateService(report, saved =>
+        {
+            if (report.Results.TryGetValue(key, out var item)) saved.Set(key, item.Status, item.Value, item.Detail);
+            else saved.Remove(key);
+        });
+    }
+
+    private bool TryUpdateService(DeviceReport report, Action<DeviceReport> amendSaved)
+    {
+        try { return Rewrite(report, amendSaved); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private bool Rewrite(DeviceReport report, Action<DeviceReport>? amendSaved)
     {
         if (!TryLock(TimeSpan.FromSeconds(5))) return false;
         try
@@ -136,7 +177,12 @@ public sealed class ScanHistory
                 if (r is null || r.CollectedAt != report.CollectedAt) continue;
                 if (!string.Equals(r.Device.Serial, report.Device.Serial,
                         StringComparison.OrdinalIgnoreCase)) continue;
-                lines[i] = Encode(report);
+                if (amendSaved is null) lines[i] = Encode(report);
+                else
+                {
+                    amendSaved(r);
+                    lines[i] = Encode(r);
+                }
                 found = true;
                 break; // uma entrada por scan — o timestamp é único
             }

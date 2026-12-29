@@ -495,6 +495,8 @@
   "delivery.row.temperature": "Temperatura",
   "delivery.row.battery": "Batería",
   "delivery.row.tests": "Pruebas",
+  "delivery.save.failed": "No se pudo guardar la entrega en el historial de este PC. Vuelve a intentarlo o guarda el informe antes de salir.",
+  "resolver.quote.unsaved": "El cambio del presupuesto solo está en el informe abierto. Guarda una copia antes de salir.",
   "delivery.tests.count": "{0} de {1}",
   "delivery.primary": "Registrar entrega en este PC",
   "delivery.delivered.button": "Entregado",

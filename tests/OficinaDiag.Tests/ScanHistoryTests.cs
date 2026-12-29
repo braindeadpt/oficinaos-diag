@@ -30,6 +30,62 @@ public sealed class ScanHistoryTests : IDisposable
     }
 
     [Fact]
+    public void EntregaSemEntradaNoHistoricoNaoAvancaNemAlteraOutroAparelho()
+    {
+        var saved = Rep("AAA");
+        _h.Add(saved);
+        var other = Rep("BBB");
+        other.CollectedAt = saved.CollectedAt;
+        Assert.False(_h.TryMarkDelivered(other, "01-01-2026 10:00"));
+        Assert.False(other.Results.ContainsKey("service.delivery"));
+        Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.delivery"));
+    }
+
+    [Fact]
+    public void EntregaPreservaADataOriginalEAsNotasMaisRecentes()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        var otherWindow = Assert.Single(_h.All());
+        scan.Set("service.quote.screen", "info", "vidro");
+        Assert.True(_h.Update(scan));
+        Assert.True(_h.TryMarkDelivered(otherWindow, "01-01-2026 10:00"));
+        Assert.True(_h.TryMarkDelivered(scan, "01-01-2026 11:00"));
+        var saved = Assert.Single(_h.All());
+        Assert.Equal("vidro", saved.Results["service.quote.screen"].Value);
+        Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
+        Assert.Equal(saved.Results["service.delivery"].Value, scan.Results["service.delivery"].Value);
+    }
+
+    [Fact]
+    public void AlterarOrcamentoNaoApagaEntregaGravadaNoutraJanela()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        var old = Assert.Single(_h.All());
+        Assert.True(_h.TryMarkDelivered(scan, "01-01-2026 10:00"));
+        old.Set("service.quote.screen", "info", "vidro");
+        Assert.True(_h.TrySaveQuoteItem(old, "screen"));
+        Assert.Equal("vidro", Assert.Single(_h.All()).Results["service.quote.screen"].Value);
+        old.Remove("service.quote.screen");
+        Assert.True(_h.TrySaveQuoteItem(old, "screen"));
+        var saved = Assert.Single(_h.All());
+        Assert.False(saved.Results.ContainsKey("service.quote.screen"));
+        Assert.Equal("01-01-2026 10:00", saved.Results["service.delivery"].Value);
+    }
+
+    [Fact]
+    public void EscritaBloqueadaNaoDeixaEntregaNaMemoria()
+    {
+        var scan = Rep("AAA");
+        _h.Add(scan);
+        Directory.CreateDirectory(_file + ".tmp");
+        Assert.False(_h.TryMarkDelivered(scan, "01-01-2026 10:00"));
+        Assert.False(scan.Results.ContainsKey("service.delivery"));
+        Assert.False(Assert.Single(_h.All()).Results.ContainsKey("service.delivery"));
+    }
+
+    [Fact]
     public void AddEAll_RoundTrip()
     {
         _h.Add(Rep("AAA"));

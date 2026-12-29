@@ -495,6 +495,8 @@
   "delivery.row.temperature": "Temperature",
   "delivery.row.battery": "Battery",
   "delivery.row.tests": "Tests",
+  "delivery.save.failed": "Could not save this handover to the history on this PC. Try again or save the report before leaving.",
+  "resolver.quote.unsaved": "The quote change is only in the open report. Save a copy before leaving.",
   "delivery.tests.count": "{0} of {1}",
   "delivery.primary": "Record handover on this PC",
   "delivery.delivered.button": "Delivered",
