@@ -5,6 +5,8 @@ Versões seguem o tag `v*` do release.
 
 ## Unreleased
 
+## v0.5.0 (2026-12-29)
+
 - Ao pôr a morada, o programa leva pelo cabo o mapa das ruas à volta de casa, e a Coruja 3.5.2 passa a dizer o
   caminho a pé sem internet. O mapa descarrega-se uma vez para o computador e serve para os telemóveis seguintes
   da mesma zona, em qualquer país. Mapa: © colaboradores do OpenStreetMap.
