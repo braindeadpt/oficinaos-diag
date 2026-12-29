@@ -777,6 +777,7 @@ internal static partial class Program
         ProvarNavegacao();
         ProvarDiagnosticoEAssistente();
         ProvarProgressoAssistente();
+        ProvarSelecaoComRato();
         Marcar("consentimento único na corrida do scan");
         ProvarConsentimentoUnicoDeScan();
         Marcar("consentimento único no modo técnico");

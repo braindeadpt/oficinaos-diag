@@ -53,7 +53,7 @@ public partial class AssistantPanel
         if (Keyboard.Modifiers != ModifierKeys.Control || IsPrivate || _turns.Count == 0) return;
         if (e.Key == Key.A)
         {
-            foreach (var message in Messages(Conversation)) message.SelectAll();
+            foreach (var message in Messages(Conversation)) Mark(message, 0, message.Text.Length);
             _allSelected = e.Handled = true;
         }
         else if (e.Key == Key.C && (_allSelected || _spans))
@@ -140,9 +140,22 @@ public partial class AssistantPanel
         {
             var start = i == first.Message ? first.Index : 0;
             var stop = i < first.Message || i > end.Message ? 0 : i == end.Message ? end.Index : messages[i].Text.Length;
-            messages[i].Select(start, Math.Max(0, stop - start));
+            Mark(messages[i], start, Math.Max(0, stop - start));
         }
         return true;
+    }
+
+    /// <summary>
+    /// O WPF só começa a pintar o texto marcado de uma caixa quando ela recebe o foco ou é ligada.
+    /// Sem isto, as mensagens onde nunca se carregou ficavam marcadas sem se ver.
+    /// </summary>
+    private static void Mark(TextBox message, int start, int length)
+    {
+        var wasEmpty = message.SelectionLength == 0;
+        message.Select(start, length);
+        if (!wasEmpty || length == 0 || message.IsKeyboardFocused) return;
+        message.IsEnabled = false;
+        message.IsEnabled = true;
     }
 
     /// <summary>A posição no texto mais perto do ponto: depois da letra, se ele cair na metade direita dela.</summary>
