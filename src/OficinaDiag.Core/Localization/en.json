@@ -1860,6 +1860,8 @@
   "agent.confirm.changes": "May I change things on this phone to try to fix it? I change settings that can be put back, close apps and clear temporary files. Before removing an app I ask again.",
   "agent.thinking": "Thinking about the answer",
   "agent.apps.removing": "Removing app {0} of {1}: {2}",
+  "agent.map.downloading": "Downloading the street map to the computer",
+  "agent.map.copying": "Copying the street map to the phone",
   "agent.local.network": "There is no connection to our server. Without the AI, I answer only with the measurements on this computer.",
   "agent.local.limit": "Today's AI conversations have all been used. There are more tomorrow. Until then I answer with the measurements on this computer.",
   "agent.local.crowded": "There were many free conversations today and the AI is back tomorrow. Until then I answer with the measurements on this computer.",
