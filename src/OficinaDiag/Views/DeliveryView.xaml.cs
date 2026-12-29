@@ -390,7 +390,7 @@ public sealed partial class DeliveryView : UserControl
             Margin = new Thickness(14, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        AutomationProperties.SetName(button, $"{buttonText} · {title}");
+        AutomationProperties.SetName(button, $"{buttonText}, {title}");
         AutomationProperties.SetHelpText(button, description);
         button.Click += click;
         Grid.SetColumn(button, 1);

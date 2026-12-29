@@ -485,7 +485,7 @@
   "resolver.hardware.battery.summary": "La chimie de la cellule ne peut pas être inversée par logiciel. La solution est de remplacer la batterie.",
   "delivery.title.confirmed": "Réparation confirmée par le nouveau diagnostic",
   "delivery.title.pending": "Préparer la remise",
-  "delivery.subtitle.compare": "Maintenant, {0:dd-MM-yyyy, HH:mm}  ·  Avant, {1:dd-MM-yyyy, HH:mm}",
+  "delivery.subtitle.compare": "Mesure du {0:dd-MM-yyyy, HH:mm} comparée à celle du {1:dd-MM-yyyy, HH:mm}.",
   "delivery.subtitle.noprev": "Il n'y a pas de scan antérieur de cet appareil à comparer. Les livrables restent disponibles.",
   "delivery.beforeafter": "Avant et maintenant",
   "delivery.before": "Mesure précédente",

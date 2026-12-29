@@ -267,7 +267,7 @@ public sealed partial class ResolverView : UserControl
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         budget.Click += (_, _) => BudgetRequested?.Invoke(this, finding.Key);
-        AutomationProperties.SetName(budget, $"{budget.Content} · {L10n.T(finding.TitleKey)}");
+        AutomationProperties.SetName(budget, $"{budget.Content}, {L10n.T(finding.TitleKey)}");
         var line = new WrapPanel();
         if (saved)
         {

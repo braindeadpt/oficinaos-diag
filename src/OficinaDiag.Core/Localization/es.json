@@ -485,7 +485,7 @@
   "resolver.hardware.battery.summary": "La química de la celda no se revierte por software. La solución es sustituir la batería.",
   "delivery.title.confirmed": "Reparación confirmada por el nuevo diagnóstico",
   "delivery.title.pending": "Preparar la entrega",
-  "delivery.subtitle.compare": "Ahora, {0:dd-MM-yyyy, HH:mm}  ·  Antes, {1:dd-MM-yyyy, HH:mm}",
+  "delivery.subtitle.compare": "Lectura del {0:dd-MM-yyyy, HH:mm} comparada con la del {1:dd-MM-yyyy, HH:mm}.",
   "delivery.subtitle.noprev": "No hay un escaneo anterior de este aparato para comparar. Los entregables siguen disponibles.",
   "delivery.beforeafter": "Antes y ahora",
   "delivery.before": "Lectura anterior",

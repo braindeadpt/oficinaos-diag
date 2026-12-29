@@ -485,7 +485,7 @@
   "resolver.hardware.battery.summary": "Cell chemistry cannot be reversed by software. The solution is replacing the battery.",
   "delivery.title.confirmed": "Repair confirmed by the new diagnostic",
   "delivery.title.pending": "Prepare delivery",
-  "delivery.subtitle.compare": "Now, {0:dd-MM-yyyy, HH:mm}  ·  Before, {1:dd-MM-yyyy, HH:mm}",
+  "delivery.subtitle.compare": "Reading from {0:dd-MM-yyyy, HH:mm} compared with {1:dd-MM-yyyy, HH:mm}.",
   "delivery.subtitle.noprev": "There is no earlier scan of this device to compare. Delivery outputs are still available.",
   "delivery.beforeafter": "Before and now",
   "delivery.before": "Earlier reading",
